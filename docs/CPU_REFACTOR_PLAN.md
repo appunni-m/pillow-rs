@@ -68,87 +68,49 @@ The AVX build used `+avx,-fma` under Haswell QEMU; it does not establish native
 x86 timing. AVX-512F direct execution remains unavailable under this host's
 QEMU, and benchmark comparison remains pending. This focused verification does
 not close Stage 5 source/size review or the full CPU completion gate.
-The 2026-11-24 architecture-lowering sweep also found shared
-`wide::f64x8::mul_add` in typed I;16 and F32 Resize. Their support tables now
-separate compile-target AVX, AVX/FMA, and SSE2 strategies so the injected
-architecture matches the selected arithmetic path. The adapters reuse the
-mode's shared sample kernel. Runtime output, architecture receipts, target
-build combinations, and latency remain pending. AVX-512F is now an injected
-architecture detected at the routing boundary, with native 16-output F32
-and I32 Reduce strategies behind complete-block guards. It also selects exact
-F32 and I32 nearest Resize strategies for unboxed requests: a 16-lane gather
-copies complete sample blocks and preserves output tails with scalar byte
-copies. The Resize guard excludes identity, boxed, filtered, narrow-output,
-and unrepresentable gather-index requests. Dedicated full-block, tail, and
-narrow-width fallback parity outputs plus material nearest workloads are
-declared in the input generator but have not been generated or run. These
-kernels use function-level target-feature dispatch; crate-wide `+avx512f`
-builds are rejected because
-pinned `wide` changes shared vector representations and could emit AVX-512
-instructions outside a selected strategy. Map the remaining active `wide`
-paths to exact mode/architecture support, then verify outputs, receipts, and
-latency on native AVX-512 hardware. I32 Reduce preserves signed wrapping
-quartet accumulation and ROUND_UP; I-mode complete-block, fallback, wrapping,
-and benchmark inputs are declared but have not been generated or run. Native
-byte ImageOps Invert now also declares AVX-512F strategies for One, L, LA, P,
-PA, RGB, RGBA, and CMYK, using 64-byte dword XOR blocks with scalar row tails
-and selecting them only when each row contains a full vector block; trailing
-bytes after the checked image prefix are preserved. The input generator now
-defines below-block, full-block, and scalar-tail Pillow-comparable cases for L
-and RGB; inputs remain ungenerated. Mode One boundary coverage and target-only
-AVX boundary outputs for the `NO_PILLOW_SUPPORT` modes remain TODO. Per-mode
-parity, hardware route receipts, and latency remain pending.
-ImageChops Invert now has exact-mode AVX-512F strategies for all 14 Pillow
-byte modes, I/F, the four I;16 storage modes, and the five internal typed
-high-depth modes. Byte carriers use mode-owned adapters over the native-byte
-leaf; typed u16/f32 samples use a separate 64-byte XOR leaf. Both retain exact
-mode identity, hidden lanes, guarded selection, and the declared lower-strategy
-or Default fallback. Boundary and material cases cover all 25 modes; the 11
-CoreOnly modes use recorded expected outputs. Inputs remain ungenerated, and
-parity, route receipts, native-hardware builds, and latency remain pending. F32 and I32 rank filters now have exact-mode AVX-512F
-strategies for Min/Max/Median/Rank. Their guarded sixteen-lane gather and sort
-paths preserve native samples; narrow rows, size-one windows, and oversized
-gather indices use the declared fallback. F32 additionally falls back for
-NaNs and mixed signed zeros. The generator defines 3x3 and 9x9 windows,
-narrow-row fallbacks, F32 signed-zero fallback, and material noise workloads
-for both modes. Inputs remain ungenerated; native route receipts, Pillow
-parity, and latency are pending. Track remaining real AVX-512F opportunities
-in `pillow-rs#fvsp`; byte strategies requiring AVX-512BW or VBMI do not count
-as AVX-512F strategies. The
-Transpose now also has a shared AVX-512F raw-dword gather path for RGBA, RGBa,
-RGBX, CMYK, I, and F. It accepts only axis-swapping methods on images at least
-16 pixels in both dimensions and within signed 32-bit gather indices; other
-methods and shapes use their existing routes. The input generator defines
-17x19 block/tail parity cases for Rotate90, Rotate270, Transpose, and
-Transverse, 15x17 guard fallbacks, and 1024x768 workloads for all six modes.
-Inputs remain ungenerated; parity and latency are pending. RGBA radius-seven
-GaussianBlur now has a sixteen-pixel AVX-512F middle-block strategy using the
-existing exact packed-dword recurrence. Both image dimensions must be at least
-32 so both transposed passes can enter the kernel; smaller images keep their
-declared lower architecture or Default route. Existing 1024x768 material and
-noise workflows cover it, but AVX-512F parity and benchmark receipts are
-pending.
-LA and RGBA AlphaComposite now have exact AVX-512F strategies. The mode
-adapters process 16 RGBA or 32 LA pixels per packed-dword block, retain Pillow's
-fixed-point coefficient floor with integer correction around the F32 division
-estimate, and use the existing scalar pixel routine for tails. Full-block guards
-retain lower-strategy fallback. LA hidden physical lanes still use the shared
-lane-preservation path. RGBA AlphaComposite+Mirror stays unfused on AVX-512F
-until a matching fused kernel exists. Boundary cases and noisy 1024x768 inputs
-plus named workloads are declared; inputs, parity, route receipts, hardware
-builds, and latency remain pending.
+The 2026-11-24 architecture-lowering review found shared `wide::f64x8::mul_add`
+in typed I;16 and F32 Resize. The support tables separate compile-target AVX,
+AVX/FMA, and SSE2 strategies so injected architecture matches the selected
+arithmetic path. F32 Resize has focused output and route evidence above; typed
+I;16 target-build combinations and latency still need their scoped review.
 
-F32 filtered Resize now has an eight-output AVX-512F path for unboxed,
-horizontal-first requests. It keeps the generic path's separate-product prefix
-and fused remainder, processes partial output blocks with AVX-512 masks, and
-falls back for widths below eight, boxed or vertical-first requests, non-finite
-samples, and unsupported coefficient sequences. I32 Thumbnail now vectorizes
-its streamed 2x2 source reduction in 16-output blocks and keeps the existing
-scalar resize ring and scalar reducer tail.
-Native P-index Posterize also declares the shared AVX-512F byte leaf for the
-Rust-only index contract. Their targeted cases and workloads are declared but
-have not been generated or run; build, parity, route receipts, and latency
-remain pending.
+AVX-512F strategies use function-level target-feature dispatch. Do not enable
+crate-wide `+avx512f`: pinned `wide` changes shared vector representations and
+could emit AVX-512 instructions outside a selected strategy. The active
+`avx512f-strategy-cases.json.gz` input document now contains 251 cases. A fresh
+run against `develop` passed all 201 Pillow comparisons and all 50 Rust-only
+expected-output cases, with zero failed, not-run, or infrastructure-error
+cases. The validated report is
+`build/migration-parity/cpu-architecture/avx512f-qemu-fallback-current-develop-20261128/parity.summary.json`
+(run ID `migration-parity-1f9651dde9f94508b000fa465e3ba8e6`; case-ID SHA-256
+`36ff2a4945125776774d03c6e90fd5de426cbcd6a5ef0144ca17bcac443e5675`; target
+extension SHA-256 `fb83e593c923eec319c83dfc32f64a7382354ac7959fe34657df66ced58b0ef4`).
+The run used Pillow 13.0.0 on x86_64 Linux under QEMU TCG with `QEMU_CPU=Haswell`
+and requested the AVX-512F architecture. Its complete target receipt sidecar
+classifies all 251 workflows and confirms safe lower-architecture fallback
+because the emulated CPU does not expose AVX-512F. No AVX-512F kernel executed.
+The 375 MB raw passing report was removed after schema, report-binding, and
+receipt validation; the case IDs, run plan, summary, attestation, and execution
+receipts remain.
+
+This slice covers Merge, Blend, AlphaComposite, selected Reduce/Resize/
+Transpose/Filter/Thumbnail/Analysis paths, ImageChops Invert for all 25 modes,
+Color Saturation, and Rust-only Posterize output contracts. The generated slice
+does not cover the RGBA radius-seven GaussianBlur strategy or ImageOps Invert
+strategies beyond its L and RGB boundary cases. These mode/operation gaps remain
+open, as do native AVX-512F hardware parity, route proof, and latency. This
+fallback slice does not close the support-derived operation × Mode ×
+Architecture denominator or the complete CPU gate.
+
+F32 filtered Resize has an eight-output AVX-512F strategy for unboxed,
+horizontal-first requests. It preserves the separate-product prefix and fused
+remainder, masks partial output blocks, and falls back for narrow, boxed,
+vertical-first, non-finite, or unsupported coefficient requests. I32 Thumbnail
+vectorizes its streamed 2x2 source reduction in 16-output blocks and retains the
+scalar resize ring and reducer tail. Native P-index Posterize uses the shared
+AVX-512F byte leaf for its Rust-only index contract. Their declared targeted
+cases are included in the passing fallback slice; native strategy execution
+and performance remain pending.
 
 ## AVX-512F suitability matrix
 
@@ -160,46 +122,39 @@ conversion, or hidden `wide` lowering would decide the implementation.
 
 | Operation family | Exact AVX-512F strategies | Suitability decision / remaining work |
 | --- | --- | --- |
-| ImageOps Invert | One, L, LA, P, PA, RGB, RGBA, CMYK | Implemented with guarded 64-byte XOR blocks and native tails for the exact Rust child modes. Public wrapper mode and palette routing remain owned by the Python facade. |
-| ImageChops Invert | One, L, LA, La, P, PA, RGB, RGBA, RGBa, RGBX, CMYK, YCbCr, LAB, HSV; I, F, I;16, I;16L, I;16B, I;16N, ImageLumaA16, ImageRgb16, ImageRgba16, ImageRgb32F, ImageRgba32F | Implemented with per-mode AVX-512F adapters. Byte samples use guarded 64-byte dword XOR blocks; typed u16/f32 samples use guarded raw-bit XOR blocks. All 25 modes have boundary and named material definitions; typed CoreOnly modes use recorded expected outputs. Runtime parity, route receipts, native-hardware builds, and latency remain pending. |
-| ImageOps Posterize | L, RGB, P indices | L and RGB use a repeated dword mask on complete 64-byte blocks and scalar tails. P declares the same leaf for the CoreOnly `NO_PILLOW_SUPPORT` index contract. A thin test-api entry now calls the direct Rust API; target-output boundary cases and 1024x768 material cases are defined for L/P/RGB. Inputs and workloads are not generated yet, and route receipts and latency remain pending. Public Python ImageOps transforms palette entries, so keep the direct Rust contract separate from Pillow parity. |
-| Reduce | F32, I32, RGBA, RGBa, RGBX, CMYK | Implemented for complete 16-output 2x2 rows; other modes retain declared lower routes. |
-| Resize | F32, I32, RGBA, RGBa, RGBX, CMYK | Nearest is implemented for unboxed requests. F32 filtered Resize has an eight-output horizontal-first path with masked tails; it preserves the separate-product prefix and FMA remainder, with Default handling requests that fail the guard. Native-byte filtered Resize has no declared AVX-512F strategy: the current exact path gathers byte samples per lane and uses either widened i64 accumulation or a guarded eight-lane i32 path. AVX-512F can widen the arithmetic lanes, but it supplies no byte gather, and mode-specific deinterleave plus source staging may cost more than it saves. Keep this as a benchmark-gated candidate; do not claim suitability from register width alone. |
-| Transpose family | RGBA, RGBa, RGBX, CMYK, I, F; Rotate90, Rotate270, Transpose, Transverse | Implemented with guarded raw-dword gathers. Arbitrary-angle Rotate remains separate. |
-| Filter | F32/I32 Min, Max, Median, Rank; I32 Filter3x3/5x5; RGBA radius-seven GaussianBlur | Implemented with exact mode guards. Native-byte extrema and rank remain without AVX-512F strategies: their current paths operate on byte lanes, while an F-only dword design needs promotion and narrowing and does not widen the existing 16-output rank block. AVX-512BW would allow 64 byte lanes; an AVX-512F conversion path needs a whole-call performance case before replacing an existing leaf. The radius-seven blur strategy is RGBA-only; extending it to other byte modes requires separate channel unpack/pack paths and a measured gain. |
-| Analysis | I32 GetExtrema | Implemented with signed 16-lane dword min/max, a full-block guard, and scalar tails. F32 keeps ordered Default comparisons to preserve NaN and signed-zero outcomes; byte extrema need AVX-512BW byte lanes. I32 GetBBox retains its early-exit row scan because a dword mask path has no source-level win across sparse and dense images. |
+| ImageOps Invert | One, L, LA, P, PA, RGB, RGBA, CMYK | Implemented with guarded 64-byte XOR blocks and native tails for the exact Rust child modes. The AVX-512 selector slice currently verifies only L and RGB boundary cases; One and other mode-specific selector cases remain open. |
+| ImageChops Invert | One, L, LA, La, P, PA, RGB, RGBA, RGBa, RGBX, CMYK, YCbCr, LAB, HSV; I, F, I;16, I;16L, I;16B, I;16N, ImageLumaA16, ImageRgb16, ImageRgba16, ImageRgb32F, ImageRgba32F | Implemented with per-mode AVX-512F adapters. Byte samples use guarded 64-byte dword XOR blocks; typed u16/f32 samples use guarded raw-bit XOR blocks. All 25 modes have boundary and material cases, and the complete 25-mode slice passed under QEMU fallback; native AVX-512F execution and latency remain pending. |
+| ImageOps Posterize | L, RGB, P indices | L and RGB use repeated dword masks on complete 64-byte blocks and scalar tails. P declares the same leaf for the CoreOnly `NO_PILLOW_SUPPORT` index contract. Rust-only L/P/RGB boundary and material outputs passed under QEMU fallback. Public Python ImageOps transforms palette entries, so keep the direct Rust contract separate from Pillow parity. Native route proof and latency remain pending. |
+| Reduce | F32, I32, RGBA, RGBa, RGBX, CMYK | Implemented for complete 16-output 2x2 rows; these six selected mode paths passed parity under QEMU fallback. Other modes retain declared lower routes. |
+| Resize | F32, I32, RGBA, RGBa, RGBX, CMYK | Nearest is implemented for unboxed requests. Selected F32 filtered and F32/I32/RGBA/RGBa/RGBX/CMYK nearest cases passed under QEMU fallback. F32 filtered Resize preserves the separate-product prefix and FMA remainder, with Default handling requests that fail the guard. Native-byte filtered Resize remains a benchmark-gated candidate because AVX-512F has no byte gather and mode-specific deinterleave plus source staging may cost more than it saves. |
+| Transpose family | RGBA, RGBa, RGBX, CMYK, I, F; Rotate90, Rotate270, Transpose, Transverse | Implemented with guarded raw-dword gathers. The targeted six-mode block, tail, and fallback slice passed under QEMU fallback. Arbitrary-angle Rotate remains separate; native AVX-512F execution remains unverified. |
+| Filter | F32/I32 Min, Max, Median, Rank; I32 Filter3x3/5x5; RGBA radius-seven GaussianBlur | The selected F32/I32 rank and I32 Filter3x3/5x5 block/fallback cases passed under QEMU fallback. Native-byte extrema/rank remain without AVX-512F strategies because an F-only dword design needs promotion and narrowing. The RGBA radius-seven GaussianBlur strategy is not in the current AVX-512 parity slice; native route proof and latency remain pending. |
+| Analysis | I32 GetExtrema | Implemented with signed 16-lane dword min/max, a full-block guard, and scalar tails; below-block, exact-block, and tail cases passed under QEMU fallback. F32 keeps ordered Default comparisons to preserve NaN and signed-zero outcomes; byte extrema need AVX-512BW byte lanes. I32 GetBBox retains its early-exit row scan because a dword mask path has no source-level win across sparse and dense images. |
 | Composite Blend | L, LA, La, RGB, RGBA, RGBa, RGBX, CMYK, HSV, YCbCr | Implemented with 64-byte dword blocks, four byte-lane FMA passes, and scalar tails. |
 | Enhance ColorSaturation | LA, RGB, RGBA, RGBX, CMYK | Implemented with sixteen byte-to-dword lanes and the existing float32 FMA formula. L is intentionally excluded because single-band saturation is the identity; an AVX-512 leaf would only allocate and rewrite identical bytes. |
 | Color conversion and Grayscale | Existing RGB/RGBA/CMYK conversion routes | No F-only leaf identified: current paths depend on byte deinterleave, shuffle, and repacking. AVX-512BW/VBMI or a separately measured algorithm would be required. |
 | Color3DLut | RGB, RGBA, CMYK, HSV, LAB, YCbCr | No clear F-only throughput win: table lookup and irregular byte layout dominate the current vector path. |
 | Draw | RGB | Current 24-bit span writer depends on byte-vector layout; an F-only replacement would need lane gathering and scalar repacking. |
 | Enhance Brightness, Contrast, Sharpness | Existing byte modes | Current hot paths use byte shuffles/saturating operations or neighborhood packing. Do not label them AVX-512F without a measured dword-lane design. |
-| Composite AlphaComposite | LA, RGBA | Implemented with packed-dword AVX-512F blocks, scalar tails, exact fixed-point coefficient correction, full-block selection guards, and LA hidden-lane preservation. Parity, route receipts, and latency remain pending. |
-| Composite Merge | LA, RGBA, CMYK | Implemented with sixteen-pixel AVX-512F blocks. RGBA/CMYK widen to dwords and store packed dwords; LA widens and narrows to packed 16-bit pixels. L Merge is a one-band copy and has no useful interleave work; RGB still needs three-byte repacking and remains under review. |
+| Composite AlphaComposite | LA, RGBA | Implemented with packed-dword AVX-512F blocks, scalar tails, exact fixed-point coefficient correction, full-block selection guards, and LA hidden-lane preservation. The six block/tail parity cases passed under QEMU fallback; native AVX-512F execution and latency remain pending. |
+| Composite Merge | LA, RGBA, CMYK | Implemented with sixteen-pixel AVX-512F blocks. RGBA/CMYK widen to dwords and store packed dwords; LA widens and narrows to packed 16-bit pixels. Block, tail, and material cases passed under QEMU fallback. L Merge is a one-band copy; RGB still needs three-byte repacking and remains under review. |
 | Other analysis | RGB GetProjection; GetColors and Histogram | RGB projection reads packed 24-bit samples; no F-only deinterleave path is identified. GetColors and Histogram need mode-specific accumulation/scatter semantics; wider registers alone do not improve their update pattern. |
 | Effects Mandelbrot | L | Current vector path carries eight f64 lanes and scalar active-lane bookkeeping; AVX-512F would not increase its lane count. No wider strategy is justified by source alone. |
-| Thumbnail | I32 streamed path and nested geometry operations | I32 now reuses the exact AVX-512F 2x2 quartet reducer in the streamed source stage when the injected context also supplies AVX-FMA for the unchanged resize ring. It keeps pass order and scalar tail behavior. Other mode and nested geometry kernels remain under review. |
+| Thumbnail | I32 streamed path and nested geometry operations | I32 reuses the exact AVX-512F 2x2 quartet reducer in the streamed source stage when the injected context also supplies AVX-FMA for the unchanged resize ring. Its narrow, exact-block, and tail cases passed under QEMU fallback. Other mode and nested geometry kernels remain under review. |
 | Rotate and Transform | Exact mode-specific filtered paths | No F-only leaf is selected yet. Nearest paths need coordinate gathers plus per-pixel validity and fill handling; filtered paths also need ordered multi-sample accumulation and exact channel packing. A wider gather is suitable only if the complete public call has a measured gain with those semantics intact. |
 
-TODO(`pillow-rs#fvsp`): generate and run the defined Posterize direct-Rust
-target-output cases and 1024x768 workloads, then verify architecture selection,
-fallback, palette retention, and latency. Native-byte filtered Resize remains
-benchmark-gated because AVX-512F byte gathering needs a data-staging/packing
-design. Native-byte Filter remains a candidate only if dword promotion beats
-the existing byte-lane paths; AVX-512BW is the direct byte-lane alternative.
-Arbitrary Rotate/Transform still need a measured gather/scatter and fill
-strategy, and RGB Merge still needs a measured three-byte packing strategy.
-For each candidate, add a mode/AVX-512F strategy with a guard and fallback only
-when the full public-call path improves, or retain the recorded technical
-blocker. F32 filtered Resize now
-declares 7/8/9-output boundary cases and a
-material workload; I32 Thumbnail declares below-block, exact-block, and tail
-cases plus a material workload. GetExtrema I32 now has 15-sample fallback, exact
-16-sample block, and 17-sample tail parity definitions plus an isolated
-1024x768 I benchmark definition. Then freeze the full AVX-512F parity cases and
-named workloads, regenerate the input corpus, and collect output, route-receipt,
-native-hardware build, and latency evidence. Do not enable crate-wide
-`+avx512f`; pinned `wide` may lower shared vectors outside an injected strategy.
+TODO(`pillow-rs#fvsp`): keep the native AVX-512F parity and latency gate open.
+The 251-case versioned input slice already passed under QEMU fallback, including
+the Posterize Rust-only outputs, F32 filtered Resize boundaries, I32 Thumbnail
+block/tail cases, and I32 GetExtrema boundaries. The next parity run must use
+actual AVX-512F hardware to prove the named kernels execute; QEMU Haswell cannot
+do so. Add missing GaussianBlur and ImageOps Invert mode cases before claiming
+complete selector coverage. Native-byte filtered Resize remains benchmark-gated
+because AVX-512F byte gathering needs a data-staging/packing design. Native-byte
+Filter, arbitrary Rotate/Transform, and RGB Merge remain candidates only when
+their complete public-call paths show a gain over the existing exact strategies.
+Do not enable crate-wide `+avx512f`; pinned `wide` may lower shared vectors
+outside an injected strategy.
 
 The
 canonical 25-mode
