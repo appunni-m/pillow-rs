@@ -65,9 +65,13 @@ vector strategy. Strict summaries, case hashes, and attestations are in
 `build/migration-parity/cpu-architecture/{arm64-f32-vector-filter-resolver-20261128,x86-avx-f32-vector-filter-resolver-20261128,x86-sse2-avx-all-family-closure-20261128,f32-tall-two-axis-order-20261128}`. The combined function-marker bundle is
 `f32-vector-closure-20261128` in `f32-tall-two-axis-order-20261128/f32-vector-closure.summary.json`.
 The AVX build used `+avx,-fma` under Haswell QEMU; it does not establish native
-x86 timing. AVX-512F direct execution remains unavailable under this host's
-QEMU, and benchmark comparison remains pending. This focused verification does
-not close Stage 5 source/size review or the full CPU completion gate.
+x86 timing. AVX-512F instruction execution is unavailable under this host's
+QEMU TCG: a Rust feature probe returned `avx512f=false` for `QEMU_CPU=Haswell`,
+`Skylake-Server`, and `max`; TCG warned that it ignores the Skylake AVX-512F
+CPUID bit. The probe source and results are retained with the parity summary.
+Direct AVX-512F route proof and benchmark comparison therefore need real
+AVX-512F hardware. This focused verification does not close Stage 5 source/size
+review or the full CPU completion gate.
 The 2026-11-24 architecture-lowering review found shared `wide::f64x8::mul_add`
 in typed I;16 and F32 Resize. The support tables separate compile-target AVX,
 AVX/FMA, and SSE2 strategies so injected architecture matches the selected
