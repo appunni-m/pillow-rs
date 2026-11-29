@@ -180,6 +180,8 @@ pub enum InputContract {
         /// Number of entries covering the clamped `0..=65535` I32 domain.
         entries: usize,
     },
+    /// Point mode-output LUT size follows output bands, except I-to-L's 65,536 entries.
+    PointModeOutputLutEntries,
     /// PointFloat receives exactly 256 f64 entries for each source band.
     PointFloatLutEntries {
         /// Number of byte bands in this exact mode's native representation.

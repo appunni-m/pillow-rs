@@ -6,16 +6,17 @@
 //! PreparedEval restores the resulting zero values for omitted physical lanes.
 //! TODO(pillow-rs#3ptb): move the archived Rayon row path to the later
 //! `pool_parallel` owner; do not move its scheduling into this CPU family.
-//! TODO(pillow-rs#3ptb): freeze and run L/P-to-One and I-to-L Point parity and
-//! public-call benchmark cases after Stage 5 CPU source closure.
-//! TODO(pillow-rs#3ptb): include fixed-F LUT length and explicit target-band
-//! length faults for rejected Point mode transitions in CPU parity.
+//! TODO(pillow-rs#3ptb): rebuild and run the generated L/P-to-One and I-to-L
+//! cases plus their public-call benchmark guards after Stage 5 source closure.
+//! TODO(pillow-rs#3ptb): regenerate and run the fixed-F, I-to-L, and target-band
+//! Point length/order cases added to the parity input builder; the active input
+//! manifest has not been rebuilt yet.
 //! Pillow 13.0 treats an unrecognized `Image.point` mode string as omitted for
 //! the output mode; the PyO3 adapter's no-target route preserves that result.
 use crate::compute::ExecutionContext;
 use crate::compute::registry::support::{
-    ModeSupport, OperationId, OperationInputs, OperationSupport, OutputModeRule, RejectionKind,
-    StrategySelection,
+    InputContract, ModeSupport, OperationId, OperationInputs, OperationSupport, OutputModeRule,
+    PaletteKnowledge, RejectionKind, RequestFacts, StrategyInputs, StrategySelection,
 };
 use crate::error::PilError;
 use crate::pipeline::PipelineOp;
@@ -104,25 +105,16 @@ fn classify_point_mode_output(mode: Mode) -> ModeSupport {
     }
 }
 
+const POINT_MODE_OUTPUT_INPUTS: &[InputContract] = &[InputContract::PointModeOutputLutEntries];
+
 /// Source-mode and output-mode contract for Pillow's `L/P -> 1` and `I -> L` routes.
 pub(crate) static POINT_MODE_OUTPUT_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::PointModeOutput,
-    &[],
+    POINT_MODE_OUTPUT_INPUTS,
     classify_point_mode_output,
 );
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-fn point_mode_output_lut_length(source: Mode, target: Mode) -> usize {
-    if source == Mode::ImageI32 && target == Mode::ImageLuma8 {
-        65_536
-    } else {
-        // Pillow sizes every other explicit-mode table by the requested
-        // output mode, including inputs which the Point kernel later rejects.
-        256 * target.pillow_band_count()
-    }
-}
-
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-29; parity=pending; benchmark=pending
 pub(crate) fn execute_point_mode_output(
     image: &DynamicImage,
     target: Mode,
@@ -130,9 +122,15 @@ pub(crate) fn execute_point_mode_output(
     ctx: &ExecutionContext,
 ) -> Result<(DynamicImage, StrategySelection), PilError> {
     let source = image.mode();
-    if lut.len() != point_mode_output_lut_length(source, target) {
-        return Err(PilError::ValueError("wrong number of lut entries".into()));
+    let input = StrategyInputs {
+        width: 0,
+        height: 0,
+        byte_len: None,
+        palette: PaletteKnowledge::Unknown,
+        request: RequestFacts::Unspecified,
     }
+    .with_point_mode_output_lut(source, target, lut.len());
+    POINT_MODE_OUTPUT_SUPPORT.validate_inputs(input)?;
     let support = POINT_MODE_OUTPUT_SUPPORT.for_mode(source);
     match support {
         ModeSupport::Supported {

@@ -617,6 +617,7 @@ pub(crate) fn pixel_span_guard(input: StrategyInputs, channels: u8) -> GuardAsse
         | RequestFacts::EffectMandelbrot { .. }
         | RequestFacts::EvalLut { .. }
         | RequestFacts::PointFloatLut { .. }
+        | RequestFacts::PointModeOutputLut { .. }
         | RequestFacts::FilterWindow { .. }
         | RequestFacts::Filter3x3 { .. }
         | RequestFacts::Filter5x5 { .. }
@@ -690,6 +691,7 @@ pub(crate) fn pixel_write_run_guard(input: StrategyInputs) -> GuardAssessment {
         | RequestFacts::EffectMandelbrot { .. }
         | RequestFacts::EvalLut { .. }
         | RequestFacts::PointFloatLut { .. }
+        | RequestFacts::PointModeOutputLut { .. }
         | RequestFacts::FilterWindow { .. }
         | RequestFacts::Filter3x3 { .. }
         | RequestFacts::Filter5x5 { .. }

@@ -2,21 +2,26 @@
 
 Status: active. The current source and evidence ledger is in
 [CPU refactor inventory](CPU_REFACTOR_INVENTORY.md). Stage 5 source review
-remains incomplete as of 2026-11-28. The exact repository file scanner finds
+remains incomplete. The 2026-11-29 Point mode-output support follow-up adds its
+target-sized LUT preflight to the operation declaration; focused fault parity
+remains pending. The exact repository file scanner finds
 39 first-party Rust files at or above 800 lines, including eleven under
 `pool_cpu`, and none over 1,000 (the largest is 993 lines); their source and
 size review is tracked by owner in the inventory. Clippy-counted function-body
 limits remain unverified. The current source pass moved Merge preparation into
 its operation helper and split the architecture-policy and conversion-contract
 dispatch functions; the Composite family entry is now 979 lines. These source
-changes do not yet have their focused parity and benchmark evidence. On frozen
-PostgreSQL snapshot `62db779f4eb483741937f4a6888bb113f97946dda69d816f7dd889a570043397`,
-the 179,882-case Default and Neon corpus closures pass, the 970-case
-architecture-selector closure passes on 13 selectors, and the 1,091-case
-Filter closure passes on 14 platform/selector lanes. These runs do not close
-the complete support-derived operation × Mode × Architecture denominator.
-Reconcile that denominator with the generated input index, then verify all
-required architecture routes and fallbacks. Native x86/AVX-512F execution,
+changes do not yet have their focused parity and benchmark evidence. Retained
+pre-diff evidence includes 179,882 CPU Default cases in 18 strict passing
+batches on snapshot
+`62db779f4eb483741937f4a6888bb113f97946dda69d816f7dd889a570043397`. The
+previously recorded Neon, 970-case architecture-selector, and 1,091-case
+Filter closures refer to `build/migration-parity` directories that are absent
+now; their receipts are unavailable for reuse and must be rebuilt after source
+closure. None of these results closes the complete support-derived operation ×
+Mode × Architecture denominator. Reconcile that denominator with the generated
+input index, then verify all required architecture routes and fallbacks. Native
+x86/AVX-512F execution,
 Stage 5 source and size review, and the CPU benchmark gate remain pending.
 Public `Image.transform` output, mode/filter/fill semantics,
 callback/fault order, palette/metadata changes, and architecture/fallback
@@ -118,11 +123,12 @@ and performance remain pending.
 
 ## AVX-512F suitability matrix
 
-This source review covers the CPU families with existing x86 AVX/AVX2 paths.
-An AVX-512F row is admitted only when an exact-mode leaf uses AVX-512F
-instructions and preserves the selected operation's arithmetic and storage
-contract. A wider register alone does not qualify when byte packing, mode
-conversion, or hidden `wide` lowering would decide the implementation.
+This source review covers existing x86 SIMD kernel families and direct F-only
+candidates at the operation/mode owner. An AVX-512F row is admitted only when
+an exact-mode leaf uses AVX-512F instructions and preserves the selected
+operation's arithmetic and storage contract. A wider register alone does not
+qualify when byte packing, mode conversion, or hidden `wide` lowering would
+decide the implementation.
 
 | Operation family | Exact AVX-512F strategies | Suitability decision / remaining work |
 | --- | --- | --- |
@@ -132,20 +138,24 @@ conversion, or hidden `wide` lowering would decide the implementation.
 | Reduce | F32, I32, RGBA, RGBa, RGBX, CMYK | Implemented for complete 16-output 2x2 rows; these six selected mode paths passed parity under QEMU fallback. Other modes retain declared lower routes. |
 | Resize | F32, I32, RGBA, RGBa, RGBX, CMYK | Nearest is implemented for unboxed requests. Selected F32 filtered and F32/I32/RGBA/RGBa/RGBX/CMYK nearest cases passed under QEMU fallback. F32 filtered Resize preserves the separate-product prefix and FMA remainder, with Default handling requests that fail the guard. Native-byte filtered Resize remains a benchmark-gated candidate because AVX-512F has no byte gather and mode-specific deinterleave plus source staging may cost more than it saves. |
 | Transpose family | RGBA, RGBa, RGBX, CMYK, I, F; Rotate90, Rotate270, Transpose, Transverse | Implemented with guarded raw-dword gathers. The targeted six-mode block, tail, and fallback slice passed under QEMU fallback. Arbitrary-angle Rotate remains separate; native AVX-512F execution remains unverified. |
-| Filter | F32/I32 Min, Max, Median, Rank; I32 Filter3x3/5x5; RGBA radius-seven GaussianBlur | The selected F32/I32 rank and I32 Filter3x3/5x5 block/fallback cases passed under QEMU fallback. Native-byte extrema/rank remain without AVX-512F strategies because an F-only dword design needs promotion and narrowing. The RGBA radius-seven GaussianBlur strategy is not in the current AVX-512 parity slice; native route proof and latency remain pending. |
+| Filter | F32/I32 Min, Max, Median, Rank; I32 Filter3x3/5x5; RGBA radius-seven GaussianBlur | The selected F32/I32 rank and I32 Filter3x3/5x5 block/fallback cases passed under QEMU fallback. Native-byte extrema/rank use byte-vector min/max, comparisons, and output stores; a direct AVX-512F path is not identified. Any promote-and-compact candidate needs full-call evidence on AVX-512F hardware before admission; AVX-512BW is outside the F-only profile. RGBA radius-seven GaussianBlur remains pending its focused parity slice, native route proof, and latency. |
 | Analysis | I32 GetExtrema | Implemented with signed 16-lane dword min/max, a full-block guard, and scalar tails; below-block, exact-block, and tail cases passed under QEMU fallback. F32 keeps ordered Default comparisons to preserve NaN and signed-zero outcomes; byte extrema need AVX-512BW byte lanes. I32 GetBBox retains its early-exit row scan because a dword mask path has no source-level win across sparse and dense images. |
 | Composite Blend | L, LA, La, RGB, RGBA, RGBa, RGBX, CMYK, HSV, YCbCr | Implemented with 64-byte dword blocks, four byte-lane FMA passes, and scalar tails. |
+| Chops binary operations and Offset | Native byte modes; I;16 aliases | Existing byte arithmetic and offset paths operate on 16-byte/16-word vectors, with byte shuffles, byte/word comparisons, or nibble LUTs. An F-only dword implementation would widen and compact the same 16-byte source block; LUT operations would also need gathers. No current source shows a wider full-call path or measured gain. Keep a mode/operation-specific dword candidate closed unless native AVX-512F full-call evidence supports the added packing cost. |
+| Eval and general byte LUT ImageOps | Exact byte modes admitted by each operation | Eval, Colorize, and generated 8-bit LUT paths use nibble decomposition with `u8x16` shuffles. Those shuffles require byte-lane ISA support outside AVX-512F. A dword-gather replacement adds table gathers and byte compaction without an established full-call gain; Posterize remains a separate direct bit-mask strategy. |
 | Enhance ColorSaturation | LA, RGB, RGBA, RGBX, CMYK | Implemented with sixteen byte-to-dword lanes and the existing float32 FMA formula. L is intentionally excluded because single-band saturation is the identity; an AVX-512 leaf would only allocate and rewrite identical bytes. |
 | Color conversion and Grayscale | Existing RGB/RGBA/CMYK conversion routes | No F-only leaf identified: current paths depend on byte deinterleave, shuffle, and repacking. AVX-512BW/VBMI or a separately measured algorithm would be required. |
 | Color3DLut | RGB, RGBA, CMYK, HSV, LAB, YCbCr | No clear F-only throughput win: table lookup and irregular byte layout dominate the current vector path. |
 | Draw | RGB | Current 24-bit span writer depends on byte-vector layout; an F-only replacement would need lane gathering and scalar repacking. |
 | Enhance Brightness, Contrast, Sharpness | Existing byte modes | Current hot paths use byte shuffles/saturating operations or neighborhood packing. Do not label them AVX-512F without a measured dword-lane design. |
 | Composite AlphaComposite | LA, RGBA | Implemented with packed-dword AVX-512F blocks, scalar tails, exact fixed-point coefficient correction, full-block selection guards, and LA hidden-lane preservation. The six block/tail parity cases passed under QEMU fallback; native AVX-512F execution and latency remain pending. |
-| Composite Merge | LA, RGBA, CMYK | Implemented with sixteen-pixel AVX-512F blocks. RGBA/CMYK widen to dwords and store packed dwords; LA widens and narrows to packed 16-bit pixels. Block, tail, and material cases passed under QEMU fallback. L Merge is a one-band copy; RGB still needs three-byte repacking and remains under review. |
+| Composite Merge | LA, RGBA, CMYK | Implemented with sixteen-pixel AVX-512F blocks. RGBA/CMYK widen to dwords and store packed dwords; LA widens and narrows to packed 16-bit pixels. Block, tail, and material cases passed under QEMU fallback. L Merge is a one-band copy. RGB's exact output is three bytes per pixel, while the existing vector interleave uses byte shuffles and Intel lists `_mm512_shuffle_epi8` under AVX-512BW. Dword expansion followed by 3-byte compaction has no established full-call gain; a candidate remains unadmitted pending native full-call evidence. |
 | Other analysis | RGB GetProjection; GetColors and Histogram | RGB projection reads packed 24-bit samples; no F-only deinterleave path is identified. GetColors and Histogram need mode-specific accumulation/scatter semantics; wider registers alone do not improve their update pattern. |
 | Effects Mandelbrot | L | Current vector path carries eight f64 lanes and scalar active-lane bookkeeping; AVX-512F would not increase its lane count. No wider strategy is justified by source alone. |
+| Effects Spread, Noise, and gradients | Exact owner modes and output identities | Spread preserves process-RNG order while operating on byte layouts; Noise generates rejection-sampled deviations scalarly and applies only a small eight-lane f64 scale/offset; gradient paths fill repeated byte patterns. A wider wrapper does not remove the dominant RNG, byte-layout, or memory-fill work. No direct F-only kernel has a source-level full-call gain case. |
 | Thumbnail | I32 streamed path and nested geometry operations | I32 reuses the exact AVX-512F 2x2 quartet reducer in the streamed source stage when the injected context also supplies AVX-FMA for the unchanged resize ring. Its narrow, exact-block, and tail cases passed under QEMU fallback. Other mode and nested geometry kernels remain under review. |
-| Rotate and Transform | Exact mode-specific filtered paths | No F-only leaf is selected yet. Nearest paths need coordinate gathers plus per-pixel validity and fill handling; filtered paths also need ordered multi-sample accumulation and exact channel packing. A wider gather is suitable only if the complete public call has a measured gain with those semantics intact. |
+| Rotate and Transform | Exact mode-specific filtered paths | No direct F-only leaf is justified by the current source. Nearest and projective paths calculate coordinates and copy/validate each pixel lane by lane; filtered paths also gather sample neighborhoods lane by lane before ordered interpolation. F32 Rotate already uses shared eight-lane f64 interpolation, so wrapping that helper in AVX-512F would not itself establish a wider algorithm or full-call gain. A new gather/packing path remains a candidate only with exact mode semantics and full-call evidence on AVX-512F hardware. |
+| Crop, Geometry, Paste, and Put | Exact-mode copy, fill, mask, and write routes | Crop/Geometry mostly copy or fill native rows. Paste's current vector case performs an interleaved byte/word alpha blend; an F-only replacement would widen and compact the same pixel bytes. Put preserves typed sample and callback ordering, with no current F-only bulk leaf. These paths have no source-level F-only gain case; retain them as future candidates only if a complete public-call workload shows a measurable improvement. |
 
 TODO(`pillow-rs#fvsp`): keep the native AVX-512F parity and latency gate open.
 The 251-case versioned input slice already passed under QEMU fallback, including
@@ -807,6 +817,24 @@ the baseline. Keep `pillow-rs-bad` as reference.
 
 ## Current pending matrix
 
+The run summaries in this section preserve prior history. As of 2026-11-29,
+the only retained result artifact is the pre-diff 179,882-case CPU Default
+corpus at
+`build/migration-parity/cpu-architecture/cpu-full-default-current-develop-20261128/`.
+Its receipts do not verify the current worktree. The referenced Neon,
+architecture-selector, Filter, and F32 resolver/Resize run directories are
+absent; those results are historical descriptions and cannot be reused as
+current evidence. Current PostgreSQL-backed CPU Default batches 01–02 passed
+strict validation for all 20,000 selected IDs, with no failures, not-run cases,
+or infrastructure errors. Batch 01 has 9,385 Pillow comparisons and 615
+recorded-output cases; batch 02 has 8,258 Pillow comparisons and 1,742
+recorded-output cases. Their receipts and summaries are in
+`build/migration-parity/cpu-architecture/cpu-full-default-current-develop-20261129/`.
+The initial no-test-api attempt is excluded; its 35 test-hook cases passed in a
+focused retry after the proper architecture test build. Batches 03–18 remain
+pending. Rebuild the required architecture lanes from their frozen inputs
+after source closure.
+
 The current shared input matrix has 38 unique sizes and 115 deterministic
 size/pattern pairs, using varied, checkerboard, boundary, impulse, and seeded
 noise data where assigned. It covers all 25 exact `Mode` identities only where
@@ -831,15 +859,25 @@ than a CPU kernel architecture cross-product.
 
 The pre-GetData snapshot contained 176,721 parity cases across 4,730 indexed
 parity documents and 103,945 benchmark workloads. The latest GetData matrix
-adds 1,150 target-only cases and 1,150 indexed benchmark workloads. The active
-manifest indexes 5,111 parity documents, 179,883 parity cases, and 107,474
-benchmark workloads (manifest SHA-256
+adds 1,150 target-only cases and 1,150 indexed benchmark workloads. The local
+2026-11-29 Point preflight update adds nine cases to an existing indexed
+document. Its working-tree manifest indexes 5,111 parity documents, 179,892
+parity cases, and 107,474 benchmark workloads (manifest SHA-256
 `bf2734893b35e365054efa90ddf26ec54710e8cd47a70b86b6b7daf5251eb26f`). The
-input lock passes, and all 5,111 document hashes match PostgreSQL input
-snapshot `62db779f4eb483741937f4a6888bb113f97946dda69d816f7dd889a570043397`.
-The single `PIL.GpuBatchExecutor.submit.fault-contract.device-failure-at-admission`
-case is GPU-only, leaving 179,882 cases in the CPU profile; this matches the
-Default and Neon full-corpus selections. The 176,721-case total is historical.
+regenerated working-tree input lock passes. The checked-in corpus remains at
+its prior 179,883-case PostgreSQL snapshot
+`62db779f4eb483741937f4a6888bb113f97946dda69d816f7dd889a570043397`. Local
+document hashes select snapshot
+`402e8fe4679eea37e7cf39ee2e1c84cf8f58ea9769d70c1714a354354041de8c`; its
+full input-only import completed with 179,892 cases across 5,111 documents and
+has a verified complete-import marker. The generator, fixture, and lock edits
+are excluded from this source-only commit. The single
+`PIL.GpuBatchExecutor.submit.fault-contract.device-failure-at-admission` case
+is GPU-only, leaving 179,891 cases in the current CPU profile. The retained
+Default selection is pre-diff and contains 179,882 cases; the new Point cases
+are not yet verified. A historical Neon full-corpus run selected the previous
+denominator, but its receipts are absent and it must be rebuilt. The
+176,721-case total is historical.
 The index includes the regular-polygon mode requirements and 66 F32 rank workflows for
 NaN payloads, mixed signed zero, and vector-compatible infinities over 3×3,
 5×5, 9×9, and 11×11 windows. All 66 passed for each of the nine CPU
@@ -1996,11 +2034,11 @@ matrix; each operation's support view must come from its own declarations.
 
 | Coverage area | Existing evidence | Required for CPU acceptance |
 | --- | --- | --- |
-| Input corpus | The active manifest (`bf2734893b35e365054efa90ddf26ec54710e8cd47a70b86b6b7daf5251eb26f`) indexes 5,111 parity documents, 179,883 cases, and 107,474 benchmark workloads. The input lock passes and all parity document hashes match PostgreSQL snapshot `62db779f4eb483741937f4a6888bb113f97946dda69d816f7dd889a570043397`. Its one GPU-only admission fault case is excluded from CPU, giving 179,882 CPU-profile cases; the Default and Neon full-corpus runs select that exact count. | Keep this corpus and CPU-profile denominator frozen. Map every CPU-applicable case to its operation, mode, architecture strategy, and fallback/rejection receipt; that support-derived matrix is still incomplete. |
-| Recorded differences | The CPU/Default closure reports 179,882 unique verified passes: 178,912 unchanged baseline passes, 17 formerly failing cases replayed successfully, and 953 affected guards passed. CPU/Neon also passed the 179,882-case selection. Thirteen declared selectors passed a separate 970-case architecture closure (12,610 passes). The latest Filter closure adds 1,091 cases × 14 platform/selector lanes (15,274 passes). These closures report zero remaining mismatches in their selected sets; none establishes a complete current operation × Mode × Architecture denominator. | Reconcile the frozen failure and guard IDs with the current manifest, then execute every case required by the support-derived denominator. Preserve comparisons and public fault contracts. Keep image-slash-star encoding work outside pillow-rs. |
-| Mode identity stimulus | Current inputs include all 20 Pillow spellings and five internal high-depth Mode identities. All 231 recorded target outputs passed on the default CPU profile. This does not prove every operation/mode route or any non-default architecture. | Finish the support-derived denominator for every operation and mode, then collect output and exact identity evidence on every CPU Architecture selector. |
+| Input corpus | The local working-tree manifest (`bf2734893b35e365054efa90ddf26ec54710e8cd47a70b86b6b7daf5251eb26f`) indexes 5,111 parity documents, 179,892 cases, and 107,474 benchmark workloads. Its regenerated lock passes. Local PostgreSQL snapshot `402e8fe4679eea37e7cf39ee2e1c84cf8f58ea9769d70c1714a354354041de8c` has a verified full-import marker for 179,892 cases; its one GPU-only admission fault case is excluded from CPU, leaving 179,891 local CPU-profile cases. Generator, fixture, and lock edits are excluded from this source-only commit; the checked-in corpus remains at 179,883 cases. | Map every CPU-applicable case to its operation, mode, architecture strategy, and fallback/rejection receipt; that support-derived matrix is still incomplete. Reuse the frozen selection and record all batch receipts. |
+| Recorded differences | Local PostgreSQL-backed CPU/Default batches 01–02 passed strict validation: 20,000/20,000, zero failures, not-run cases, or infrastructure errors. Batch 01 has 9,385 Pillow comparisons and 615 recorded-output cases; batch 02 has 8,258 Pillow comparisons and 1,742 recorded-output cases. Receipts are in `build/migration-parity/cpu-architecture/cpu-full-default-current-develop-20261129/`. The initial build without `test-api` is excluded; all 35 affected test-hook cases then passed in a focused retry under the corrected extension. The other 16 batches are pending. The pre-diff full-corpus artifact and historical CPU/Neon, architecture-selector, Filter, and F32 resolver/Resize receipts do not verify this source state. None established a complete operation × Mode × Architecture denominator. | Finish the frozen current CPU selection and directly affected fault/strategy guards, then rebuild required architecture evidence from frozen IDs. Retain validated receipts, preserve public comparisons and fault contracts, and keep image-slash-star encoding work outside pillow-rs. |
+| Mode identity stimulus | The input corpus includes all 20 Pillow spellings and five internal high-depth Mode identities. The 231 recorded target outputs are part of the pre-diff Default artifact only; that artifact is not current verification. It does not prove every operation/mode route or any non-default architecture. | Finish the support-derived denominator for every operation and mode, then collect output and exact identity evidence on every required CPU Architecture selector. |
 | Mode strategies | The current corpus includes selected accepted and rejected mode routes, but does not contain one case for every `OperationId` × `Mode` outcome. The full operation/mode support cross-product remains unverified. | For every operation, exercise each exact mode’s declared output or rejection, including metadata, fault order, native CoreOnly outputs, and relevant target-mode transitions. |
-| Architecture strategies | The full 179,882-case corpus is verified on Default and Neon. Focused closures cover 970 cases × 13 selectors, 1,091 Filter cases × 14 platform/selector lanes, and selected F32 Resize/Thumbnail paths. x86 parity ran under QEMU on the ARM host; `wasm_simd128` and AVX-512F lanes explicitly exercised fallback only. | Run the frozen complete CPU selection for every required architecture selector, with actual selected/fallback receipts; run x86 and AVX-512F specializations on matching hardware before claiming native execution. |
+| Architecture strategies | Only the pre-diff Default full-corpus receipts are retained. Historical Neon, architecture-selector, Filter, and F32 resolver/Resize receipts were removed with their artifact directories. The earlier x86 QEMU, `wasm_simd128`, and AVX-512F selector attempts do not establish native execution; rebuild and retain the required route/fallback evidence. | Run the frozen complete CPU selection for every required architecture selector, with actual selected/fallback receipts; run x86 and AVX-512F specializations on matching hardware before claiming native execution. |
 | Edges and composition | The existing corpus contains selected edge, callback, and multi-image cases; it does not prove all operation-specific boundaries or mode relations. | Include relevant empty/small dimensions, complete/partial vector blocks, tails, multi-image mode pairs, lazy/eager paths, and public error ordering for every declared route. |
 
 There is no defensible operation × Mode × Architecture coverage percentage yet.

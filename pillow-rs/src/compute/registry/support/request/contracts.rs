@@ -10,7 +10,7 @@ use crate::raster::Mode;
 
 mod request;
 
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-29; parity=pending; benchmark=pending
 pub(super) fn assess(
     contract: InputContract,
     input: StrategyInputs,
@@ -32,6 +32,7 @@ pub(super) fn assess(
         | InputContract::PosterizeBits
         | InputContract::ByteLutEntries { .. }
         | InputContract::PointI32LutEntries { .. }
+        | InputContract::PointModeOutputLutEntries
         | InputContract::PointFloatLutEntries { .. }
         | InputContract::ReduceFactors { .. }
         | InputContract::Thumbnail

@@ -4,6 +4,8 @@ use super::PaletteKnowledge;
 use crate::pipeline::{ExpandMargins, ResampleFilter, TransposeMethod};
 use crate::raster::Mode;
 
+mod point;
+
 /// Direct or batched Draw request being prepared by the shared family owner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DrawRequestKind {
@@ -91,6 +93,15 @@ pub enum RequestFacts {
     /// Expanded byte lookup table supplied to the exact-mode Eval operation.
     EvalLut {
         /// Number of table entries across all native bands.
+        entries: usize,
+    },
+    /// Explicit-mode Point table shape, checked before source-mode rejection.
+    PointModeOutputLut {
+        /// Exact source identity, including Rust-only modes.
+        source_mode: Mode,
+        /// Requested output identity used to size the public-mode table.
+        target_mode: Mode,
+        /// Number of byte entries supplied by the caller.
         entries: usize,
     },
     /// Floating point LUT supplied to the exact-mode PointFloat operation.
@@ -864,13 +875,6 @@ impl StrategyInputs {
     #[must_use]
     pub const fn with_eval_lut_entries(mut self, entries: usize) -> Self {
         self.request = RequestFacts::EvalLut { entries };
-        self
-    }
-
-    /// Supplies the expanded f64 table length to the exact-mode PointFloat contract.
-    #[must_use]
-    pub const fn with_point_float_lut_entries(mut self, entries: usize) -> Self {
-        self.request = RequestFacts::PointFloatLut { entries };
         self
     }
 

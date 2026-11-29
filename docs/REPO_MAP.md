@@ -7780,6 +7780,8 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |   |   |   |-- contracts/
 |   |   |   |   |   |   |   `-- request.rs
 |   |   |   |   |   |   |-- contracts.rs
+|   |   |   |   |   |   |-- facts/
+|   |   |   |   |   |   |   `-- point.rs
 |   |   |   |   |   |   |-- facts.rs
 |   |   |   |   |   |   |-- guard_assessment.rs
 |   |   |   |   |   |   |-- guards/

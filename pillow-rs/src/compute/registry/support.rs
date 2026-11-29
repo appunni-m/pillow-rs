@@ -417,6 +417,15 @@ impl OperationSupport {
         }
     }
 
+    /// Validates operation-level inputs that precede source-mode dispatch.
+    // VERIFY: source=reviewed@2026-11-29; parity=pending; benchmark=pending
+    pub(crate) fn validate_inputs(&self, input: StrategyInputs) -> Result<(), PilError> {
+        for contract in self.inputs {
+            contract.validate_materialized(input)?;
+        }
+        Ok(())
+    }
+
     /// Binds complete wrapper routes and their direct prepared admissions.
     pub const fn routed(
         operation: OperationId,

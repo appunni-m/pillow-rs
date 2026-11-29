@@ -6,7 +6,7 @@ use super::{
 use crate::error::PilError;
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-29; parity=pending; benchmark=pending
 pub(super) fn assess(
     contract: InputContract,
     input: StrategyInputs,
@@ -29,6 +29,7 @@ pub(super) fn assess(
             | InputContract::PosterizeBits
             | InputContract::ByteLutEntries { .. }
             | InputContract::PointI32LutEntries { .. }
+            | InputContract::PointModeOutputLutEntries
             | InputContract::PointFloatLutEntries { .. }
             | InputContract::ReduceFactors { .. }
             | InputContract::Thumbnail
@@ -67,6 +68,9 @@ pub(super) fn assess(
         InputContract::ByteLutEntries { .. } => assess_byte_lut_request(contract, input.request),
         InputContract::PointI32LutEntries { .. } => {
             assess_point_i32_lut_request(contract, input.request)
+        }
+        InputContract::PointModeOutputLutEntries => {
+            assess_point_mode_output_lut_request(input.request)
         }
         InputContract::PointFloatLutEntries { .. } => {
             assess_point_float_lut_request(contract, input.request)
@@ -310,6 +314,30 @@ fn assess_point_i32_lut_request(
             Err(PilError::ValueError("wrong number of lut entries".into()))
         }
         _ => Err(wrong_request("PointModeOutput")),
+    }
+}
+
+// VERIFY: source=reviewed@2026-11-29; parity=pending; benchmark=pending
+fn assess_point_mode_output_lut_request(
+    request: RequestFacts,
+) -> Result<Option<UnresolvedGuard>, PilError> {
+    let RequestFacts::PointModeOutputLut {
+        source_mode,
+        target_mode,
+        entries,
+    } = request
+    else {
+        return Err(wrong_request("PointModeOutput"));
+    };
+    let expected = if source_mode == Mode::ImageI32 && target_mode == Mode::ImageLuma8 {
+        65_536
+    } else {
+        256 * target_mode.pillow_band_count()
+    };
+    if entries == expected {
+        Ok(None)
+    } else {
+        Err(PilError::ValueError("wrong number of lut entries".into()))
     }
 }
 
