@@ -30,6 +30,14 @@ static POINT_ONE_ARCHITECTURES: [ImplementationSupport; 3] =
         Mode::ImageLuma8,
         CHANNELS as u8,
     );
+const POINT_RGB_INPUTS: &[InputContract] = &[
+    InputContract::ByteLutEntries { channels: 3 },
+    InputContract::ExactNativeBytes {
+        channels: 1,
+        overflow_reason: "Point L-to-RGB dimensions overflowed",
+        mismatch_reason: "Point L-to-RGB source bytes did not match its dimensions",
+    },
+];
 
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Eval,
@@ -46,6 +54,15 @@ pub(crate) const POINT_ONE_SUPPORT: ModeSupport = ModeSupport::cpu(
     OutputModeRule::Fixed(Mode::One),
     INPUTS,
     &POINT_ONE_ARCHITECTURES,
+);
+
+/// Pillow's L-to-RGB Point route applies one independent LUT table per output band.
+pub(crate) const POINT_RGB_SUPPORT: ModeSupport = ModeSupport::cpu(
+    OperationId::PointModeOutput,
+    Mode::ImageLuma8,
+    OutputModeRule::Fixed(Mode::ImageRgb8),
+    POINT_RGB_INPUTS,
+    &[],
 );
 
 pub(crate) const FLOAT_LUT_SUPPORT: ModeSupport = ModeSupport::cpu(
@@ -138,6 +155,30 @@ pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> 
 // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
 pub(crate) fn execute_point_one(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     execute_gray(strategy).map(DynamicImage::One)
+}
+
+// VERIFY: source=reviewed@2026-11-29; parity=pass@cpu-full-default-current-develop-20261129-batch-03-retry-01; benchmark=pending
+pub(crate) fn execute_point_rgb(
+    input: &GrayImage,
+    lut: &[u8],
+    ctx: &ExecutionContext,
+) -> Result<(DynamicImage, StrategySelection), PilError> {
+    let facts = strategy::facts(
+        input.width(),
+        input.height(),
+        input.as_raw().len(),
+        lut.len(),
+    );
+    let selection = strategy::select(POINT_RGB_SUPPORT, facts, ctx)?;
+    let output = match selection.implementation.architecture {
+        Architecture::Default => super::default::point_rgb_impl::execute(input, lut)?,
+        architecture => {
+            return Err(PilError::InternalError(format!(
+                "unexpected {architecture:?} architecture selected for Point L-to-RGB"
+            )));
+        }
+    };
+    Ok((DynamicImage::ImageRgb8(output), selection))
 }
 
 // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending

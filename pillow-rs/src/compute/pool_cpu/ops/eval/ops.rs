@@ -107,6 +107,35 @@ fn classify_point_mode_output(mode: Mode) -> ModeSupport {
 
 const POINT_MODE_OUTPUT_INPUTS: &[InputContract] = &[InputContract::PointModeOutputLutEntries];
 
+struct PointModeOutputRoute {
+    source: Mode,
+    target: Mode,
+    support: ModeSupport,
+}
+
+const POINT_MODE_OUTPUT_ROUTES: &[PointModeOutputRoute] = &[
+    PointModeOutputRoute {
+        source: Mode::ImageLuma8,
+        target: Mode::One,
+        support: super::luma8::ops::POINT_ONE_SUPPORT,
+    },
+    PointModeOutputRoute {
+        source: Mode::ImageLuma8,
+        target: Mode::ImageRgb8,
+        support: super::luma8::ops::POINT_RGB_SUPPORT,
+    },
+    PointModeOutputRoute {
+        source: Mode::ImagePalette8,
+        target: Mode::One,
+        support: super::palette8::ops::POINT_ONE_SUPPORT,
+    },
+    PointModeOutputRoute {
+        source: Mode::ImageI32,
+        target: Mode::ImageLuma8,
+        support: super::i32::ops::SUPPORT,
+    },
+];
+
 /// Source-mode and output-mode contract for Pillow's `L/P -> 1` and `I -> L` routes.
 pub(crate) static POINT_MODE_OUTPUT_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::PointModeOutput,
@@ -114,7 +143,7 @@ pub(crate) static POINT_MODE_OUTPUT_SUPPORT: OperationSupport = OperationSupport
     classify_point_mode_output,
 );
 
-// VERIFY: source=reviewed@2026-11-29; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-29; parity=pass@cpu-full-default-current-develop-20261129-batch-03-retry-01; benchmark=pending
 pub(crate) fn execute_point_mode_output(
     image: &DynamicImage,
     target: Mode,
@@ -131,7 +160,13 @@ pub(crate) fn execute_point_mode_output(
     }
     .with_point_mode_output_lut(source, target, lut.len());
     POINT_MODE_OUTPUT_SUPPORT.validate_inputs(input)?;
-    let support = POINT_MODE_OUTPUT_SUPPORT.for_mode(source);
+    let support = POINT_MODE_OUTPUT_ROUTES
+        .iter()
+        .find(|route| route.source == source && route.target == target)
+        .map_or_else(
+            || POINT_MODE_OUTPUT_SUPPORT.for_mode(source),
+            |route| route.support,
+        );
     match support {
         ModeSupport::Supported {
             output: OutputModeRule::Fixed(expected),
@@ -148,6 +183,9 @@ pub(crate) fn execute_point_mode_output(
             let strategy = super::luma8::ops::prepare_point_one(input, lut, ctx)?;
             let selection = *strategy.selection();
             Ok((super::luma8::ops::execute_point_one(strategy)?, selection))
+        }
+        (DynamicImage::ImageLuma8(input), Mode::ImageLuma8, Mode::ImageRgb8) => {
+            super::luma8::ops::execute_point_rgb(input, lut, ctx)
         }
         (DynamicImage::ImagePalette8(input), Mode::ImagePalette8, Mode::One) => {
             let strategy = super::palette8::ops::prepare_point_one(input, lut, ctx)?;

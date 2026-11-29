@@ -458,11 +458,11 @@ pub fn eval_float_with_execution_context(
 
 /// Applies a byte LUT through Pillow's documented Point output-mode transitions.
 ///
-/// Supported source/target pairs are `L -> 1`, `P -> 1`, and `I -> L`. The I
-/// route consumes exactly 65,536 entries over the signed sample's clamped
-/// lookup domain; the byte routes each consume one 256-entry table for their
-/// single-band target.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+/// Supported source/target pairs include `L -> 1`, `L -> RGB`, `P -> 1`, and
+/// `I -> L`. The I route consumes exactly 65,536 entries over the signed
+/// sample's clamped lookup domain; byte routes consume 256 entries per output
+/// band.
+// VERIFY: source=reviewed@2026-11-29; parity=pass@cpu-full-default-current-develop-20261129-batch-03-retry-01; benchmark=pending
 pub fn eval_point_mode(image: &Image, target: Mode, lut: &[u8]) -> Result<Image, PilError> {
     execute_mode_point(image, target, lut, None)
 }

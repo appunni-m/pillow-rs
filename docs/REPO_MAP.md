@@ -3418,7 +3418,8 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- eval_float_impl.rs
 |   |   |   |       |   |   |   |-- eval_impl.rs
-|   |   |   |       |   |   |   `-- mod.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- point_rgb_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- luma_a8/

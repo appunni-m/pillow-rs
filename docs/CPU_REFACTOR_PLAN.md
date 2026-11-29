@@ -3,8 +3,10 @@
 Status: active. The current source and evidence ledger is in
 [CPU refactor inventory](CPU_REFACTOR_INVENTORY.md). Stage 5 source review
 remains incomplete. The 2026-11-29 Point mode-output support follow-up adds its
-target-sized LUT preflight to the operation declaration; focused fault parity
-remains pending. The exact repository file scanner finds
+target-sized LUT preflight and an explicit native L-to-RGB strategy. The
+isolated L-to-RGB parity case and a 256-sample, three-band Rust-backed smoke
+pass; the remaining Point mode/fault matrix is pending. The exact repository
+file scanner finds
 39 first-party Rust files at or above 800 lines, including eleven under
 `pool_cpu`, and none over 1,000 (the largest is 993 lines); their source and
 size review is tracked by owner in the inventory. Clippy-counted function-body
@@ -831,7 +833,12 @@ recorded-output cases; batch 02 has 8,258 Pillow comparisons and 1,742
 recorded-output cases. Their receipts and summaries are in
 `build/migration-parity/cpu-architecture/cpu-full-default-current-develop-20261129/`.
 The initial no-test-api attempt is excluded; its 35 test-hook cases passed in a
-focused retry after the proper architecture test build. Batches 03–18 remain
+focused retry after the proper architecture test build. Batch 03 executed
+10,000 cases and its report passed strict schema validation: 9,999 passed and
+the sole mismatch was L-to-RGB Point. That case now passes in an isolated
+retry after the native strategy fix; the failed report and retry receipt are
+preserved locally, while the validated retry payload was deleted. Batch 03 is
+not represented by a single all-pass batch receipt. Batches 04–18 remain
 pending. Rebuild the required architecture lanes from their frozen inputs
 after source closure.
 
@@ -2035,7 +2042,7 @@ matrix; each operation's support view must come from its own declarations.
 | Coverage area | Existing evidence | Required for CPU acceptance |
 | --- | --- | --- |
 | Input corpus | The local working-tree manifest (`bf2734893b35e365054efa90ddf26ec54710e8cd47a70b86b6b7daf5251eb26f`) indexes 5,111 parity documents, 179,892 cases, and 107,474 benchmark workloads. Its regenerated lock passes. Local PostgreSQL snapshot `402e8fe4679eea37e7cf39ee2e1c84cf8f58ea9769d70c1714a354354041de8c` has a verified full-import marker for 179,892 cases; its one GPU-only admission fault case is excluded from CPU, leaving 179,891 local CPU-profile cases. Generator, fixture, and lock edits are excluded from this source-only commit; the checked-in corpus remains at 179,883 cases. | Map every CPU-applicable case to its operation, mode, architecture strategy, and fallback/rejection receipt; that support-derived matrix is still incomplete. Reuse the frozen selection and record all batch receipts. |
-| Recorded differences | Local PostgreSQL-backed CPU/Default batches 01–02 passed strict validation: 20,000/20,000, zero failures, not-run cases, or infrastructure errors. Batch 01 has 9,385 Pillow comparisons and 615 recorded-output cases; batch 02 has 8,258 Pillow comparisons and 1,742 recorded-output cases. Receipts are in `build/migration-parity/cpu-architecture/cpu-full-default-current-develop-20261129/`. The initial build without `test-api` is excluded; all 35 affected test-hook cases then passed in a focused retry under the corrected extension. The other 16 batches are pending. The pre-diff full-corpus artifact and historical CPU/Neon, architecture-selector, Filter, and F32 resolver/Resize receipts do not verify this source state. None established a complete operation × Mode × Architecture denominator. | Finish the frozen current CPU selection and directly affected fault/strategy guards, then rebuild required architecture evidence from frozen IDs. Retain validated receipts, preserve public comparisons and fault contracts, and keep image-slash-star encoding work outside pillow-rs. |
+| Recorded differences | Local PostgreSQL-backed CPU/Default batches 01–02 passed strict validation: 20,000/20,000, zero failures, not-run cases, or infrastructure errors. Batch 01 has 9,385 Pillow comparisons and 615 recorded-output cases; batch 02 has 8,258 Pillow comparisons and 1,742 recorded-output cases. Batch 03 passed strict schema validation with 9,999/10,000; its sole L-to-RGB Point mismatch passed 1/1 in an isolated retry after the native strategy fix. A direct Rust-backed smoke also matched all 256 source samples across three independent LUT bands. Receipts are in `build/migration-parity/cpu-architecture/cpu-full-default-current-develop-20261129/`; the retry payload was removed after validation, and the failed batch report remains preserved. The initial build without `test-api` is excluded; all 35 affected test-hook cases then passed in a focused retry under the corrected extension. Batches 04–18 are pending. The pre-diff full-corpus artifact and historical CPU/Neon, architecture-selector, Filter, and F32 resolver/Resize receipts do not verify this source state. None established a complete operation × Mode × Architecture denominator. | Finish the frozen current CPU selection and directly affected fault/strategy guards, then rebuild required architecture evidence from frozen IDs. Retain validated receipts, preserve public comparisons and fault contracts, and keep image-slash-star encoding work outside pillow-rs. |
 | Mode identity stimulus | The input corpus includes all 20 Pillow spellings and five internal high-depth Mode identities. The 231 recorded target outputs are part of the pre-diff Default artifact only; that artifact is not current verification. It does not prove every operation/mode route or any non-default architecture. | Finish the support-derived denominator for every operation and mode, then collect output and exact identity evidence on every required CPU Architecture selector. |
 | Mode strategies | The current corpus includes selected accepted and rejected mode routes, but does not contain one case for every `OperationId` × `Mode` outcome. The full operation/mode support cross-product remains unverified. | For every operation, exercise each exact mode’s declared output or rejection, including metadata, fault order, native CoreOnly outputs, and relevant target-mode transitions. |
 | Architecture strategies | Only the pre-diff Default full-corpus receipts are retained. Historical Neon, architecture-selector, Filter, and F32 resolver/Resize receipts were removed with their artifact directories. The earlier x86 QEMU, `wasm_simd128`, and AVX-512F selector attempts do not establish native execution; rebuild and retain the required route/fallback evidence. | Run the frozen complete CPU selection for every required architecture selector, with actual selected/fallback receipts; run x86 and AVX-512F specializations on matching hardware before claiming native execution. |
