@@ -54,7 +54,7 @@ def convert(image: Image, mode: str) -> Image:
 
 # TODO(pillow-rs#3ptb): verify merge output, ordered faults, and route receipts
 # for supported targets and custom filter callback results.
-# VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 def merge(mode: str, bands):
     """Merge single-band images into a multi-band image."""
     (
@@ -110,6 +110,7 @@ def blend(im1: Image, im2: Image, alpha: float) -> Image:
 # TODO(pillow-rs#3ptb): verify composite output, source/paste callback order,
 # metadata, and route receipts across destination/source/mask mode combinations.
 # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 def composite(image1: Image, image2: Image, mask: Image) -> Image:
     """Composite image1 over image2 using mask."""
     # Pillow composes this from destination copy plus public Paste callbacks.

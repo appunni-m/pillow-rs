@@ -32,7 +32,7 @@ pub(crate) fn extract_band_bytes_guard(input: StrategyInputs, channels: u8) -> G
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn put_data_native_guard(
     input: StrategyInputs,
     channels: u8,
@@ -588,7 +588,7 @@ pub(crate) fn native_crop_border_bytes_guard(
     exact_native_rows_guard(input, channels)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn pixel_span_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     let (x, y) = match input.request {
         RequestFacts::Unspecified => return GuardAssessment::Deferred,

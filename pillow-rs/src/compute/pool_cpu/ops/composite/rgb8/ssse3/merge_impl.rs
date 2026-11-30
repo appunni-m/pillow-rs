@@ -8,6 +8,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 use std::sync::Arc;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 const fn rgb_ssse3_mask(output_chunk: usize, source_channel: usize) -> [u8; 16] {
     let mut mask = [0x80; 16];
     let mut lane = 0;
@@ -44,6 +45,7 @@ const RGB_SSSE3_MASKS: [[[u8; 16]; 3]; 3] = [
     unsafe_code,
     reason = "the SSSE3 architecture strategy and merge guard validate this kernel's preconditions"
 )]
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn merge(
     source: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -83,7 +85,7 @@ pub(crate) fn merge(
 #[allow(unsafe_code)]
 #[inline]
 #[target_feature(enable = "ssse3")]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 unsafe fn interleave_rgb_ssse3(
     red: &[u8],
     green: &[u8],

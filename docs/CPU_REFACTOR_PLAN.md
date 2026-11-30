@@ -2,8 +2,18 @@
 
 Status: active. The current source and evidence ledger is in
 [CPU refactor inventory](CPU_REFACTOR_INVENTORY.md). Stage 5 source review
-remains incomplete. The 2026-11-29 Point mode-output support follow-up adds its
-target-sized LUT preflight and an explicit native L-to-RGB strategy. The
+remains incomplete. The latest source passes traced Merge and CompositeModule
+support through their public adapters, exact-mode owners, architecture guards,
+and kernel leaves, and reviewed ImageOps, Put, Enhance, Analysis, and Filter
+family-entry support and preparation routing. CompositeModule source tracing is complete; its public
+parity, fault, fallback, and latency evidence remains open. ImageOps mode
+helpers/kernels, Put mode leaves, Enhance mode kernels, Analysis mode reducers,
+and Filter mode owners remain under source
+review. The serial CPU batch executor is also source-reviewed; its
+selection/telemetry outcomes and runtime behavior remain unverified. The
+2026-11-29 Point mode-output
+support follow-up adds its target-sized LUT preflight and an explicit native
+L-to-RGB strategy. The
 isolated L-to-RGB parity case and a 256-sample, three-band Rust-backed smoke
 pass; the remaining Point mode/fault matrix is pending. A read-only physical
 line scan using the repository scanner's workspace roots and exclusions finds
@@ -12,7 +22,7 @@ under `pool_cpu`, and none over 1,000 (the largest is 998 lines); the current
 file review set is listed in the inventory. Clippy-counted function-body
 limits remain unverified. The current source pass moved Merge preparation into
 its operation helper and split the architecture-policy and conversion-contract
-dispatch functions; the Composite family entry is 977 lines. These source
+dispatch functions; the Composite family entry is 979 lines. These source
 changes do not yet have their focused parity and benchmark evidence. Retained
 pre-diff evidence includes 179,882 CPU Default cases in 18 strict passing
 batches on snapshot
@@ -65,8 +75,8 @@ changes are deferred from this checkpoint to keep generated data out of the
 push. The existing input index therefore does not contain these cases, and
 they have not been run. Both evidence markers are pending until those cases
 and affected mode/architecture lanes pass after Stage 5 source review. This
-does not close Composite source review, the CPU performance gate, or the full
-frozen CPU matrix.
+does not close CompositeModule source review, the CPU performance gate, or the
+full frozen CPU matrix.
 
 2026-11-28 Filter architecture parity closure: the complete frozen 1,091-case
 Filter selection passed on 14 platform/selector lanes (15,274 passes total,

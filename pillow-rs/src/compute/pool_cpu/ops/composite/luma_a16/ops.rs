@@ -9,6 +9,7 @@ pub(crate) const MODE: Mode = Mode::ImageLumaA16;
 // NO_PILLOW_SUPPORT: CompositeModule is an internal native high-depth extension.
 super::super::helpers::declare_composite_module_support!(ImageLumaA16, core_only);
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn composite(
     source: &DynamicImage,
     destination: &DynamicImage,

@@ -25,6 +25,7 @@ pub(crate) fn image_from_python(value: &Bound<'_, PyAny>) -> Option<RsImage> {
 /// responsibilities here. The core owns invalid-item errors and merge
 /// mode/arity validation through
 /// `image_merge_inputs`.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn merge_inputs_from_python(
     values: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<pillow_rs::MergeInput>> {

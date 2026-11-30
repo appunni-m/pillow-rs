@@ -6,6 +6,7 @@ use crate::raster::{
     DynamicImage, ImageBuffer, Luma, LumaA, Mode, Rgb, Rgb32FImage, Rgba, Rgba32FImage,
 };
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(super) fn u16_image(
     width: u32,
     height: u32,
@@ -46,6 +47,7 @@ pub(super) fn u16_image(
     }
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(super) fn f32_image(
     width: u32,
     height: u32,
@@ -72,6 +74,7 @@ pub(super) fn f32_image(
     }
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn invalid_shape(mode: &'static str) -> PilError {
     PilError::InternalError(format!("Composite output shape mismatch for {mode}"))
 }

@@ -16,7 +16,7 @@ use core::arch::x86_64 as arch;
 
 const PIXELS_PER_BLOCK: usize = 16;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn interleave_four(
     first: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -73,7 +73,7 @@ pub(crate) fn interleave_four(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn interleave_two(
     first: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -124,7 +124,7 @@ pub(crate) fn interleave_two(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn interleave_four_block(
     red: *const u8,
@@ -149,7 +149,7 @@ unsafe fn interleave_four_block(
 /// # Safety
 /// Both sources must provide 16 readable bytes and output must provide 32
 /// writable bytes. The caller must establish AVX-512F support.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn interleave_two_block(luma: *const u8, alpha: *const u8, output: *mut u8) {
     let luma = unsafe { arch::_mm512_cvtepu8_epi32(arch::_mm_loadu_si128(luma.cast())) };

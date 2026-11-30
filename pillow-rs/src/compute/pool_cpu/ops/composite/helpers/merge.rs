@@ -105,7 +105,7 @@ fn interleave_two(bands: &[&[u8]], output: &mut [u8]) {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn interleave_three<const LAB_CHROMA: bool>(bands: &[&[u8]], output: &mut [u8]) {
     for (index, pixel) in output.chunks_exact_mut(3).enumerate() {
         pixel[0] = bands[0][index];
@@ -123,7 +123,7 @@ fn interleave_three<const LAB_CHROMA: bool>(bands: &[&[u8]], output: &mut [u8]) 
 }
 
 /// Retains zero-filled physical padding written by Pillow's band interleave.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn preserve_merged_padding(
     output: &mut DynamicImage,
     mode: Mode,

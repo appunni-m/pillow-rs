@@ -26,6 +26,7 @@ pub(crate) struct BatchInput<'a, P: Pixel<Subpixel = u8>> {
     pub(crate) ops: &'a [PipelineOp],
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn write_native_bytes(
     samples: &mut [u8],
     pixel_index: usize,
@@ -56,7 +57,7 @@ pub(crate) fn write_native_luma16(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn facts<P: Pixel<Subpixel = u8>>(
     image: &ImageBuffer<P, Vec<u8>>,
     write: PixelWrite,
@@ -73,7 +74,7 @@ pub(crate) fn facts<P: Pixel<Subpixel = u8>>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn batch_facts<P: Pixel<Subpixel = u8>>(
     image: &ImageBuffer<P, Vec<u8>>,
     ops: &[PipelineOp],
@@ -90,7 +91,7 @@ pub(crate) fn batch_facts<P: Pixel<Subpixel = u8>>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 /// Only the RGBA specialization needs this inspection; serial preparation does not scan.
 #[cfg(any(
     all(
@@ -125,6 +126,7 @@ pub(crate) fn rgba_run_facts(
     }
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn write<P: Pixel<Subpixel = u8>>(
     input: PixelInput<'_, P>,
@@ -137,7 +139,7 @@ pub(crate) fn write<P: Pixel<Subpixel = u8>>(
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn write_with_hidden_lanes<P, F>(
     input: PixelInput<'_, P>,
     pixel: P,
@@ -173,7 +175,7 @@ where
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 /// Attach the mode-owned physical lanes after an architecture kernel rebuilt the logical buffer.
 pub(crate) fn preserve_hidden_lanes_after_write<P, F>(
     source: &ImageBuffer<P, Vec<u8>>,
@@ -207,7 +209,7 @@ where
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn write_batch<P: Pixel<Subpixel = u8>>(
     input: BatchInput<'_, P>,
@@ -227,7 +229,7 @@ pub(crate) fn write_batch<P: Pixel<Subpixel = u8>>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn write_batch_with_hidden_lanes<P, F, G>(
     input: BatchInput<'_, P>,
     mut pixel_from_color: F,
@@ -273,6 +275,7 @@ where
     Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn pixel_index(width: u32, x: u32, y: u32) -> Result<usize, PilError> {
     usize::try_from(y)
         .ok()

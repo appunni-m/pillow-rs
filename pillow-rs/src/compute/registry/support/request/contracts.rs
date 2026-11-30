@@ -135,7 +135,7 @@ fn assess_conversion_targets(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_composite_inputs(
     contract: InputContract,
     input: StrategyInputs,
@@ -217,7 +217,7 @@ fn assess_blend_inputs(
     Ok(None)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_merge_band_layout(
     contract: InputContract,
     input: StrategyInputs,

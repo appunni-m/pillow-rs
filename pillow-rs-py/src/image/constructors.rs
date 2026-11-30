@@ -5,6 +5,7 @@ use pyo3::{pyfunction, wrap_pyfunction};
 // --- Image module functions ---
 
 #[pyfunction]
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn image_merge(mode: &str, bands: &Bound<'_, PyAny>) -> PyResult<PyImage> {
     let mode = pillow_rs::Mode::from_pillow_name(mode)
         .ok_or_else(|| map_error(pillow_rs::PilError::KeyError(mode.to_owned())))?;
@@ -14,6 +15,7 @@ fn image_merge(mode: &str, bands: &Bound<'_, PyAny>) -> PyResult<PyImage> {
 }
 
 #[pyfunction]
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn image_merge_callback_contract(
     mode: &str,
 ) -> PyResult<(usize, Option<String>, String, String, String)> {
@@ -46,7 +48,7 @@ fn image_blend(
     Ok(PyImage { inner: rs })
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[pyfunction]
 #[pyo3(signature = (image1, image2, mask, execution_context=None))]
 fn image_composite(

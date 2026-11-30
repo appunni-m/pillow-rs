@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 const MODE: Mode = Mode::ImageRgb8;
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn merge(
     source: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -28,6 +28,7 @@ pub(crate) fn merge(
     )
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn interleave_byte_bands(
     source: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -56,6 +57,7 @@ fn interleave_byte_bands(
     Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn interleave_rgb_luma_bands(red: &[u8], green: &[u8], blue: &[u8]) -> Result<Vec<u8>, PilError> {
     if red.len() != green.len() || red.len() != blue.len() {
         return Err(PilError::InternalError(

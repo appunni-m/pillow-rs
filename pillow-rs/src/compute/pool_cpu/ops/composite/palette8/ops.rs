@@ -9,6 +9,7 @@ pub(crate) const MODE: Mode = Mode::ImagePalette8;
 
 super::super::helpers::declare_composite_module_support!(ImagePalette8, vector(1));
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn merge(
     source: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -18,6 +19,7 @@ pub(crate) fn merge(
     super::default::operations::merge(source, remaining)
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn composite(
     source: &DynamicImage,
     destination: &DynamicImage,

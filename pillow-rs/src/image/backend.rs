@@ -88,7 +88,7 @@ impl Image {
         *materialized = materialization_cache();
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn inject_op_execution_context_recursive(
         operation: &mut PipelineOp,
         context: crate::compute::ExecutionContext,
@@ -207,7 +207,7 @@ impl Image {
         *materialized = materialization_cache();
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn lock_op_backend_recursive(op: &mut PipelineOp, b: crate::compute::Backend) {
         match op {
             PipelineOp::Add { other, .. }

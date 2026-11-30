@@ -146,7 +146,7 @@ fn clipped_paste_size(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn merge_rgb_interleave_guard(input: StrategyInputs) -> GuardAssessment {
     let RequestFacts::MergeBands {
         target_mode: Mode::ImageRgb8,
@@ -181,7 +181,7 @@ pub(crate) fn merge_rgb_interleave_guard(input: StrategyInputs) -> GuardAssessme
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn merge_native_interleave_guard(
     input: StrategyInputs,
     target_mode: Mode,
@@ -225,7 +225,7 @@ pub(crate) fn merge_native_interleave_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn merge_avx512f_interleave_guard(
     input: StrategyInputs,
     target_mode: Mode,
@@ -302,7 +302,7 @@ pub(crate) fn blend_native_avx512f_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn composite_native_byte_vector_guard(
     input: StrategyInputs,
     mode: Mode,
@@ -361,7 +361,7 @@ pub(crate) fn composite_native_byte_vector_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn composite_l_mask_neon_guard(
     input: StrategyInputs,
     mode: Mode,

@@ -8,6 +8,7 @@ use crate::raster::DynamicImage;
 pub(crate) type Input = crate::raster::RgbaImage;
 pub(crate) type Kernel<'a> = DataInput<'a, crate::raster::Rgba<u8>>;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn prepare<'a>(input: &'a Input, data: &'a [u8], payload: PayloadLayout) -> Kernel<'a> {
     DataInput {
@@ -17,7 +18,7 @@ pub(crate) fn prepare<'a>(input: &'a Input, data: &'a [u8], payload: PayloadLayo
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     let image = input.image;
@@ -40,6 +41,7 @@ pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     }
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn execute_value_at(
     image: &mut Input,
     pixel_index: usize,

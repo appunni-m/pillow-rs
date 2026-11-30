@@ -24,6 +24,7 @@ pub(crate) const COMPOSITE_SSE2: &[Architecture] = &[Architecture::Sse2];
 pub(crate) const COMPOSITE_NEON: &[Architecture] = &[Architecture::Neon];
 pub(crate) const COMPOSITE_WASM_SIMD128: &[Architecture] = &[Architecture::WasmSimd128];
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 macro_rules! declare_composite_module_support {
     ($mode:ident, vector($channels:literal)) => {
         pub(crate) const COMPOSITE_MODULE_MODE_SUPPORT: crate::compute::registry::support::ModeSupport =
@@ -157,6 +158,7 @@ macro_rules! declare_composite_module_support {
 pub(crate) use declare_composite_module_support;
 
 /// Validates Composite's eager wrapper size check from its declared contract.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn validate_composite_wrapper_dimensions(
     source_size: (u32, u32),
     mask_size: (u32, u32),
@@ -173,6 +175,7 @@ pub(crate) fn validate_composite_wrapper_dimensions(
 }
 
 /// Selects luma or alpha mask samples from Composite's declared mode sets.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn composite_wrapper_mask_alpha(mask_mode: Mode) -> Result<bool, PilError> {
     let InputContract::CompositeInputs {
         luma_masks,

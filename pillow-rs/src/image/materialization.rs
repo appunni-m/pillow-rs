@@ -122,7 +122,7 @@ impl Image {
     /// Check whether an op can run on indexed P/PA samples without expanding
     /// them to RGB. The mode strategy owns P filter normalization; PA filters
     /// operate on their native index and alpha lanes.
-    // VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn is_palette_safe_op(op: &PipelineOp) -> bool {
         if Self::palette_preserves_raw_samples(op) {
             return true;

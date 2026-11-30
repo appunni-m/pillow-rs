@@ -15,29 +15,29 @@ later entry.
 | `pillow-rs/src/compute/registry/support/request/guards/core.rs` | 991 | pending |
 | `pillow-rs/src/compute/registry/support/request/facts.rs` | 986 | pending |
 | `pillow-rs/src/pipeline.rs` | 982 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/composite/ops.rs` | 977 | Blend reviewed 2026-11-30; CompositeModule/Merge mode leaves remain open |
+| `pillow-rs/src/compute/pool_cpu/ops/composite/ops.rs` | 979 | Composite-family source reviewed 2026-11-30; function-size and parity remain pending |
 | `pillow-rs/src/raster/buffer.rs` | 970 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/put/ops.rs` | 966 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/put/ops.rs` | 966 | Family-entry support, F32 leaves, and shared Put helpers reviewed 2026-11-30; other mode leaves and function-size proof remain pending |
 | `pillow-rs/src/lib.rs` | 950 | pending |
 | `pillow-rs/src/raster/dynamic.rs` | 941 | pending |
 | `pillow-rs/src/draw/text.rs` | 933 | pending |
 | `pillow-rs-js/src/image_io.rs` | 933 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 930 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 930 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 930 | Family-entry support and preparation routing reviewed 2026-11-30; mode helpers and function-size proof remain pending |
+| `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 930 | Family-entry support and prepared mode routing reviewed 2026-11-30; mode kernels and function-size proof remain pending |
 | `pillow-rs/src/compute/registry/support/request.rs` | 927 | pending |
 | `pillow-rs/src/ops/paste/operations.rs` | 912 | pending |
-| `pillow-rs/src/compute/pool_cpu/batch_execution.rs` | 905 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/filter/ops.rs` | 899 | pending |
+| `pillow-rs/src/compute/pool_cpu/batch_execution.rs` | 905 | Serial batch orchestration source reviewed 2026-11-30; function-size and runtime evidence remain pending |
+| `pillow-rs/src/compute/pool_cpu/ops/filter/ops.rs` | 899 | Family support and prepared dispatch reviewed 2026-11-30; mode owners and function-size proof remain pending |
 | `pillow-rs/src/draw/mod.rs` | 897 | pending |
 | `pillow-rs/src/ops/transform/public.rs` | 889 | pending |
 | `pillow-rs/src/font/mod.rs` | 877 | pending |
 | `pillow-rs/src/image/construction.rs` | 873 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 870 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 870 | Family-level mode aggregation and prepared projection dispatch reviewed 2026-11-30; exact-mode owners and function-size proof remain pending |
 | `pillow-rs/src/image/metadata.rs` | 864 | pending |
 | `pillow-rs/src/ops/imageops/geometry.rs` | 857 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/transpose/helpers/strategy.rs` | 855 | pending |
 | `pillow-rs-py/src/inputs/ops.rs` | 855 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/strategy.rs` | 849 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/strategy.rs` | 849 | Shared ImageOps selection and strategy macros reviewed 2026-11-30; mode kernels and function-size proof remain pending |
 | `pillow-rs/src/ops/convert/input.rs` | 848 | pending |
 | `pillow-rs-py/src/draw.rs` | 839 | pending |
 | `pillow-rs/src/ops/convert/transparency.rs` | 831 | pending |
@@ -52,17 +52,128 @@ later entry.
 | `pillow-rs-py/src/font.rs` | 804 | pending |
 | `pillow-rs/src/compute/telemetry.rs` | 803 | pending |
 
-2026-11-30 Composite entry and AlphaComposite source pass: reviewed the full
-`pool_cpu/ops/composite/ops.rs` mode/support/preparation routing, the shared
-CompositeModule support and byte execution adapters, and the LA/RGBA
-AlphaComposite mode strategies with their Default, vector, and AVX-512F leaves.
-The selected architecture reaches its declared kernel; LA hidden color lanes
-are preserved after the visible sample operation. A source scan found no
-raster-to-raster conversion calls in active `pool_cpu/ops/composite`. This
-closes only those source paths: CompositeModule and Merge mode kernels,
-Clippy-counted function sizes, and all parity/fault/fallback and benchmark
-evidence remain pending. No build, formatter, checkstyle, lint, test, parity,
-benchmark, or coverage command ran.
+2026-11-30 CompositeModule source pass: traced the Rust wrapper and thin Python
+copy-plus-Paste route, all 25 exact-mode declarations and entries, support
+assessment, prepared context selection, input materialization order, per-mode
+dispatch, and architecture guards. Pillow byte modes use exact-mode byte
+adapters; the five internal high-depth modes use native typed u16/f32 kernels.
+Vector entries delegate to the corresponding Paste mode kernel using the
+CompositeModule selection, and the shared plan preserves compact-carrier hidden
+lanes. Output identity follows the destination mode and its palette metadata.
+This closes the source trace for CompositeModule, AlphaComposite, Blend, and
+Merge; it does not establish public pixel/fault parity, selected/fallback
+receipts, target-feature reachability, function-body limits, or latency. The
+source-review markers on traced CompositeModule functions were refreshed. No
+build, formatter, checkstyle, lint, test, parity, benchmark, or coverage command
+ran.
+
+2026-11-30 ImageOps family-entry source pass: reviewed the 25-mode entry
+classifiers, shared rejection contracts, typed operation support declarations,
+and preparation routing in `pool_cpu/ops/imageops/ops.rs`. The entry maps
+Autocontrast to L/P/RGB, Equalize to L/RGB/P, CropBorder and Expand to their
+exact-mode owners, Invert to its declared byte modes with separate rejections
+for high-depth layouts, Posterize/Solarize to L/RGB/P, Colorize to L with RGB
+output, and Quantize to its fixed-P output contract. Preparation retains the
+materialized mode and injected context before selecting the exact owner. This
+pass covers only family-level declarations and orchestration; wrapper route
+classifiers, per-mode helpers, algorithms, fault callbacks, and architecture
+leaves remain under source review. No build, formatter, checkstyle, lint, test,
+parity, benchmark, or coverage command ran.
+
+2026-11-30 shared ImageOps strategy source pass: traced support selection from
+materialized `DynamicImage` facts, exact injected CPU architecture selection,
+Expand's prepared Default/vector branch, and generated per-mode Invert routes.
+The common native-byte point declaration includes SSE2/NEON/Wasm; Posterize
+adds AVX-512F. Quantize declares no architecture kernels and its adapter accepts
+only Default. The Invert macros preserve the selected strategy through prepared
+execution and route empty/native-prefix/native-full results through the shared
+hidden-lane handling. This pass covers strategy construction and dispatch only;
+the underlying mode owners, point/expand kernels, palette algorithms, and
+callback/fault outcomes remain open. No build, formatter, checkstyle, lint,
+test, parity, benchmark, or coverage command ran.
+
+2026-11-30 Put family-entry source pass: traced the exhaustive 25-mode
+ExtractBand/PutData maps, the 20-mode alpha-write map and five declared alpha
+rejections, and the 16-mode PutPixel map with its nine write rejections. The
+entry points bind operation support to the prepared mode owner, preserve the
+injected context, and validate exact mode/operation/Default selection for
+serial ImagingCore writes. ExtractBand's optional direct-output cases remain
+mode-specific and return `None` for the caller's ordinary prepared fallback.
+CoreOnly u16/f32 bulk writes dispatch through typed native helpers. This pass
+covers the family-level support and dispatch file only; mode leaves, wrapper
+callback order, mutation-on-error behavior, output/palette contracts, and
+function-size limits remain open. No build, formatter, checkstyle, lint, test,
+parity, benchmark, or coverage command ran.
+
+2026-11-30 Enhance family-entry source pass: reviewed support and prepared
+dispatch for Brightness, Contrast, ColorSaturation, and Sharpness. The entry
+declares 22 Brightness and 22 Sharpness identities, nine native Contrast modes
+plus mode-specific conversion rejections, and six prepared native
+ColorSaturation modes with explicit composed/rejected wrapper routes for the
+other identities. Prepared execution retains the exact mode strategy and
+injected context; hidden physical-lane updates are delegated to operation
+helpers after execution. This pass covers the family entry only; mode-owned
+support declarations, arithmetic, filter kernels, wrapper callback ordering,
+and fallback evidence remain under source review. No build, formatter,
+checkstyle, lint, test, parity, benchmark, or coverage command ran.
+
+2026-11-30 Analysis family-entry source pass: reviewed exact-mode aggregation
+for GetPixel, GetPixelRGBA, GetExtrema, GetExtremaBytes, Histogram, Entropy,
+GetColors, Stat, Split, GetChannel, GetData, GetDataBand, GetDataBandInto,
+GetBBox, and GetProjection. The support layer gives Histogram its luma-mask
+contract and I/F extrema input, composes Entropy/Stat and band operations from
+declared child identities, and routes every public raster identity through its
+mode owner. GetProjection checks the prepared mode tag before using RGB/CMYK
+architecture leaves or direct LAB/typed/native sample scans. This pass covers
+family-level declarations and dispatch only; per-mode reducers, public
+argument/fault order, output shapes, and callback routes remain open. Existing
+parity receipts were not rerun. No build, formatter, checkstyle, lint, test,
+parity, benchmark, or coverage command ran.
+
+2026-11-30 Filter family-entry source pass: traced the operation-to-mode
+support map and prepared dispatch for Filter3x3/5x5, GaussianBlur, BoxBlur,
+BoxBlurXY, UnsharpMask, Median/Max/Min/RankFilter, ImagingCore palette rank,
+and ModeFilter. ModeFilter selects one of fourteen exact byte-mode strategies;
+UnsharpMask prepares its native blend and nested GaussianBlur with the same
+context. Prepared filter execution routes non-Default blur requests through
+the declared mode-specific architecture adapter, while other requests dispatch
+to their exact mode owner. F32 rank preparation supplies the comparison-order
+fact only when a non-Default vector window is eligible. This pass covers the
+family entry and selection logic only; per-mode algorithms/guards, host
+callbacks and error order, and runtime receipts remain open. No build,
+formatter, checkstyle, lint, test, parity, benchmark, or coverage command ran.
+
+2026-11-30 Merge support-to-kernel source pass: traced the public Rust and
+thin Python `Image.merge` paths through mode/arity contracts, lazy band
+metadata, injected-context selection, prepared execution, exact-mode dispatch,
+architecture adapters, and scalar/vector leaves. `MERGE_SUPPORT` declares 20
+supported output identities: single-band `1`, `L`, `P`, `I`, `F`, and the four
+`I;16` variants; two-band `LA`, `La`, and `PA`; three-band `RGB`, `YCbCr`,
+`LAB`, and `HSV`; and four-band `RGBA`, `RGBa`, `RGBX`, and `CMYK`. The five
+CoreOnly multiband identities are rejected at the support boundary. Single
+bands require their exact target mode. Multiband output accepts a first band
+in `1`, `L`, or `P`, then requires each later band to be `L` and match band
+zero's dimensions; the requested output mode remains the result identity.
+Python checks count, later-band mode, and size before loading bands in order;
+the core validates the same typed inputs before building the lazy operation.
+Preparation selects from the support declaration using the injected context
+before materializing remaining bands.
+
+Default leaves clone identity layouts, use per-mode two/three/four-channel
+interleaves, and preserve compact-carrier hidden lanes as zero. LAB adds 128
+to its two chroma bands. RGB Default uses a mode-checked 64-pixel chunk pack
+loop for `1`/`L`/`P` plus two `L` bands, with the shared interleave fallback.
+The strategy table declares AVX-512F/SSE2/NEON/Wasm routes for LA, RGBA, and
+CMYK; RGB declares guarded SSSE3/NEON kernels with same-architecture wide
+fallbacks, plus SSE2 and Wasm wide adapters.
+AVX-512F handles complete 16-pixel blocks and scalar tails. The RGB SSSE3 and
+NEON kernels use their exact 16-pixel guards and scalar tails. The Merge
+support, preparation, mode-owner, architecture-adapter, guard, and kernel
+functions now carry source-review markers. This closes the Merge source trace
+only; public fault outcomes, target-feature reachability, parity receipts,
+function-body limits, and latency remain open. Existing TODOs for invalid
+first-band/high-depth fault outcomes and short RGB selection receipts remain
+open. No new runtime evidence was collected in this source-only pass.
 
 2026-11-30 Blend support-to-kernel source review: the complete Blend source
 mode table admits only same-band Pillow byte modes, the exact-mode adapters
@@ -149,6 +260,37 @@ algorithm or established full-call gain for a wrapper-only route. Keep a
 gather/packing implementation as a measurement-gated candidate requiring exact
 mode semantics and native AVX-512F evidence. Source review only; no build,
 formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+2026-11-30 F32 Put mode/strategy source pass (`pillow-rs#3ptb`): traced the
+exact `ImageF32` support declaration through Default/SSE2/NEON/Wasm PutData
+and PutPixel adapters. PutData admits vector native-copy only for four-byte
+payload layouts; one-, two-, and three-byte layouts take Default's explicit
+output-mode conversion. Both Default and architecture leaves preserve the
+four-byte raw carrier for RGBA and Raw4 payloads. PutPixel writes the native
+four bytes, while batch writes remain Default-only. The shared architecture
+adapters call the same 128-bit byte-copy or masked-store helper after exact
+context selection. This is limited to the F32 Put strategy; the other 24 mode
+owners, callback/error order, parity, route receipts, and latency remain open.
+No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+2026-11-30 shared PutData helper source pass (`pillow-rs#3ptb`): traced the
+payload-layout/output table, checked native byte-prefix sizing, native versus
+converted carrier construction, and hidden-lane restoration for complete and
+partial prefixes. The linked strategy macro selects from exact payload facts
+and injected architecture; the native-copy guard checks exact storage shape
+and declared payload membership. This closes shared helper source review only;
+per-mode owner contracts, mutation-on-error order, parity, receipt coverage, and
+latency remain pending. No build, formatter, checkstyle, lint, test, parity,
+benchmark, or coverage ran.
+
+2026-11-30 shared PutPixel helper source pass (`pillow-rs#3ptb`): read the
+native byte and typed-u16 writes, exact request facts, clone-once ordered
+Default batches, compact-lane update paths, and checked pixel indexing. The
+vector single-pixel path bounds its 16-byte masked store around the validated
+pixel span; the vector batch helper is specialized for the four-byte RGBA run.
+This closes helper source tracing, not per-mode admissions, wrapper mutation
+order, outputs, route receipts, or latency. No build, formatter, checkstyle,
+lint, test, parity, benchmark, or coverage ran.
 
 2026-11-29 AVX-512F Chops/Eval/LUT suitability review (`pillow-rs#fvsp`):
 Chops byte arithmetic and Offset use 16-byte/16-word vector blocks with byte
@@ -22084,4 +22226,16 @@ interleave work, LA requires narrowing to two-byte pixels, and RGB requires
 three-byte packing, so those modes remain explicit suitability-review items.
 Inputs have not been generated. Source review only; selected/fallback receipts,
 exact Pillow output, native AVX-512 builds, and latency remain pending. No build,
+formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+2026-11-30 serial CPU batch-execution source review (`pillow-rs#3ptb`): read
+the full `pool_cpu/batch_execution.rs` orchestration path and its prepared
+operation selection recording. Traced sequential execution, context validation,
+mode-scoped palette inputs, owned Invert and Chops Add/Sub routes, Draw and
+other fused runs, transpose cancellation, point-LUT identity output, and
+per-operation selection/path/resource telemetry. All 23 function definitions
+carry a source-review marker. This is a source pass only: operation outputs,
+error order, telemetry receipts, fallback selection, physical target
+reachability, and latency remain unverified. The raw-byte in-place Invert
+follow-on lane behavior remains tracked under `pillow-rs#3ptb`. No build,
 formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.

@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 const MODE: Mode = Mode::ImageI16N;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn merge(
     source: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -19,6 +20,7 @@ pub(crate) fn merge(
     Ok(source.clone())
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn composite(
     source: &DynamicImage,
     destination: &DynamicImage,

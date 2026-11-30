@@ -8,6 +8,7 @@ const MODE: Mode = Mode::ImageRgba32F;
 
 // NO_PILLOW_SUPPORT: native f32 RGBA Composite for an internal raster mode.
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn composite(
     source: &DynamicImage,
     destination: &DynamicImage,

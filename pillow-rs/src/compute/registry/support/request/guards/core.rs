@@ -953,7 +953,7 @@ pub(crate) fn transform_i16_affine_guard(
     checked_native_bytes_guard(input, 2)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn native_bytes_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     let expected = (input.width as usize)
         .checked_mul(input.height as usize)
@@ -961,7 +961,7 @@ pub(crate) fn native_bytes_guard(input: StrategyInputs, channels: u8) -> GuardAs
     exact_byte_layout(input.byte_len, expected)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn checked_native_bytes_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     let expected = crate::checked_dims::CheckedDims::new(input.width, input.height, channels)
         .ok()
@@ -980,7 +980,7 @@ pub(crate) fn get_extrema_i32_avx512f_guard(input: StrategyInputs) -> GuardAsses
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn exact_byte_layout(byte_len: Option<usize>, expected: Option<usize>) -> GuardAssessment {
     match (expected, byte_len) {
         (None, _) => GuardAssessment::Ineligible,

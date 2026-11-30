@@ -140,6 +140,7 @@ pub struct MergeCallbackContract {
     pub size_rejection: &'static str,
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn merge_layout_contract(mode: Mode) -> Result<MergeLayoutContract, PilError> {
     let mode_support = OperationId::Merge.support().for_mode(mode);
     mode_support.validate_mode()?;
@@ -176,6 +177,7 @@ fn merge_layout_contract(mode: Mode) -> Result<MergeLayoutContract, PilError> {
 /// Python adapters use this to preserve `Image.merge`'s observable order while
 /// keeping all mode and arity rules in the core support contract.
 #[doc(hidden)]
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub fn merge_callback_contract(mode: Mode) -> Result<MergeCallbackContract, PilError> {
     let (
         expected_band_count,
@@ -199,6 +201,7 @@ pub fn merge_callback_contract(mode: Mode) -> Result<MergeCallbackContract, PilE
     })
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn validate_merge_shape(mode: Mode, band_count: usize) -> Result<(), PilError> {
     let (expected, _, count_rejection, _, _, _) = merge_layout_contract(mode)?;
     if band_count != expected {
@@ -207,6 +210,7 @@ fn validate_merge_shape(mode: Mode, band_count: usize) -> Result<(), PilError> {
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn validate_merge_bands(mode: Mode, bands: &[Image]) -> Result<(), PilError> {
     let (_, mode_rule, _, first_mode_rejection, mode_rejection, size_rejection) =
         merge_layout_contract(mode)?;
@@ -261,6 +265,7 @@ pub enum MergeInput {
 ///
 /// Returns [`PilError::ValueError`] when `mode` is unsupported or `bands` has
 /// the wrong length.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub fn merge(mode: Mode, bands: &[Image]) -> Result<Image, PilError> {
     validate_merge_shape(mode, bands.len())?;
     validate_merge_bands(mode, bands)?;
@@ -281,6 +286,7 @@ pub fn merge(mode: Mode, bands: &[Image]) -> Result<Image, PilError> {
 /// type name. They must not decide whether a missing item means a mode error,
 /// an arity error, or an invalid band. Preserve that ordering here and let the
 /// existing mode/arity validation remain the single source of truth.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub fn merge_inputs(mode: Mode, bands: &[MergeInput]) -> Result<Image, PilError> {
     validate_merge_shape(mode, bands.len())?;
     let mut images = Vec::with_capacity(bands.len());
@@ -364,7 +370,7 @@ pub fn blend(image1: &Image, image2: &Image, alpha: f64) -> Result<Image, PilErr
 ///
 /// Returns [`PilError::ValueError`] when `image1` and `mask` dimensions differ,
 /// or another [`PilError`] when size lookup fails.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub fn composite(image1: &Image, image2: &Image, mask: &Image) -> Result<Image, PilError> {
     let (_, context) = image2.cpu_arch_execution_route_advisory();
     composite_with_execution_context(image1, image2, mask, context)
@@ -373,7 +379,7 @@ pub fn composite(image1: &Image, image2: &Image, mask: &Image) -> Result<Image, 
 /// Composites with the context selected by the public caller.
 // TODO(pillow-rs#3ptb): verify CompositeModule pixels, palette metadata,
 // context propagation, and fault/route receipts across the CPU matrix.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub fn composite_with_execution_context(
     image1: &Image,
     image2: &Image,

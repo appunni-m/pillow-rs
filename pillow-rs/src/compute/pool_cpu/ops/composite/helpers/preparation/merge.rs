@@ -9,7 +9,7 @@ use crate::image::Image;
 use crate::pipeline::PipelineOp;
 use crate::raster::{DynamicImage, Mode};
 
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) struct PreparedMerge<'a> {
     source: &'a DynamicImage,
     remaining: Vec<Arc<DynamicImage>>,
@@ -18,12 +18,12 @@ pub(crate) struct PreparedMerge<'a> {
 }
 
 impl PreparedMerge<'_> {
-    // VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         super::super::super::ops::execute_merge_mode(
             self.mode,
@@ -34,7 +34,7 @@ impl PreparedMerge<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn prepare_merge<'a>(
     input: OperationInputs<'a>,
     target: Mode,
@@ -59,7 +59,7 @@ fn prepare_merge<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn prepare_merge_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

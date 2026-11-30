@@ -131,7 +131,7 @@ pub(crate) fn native_f32_components<const CHANNELS: usize>(
 // TODO(pillow-rs#3ptb): verify callback-visible partial writes and faults,
 // compact hidden lanes, and selected/fallback receipts for all 20 modes in
 // frozen CPU parity; retain the immediate write-before-next-coercion order.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn write_plain_bytes(
     samples: &mut [u8],
     pixel_index: usize,

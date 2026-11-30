@@ -9,6 +9,7 @@ pub(crate) const MODE: Mode = Mode::ImageRgbx8;
 
 super::super::helpers::declare_composite_module_support!(ImageRgbx8, vector(4));
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn merge(
     source: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -28,6 +29,7 @@ pub(crate) fn blend(
     super::super::helpers::blend::execute_selected(source, other, MODE, 4, alpha, selection)
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn composite(
     source: &DynamicImage,
     destination: &DynamicImage,

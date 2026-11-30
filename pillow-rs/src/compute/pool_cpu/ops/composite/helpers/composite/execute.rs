@@ -59,7 +59,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn unbound(mode: Mode, selection: &StrategySelection) -> PilError {
     PilError::InternalError(format!(
         "unbound {:?} Composite strategy for mode {mode:?}",
@@ -67,7 +67,7 @@ fn unbound(mode: Mode, selection: &StrategySelection) -> PilError {
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &DynamicImage,
     destination: &DynamicImage,

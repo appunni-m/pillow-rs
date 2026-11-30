@@ -10,7 +10,7 @@ use crate::image::Image;
 use crate::raster::{DynamicImage, Mode};
 use std::sync::Arc;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) const fn crop_border_serial_support(
     mode: Mode,
     inputs: &'static [InputContract],
@@ -18,7 +18,7 @@ pub(crate) const fn crop_border_serial_support(
     ModeSupport::serial(OperationId::CropBorder, mode, inputs)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn selected_quantize_architecture(
     selection: &StrategySelection,
     mode: Mode,
@@ -46,7 +46,7 @@ macro_rules! declare_quantize_native_mode {
             method: u32,
             selection: &$crate::compute::registry::support::StrategySelection,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
             let architecture = super::super::helpers::strategy::selected_quantize_architecture(
                 selection,
                 $crate::raster::Mode::$mode,
@@ -77,7 +77,7 @@ macro_rules! declare_quantize_native_default {
             kmeans: u32,
             method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_interleaved::<
                 $component,
                 $channels,
@@ -93,7 +93,7 @@ macro_rules! declare_quantize_native_default {
             _kmeans: u32,
             _method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_rgba_interleaved::<
                 $component,
                 $channels,
@@ -109,7 +109,7 @@ macro_rules! declare_quantize_native_default {
             _kmeans: u32,
             _method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_premultiplied_luma_alpha(
                 samples, width, height, colors,
             )
@@ -124,7 +124,7 @@ macro_rules! declare_quantize_native_default {
             _kmeans: u32,
             _method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_premultiplied_rgba(
                 samples, width, height, colors,
             )
@@ -138,7 +138,7 @@ macro_rules! declare_quantize_native_default {
             height: u32,
             colors: usize,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_palette_alpha(
                 samples, palette, width, height, colors,
             )
@@ -153,7 +153,7 @@ macro_rules! declare_quantize_native_default {
             kmeans: u32,
             method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_clipped_luma16(
                 samples, width, height, colors, kmeans, method,
             )
@@ -168,7 +168,7 @@ macro_rules! declare_quantize_native_default {
             kmeans: u32,
             method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_i32_scalar(
                 samples, width, height, colors, kmeans, method,
             )
@@ -183,7 +183,7 @@ macro_rules! declare_quantize_native_default {
             kmeans: u32,
             method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_f32_scalar(
                 samples, width, height, colors, kmeans, method,
             )
@@ -194,6 +194,7 @@ macro_rules! declare_quantize_native_default {
 pub(crate) use declare_quantize_native_default;
 pub(crate) use declare_quantize_native_mode;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn imageops_mask_facts(
     mask: Option<&Arc<Image>>,
 ) -> Result<Option<SecondaryInputFacts>, PilError> {
@@ -213,7 +214,7 @@ pub(crate) fn imageops_mask_facts(
     }))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) const fn native_byte_point_architectures(
     operation: OperationId,
     mode: Mode,
@@ -226,7 +227,7 @@ pub(crate) const fn native_byte_point_architectures(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) const fn posterize_architectures(
     operation: OperationId,
     mode: Mode,
@@ -272,7 +273,7 @@ pub(crate) const fn posterize_architectures(
     ]
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) const fn cpu_architectures_for(
     operation: OperationId,
     mode: Mode,
@@ -369,6 +370,7 @@ macro_rules! declare_expand_byte_mode {
             fill: (u8, u8, u8, u8),
         }
 
+        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(
             input: &'a super::Input,
             border: crate::pipeline::ExpandMargins,
@@ -413,6 +415,7 @@ macro_rules! declare_expand_byte_mode {
             }
         }
 
+        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
         pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
             let Strategy { prepared, input, border, fill } = strategy;
             let output = match prepared.implementation {
@@ -445,6 +448,7 @@ macro_rules! declare_expand_byte_mode {
 
 pub(crate) use declare_expand_byte_mode;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) const fn unsupported_mode_reason(mode: Mode) -> &'static str {
     match mode {
         Mode::One => "not supported for mode 1",
@@ -473,6 +477,7 @@ pub(crate) const fn unsupported_mode_reason(mode: Mode) -> &'static str {
     }
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn select_mode(
     support: ModeSupport,
     image: &DynamicImage,
@@ -496,7 +501,7 @@ pub(crate) fn select_mode(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn select_expand(
     support: ModeSupport,
     input: StrategyInputs,
@@ -511,7 +516,7 @@ pub(crate) fn select_expand(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn select_invert_strategy(
     support: crate::compute::registry::support::ModeSupport,
     width: u32,
@@ -540,7 +545,7 @@ pub(crate) fn select_invert_strategy(
 
 macro_rules! declare_invert_mode {
     ($mode:ident, $input:ty, $implementation:path, $bytes_per_pixel:expr, $core_only_reason:expr $(,)?) => {
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
         pub(crate) const SUPPORT: crate::compute::registry::support::ModeSupport =
             match $core_only_reason {
                 Some(reason) => crate::compute::registry::support::ModeSupport::cpu_core_only(
@@ -579,7 +584,7 @@ macro_rules! declare_invert_mode {
                 ArchitectureStrategy<'a>,
             >;
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(
             input: &'a $input,
             ctx: &crate::compute::ExecutionContext,
@@ -597,7 +602,7 @@ macro_rules! declare_invert_mode {
             ))
         }
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
         pub(crate) fn execute(
             strategy: Strategy<'_>,
         ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
@@ -613,7 +618,7 @@ macro_rules! declare_invert_native_mode {
         declare_invert_native_mode!($mode, $input, $channels, $bytes_per_pixel, None);
     };
     ($mode:ident, $input:ty, $channels:expr, $bytes_per_pixel:expr, $core_only_reason:expr $(,)?) => {
-        // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
         const ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 4] = [
             crate::compute::registry::support::ImplementationSupport::cpu(
                 crate::compute::registry::support::OperationId::Invert,
@@ -660,7 +665,7 @@ macro_rules! declare_invert_native_mode {
             ),
         ];
 
-        // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
         // NO_PILLOW_SUPPORT: `Some(reason)` declares the exact mode's native Invert extension.
         pub(crate) const SUPPORT: crate::compute::registry::support::ModeSupport =
             match $core_only_reason {
@@ -706,7 +711,7 @@ macro_rules! declare_invert_native_mode {
             >,
         }
 
-        // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(
             input: &'a $input,
             ctx: &crate::compute::ExecutionContext,
@@ -737,14 +742,14 @@ macro_rules! declare_invert_native_mode {
         }
 
         impl Strategy<'_> {
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
             pub(crate) fn selection(
                 &self,
             ) -> &crate::compute::registry::support::StrategySelection {
                 self.prepared.selection()
             }
 
-            // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
             pub(crate) fn execute(
                 self,
             ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
@@ -765,7 +770,7 @@ macro_rules! declare_invert_native_mode {
             }
         }
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
         pub(crate) fn execute(
             strategy: Strategy<'_>,
         ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
@@ -776,7 +781,7 @@ macro_rules! declare_invert_native_mode {
 
 macro_rules! declare_invert_architecture_with_kernel {
     ($mode:ident, $carrier_mode:ident, $input:ty, $channels:expr, $invert_alpha:expr, $kernel:path, $path:literal) => {
-        // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
         pub(crate) fn execute(
             input: &$input,
         ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {

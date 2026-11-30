@@ -5,6 +5,7 @@ use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(super) fn execute_u16(
     source: &DynamicImage,
     destination: &DynamicImage,
@@ -96,6 +97,7 @@ fn blend_u16_samples<const CHANNELS: usize>(
     }
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(super) fn execute_f32(
     source: &DynamicImage,
     destination: &DynamicImage,
@@ -138,6 +140,7 @@ pub(super) fn execute_f32(
     )
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn blend_f32_samples(
     source: &[u8],
     destination: &mut [u8],
@@ -166,10 +169,12 @@ fn blend_f32_samples(
     }
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn read_u16(bytes: &[u8], index: usize) -> u16 {
     u16::from_ne_bytes([bytes[index], bytes[index + 1]])
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn read_f32(bytes: &[u8], index: usize) -> f32 {
     f32::from_ne_bytes([
         bytes[index],

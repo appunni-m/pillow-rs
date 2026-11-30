@@ -13,10 +13,12 @@ pub(super) struct Samples<'a> {
 }
 
 impl Samples<'_> {
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(super) fn len(self) -> usize {
         self.bytes.len() / self.channels
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[inline]
     pub(super) fn get(self, pixel: usize) -> u8 {
         let value = self.bytes[pixel * self.channels + self.sample];
@@ -28,6 +30,7 @@ impl Samples<'_> {
     }
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(super) fn samples(mask: &DynamicImage, mask_alpha: bool) -> Result<Samples<'_>, PilError> {
     let (channels, sample, binary) = match (mask.mode(), mask_alpha) {
         (Mode::One, false) => (1usize, 0usize, true),
