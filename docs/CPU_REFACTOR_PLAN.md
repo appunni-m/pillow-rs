@@ -5,14 +5,14 @@ Status: active. The current source and evidence ledger is in
 remains incomplete. The 2026-11-29 Point mode-output support follow-up adds its
 target-sized LUT preflight and an explicit native L-to-RGB strategy. The
 isolated L-to-RGB parity case and a 256-sample, three-band Rust-backed smoke
-pass; the remaining Point mode/fault matrix is pending. The exact repository
-file scanner finds
-39 first-party Rust files at or above 800 lines, including eleven under
-`pool_cpu`, and none over 1,000 (the largest is 993 lines); their source and
-size review is tracked by owner in the inventory. Clippy-counted function-body
+pass; the remaining Point mode/fault matrix is pending. A read-only physical
+line scan using the repository scanner's workspace roots and exclusions finds
+40 maintained first-party Rust files at or above 800 lines, including twelve
+under `pool_cpu`, and none over 1,000 (the largest is 998 lines); the current
+file review set is listed in the inventory. Clippy-counted function-body
 limits remain unverified. The current source pass moved Merge preparation into
 its operation helper and split the architecture-policy and conversion-contract
-dispatch functions; the Composite family entry is now 979 lines. These source
+dispatch functions; the Composite family entry is 977 lines. These source
 changes do not yet have their focused parity and benchmark evidence. Retained
 pre-diff evidence includes 179,882 CPU Default cases in 18 strict passing
 batches on snapshot
@@ -39,6 +39,34 @@ public result directly; internal implementation details do not define parity.
 The Transform public-call source pass also found and corrected dropped
 temporary P palettes from tuple fill colors when no nonempty source palette is
 present; source/fill palette metadata parity remains pending.
+
+2026-11-30 Blend endpoint checkpoint (prior revision): the Default byte helper
+copied exact f64 alpha endpoints. The seven-case CPU parity slice (L/RGB/LAB
+Blend endpoints and public RGB Brightness at factor 1.0) passed. Two focused
+benchmark runs show the Brightness pipeline phase at 13.7–14.1 μs median versus
+8.2–8.9 μs for Pillow; the earlier Rust median was 49.6 μs. This is a
+substantial Rust improvement, but the operation phase still misses the
+no-slower-than-Pillow target. The whole-workflow medians were faster, but the
+target means were dominated by high variance.
+
+2026-11-30 Blend endpoint narrowing correction: source review found that Pillow
+narrowed `alpha` to C `float` before endpoint checks, while the prior Rust
+helper compared the original `f64` and skipped the raw second-input copy when
+LAB mode identities differed. It also remapped LAB lanes before interpolation,
+although `ImagingBlend` blends the compatible internal byte lanes directly.
+The helper now narrows once, copies the raw second-input bytes at either
+narrowed endpoint, and uses raw byte arithmetic for interior alpha; the public
+result mode remains the first input's mode. The prior same-mode endpoint parity
+slice does not verify this changed function, and the Brightness benchmark does
+not cover module Blend's cross-mode routes. Focused same-mode and compatible
+cross-mode cases for f64 values that narrow to zero or one, plus LAB Contrast
+cases, still need to be added to the frozen inputs. Their generator and corpus
+changes are deferred from this checkpoint to keep generated data out of the
+push. The existing input index therefore does not contain these cases, and
+they have not been run. Both evidence markers are pending until those cases
+and affected mode/architecture lanes pass after Stage 5 source review. This
+does not close Composite source review, the CPU performance gate, or the full
+frozen CPU matrix.
 
 2026-11-28 Filter architecture parity closure: the complete frozen 1,091-case
 Filter selection passed on 14 platform/selector lanes (15,274 passes total,

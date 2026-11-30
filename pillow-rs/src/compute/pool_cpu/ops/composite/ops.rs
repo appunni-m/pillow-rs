@@ -362,7 +362,7 @@ const BLEND_RGBA: &[Mode] = &[
 ];
 const BLEND_WRONG_MODES: &[Mode] = &[Mode::One, Mode::ImagePalette8, Mode::ImagePaletteAlpha8];
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 const fn blend_input_contract(modes: &'static [Mode]) -> InputContract {
     InputContract::BlendInputs {
         compatible_modes: modes,
@@ -454,7 +454,7 @@ static BLEND_RGB_PREMULTIPLIED_ARCHITECTURES: [ImplementationSupport; 3] =
 static BLEND_RGBX_ARCHITECTURES: [ImplementationSupport; 3] =
     blend_vector_architectures(Mode::ImageRgbx8, 4, BLEND_RGBA_VECTOR_MODES);
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn blend_support(mode: Mode) -> ModeSupport {
     let (inputs, architectures) = match mode {
         Mode::ImageLuma8 => (BLEND_LUMA_INPUT, &BLEND_L_ARCHITECTURES[..]),
@@ -494,6 +494,8 @@ fn blend_support(mode: Mode) -> ModeSupport {
             };
         }
     };
+    // Pillow wraps ImagingBlend with im1._new(...): alpha=1 copies im2's
+    // bytes but the public result keeps im1's Mode.
     ModeSupport::cpu(
         OperationId::BlendModule,
         mode,
@@ -566,7 +568,7 @@ pub(crate) fn prepare_blend_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_blend_module)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn execute_blend_mode(
     mode: Mode,
     source: &DynamicImage,

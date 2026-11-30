@@ -17,6 +17,7 @@ pub(crate) mod avx_fma;
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 pub(crate) mod neon;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &DynamicImage,
     other: &DynamicImage,
@@ -35,19 +36,11 @@ pub(crate) fn execute(
     {
         return Err(PilError::ValueError("images do not match".into()));
     }
-    blend_bytes(
-        width,
-        height,
-        mode,
-        alpha,
-        source_bytes,
-        other_bytes,
-        mode == Mode::ImageLab8,
-        other.mode() == Mode::ImageLab8,
-    )
+    blend_bytes(width, height, mode, alpha, source_bytes, other_bytes)
 }
 
 /// Blend the base and input LAB rasters through the portable byte strategy.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn execute_lab_samples(
     base: &RgbImage,
     source: &RgbImage,
@@ -76,8 +69,6 @@ pub(crate) fn execute_lab_samples(
         alpha,
         base.as_raw(),
         source.as_raw(),
-        true,
-        true,
     )?;
     let dimensions = (base.width() as usize, base.height() as usize);
     let lanes = blend_hidden_lanes(
@@ -97,6 +88,7 @@ pub(crate) fn execute_lab_samples(
     Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn attach_hidden_lanes(
     source: &DynamicImage,
     other: &DynamicImage,
@@ -123,6 +115,7 @@ fn attach_hidden_lanes(
 }
 
 /// Mirrors the physical-row blend for bytes omitted from a compact carrier.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn blend_hidden_lanes(
     mode: Mode,
     left: Option<&HiddenPixelLanes>,
@@ -189,7 +182,9 @@ fn blend_hidden_lanes(
     .ok_or_else(|| PilError::InternalError("Blend physical lane extents did not match".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pass@migration-parity-3315c6b0a6514ab1991e3451cdc723fb; benchmark=pass@migration-benchmark-9da9660848874aaa978a226efba1904d
+// TODO(pillow-rs#3ptb): freeze and run generated cases for narrowed endpoints,
+// cross-mode LAB raw-byte blending, and LAB Contrast.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn blend_bytes(
     width: u32,
     height: u32,
@@ -197,24 +192,20 @@ fn blend_bytes(
     alpha: f64,
     source_bytes: &[u8],
     other_bytes: &[u8],
-    first_lab: bool,
-    second_lab: bool,
 ) -> Result<DynamicImage, PilError> {
+    // Pillow's binding narrows alpha to C float before its endpoint checks.
+    let alpha = alpha as f32;
     // Pillow's Blend endpoints are exact input copies. Avoid a floating-point
     // operation for every byte when the caller selects either endpoint.
     let output = if alpha == 0.0 {
         source_bytes.to_vec()
-    } else if alpha == 1.0 && first_lab == second_lab {
+    } else if alpha == 1.0 {
         other_bytes.to_vec()
     } else {
-        let alpha = alpha as f32;
         source_bytes
             .iter()
             .zip(other_bytes)
-            .enumerate()
-            .map(|(index, (&left, &right))| {
-                blend_sample(left, right, index, first_lab, second_lab, alpha)
-            })
+            .map(|(&left, &right)| blend_raw_sample(left, right, alpha))
             .collect()
     };
     crate::compute::pool_cpu::ops::composite::helpers::native_bytes::construct(
@@ -222,21 +213,7 @@ fn blend_bytes(
     )
 }
 
-#[inline]
-fn blend_sample(
-    left: u8,
-    right: u8,
-    index: usize,
-    first_lab: bool,
-    second_lab: bool,
-    alpha: f32,
-) -> u8 {
-    let bias = if index % 3 == 0 { 0 } else { 128 };
-    let left = left ^ if first_lab { bias } else { 0 };
-    let right = right ^ if second_lab { bias } else { 0 };
-    blend_raw_sample(left, right, alpha) ^ if first_lab { bias } else { 0 }
-}
-
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[inline]
 pub(super) fn blend_raw_sample(left: u8, right: u8, alpha: f32) -> u8 {
     alpha
@@ -382,7 +359,7 @@ where
     )
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn execute_selected(
     source: &DynamicImage,
     other: &DynamicImage,
@@ -417,7 +394,7 @@ pub(crate) fn execute_selected(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64"))]
 fn vector_mode(mode: Mode) -> bool {
     matches!(

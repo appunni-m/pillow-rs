@@ -1,5 +1,96 @@
 # CPU refactor source and evidence inventory
 
+2026-11-30 maintained large-file review set: a read-only physical line count
+using the same three package roots and excluded path components as
+`scripts/check_rust_file_sizes.py` finds 40 maintained Rust files at or above
+800 lines. Twelve are under `pool_cpu`; all are below 1,000 lines, with
+`pillow-rs/src/image/pipeline_ops.rs` largest at 998. These counts establish
+the source-review set only; no Clippy-counted function-body proof was run.
+Every row remains pending a full source review unless marked otherwise in a
+later entry.
+
+| Maintained source | Lines | Review |
+| --- | ---: | --- |
+| `pillow-rs/src/image/pipeline_ops.rs` | 998 | pending |
+| `pillow-rs/src/compute/registry/support/request/guards/core.rs` | 991 | pending |
+| `pillow-rs/src/compute/registry/support/request/facts.rs` | 986 | pending |
+| `pillow-rs/src/pipeline.rs` | 982 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/composite/ops.rs` | 977 | Blend reviewed 2026-11-30; CompositeModule/Merge mode leaves remain open |
+| `pillow-rs/src/raster/buffer.rs` | 970 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/put/ops.rs` | 966 | pending |
+| `pillow-rs/src/lib.rs` | 950 | pending |
+| `pillow-rs/src/raster/dynamic.rs` | 941 | pending |
+| `pillow-rs/src/draw/text.rs` | 933 | pending |
+| `pillow-rs-js/src/image_io.rs` | 933 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 930 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 930 | pending |
+| `pillow-rs/src/compute/registry/support/request.rs` | 927 | pending |
+| `pillow-rs/src/ops/paste/operations.rs` | 912 | pending |
+| `pillow-rs/src/compute/pool_cpu/batch_execution.rs` | 905 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/filter/ops.rs` | 899 | pending |
+| `pillow-rs/src/draw/mod.rs` | 897 | pending |
+| `pillow-rs/src/ops/transform/public.rs` | 889 | pending |
+| `pillow-rs/src/font/mod.rs` | 877 | pending |
+| `pillow-rs/src/image/construction.rs` | 873 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 870 | pending |
+| `pillow-rs/src/image/metadata.rs` | 864 | pending |
+| `pillow-rs/src/ops/imageops/geometry.rs` | 857 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/transpose/helpers/strategy.rs` | 855 | pending |
+| `pillow-rs-py/src/inputs/ops.rs` | 855 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/strategy.rs` | 849 | pending |
+| `pillow-rs/src/ops/convert/input.rs` | 848 | pending |
+| `pillow-rs-py/src/draw.rs` | 839 | pending |
+| `pillow-rs/src/ops/convert/transparency.rs` | 831 | pending |
+| `pillow-rs/src/compute/registry/support/request/contracts.rs` | 830 | pending |
+| `pillow-rs/src/image/backend.rs` | 825 | pending |
+| `pillow-rs/src/font/public_api.rs` | 824 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/transform/helpers/scalar.rs` | 823 | pending |
+| `pillow-rs/src/ops/param_filters.rs` | 822 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/histogram.rs` | 815 | pending |
+| `pillow-rs/src/compute/pool_gpu/operation_admission.rs` | 812 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/resize/helpers/byte_samples.rs` | 806 | pending |
+| `pillow-rs-py/src/font.rs` | 804 | pending |
+| `pillow-rs/src/compute/telemetry.rs` | 803 | pending |
+
+2026-11-30 Composite entry and AlphaComposite source pass: reviewed the full
+`pool_cpu/ops/composite/ops.rs` mode/support/preparation routing, the shared
+CompositeModule support and byte execution adapters, and the LA/RGBA
+AlphaComposite mode strategies with their Default, vector, and AVX-512F leaves.
+The selected architecture reaches its declared kernel; LA hidden color lanes
+are preserved after the visible sample operation. A source scan found no
+raster-to-raster conversion calls in active `pool_cpu/ops/composite`. This
+closes only those source paths: CompositeModule and Merge mode kernels,
+Clippy-counted function sizes, and all parity/fault/fallback and benchmark
+evidence remain pending. No build, formatter, checkstyle, lint, test, parity,
+benchmark, or coverage command ran.
+
+2026-11-30 Blend support-to-kernel source review: the complete Blend source
+mode table admits only same-band Pillow byte modes, the exact-mode adapters
+retain the prepared architecture selection, and Default, AVX-512F, AVX/FMA,
+and NEON leaves blend the admitted stored-byte streams and preserve the first
+operand's output identity. The Default helper now matches Pillow's f32 endpoint
+and raw-byte contract, including compatible cross-mode inputs. This closes the
+Blend source trace only; it does not verify target-feature reachability,
+function-body limits, operation error order, pixels, hidden lanes,
+selection/fallback receipts, or latency. Focused Blend parity and performance
+evidence remain pending; no validation command ran. This supersedes the older
+historical BlendModule note below that described LAB bias handling.
+
+2026-11-30 Blend endpoint source correction: Pillow's Python binding narrows
+`alpha` to C `float` before calling `ImagingBlend`; the C endpoint copies the
+second operand's raw bytes, and the Python `_new` boundary retains the first
+operand's public mode. The Default helper now checks the narrowed value and
+uses raw stored-byte blending for all compatible LAB and non-LAB inputs, with
+the direct second-byte copy at either narrowed endpoint. This source correction
+invalidates the prior helper VERIFY receipt; the earlier same-mode endpoint
+slice does not exercise narrowed near-endpoints, cross-mode LAB endpoints, or
+interior LAB blending. Same-mode and compatible cross-mode narrowed-endpoint
+cases plus LAB Contrast cases still need to be added to the frozen inputs. The
+generator and corpus changes are deferred from this checkpoint to keep
+generated data out of the push. The current index lacks these cases, so focused
+parity and benchmark evidence remain pending. No validation command ran after
+this correction.
+
 2026-11-29 parity artifact inventory: the retained pre-diff CPU Default corpus
 is at
 `build/migration-parity/cpu-architecture/cpu-full-default-current-develop-20261128/`.
