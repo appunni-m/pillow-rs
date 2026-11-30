@@ -635,7 +635,7 @@ pub(crate) static SOLARIZE_SUPPORT: OperationSupport =
 
 macro_rules! declare_colorize_modes {
     ($($mode:ident),+ $(,)?) => {
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
         fn classify_colorize_mode(mode: Mode) -> ModeSupport {
             match mode {
                 Mode::ImageLuma8 => super::luma8::ops::COLORIZE_SUPPORT,
@@ -645,7 +645,7 @@ macro_rules! declare_colorize_modes {
     };
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rejected_colorize_mode(mode: Mode) -> ModeSupport {
     ModeSupport::Rejected {
         mode,
@@ -682,6 +682,10 @@ declare_colorize_modes! {
 }
 
 /// Pillow's exact `L` source mode and fixed-RGB output contract for Colorize.
+// TODO(pillow-rs#3ptb): the archived direct Rust Colorize operation accepted
+// non-L DynamicImage inputs via to_luma8; restore any retained modes with
+// native per-mode sampling, without staging a converted image.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) static COLORIZE_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::Colorize, &[], classify_colorize_mode)
         .with_rejected_output(OutputModeRule::Fixed(Mode::ImageRgb8));
@@ -689,6 +693,7 @@ pub(crate) static COLORIZE_SUPPORT: OperationSupport =
 /// Public ImageOps wrapper contract: L converts to RGB before the shared LUT.
 // TODO(pillow-rs#3ptb): freeze subclass `convert()` results that return P or
 // unsupported modes, including the post-conversion error and selection receipt.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) static IMAGEOPS_COLORIZE_SUPPORT: OperationSupport = OperationSupport::routed(
     OperationId::ImageOpsColorize,
     &[],
@@ -699,6 +704,7 @@ pub(crate) static IMAGEOPS_COLORIZE_SUPPORT: OperationSupport = OperationSupport
 /// Support for Colorize's `_lut` stage after public Convert returns.
 // TODO(pillow-rs#3ptb): verify mode overrides, output metadata, and selected
 // or fallback Eval receipts after public Convert and Point callbacks.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) static IMAGEOPS_COLORIZE_LUT_SUPPORT: OperationSupport = OperationSupport::routed(
     OperationId::ImageOpsColorizeLut,
     &[],
@@ -706,7 +712,7 @@ pub(crate) static IMAGEOPS_COLORIZE_LUT_SUPPORT: OperationSupport = OperationSup
     IMAGEOPS_COLORIZE_LUT_CHILDREN,
 );
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn prepare_colorize<'a>(
     image: &'a DynamicImage,
     black: &(u8, u8, u8),
@@ -728,7 +734,7 @@ fn prepare_colorize<'a>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn prepare_colorize_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

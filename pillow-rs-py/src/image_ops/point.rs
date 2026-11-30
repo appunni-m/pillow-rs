@@ -37,25 +37,25 @@ impl<'py> pillow_rs::ImageOpsLutCallbacks for PythonImageOpsCallbacks<'py> {
     type Output = Bound<'py, PyAny>;
     type Error = ImageOpsCallbackError;
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn image_mode_is_palette(&mut self, image: &Self::Image) -> Result<bool, Self::Error> {
         let mode = image.getattr("mode")?;
         imageops_mode_equals(self.py, &mode, "P").map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn image_mode_is_luma_or_rgb(&mut self, image: &Self::Image) -> Result<bool, Self::Error> {
         let mode = image.getattr("mode")?;
         imageops_mode_is_luma_or_rgb(self.py, &mode).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn image_mode_is_rgb(&mut self, image: &Self::Image) -> Result<bool, Self::Error> {
         let mode = image.getattr("mode")?;
         imageops_mode_equals(self.py, &mode, "RGB").map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn unsupported_mode_error(&mut self, image: &Self::Image) -> Result<Self::Error, Self::Error> {
         let mode = image.getattr("mode")?;
         Ok(ImageOpsCallbackError::Python(
@@ -63,7 +63,7 @@ impl<'py> pillow_rs::ImageOpsLutCallbacks for PythonImageOpsCallbacks<'py> {
         ))
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn lut_length(&mut self, lut: &Self::Lut) -> Result<usize, Self::Error> {
         imageops_global_or_builtin(self.py, "len")?
             .call1((lut,))?
@@ -71,13 +71,13 @@ impl<'py> pillow_rs::ImageOpsLutCallbacks for PythonImageOpsCallbacks<'py> {
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn repeat_lut(&mut self, lut: Self::Lut) -> Result<Self::Lut, Self::Error> {
         let doubled = lut.add(&lut)?;
         doubled.add(&lut).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn point(&mut self, image: &Self::Image, lut: Self::Lut) -> Result<Self::Output, Self::Error> {
         image.call_method1("point", (lut,)).map_err(Into::into)
     }

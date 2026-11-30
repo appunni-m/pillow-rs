@@ -174,6 +174,7 @@ static COLORIZE_ARCHITECTURES: [ImplementationSupport; 3] =
         Mode::ImageLuma8,
         1,
     );
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) const COLORIZE_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Colorize,
     Mode::ImageLuma8,
@@ -195,6 +196,7 @@ pub(crate) struct PreparedColorize<'a> {
 }
 
 impl<'a> PreparedColorize<'a> {
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn new(
         input: &'a GrayImage,
         black: (u8, u8, u8),
@@ -217,11 +219,12 @@ impl<'a> PreparedColorize<'a> {
         }
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let lut = super::super::helpers::colorize::lookup_tables(
             &self.black,

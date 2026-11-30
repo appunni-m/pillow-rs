@@ -214,7 +214,7 @@ pub(crate) fn imageops_mask_facts(
     }))
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) const fn native_byte_point_architectures(
     operation: OperationId,
     mode: Mode,
@@ -273,7 +273,7 @@ pub(crate) const fn posterize_architectures(
     ]
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) const fn cpu_architectures_for(
     operation: OperationId,
     mode: Mode,
@@ -477,7 +477,7 @@ pub(crate) const fn unsupported_mode_reason(mode: Mode) -> &'static str {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn select_mode(
     support: ModeSupport,
     image: &DynamicImage,

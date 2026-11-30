@@ -10,8 +10,12 @@ parity, fault, fallback, and latency evidence remains open. ImageOps Equalize
 source review now covers its L/RGB/P mode routing, P-to-RGB transition, mask
 and palette contracts, histogram/LUT path, and Default/SSE2/NEON/Wasm
 execution. Its direct Rust overlong-backing contract remains an explicit TODO;
-output parity, receipts, and latency are pending. The remaining ImageOps mode
-helpers/kernels, Put mode leaves, Enhance Contrast, ColorSaturation, and
+output parity, receipts, and latency are pending. ImageOps mode-helper source
+review now covers Colorize: Python admits L, builds its LUT through host
+callbacks, then composes public Convert and Point. Direct Rust
+Colorize still lacks the legacy non-L input route, which remains a native
+per-mode TODO. Remaining ImageOps mode helpers/kernels, Put mode leaves,
+Enhance Contrast, ColorSaturation, and
 Sharpness mode kernels, remaining Analysis operations, and Filter mode owners
 remain under source review. Brightness, GetExtrema, GetExtremaBytes, GetColors,
 Histogram, and Entropy now have current all-mode source passes recorded in this
@@ -2160,6 +2164,27 @@ The CPU acceptance matrix is still incomplete across operation × Mode ×
 Architecture.
 
 ### Operation-family source work
+
+ImageOps Colorize source pass (2026-12-01): the wrapper admits visible mode L,
+checks point bounds before resolving colors, preserves host color/list/range
+and arithmetic protocols while constructing the channel-major LUT, then calls
+public `convert("RGB")` followed by the shared `_lut` checks and public
+`point(lut)`. The Python facade's execution-context scope reaches both child
+calls; Convert and Point retain their own exact-mode strategy selection. The
+wrapper route declares L→RGB as Convert plus ImageOpsColorizeLut, whose child
+is Eval. The LUT route accepts L/RGB, rejects P with NotImplementedError, and
+uses visible-mode errors for other modes. Direct Rust `Colorize` separately
+declares only L→RGB. Its LUT arithmetic and scalar RGB emission match the
+archived implementation; the selected SSE2, NEON, and Wasm SIMD128 leaves use
+the same 16-byte nibble lookup and RGB packing helper as the archived SIMD
+adapter. The architecture guard requires nonempty exact L storage; other
+shapes fall back to Default. No AVX-512F route is declared for this byte-shuffle
+kernel. The archived direct Rust operation also accepted non-L DynamicImage
+inputs through `to_luma8`; restoring that behavior with native per-mode input
+strategies remains TODO(pillow-rs#3ptb), without staging a converted image.
+Callback faults, subclass Convert results, output/fault parity, exact child
+receipts, native architecture execution, and latency remain unverified. See
+[Pillow 12.2.0 ImageOps.colorize](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L1992-L2105).
 
 ImageOps Equalize source pass (2026-12-01): the operation classifier admits
 exact modes L and RGB with preserved output identity and P with a fixed RGB

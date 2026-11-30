@@ -113,7 +113,7 @@ pub trait ImageOpsSolarizeCallbacks: ImageOpsLutBuildCallbacks {
 // The Python ImageOps facade scopes this callback route and forwards the
 // captured context through the public Image.point wrapper, preserving subclass
 // dispatch without adding backend state to this host-neutral callback trait.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imageops_lut_with_callbacks<C: ImageOpsLutCallbacks>(
     callbacks: &mut C,
     image: &C::Image,
@@ -126,7 +126,7 @@ pub fn imageops_lut_with_callbacks<C: ImageOpsLutCallbacks>(
     imageops_lut_non_palette(callbacks, image, lut, operation)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn imageops_lut_non_palette<C: ImageOpsLutCallbacks>(
     callbacks: &mut C,
     image: &C::Image,

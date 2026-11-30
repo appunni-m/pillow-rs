@@ -72,7 +72,7 @@ def _crop_core_max_pixels(max_image_pixels):
     return None
 
 
-# VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 @_contextmanager
 def _execution_context_scope(image, execution_context=None, *, override=False):
     """Share a supplied or lazily captured Rust route across public calls.
@@ -1018,7 +1018,7 @@ class Image:
             # observed; the Rust transpose already retains that provenance.
             return self._new(rust_image)
 
-    # VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     def convert(
         self,
         mode: Optional[str] = None,
@@ -1975,7 +1975,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): verify handler load/callback order, returned-object
     # identity, exception propagation, eager LUT output, and strategy receipts.
-    # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     def point(self, lut, mode=None):
         """Apply lookup table or function to each pixel."""
         with _execution_context_scope(self):

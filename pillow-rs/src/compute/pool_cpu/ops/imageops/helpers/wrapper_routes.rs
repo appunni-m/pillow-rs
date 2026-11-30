@@ -279,7 +279,7 @@ pub(crate) fn classify_imageops_solarize_route(mode: Mode) -> OperationModeRoute
         .unwrap_or_else(|| classify_imageops_lut_route(mode))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn classify_imageops_colorize_route(mode: Mode) -> OperationModeRoute {
     let scope = scope_for_wrapper_mode(mode);
     match mode {
@@ -335,7 +335,7 @@ pub(crate) fn classify_imageops_colorize_route(mode: Mode) -> OperationModeRoute
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn classify_imageops_colorize_lut_route(mode: Mode) -> OperationModeRoute {
     let scope = scope_for_wrapper_mode(mode);
     let (support, operations, outcome) =

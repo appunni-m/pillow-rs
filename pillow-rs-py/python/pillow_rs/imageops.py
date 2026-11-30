@@ -233,7 +233,7 @@ def pad(
         )
 
 
-# VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 def colorize(image: Image, black, white, mid=None, blackpoint=0, whitepoint=255, midpoint=127):
     with _execution_context_scope(image):
         return _core.ops_imageops_colorize_with_callbacks(
