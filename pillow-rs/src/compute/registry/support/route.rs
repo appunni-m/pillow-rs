@@ -125,7 +125,7 @@ pub struct OperationRouteInputs {
 
 impl OperationRouteGuard {
     /// Evaluates this wrapper predicate against facts resolved by its caller.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn matches(self, input_mode: Mode, inputs: OperationRouteInputs) -> bool {
         match self {
@@ -165,7 +165,7 @@ impl OperationRouteGuard {
 
 impl OperationRoutePath {
     /// Returns the selected child and any request-specific support contract.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn conditional_pipeline_child_contract(
         self,
@@ -187,7 +187,7 @@ impl OperationRoutePath {
     }
 
     /// Returns the selected child when this conditional pipeline path matches.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn conditional_pipeline_child(
         self,

@@ -80,7 +80,7 @@ impl PipelineOps {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=n/a
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
     pub(crate) fn is_empty(&self) -> bool {
         self.chain.len == 0
     }
@@ -116,7 +116,7 @@ impl PipelineOps {
         self.append_with_origin(op, origin)
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn append_with_origin(
         &self,
         op: PipelineOp,
@@ -152,6 +152,7 @@ impl PipelineOps {
             })
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn as_slice(&self) -> &[PipelineOp] {
         self.chain
             .flattened
@@ -170,6 +171,7 @@ impl PipelineOps {
             .as_ref()
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn operation_origins(&self) -> &[Option<crate::PipelineTelemetryOrigin>] {
         self.chain
             .flattened_origins
@@ -199,6 +201,7 @@ impl PipelineOps {
         false
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn telemetry_origin_scope(
         &self,
     ) -> Option<crate::compute::RestorePipelineOperationOrigins> {
@@ -223,7 +226,7 @@ impl PipelineOps {
         self.as_slice().to_vec()
     }
 
-    // VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn mode_preserving(&self) -> bool {
         self.chain.mode_preserving
     }
@@ -237,7 +240,7 @@ impl PipelineOps {
     }
 
     /// Returns a CPU execution context injected by a composed image operation.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn execution_context(&self) -> Option<crate::compute::ExecutionContext> {
         self.execution_context
     }
@@ -246,7 +249,7 @@ impl PipelineOps {
     ///
     /// Context changes invalidate any prefix pixels and palette output produced
     /// under a different architecture.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn with_execution_context(
         mut self,
         execution_context: crate::compute::ExecutionContext,
@@ -317,7 +320,7 @@ impl PipelineOps {
 /// This variant-level hint only governs prefix reuse. Exact output identity is
 /// planned from the operation's support contract; this hint must not hide a
 /// mode-specific rejection or unresolved output.
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn op_preserves_mode(op: &PipelineOp) -> bool {
     matches!(
         op,
@@ -400,14 +403,11 @@ fn op_preserves_mode(op: &PipelineOp) -> bool {
     )
 }
 
-/// Rounds a non-negative dimension using Python's ties-to-even rule.
-///
-/// Metadata propagation must never manufacture a dimension for an invalid or
-/// overflowing operation.  Returning `None` lets the normal materialization
-/// path preserve the operation's existing error behavior.
+/// Provides borrowed slice access to the flattened operation sequence.
 impl std::ops::Deref for PipelineOps {
     type Target = [PipelineOp];
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
     fn deref(&self) -> &Self::Target {
         self.as_slice()
     }
@@ -458,26 +458,26 @@ pub struct PipelineModeCache {
 }
 
 impl PipelineModeCache {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn new() -> Self {
         Self {
             state: Arc::new(OnceLock::new()),
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn with_declared_mode(mode: Mode) -> Self {
         let cache = Self::new();
         let _ = cache.state.set(Ok(PipelineModeState::Declared(mode)));
         cache
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn get(&self) -> Option<&Result<PipelineModeState, PilError>> {
         self.state.get()
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn get_or_init<F>(&self, initialize: F) -> &Result<PipelineModeState, PilError>
     where
         F: FnOnce() -> Result<PipelineModeState, PilError>,
@@ -494,14 +494,14 @@ pub(crate) fn pipeline_shape_cache() -> PipelineShapeCache {
     Arc::new(OnceLock::new())
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn pipeline_mode_cache() -> PipelineModeCache {
     PipelineModeCache::new()
 }
 
 /// Creates the single pipeline mode cache, optionally seeded with an output
 /// identity already known while constructing or updating the lazy graph.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn pipeline_mode_cache_for(output_mode: Option<Mode>) -> PipelineModeCache {
     match output_mode {
         Some(mode) => PipelineModeCache::with_declared_mode(mode),
@@ -511,7 +511,7 @@ pub(crate) fn pipeline_mode_cache_for(output_mode: Option<Mode>) -> PipelineMode
 
 /// Returns a mode already carried by the graph or resolved by a prior metadata
 /// query, without triggering planning or materialization.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn cached_pipeline_mode(cache: &PipelineModeCache) -> Option<Mode> {
     cache
         .get()
@@ -526,7 +526,7 @@ pub(crate) fn cached_pipeline_mode(cache: &PipelineModeCache) -> Option<Mode> {
 
 /// Returns only the output identity carried by the graph, not one inferred by
 /// a later metadata query.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn declared_pipeline_mode(cache: &PipelineModeCache) -> Option<Mode> {
     cache
         .get()
@@ -548,7 +548,7 @@ struct PipelineOutputMetadata {
     preserves_palette: bool,
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn pipeline_output_metadata(source: &Image, op: &PipelineOp) -> PipelineOutputMetadata {
     let source_is_paletted = source.has_palette_samples();
     let palette_safe = source_is_paletted
@@ -581,7 +581,7 @@ fn pipeline_output_metadata(source: &Image, op: &PipelineOp) -> PipelineOutputMe
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn generated_pipeline_icc_profile(source: &Image, op: &PipelineOp) -> Option<Arc<[u8]>> {
     match op {
         PipelineOp::ConvertLab { icc_profile } => Some(Arc::clone(icc_profile)),
@@ -596,7 +596,7 @@ fn generated_pipeline_icc_profile(source: &Image, op: &PipelineOp) -> Option<Arc
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn new_pipeline_node(
     source: Arc<Image>,
     ops: PipelineOps,
@@ -631,7 +631,7 @@ fn new_pipeline_node(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn append_pipeline_op(
     source: &Arc<Image>,
     ops: &PipelineOps,
@@ -686,7 +686,7 @@ fn append_pipeline_op(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn pipeline_output_mode(
     source: &Image,
     op: &PipelineOp,
@@ -740,7 +740,7 @@ fn pipeline_output_mode(
 
 // TODO(pillow-rs#3ptb): parity-check P/PA PutAlpha palette and wrapper
 // metadata retention, including errors after Python promotion.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn pipeline_output_palette(
     source: &Image,
     op: &PipelineOp,
@@ -840,7 +840,7 @@ impl Image {
     }
 
     /// Replaces palette metadata on an already queued pipeline operation.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn set_pipeline_output_palette(
         &mut self,
         output_palette: Option<Vec<u8>>,
@@ -868,7 +868,7 @@ impl Image {
     /// source of a new pipeline. Mode metadata and palettes are carried forward
     /// when the operation can preserve them; mode-changing operations declare
     /// a replacement output identity when the contract can resolve it.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn push_op(source: &Image, op: PipelineOp) -> Image {
         let generated_icc_profile = generated_pipeline_icc_profile(source, &op);
         let PipelineOutputMetadata {
@@ -971,7 +971,7 @@ impl Image {
     /// A separate node is required for mode-changing operations: flattening
     /// into an existing pipeline would pass the final mode tag to operations
     /// that execute before the mode transition.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn push_mode_changing_op(
         source: &Image,
         op: PipelineOp,

@@ -6,7 +6,7 @@ use super::{
 use crate::error::PilError;
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-11-29; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(super) fn assess(
     contract: InputContract,
     input: StrategyInputs,
@@ -90,7 +90,7 @@ pub(super) fn assess(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_effect_request(
     contract: InputContract,
     request: RequestFacts,
@@ -106,7 +106,7 @@ fn assess_effect_request(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pass@quantize-supplied-palette-20261112-cpu-default; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pass@quantize-supplied-palette-20261112-cpu-default; benchmark=pending
 fn assess_quantize_request(
     contract: InputContract,
     input: StrategyInputs,
@@ -190,7 +190,7 @@ fn assess_quantize_request(
     Ok(None)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_mandelbrot_request(input: StrategyInputs) -> Result<Option<UnresolvedGuard>, PilError> {
     let RequestFacts::EffectMandelbrot {
         extent_bits,
@@ -209,7 +209,7 @@ fn assess_mandelbrot_request(input: StrategyInputs) -> Result<Option<UnresolvedG
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_transform_request(request: RequestFacts) -> Result<Option<UnresolvedGuard>, PilError> {
     let RequestFacts::Transform {
         method, data_len, ..
@@ -227,7 +227,7 @@ fn assess_transform_request(request: RequestFacts) -> Result<Option<UnresolvedGu
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_filter_request(
     contract: InputContract,
     request: RequestFacts,
@@ -253,7 +253,7 @@ fn assess_filter_request(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_posterize_request(request: RequestFacts) -> Result<Option<UnresolvedGuard>, PilError> {
     match request {
         RequestFacts::Posterize { bits } if (1..=8).contains(&bits) => Ok(None),
@@ -264,7 +264,7 @@ fn assess_posterize_request(request: RequestFacts) -> Result<Option<UnresolvedGu
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_byte_lut_request(
     contract: InputContract,
     request: RequestFacts,
@@ -281,7 +281,7 @@ fn assess_byte_lut_request(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_point_float_lut_request(
     contract: InputContract,
     request: RequestFacts,
@@ -300,7 +300,7 @@ fn assess_point_float_lut_request(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_point_i32_lut_request(
     contract: InputContract,
     request: RequestFacts,
@@ -317,7 +317,7 @@ fn assess_point_i32_lut_request(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-29; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_point_mode_output_lut_request(
     request: RequestFacts,
 ) -> Result<Option<UnresolvedGuard>, PilError> {
@@ -341,7 +341,7 @@ fn assess_point_mode_output_lut_request(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_reduce_request(
     contract: InputContract,
     request: RequestFacts,
@@ -361,7 +361,7 @@ fn assess_reduce_request(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_thumbnail_request(input: StrategyInputs) -> Result<Option<UnresolvedGuard>, PilError> {
     let RequestFacts::Thumbnail {
         width,
@@ -385,7 +385,7 @@ fn assess_thumbnail_request(input: StrategyInputs) -> Result<Option<UnresolvedGu
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_imageops_request(
     contract: InputContract,
     request: RequestFacts,
@@ -407,7 +407,7 @@ fn assess_imageops_request(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_rank_window(
     contract: InputContract,
     request: RequestFacts,
@@ -433,7 +433,7 @@ fn assess_rank_window(
     Ok(None)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn assess_mode_filter_window(request: RequestFacts) -> Result<Option<UnresolvedGuard>, PilError> {
     let RequestFacts::FilterWindow { size, rank, .. } = request else {
         return Err(wrong_request("ModeFilter"));

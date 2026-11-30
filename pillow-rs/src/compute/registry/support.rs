@@ -217,7 +217,7 @@ pub struct ImplementationSupport {
 
 impl ImplementationSupport {
     /// Binds a CPU implementation identity to its precise build and request contract.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub const fn cpu(
         operation: OperationId,
         mode: Mode,
@@ -244,7 +244,7 @@ impl ImplementationSupport {
 /// specialized siblings and permitted lower-architecture fallbacks.
 // TODO(pillow-rs#3ptb): verify exact/lower architecture selection and fallback
 // reasons across each operation's declared strategy set in the frozen parity.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn prioritized_implementations<'a>(
     architectures: &'a [ImplementationSupport],
     requested: Architecture,
@@ -418,7 +418,7 @@ impl OperationSupport {
     }
 
     /// Validates operation-level inputs that precede source-mode dispatch.
-    // VERIFY: source=reviewed@2026-11-29; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn validate_inputs(&self, input: StrategyInputs) -> Result<(), PilError> {
         for contract in self.inputs {
             contract.validate_materialized(input)?;
@@ -459,7 +459,7 @@ impl OperationSupport {
     }
 
     /// Selects the first conditional pipeline child whose wrapper guards pass.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn conditional_pipeline_child(
         &self,
@@ -472,7 +472,7 @@ impl OperationSupport {
     }
 
     /// Selects a conditional child and its request-specific support contract.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn conditional_pipeline_child_contract(
         &self,
@@ -543,7 +543,7 @@ impl OperationSupport {
 
     /// Returns this operation's explicit contract for one mode.
     #[must_use]
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn for_mode(&self, mode: Mode) -> ModeSupport {
         match self.classify_route {
             Some(classify_route) => classify_route(mode).prepared_support(),

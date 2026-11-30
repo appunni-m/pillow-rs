@@ -2,7 +2,7 @@ use super::super::buffer::HiddenPixelLanes;
 use super::DynamicImage;
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(super) fn merge_hidden_lanes(
     destination: &DynamicImage,
     source: &DynamicImage,
@@ -59,7 +59,7 @@ pub(super) fn merge_hidden_lanes(
     HiddenPixelLanes::per_pixel(lane_count, destination_pixels, values).map(Some)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn hidden_lanes_for(
     image: &DynamicImage,
     mode: Mode,

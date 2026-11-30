@@ -10,6 +10,7 @@ use super::{
 
 impl ModeSupport {
     /// Adds the value-result shape declared by this mode strategy.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
     #[must_use]
     pub const fn with_value_result(self, value_result: OperationValueResult) -> Self {
         match self {
@@ -33,6 +34,7 @@ impl ModeSupport {
     }
 
     /// Returns the declared non-raster value-result shape for this exact mode.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
     #[must_use]
     pub const fn value_result(self) -> Option<OperationValueResult> {
         match self {
@@ -41,7 +43,7 @@ impl ModeSupport {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     /// Rejects unsupported source modes through this operation's declaration.
     pub(crate) fn validate_mode(self) -> Result<(), PilError> {
         match self {
@@ -51,7 +53,7 @@ impl ModeSupport {
     }
 
     /// Validates a target identity against a mode-changing operation contract.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn validate_set_mode_target(self, target: Mode) -> Result<(), PilError> {
         let Self::Supported {
             default, inputs, ..
@@ -74,7 +76,7 @@ impl ModeSupport {
     }
 
     /// Validates RemapPalette's destination-map length from this mode's declaration.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn validate_remap_palette_destination_map(
         self,
         entries: usize,
@@ -107,6 +109,7 @@ impl ModeSupport {
     /// The public wrapper calls this before querying dimensions so unsupported
     /// modes keep their historical error ordering without maintaining a
     /// second mode-pair matrix beside `BlendInputs`.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn validate_blend_input_mode(self, other_mode: Mode) -> Result<(), PilError> {
         self.validate_mode()?;
         let Self::Supported { inputs, .. } = self else {
@@ -142,6 +145,7 @@ impl ModeSupport {
     /// Returns `true` when the accepted mask supplies alpha and `false` when it
     /// supplies luma. The public Paste wrapper uses this before source
     /// normalization so it does not maintain a second accepted-mask table.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn paste_mask_uses_alpha(self, mask_mode: Mode) -> Result<bool, PilError> {
         let inputs = match self {
             Self::Supported { inputs, .. } => inputs,
@@ -163,7 +167,7 @@ impl ModeSupport {
         ))
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     /// Validates an ImageChops secondary identity from this mode's declaration.
     ///
     /// The secondary identity is supplied lazily so source rejection can
@@ -201,7 +205,7 @@ impl ModeSupport {
     ///
     /// A returned guard means the caller does not yet have enough facts to
     /// complete admission; materialized preparation resolves it later.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn assess_inputs(
         self,
         input: StrategyInputs,
@@ -237,6 +241,7 @@ impl ModeSupport {
     }
 
     /// Returns whether this mode route is Pillow-defined or a core extension.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
     #[must_use]
     pub const fn scope(self) -> Option<SupportScope> {
         match self {
@@ -246,7 +251,7 @@ impl ModeSupport {
     }
 
     /// Returns the declared scope of an accepted conversion target pair.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn scope_for_target(self, target: Mode) -> Option<SupportScope> {
         let Self::Supported { scope, inputs, .. } = self else {
@@ -302,7 +307,7 @@ impl ModeSupport {
         None
     }
 
-    // VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     /// Declares a concrete serial strategy with no vector specialization.
     pub const fn serial(
         operation: OperationId,
@@ -312,7 +317,7 @@ impl ModeSupport {
         Self::cpu(operation, mode, OutputModeRule::Preserve, inputs, &[])
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     /// Declares a Pillow-defined strategy for this exact operation and mode.
     ///
     /// Use this only when Pillow defines the operation/mode behavior. A Pillow
@@ -336,7 +341,7 @@ impl ModeSupport {
         Self::cpu_with_scope(operation, mode, output, inputs, architectures, scope)
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     /// Declares a native strategy that extends Pillow's operation/mode contract.
     pub const fn cpu_core_only(
         operation: OperationId,
@@ -356,7 +361,7 @@ impl ModeSupport {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     const fn cpu_with_scope(
         operation: OperationId,
         mode: Mode,
@@ -383,7 +388,7 @@ impl ModeSupport {
     }
 
     /// Resolves this declaration once, before preparing a serial algorithm.
-    // VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn select_serial(
         self,
         ctx: &ExecutionContext,
@@ -401,7 +406,7 @@ impl ModeSupport {
     }
 
     /// Assesses known metadata without treating unknown guards as a fallback.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn assess(
         self,
         ctx: &ExecutionContext,
@@ -456,7 +461,7 @@ impl ModeSupport {
     /// Selects only from this declaration using captured capabilities and source facts.
     /// A Default request may choose a declared target-baseline strategy when
     /// its build target matches; the selected implementation remains explicit.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn select(
         self,
         ctx: &ExecutionContext,

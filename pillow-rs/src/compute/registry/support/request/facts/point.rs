@@ -5,7 +5,7 @@ use crate::raster::Mode;
 
 impl StrategyInputs {
     /// Supplies Point's source, requested output mode, and table length.
-    // VERIFY: source=reviewed@2026-11-29; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub const fn with_point_mode_output_lut(
         mut self,
@@ -22,6 +22,7 @@ impl StrategyInputs {
     }
 
     /// Supplies the expanded f64 table length to the exact-mode PointFloat contract.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub const fn with_point_float_lut_entries(mut self, entries: usize) -> Self {
         self.request = RequestFacts::PointFloatLut { entries };

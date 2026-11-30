@@ -5,26 +5,27 @@ using the same three package roots and excluded path components as
 `scripts/check_rust_file_sizes.py` finds 40 maintained Rust files at or above
 800 lines. Twelve are under `pool_cpu`; all are below 1,000 lines, with
 `pillow-rs/src/image/pipeline_ops.rs` largest at 998. These counts establish
-the source-review set only; no Clippy-counted function-body proof was run.
-Every row remains pending a full source review unless marked otherwise in a
-later entry.
+the source-review set only. The 2026-11-30 `make clippy` size report found
+zero functions over 100 lines; that pre-push run preceded closure of source
+review, so final gates remain pending. Every row remains pending a full source
+review unless marked otherwise in a later entry.
 
 | Maintained source | Lines | Review |
 | --- | ---: | --- |
-| `pillow-rs/src/image/pipeline_ops.rs` | 998 | pending |
-| `pillow-rs/src/compute/registry/support/request/guards/core.rs` | 991 | pending |
-| `pillow-rs/src/compute/registry/support/request/facts.rs` | 986 | pending |
+| `pillow-rs/src/image/pipeline_ops.rs` | 998 | Lazy pipeline construction, mode/size planning, context and cache lifecycle reviewed 2026-11-30; parity and fault-order evidence remain pending |
+| `pillow-rs/src/compute/registry/support/request/guards/core.rs` | 991 | CPU strategy guard predicates reviewed 2026-11-30; admission and parity receipts remain pending |
+| `pillow-rs/src/compute/registry/support/request/facts.rs` | 986 | Typed strategy request facts and builders reviewed 2026-11-30; admission/parity evidence remains pending |
 | `pillow-rs/src/pipeline.rs` | 982 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/composite/ops.rs` | 979 | Composite-family source reviewed 2026-11-30; function-size and parity remain pending |
 | `pillow-rs/src/raster/buffer.rs` | 970 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/put/ops.rs` | 966 | Family-entry support, F32 leaves, and shared Put helpers reviewed 2026-11-30; other mode leaves and function-size proof remain pending |
 | `pillow-rs/src/lib.rs` | 950 | pending |
-| `pillow-rs/src/raster/dynamic.rs` | 941 | pending |
+| `pillow-rs/src/raster/dynamic.rs` | 978 | DynamicImage/Mode identity, layout, and hidden-lane source reviewed 2026-11-30; I/F convenience conversion and parity evidence remain pending |
 | `pillow-rs/src/draw/text.rs` | 933 | pending |
 | `pillow-rs-js/src/image_io.rs` | 933 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 930 | Family-entry support and preparation routing reviewed 2026-11-30; mode helpers and function-size proof remain pending |
 | `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 930 | Family-entry support and prepared mode routing reviewed 2026-11-30; mode kernels and function-size proof remain pending |
-| `pillow-rs/src/compute/registry/support/request.rs` | 927 | pending |
+| `pillow-rs/src/compute/registry/support/request.rs` | 927 | Input contracts, strategy-guard declarations, and exhaustive guard dispatch reviewed 2026-11-30; public fault/parity evidence remains pending |
 | `pillow-rs/src/ops/paste/operations.rs` | 912 | pending |
 | `pillow-rs/src/compute/pool_cpu/batch_execution.rs` | 905 | Serial batch orchestration source reviewed 2026-11-30; function-size and runtime evidence remain pending |
 | `pillow-rs/src/compute/pool_cpu/ops/filter/ops.rs` | 899 | Family support and prepared dispatch reviewed 2026-11-30; mode owners and function-size proof remain pending |
@@ -141,6 +142,17 @@ to their exact mode owner. F32 rank preparation supplies the comparison-order
 fact only when a non-Default vector window is eligible. This pass covers the
 family entry and selection logic only; per-mode algorithms/guards, host
 callbacks and error order, and runtime receipts remain open. No build,
+formatter, checkstyle, lint, test, parity, benchmark, or coverage command ran.
+
+2026-11-30 lazy pipeline metadata source review: traced persistent operation
+chains and their one-time flattening, origin tracking, injected-context
+propagation, prefix and palette cache invalidation, declared/planned mode
+states, support-driven output-mode planning, palette transitions, ICC profile
+propagation, and conservative dimension planning. `op_preserves_mode` only
+permits prefix reuse; exact output identity remains governed by operation
+support and palette expansion. A misplaced dimension-rounding doc comment on
+`Deref` was corrected. P/PA palette and mode fault outcomes and cache behavior
+remain subject to frozen public parity; no pixel algorithm changed. No build,
 formatter, checkstyle, lint, test, parity, benchmark, or coverage command ran.
 
 2026-11-30 Merge support-to-kernel source pass: traced the public Rust and
@@ -260,6 +272,18 @@ algorithm or established full-call gain for a wrapper-only route. Keep a
 gather/packing implementation as a measurement-gated candidate requiring exact
 mode semantics and native AVX-512F evidence. Source review only; no build,
 formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+2026-11-30 DynamicImage/Mode source pass (`pillow-rs#3ptb`): traced the shared
+25-identity declaration, payload-free mode mapping, byte-layout metadata,
+same-layout mode assignment, storage views, typed accessors, generic pixel
+traits, and compact hidden-lane remapping. Decode-facing identity stays in the
+materialized variant; host adapters parse Pillow spellings before typed
+operation APIs. TODO in
+`raster/dynamic.rs`: verify direct `to_*` behavior for raw-carrier ImageI32/F32;
+operation conversion strategies already interpret those samples explicitly.
+Public result/error parity, target adapters, and function-size proof remain
+pending. No build, formatter, checkstyle, lint, test, parity, benchmark, or
+coverage ran.
 
 2026-11-30 F32 Put mode/strategy source pass (`pillow-rs#3ptb`): traced the
 exact `ImageF32` support declaration through Default/SSE2/NEON/Wasm PutData
@@ -22239,3 +22263,50 @@ error order, telemetry receipts, fallback selection, physical target
 reachability, and latency remain unverified. The raw-byte in-place Invert
 follow-on lane behavior remains tracked under `pillow-rs#3ptb`. No build,
 formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+2026-11-30 CPU strategy-guard source review: traced typed request guards for
+point, Chops, filter, Convert, Transform, Reduce, Thumbnail, and exact native
+byte layouts. SIMD guards validate the dimensions and complete block sizes
+their leaves consume; Transform method facts map Affine/Perspective/Quad/Mesh
+to the intended six/eight-coefficient contracts. The RGB UnsharpMask guard
+leaves sigma selection to the composed GaussianBlur strategy and passes the
+threshold to its native blend. No guard defect was found in this source pass.
+Support admission order, selected/fallback receipts, public error outcomes,
+target reachability, parity, and latency remain unverified. No build,
+formatter, checkstyle, lint, test, parity, benchmark, or coverage command ran.
+
+2026-11-30 strategy-request fact source review: inspected all typed request
+variants and their builders, including exact IEEE-754 parameter bits, mode and
+secondary-raster identities, dimensions, masks, coefficient counts, and
+operation-specific payload metadata. `StrategyInputs` carries request and
+materialized facts only; the selected `ModeSupport` and injected
+`ExecutionContext` remain separate inputs to admission. Transform facts are
+constructed by the typed transform request from `TransformMethod`, without
+Pillow strings or scattered policy flags. Source review only; support
+admission order, public faults, receipts, parity, and performance remain open.
+No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+2026-11-30 operation support-contract source review: traced the exhaustive
+`InputContract` and `StrategyGuard` declarations through contract validation,
+request-specific validation, guard assessment, and the shared typed guard
+implementations. Missing facts remain explicit `UnresolvedGuard` values;
+materialized execution cannot silently treat them as successful selection.
+Mode-specific support declarations own the exact source identity, while
+`ExecutionContext` independently selects the CPU architecture. Same-mode
+Convert requests are kept off target-specific strategies. Contract checks for
+secondary modes, palette metadata, and dimensions are source-reviewed, but
+public error ordering, receipts, and operation/mode parity remain pending. No
+build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+2026-11-30 operation-support registry source review: traced the exhaustive
+`OperationId` family dispatch to operation-owned `OperationSupport`, its exact
+mode and route classifiers, and wrapper-owned target compositions. The route
+view distinguishes direct prepared support, wrapper paths, and composed
+fallback outcomes; conditional children retain their explicit guards and
+optional request-specific mode contract. `ModeSupport` prioritizes the
+requested architecture, records the first applicable fallback reason, and
+uses the declared Default strategy when no specialization qualifies. This
+confirms the source-level selection boundary; actual wrapper choices, public
+fault order, per-operation fallback receipts, parity, and latency remain
+pending. No build, formatter, checkstyle, lint, test, parity, benchmark, or
+coverage command ran.

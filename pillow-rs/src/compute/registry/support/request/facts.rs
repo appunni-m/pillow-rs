@@ -886,7 +886,7 @@ impl StrategyInputs {
     }
 
     /// Supplies ConvertMatrix's exact target identity and coefficient count.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub const fn with_convert_matrix(mut self, target_mode: Mode, coefficients: usize) -> Self {
         self.request = RequestFacts::ConvertMatrix {

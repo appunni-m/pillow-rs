@@ -76,7 +76,7 @@ macro_rules! dynamic_copy_masked_region_dispatch {
     };
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[inline]
 fn luma16_to_u8(sample: u16) -> u8 {
     sample.min(u16::from(u8::MAX)) as u8
@@ -85,14 +85,14 @@ fn luma16_to_u8(sample: u16) -> u8 {
 macro_rules! impl_dynamic_clone {
     (default; $( $(#[$attribute:meta])* $variant:ident($image:ty), )+) => {
         impl Clone for DynamicImage {
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn clone(&self) -> Self {
         match self {
             $( Self::$variant(image) => Self::$variant(image.clone()), )+
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn clone_from(&mut self, source: &Self) {
         match (self, source) {
             $( (Self::$variant(p1), Self::$variant(p2)) => p1.clone_from(p2), )+
@@ -105,7 +105,7 @@ macro_rules! impl_dynamic_clone {
 
 for_each_raster_identity!(impl_dynamic_clone);
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn crop_buffer<P: Pixel>(
     image: &ImageBuffer<P, Vec<P::Subpixel>>,
@@ -137,19 +137,21 @@ pub(crate) fn crop_buffer<P: Pixel>(
 
 impl DynamicImage {
     /// Returns the exact raster identity from this image's existing variant tag.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub const fn mode(&self) -> Mode {
         for_each_raster_identity!(dynamic_image_mode, self)
     }
 
     /// Creates a dynamic image backed by a buffer of RGBA pixels.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn new_rgba8(w: u32, h: u32) -> DynamicImage {
         DynamicImage::ImageRgba8(ImageBuffer::new(w, h))
     }
 
     /// Returns a copy of this image as an RGB image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn to_rgb8(&self) -> RgbImage {
         match self {
@@ -171,7 +173,7 @@ impl DynamicImage {
     }
 
     /// Returns a copy of this image as an RGBA image.
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn to_rgba8(&self) -> RgbaImage {
         match self {
@@ -191,6 +193,7 @@ impl DynamicImage {
     }
 
     /// Returns a copy of this image as a Luma image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn to_luma8(&self) -> GrayImage {
         match self {
@@ -211,6 +214,7 @@ impl DynamicImage {
     }
 
     /// Returns a copy of this image as a LumaA image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn to_luma_alpha8(&self) -> GrayAlphaImage {
         match self {
@@ -231,6 +235,7 @@ impl DynamicImage {
     }
 
     /// Returns a copy of this image as a Luma image (16-bit).
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn to_luma16(&self) -> ImageBuffer<Luma<u16>, Vec<u16>> {
         match self {
@@ -243,7 +248,11 @@ impl DynamicImage {
     }
 
     /// Internal helper: convert to a generic pixel type using pixel conversion.
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): verify direct DynamicImage::to_* conversion results
+    // for ImageI32/ImageF32. Their carrier is raw four-byte storage; Pillow's
+    // Convert strategies interpret samples explicitly. Public operation routes
+    // must continue using their mode-owned conversion strategies.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn to_generic<Px>(&self) -> ImageBuffer<Px, Vec<<Px as Pixel>::Subpixel>>
     where
         Px: Pixel
@@ -262,6 +271,7 @@ impl DynamicImage {
     }
 
     /// Consume the image and returns a RGB image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn into_rgb8(self) -> RgbImage {
         match self {
@@ -271,6 +281,7 @@ impl DynamicImage {
     }
 
     /// Consume the image and returns a RGBA image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn into_rgba8(self) -> RgbaImage {
         match self {
@@ -280,6 +291,7 @@ impl DynamicImage {
     }
 
     /// Consume the image and returns a Luma image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn into_luma8(self) -> GrayImage {
         match self {
@@ -289,6 +301,7 @@ impl DynamicImage {
     }
 
     /// Consume the image and returns a LumaA image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn into_luma_alpha8(self) -> GrayAlphaImage {
         match self {
@@ -302,6 +315,7 @@ impl DynamicImage {
     // -----------------------------------------------------------------------
 
     /// Return a mutable reference to an 8bit RGB image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn as_mut_rgb8(&mut self) -> Option<&mut RgbImage> {
         match *self {
             DynamicImage::ImageRgb8(ref mut p) => Some(p),
@@ -310,6 +324,7 @@ impl DynamicImage {
     }
 
     /// Return a mutable reference to an 8bit RGBA image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn as_mut_rgba8(&mut self) -> Option<&mut RgbaImage> {
         match *self {
             DynamicImage::ImageRgba8(ref mut p) => Some(p),
@@ -318,6 +333,7 @@ impl DynamicImage {
     }
 
     /// Return a mutable reference to an 8bit Grayscale image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn as_mut_luma8(&mut self) -> Option<&mut GrayImage> {
         match *self {
             DynamicImage::ImageLuma8(ref mut p) => Some(p),
@@ -326,6 +342,7 @@ impl DynamicImage {
     }
 
     /// Return a mutable reference to an 8bit Grayscale image with an alpha channel.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn as_mut_luma_alpha8(&mut self) -> Option<&mut GrayAlphaImage> {
         match *self {
             DynamicImage::ImageLumaA8(ref mut p) => Some(p),
@@ -334,6 +351,7 @@ impl DynamicImage {
     }
 
     /// Return a mutable reference to a 16bit Grayscale image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn as_mut_luma16(&mut self) -> Option<&mut ImageBuffer<Luma<u16>, Vec<u16>>> {
         match *self {
             DynamicImage::ImageI16(ref mut p)
@@ -349,6 +367,7 @@ impl DynamicImage {
     // -----------------------------------------------------------------------
 
     /// Return this image's pixels as a native endian byte slice.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         match *self {
@@ -397,9 +416,10 @@ impl DynamicImage {
     /// Acquiring the view discards omitted physical-lane payload because
     /// arbitrary byte writes cannot track those values. Mode-specific callers
     /// that need the lanes must snapshot and restore or recompute them.
-    /// Keeping the method limited to 8-bit rasters prevents a byte-oriented
-    /// kernel from accidentally reinterpreting typed samples.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    /// The byte view covers compact 8-bit rasters and the established raw
+    /// four-byte `I`/`F` carriers; native u16 and multichannel float buffers
+    /// remain typed. Kernel support must still be selected for the exact mode.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn as_bytes_mut(&mut self) -> Option<&mut [u8]> {
         // Generic byte writes cannot preserve the compact carrier's omitted
         // lanes. Callers that need them snapshot the sidecar first and restore
@@ -426,7 +446,7 @@ impl DynamicImage {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     /// Replaces omitted lanes after validating their count against this mode.
     pub(crate) fn replace_hidden_pixel_lanes(&mut self, lanes: Option<HiddenPixelLanes>) -> bool {
         let expected_lane_count = self.mode().hidden_pixel_lane_count();
@@ -449,6 +469,7 @@ impl DynamicImage {
     }
 
     /// Takes physical lanes omitted from this image's compact logical carrier.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn take_hidden_pixel_lanes(&mut self) -> Option<HiddenPixelLanes> {
         match self {
             Self::ImageLumaA8(image)
@@ -463,6 +484,7 @@ impl DynamicImage {
     }
 
     /// Returns physical lanes omitted by this image's compact logical carrier.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn hidden_pixel_lanes(&self) -> Option<&HiddenPixelLanes> {
         match self {
             Self::ImageLumaA8(image)
@@ -477,6 +499,7 @@ impl DynamicImage {
     }
 
     /// Remaps omitted physical lanes from a same-mode source into this image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn remap_hidden_pixel_lanes_from<F>(
         &mut self,
         source: &Self,
@@ -509,7 +532,7 @@ impl DynamicImage {
     ///
     /// Native samples and omitted physical lanes move together. The caller
     /// supplies the mode-owned transform result and its validity policy.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn copy_masked_region_from(
         &mut self,
         source: &Self,
@@ -543,7 +566,7 @@ impl DynamicImage {
     }
 
     /// Return this image's color type.
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn color(&self) -> ColorType {
         match *self {
@@ -576,24 +599,27 @@ impl DynamicImage {
     }
 
     /// Returns the width of the underlying image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn width(&self) -> u32 {
         dynamic_map!(*self, ref p, { p.width() })
     }
 
     /// Returns the height of the underlying image.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn height(&self) -> u32 {
         dynamic_map!(*self, ref p, { p.height() })
     }
 
     /// Whether the image contains an alpha channel.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[must_use]
     pub fn has_alpha(&self) -> bool {
         self.mode().has_alpha()
     }
 
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     /// Return a cropped copy of the image.
     #[must_use]
     pub fn crop_imm(&self, x: u32, y: u32, width: u32, height: u32) -> DynamicImage {
@@ -680,48 +706,56 @@ impl DynamicImage {
 // -----------------------------------------------------------------------
 
 impl From<DynamicImage> for RgbImage {
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn from(value: DynamicImage) -> Self {
         value.into_rgb8()
     }
 }
 
 impl From<DynamicImage> for RgbaImage {
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn from(value: DynamicImage) -> Self {
         value.into_rgba8()
     }
 }
 
 impl From<DynamicImage> for GrayImage {
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn from(value: DynamicImage) -> Self {
         value.into_luma8()
     }
 }
 
 impl From<DynamicImage> for GrayAlphaImage {
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn from(value: DynamicImage) -> Self {
         value.into_luma_alpha8()
     }
 }
 
 impl From<RgbImage> for DynamicImage {
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn from(value: RgbImage) -> Self {
         DynamicImage::ImageRgb8(value)
     }
 }
 
 impl From<RgbaImage> for DynamicImage {
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn from(value: RgbaImage) -> Self {
         DynamicImage::ImageRgba8(value)
     }
 }
 
 impl From<GrayImage> for DynamicImage {
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn from(value: GrayImage) -> Self {
         DynamicImage::ImageLuma8(value)
     }
 }
 
 impl From<GrayAlphaImage> for DynamicImage {
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn from(value: GrayAlphaImage) -> Self {
         DynamicImage::ImageLumaA8(value)
     }
@@ -736,6 +770,7 @@ impl<O, S> IntoColor<O> for S
 where
     O: Pixel + FromColor<S>,
 {
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn to_color(&self) -> O {
         // All raster layouts have one to four channels. Initialize exactly
         // that layout before the conversion fills every output channel.
@@ -753,10 +788,12 @@ where
 impl GenericImageView for DynamicImage {
     type Pixel = Rgba<u8>;
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn dimensions(&self) -> (u32, u32) {
         dynamic_map!(*self, ref p, p.dimensions())
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn get_pixel(&self, x: u32, y: u32) -> Rgba<u8> {
         dynamic_map!(*self, ref p, p.get_pixel(x, y).to_rgba().to_color())
     }
@@ -769,7 +806,7 @@ impl GenericImageView for DynamicImage {
 use super::traits::GenericImage as GenericImageTrait;
 
 impl GenericImageTrait for DynamicImage {
-    // VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn put_pixel(&mut self, x: u32, y: u32, pixel: Self::Pixel) {
         // These mode-tagged compact carriers retain bytes outside the logical
         // pixel. GenericImage writes only that logical pixel, so keep the
@@ -857,7 +894,7 @@ impl GenericImageTrait for DynamicImage {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn copy_within(&mut self, source: super::error::Rect, x: u32, y: u32) -> bool {
         let (sx, sy, width, height) = (source.x, source.y, source.width, source.height);
         let (image_width, image_height) = self.dimensions();

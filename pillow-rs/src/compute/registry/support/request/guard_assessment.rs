@@ -4,7 +4,7 @@ use super::{GuardAssessment, StrategyGuard, StrategyInputs, guards};
 use crate::raster::Mode;
 
 impl StrategyGuard {
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(in crate::compute::registry::support) fn assess(
         self,
         input: StrategyInputs,
@@ -100,7 +100,7 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn assess_resize(self, input: StrategyInputs) -> GuardAssessment {
         match self {
             Self::ResizeFilteredFma => guards::resize_filtered_fma_guard(input),
@@ -128,7 +128,7 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn assess_pointwise(self, input: StrategyInputs) -> GuardAssessment {
         match self {
             Self::BrightnessVector { channels } => guards::brightness_vector_guard(input, channels),
@@ -165,7 +165,7 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn assess_filter(self, input: StrategyInputs) -> GuardAssessment {
         match self {
             Self::Filter3x3NativeBytesVectorizable { channels } => {
@@ -225,7 +225,7 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn assess_mode_and_geometry(self, input: StrategyInputs) -> GuardAssessment {
         match self {
             Self::ConvertTargetMode(target) => guards::convert_target_guard(input, target, false),
@@ -288,7 +288,7 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn assess_native(self, input: StrategyInputs) -> GuardAssessment {
         match self {
             Self::ReduceNativeByteVector { channels } => {
@@ -344,7 +344,7 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn assess_composite(self, input: StrategyInputs) -> GuardAssessment {
         match self {
             Self::PasteLMaskNeon {
@@ -387,7 +387,7 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(in crate::compute::registry::support) fn assess_for_mode(
         self,
         input: StrategyInputs,

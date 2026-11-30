@@ -360,7 +360,7 @@ pub enum OperationId {
 
 impl OperationId {
     /// Returns the contract owned by this operation's execution entry point.
-    // VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=n/a
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
     #[must_use]
     pub fn support(self) -> &'static OperationSupport {
         operation_support_match!(self)

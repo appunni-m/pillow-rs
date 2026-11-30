@@ -11,6 +11,11 @@ helpers/kernels, Put mode leaves, Enhance mode kernels, Analysis mode reducers,
 and Filter mode owners remain under source
 review. The serial CPU batch executor is also source-reviewed; its
 selection/telemetry outcomes and runtime behavior remain unverified. The
+support registry's exhaustive `OperationId` family binding, exact-mode
+classifier, and wrapper-route view also have a source pass; runtime route
+choice, fault order, and fallback receipts remain unverified. The
+DynamicImage/Mode identity, payload layout, and hidden-lane lifecycle have a
+source pass; direct I/F convenience conversions remain a tracked TODO. The
 2026-11-29 Point mode-output
 support follow-up adds its target-sized LUT preflight and an explicit native
 L-to-RGB strategy. The
@@ -19,8 +24,9 @@ pass; the remaining Point mode/fault matrix is pending. A read-only physical
 line scan using the repository scanner's workspace roots and exclusions finds
 40 maintained first-party Rust files at or above 800 lines, including twelve
 under `pool_cpu`, and none over 1,000 (the largest is 998 lines); the current
-file review set is listed in the inventory. Clippy-counted function-body
-limits remain unverified. The current source pass moved Merge preparation into
+file review set is listed in the inventory. The pre-push Clippy size report
+found zero functions over 100 lines, but it ran before source review closed and
+must be repeated at the final gate. The current source pass moved Merge preparation into
 its operation helper and split the architecture-policy and conversion-contract
 dispatch functions; the Composite family entry is 979 lines. These source
 changes do not yet have their focused parity and benchmark evidence. Retained

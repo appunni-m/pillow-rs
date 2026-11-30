@@ -11,6 +11,7 @@ impl DynamicImage {
     /// The returned error contains the original image when its storage cannot
     /// represent the requested mode. Internal high-depth buffers are never
     /// reinterpreted as a Pillow mode by this adapter.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn with_mode(self, mode: Mode) -> Result<Self, Self> {
         if self.mode() == mode {
             return Ok(self);
@@ -40,6 +41,7 @@ impl DynamicImage {
         }
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn with_gray_mode(self, mode: Mode) -> Result<Self, Self> {
         match (mode, self) {
             (
@@ -58,6 +60,7 @@ impl DynamicImage {
         }
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn with_gray_alpha_mode(self, mode: Mode) -> Result<Self, Self> {
         match (mode, self) {
             (
@@ -82,6 +85,7 @@ impl DynamicImage {
         }
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn with_rgb_mode(self, mode: Mode) -> Result<Self, Self> {
         match (mode, self) {
             (
@@ -116,6 +120,7 @@ impl DynamicImage {
         }
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn with_four_byte_mode(self, mode: Mode) -> Result<Self, Self> {
         match (mode, self) {
             (
@@ -176,6 +181,7 @@ impl DynamicImage {
         }
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn with_luma16_mode(self, mode: Mode) -> Result<Self, Self> {
         match (mode, self) {
             (

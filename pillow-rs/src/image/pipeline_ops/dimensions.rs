@@ -1,5 +1,6 @@
 use crate::pipeline::{PipelineOp, TransposeMethod};
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
 fn round_dimension(value: f64) -> Option<u32> {
     if !value.is_finite() || value < 0.0 || value > f64::from(u32::MAX) {
         return None;
@@ -16,6 +17,7 @@ fn round_dimension(value: f64) -> Option<u32> {
     (rounded <= f64::from(u32::MAX)).then_some(rounded as u32)
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn known_rotated_dimensions(
     angle: f64,
     expand: bool,
@@ -73,7 +75,7 @@ fn known_rotated_dimensions(
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-14; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
 fn known_contain_cover_dimensions(
     width: u32,
     height: u32,
@@ -109,6 +111,7 @@ fn known_contain_cover_dimensions(
     }
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
 fn known_transposed_dimensions(method: &TransposeMethod, width: u32, height: u32) -> (u32, u32) {
     match method {
         TransposeMethod::Rotate90
@@ -126,6 +129,7 @@ fn known_transposed_dimensions(method: &TransposeMethod, width: u32, height: u32
 /// The match is intentionally conservative: operations with secondary images,
 /// validation that currently occurs during execution, or mode-specific storage
 /// transitions return `None` and retain the existing materialization fallback.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub fn known_pipeline_op_dimensions(
     op: &PipelineOp,
     (width, height): (u32, u32),
@@ -196,6 +200,7 @@ pub fn known_pipeline_op_dimensions(
     }
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
 #[inline]
 fn is_known_dimension_preserving_op(op: &PipelineOp) -> bool {
     // These unary operations have no deferred dimension or secondary-image

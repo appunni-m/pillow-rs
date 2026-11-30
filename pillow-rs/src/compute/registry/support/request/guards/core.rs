@@ -6,7 +6,7 @@ use super::super::{
 use crate::pipeline::ResampleFilter;
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn thumbnail_i32_stream_guard(input: StrategyInputs) -> GuardAssessment {
     let (width, height, filter, reducing_gap_bits) = match input.request {
         RequestFacts::Thumbnail {
@@ -47,7 +47,7 @@ pub(crate) fn thumbnail_i32_stream_guard(input: StrategyInputs) -> GuardAssessme
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn thumbnail_i32_avx512f_guard(input: StrategyInputs) -> GuardAssessment {
     match thumbnail_i32_stream_guard(input) {
         GuardAssessment::Satisfied
@@ -62,17 +62,17 @@ pub(crate) fn thumbnail_i32_avx512f_guard(input: StrategyInputs) -> GuardAssessm
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn reduce_f32_vector_guard(input: StrategyInputs, lanes: u8) -> GuardAssessment {
     reduce_32bit_vector_guard(input, lanes)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn reduce_i32_vector_guard(input: StrategyInputs, lanes: u8) -> GuardAssessment {
     reduce_32bit_vector_guard(input, lanes)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn reduce_32bit_vector_guard(input: StrategyInputs, lanes: u8) -> GuardAssessment {
     let (x_factor, y_factor) = match input.request {
         RequestFacts::Reduce { x_factor, y_factor } => (x_factor, y_factor),
@@ -99,7 +99,7 @@ fn reduce_32bit_vector_guard(input: StrategyInputs, lanes: u8) -> GuardAssessmen
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn brightness_vector_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     let factor_bits = match input.request {
         RequestFacts::Brightness { factor_bits } => factor_bits,
@@ -123,7 +123,7 @@ pub(crate) fn brightness_vector_guard(input: StrategyInputs, channels: u8) -> Gu
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn contrast_vector_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     let factor_bits = match input.request {
         RequestFacts::Contrast { factor_bits } => factor_bits,
@@ -148,7 +148,7 @@ pub(crate) fn contrast_vector_guard(input: StrategyInputs, channels: u8) -> Guar
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn sharpness_vector_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     let factor_bits = match input.request {
         RequestFacts::Sharpness { factor_bits } => factor_bits,
@@ -172,7 +172,7 @@ pub(crate) fn sharpness_vector_guard(input: StrategyInputs, channels: u8) -> Gua
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn color_saturation_vector_guard(
     input: StrategyInputs,
     channels: u8,
@@ -200,7 +200,7 @@ pub(crate) fn color_saturation_vector_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn color_saturation_avx512f_guard(
     input: StrategyInputs,
     channels: u8,
@@ -214,7 +214,7 @@ pub(crate) fn color_saturation_avx512f_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 // Scope: equal-dimension byte-vector Chops require matching native byte layouts.
 pub(crate) fn chops_equal_dimensions_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     match input.request {
@@ -230,7 +230,7 @@ pub(crate) fn chops_equal_dimensions_guard(input: StrategyInputs, channels: u8) 
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 // Scope: ChopsAdd/Sub vector eligibility checks shape, finite parameters, and row threshold.
 pub(crate) fn chops_add_subtract_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     let (other, scale_bits, offset_bits) = match input.request {
@@ -263,7 +263,7 @@ pub(crate) fn chops_add_subtract_guard(input: StrategyInputs, channels: u8) -> G
     chops_native_bytes_guard(input, other, channels)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn chops_offset_native_bytes_guard(
     input: StrategyInputs,
     channels: u8,
@@ -288,7 +288,7 @@ pub(crate) fn chops_offset_native_bytes_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn chops_offset_native_i16_guard(input: StrategyInputs) -> GuardAssessment {
     // Match the archived I;16 capability predicate's checked-u32 byte count.
     // The row-wise typed SIMD kernel needs a complete 8-sample row block,
@@ -313,7 +313,7 @@ pub(crate) fn chops_offset_native_i16_guard(input: StrategyInputs) -> GuardAsses
     }
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@cpu-full-neon-20261127/batch-08-lab-secondary-rerun; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pass@cpu-full-neon-20261127/batch-08-lab-secondary-rerun; benchmark=pending
 // Scope: LAB secondary Chops inputs use the centered Default path.
 fn chops_native_bytes_guard(
     input: StrategyInputs,
@@ -341,7 +341,7 @@ fn chops_native_bytes_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter3x3_native_bytes_vectorizable_guard(
     input: StrategyInputs,
     channels: u8,
@@ -377,7 +377,7 @@ pub(crate) fn filter3x3_native_bytes_vectorizable_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter5x5_native_bytes_vectorizable_guard(
     input: StrategyInputs,
     channels: u8,
@@ -411,7 +411,7 @@ pub(crate) fn filter5x5_native_bytes_vectorizable_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter5x5_i32_binomial_fma_guard(input: StrategyInputs) -> GuardAssessment {
     let (kernel_bits, scale_bits, offset_bits) = match input.request {
         RequestFacts::Filter5x5 {
@@ -451,7 +451,7 @@ pub(crate) fn filter5x5_i32_binomial_fma_guard(input: StrategyInputs) -> GuardAs
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter5x5_i32_vectorizable_guard(input: StrategyInputs) -> GuardAssessment {
     let (kernel_bits, scale_bits) = match input.request {
         RequestFacts::Filter5x5 {
@@ -479,7 +479,7 @@ pub(crate) fn filter5x5_i32_vectorizable_guard(input: StrategyInputs) -> GuardAs
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter_native_byte_blur_guard(
     input: StrategyInputs,
     channels: u8,
@@ -531,7 +531,7 @@ pub(crate) fn filter_native_byte_blur_guard(
     checked_native_bytes_guard(input, channels)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter_rgba_gaussian_blur_radius_seven_guard(
     input: StrategyInputs,
 ) -> GuardAssessment {
@@ -558,7 +558,7 @@ pub(crate) fn filter_rgba_gaussian_blur_radius_seven_guard(
     checked_native_bytes_guard(input, 4)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter_rgba_gaussian_blur_radius_seven_avx512f_guard(
     input: StrategyInputs,
 ) -> GuardAssessment {
@@ -572,7 +572,7 @@ pub(crate) fn filter_rgba_gaussian_blur_radius_seven_avx512f_guard(
     GuardAssessment::Satisfied
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter_luma_rank_window_guard(input: StrategyInputs) -> GuardAssessment {
     let (size, rank) = match input.request {
         RequestFacts::FilterWindow { size, rank, .. } => (size, rank),
@@ -592,7 +592,7 @@ pub(crate) fn filter_luma_rank_window_guard(input: StrategyInputs) -> GuardAsses
     checked_native_bytes_guard(input, 1)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter_native_byte_extrema_guard(
     input: StrategyInputs,
     channels: u8,
@@ -611,7 +611,7 @@ pub(crate) fn filter_native_byte_extrema_guard(
     checked_native_bytes_guard(input, channels)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter_native_byte_rank_window_guard(
     input: StrategyInputs,
     channels: u8,
@@ -637,7 +637,7 @@ pub(crate) fn filter_native_byte_rank_window_guard(
     checked_native_bytes_guard(input, channels)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pass@migration-parity-de042d8a4480460c8d2be1f284c38af6; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pass@migration-parity-de042d8a4480460c8d2be1f284c38af6; benchmark=pending
 pub(crate) fn filter_f32_rank_window_guard(
     input: StrategyInputs,
     max_size: u32,
@@ -672,7 +672,7 @@ pub(crate) fn filter_f32_rank_window_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter_f32_avx512_rank_window_guard(
     input: StrategyInputs,
     max_size: u32,
@@ -695,7 +695,7 @@ pub(crate) fn filter_f32_avx512_rank_window_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter_i32_avx512_rank_window_guard(
     input: StrategyInputs,
     max_size: u32,
@@ -729,7 +729,7 @@ pub(crate) fn filter_i32_avx512_rank_window_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter_unsharp_rgb150_guard(input: StrategyInputs) -> GuardAssessment {
     match input.request {
         RequestFacts::UnsharpMask { percent: 150, .. } => (),
@@ -749,7 +749,7 @@ pub(crate) fn filter_unsharp_rgb150_guard(input: StrategyInputs) -> GuardAssessm
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter3x3_i32_vectorizable_guard(
     input: StrategyInputs,
     channels: u8,
@@ -780,7 +780,7 @@ pub(crate) fn filter3x3_i32_vectorizable_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter3x3_i32_avx512f_guard(input: StrategyInputs) -> GuardAssessment {
     let (kernel_bits, scale_bits) = match input.request {
         RequestFacts::Filter3x3 {
@@ -808,7 +808,7 @@ pub(crate) fn filter3x3_i32_avx512f_guard(input: StrategyInputs) -> GuardAssessm
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn filter5x5_i32_avx512f_guard(input: StrategyInputs) -> GuardAssessment {
     let (kernel_bits, scale_bits) = match input.request {
         RequestFacts::Filter5x5 {
@@ -836,7 +836,7 @@ pub(crate) fn filter5x5_i32_avx512f_guard(input: StrategyInputs) -> GuardAssessm
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn convert_target_guard(
     input: StrategyInputs,
     target: Mode,
@@ -862,7 +862,7 @@ pub(crate) fn convert_target_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn transform_byte_kernels_guard(
     input: StrategyInputs,
     channels: u8,
@@ -910,7 +910,7 @@ pub(crate) fn transform_byte_kernels_guard(
     checked_native_bytes_guard(input, channels)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn transform_i16_affine_guard(
     input: StrategyInputs,
     nearest: bool,
@@ -969,7 +969,7 @@ pub(crate) fn checked_native_bytes_guard(input: StrategyInputs, channels: u8) ->
     exact_byte_layout(input.byte_len, expected)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn get_extrema_i32_avx512f_guard(input: StrategyInputs) -> GuardAssessment {
     match checked_native_bytes_guard(input, 4) {
         GuardAssessment::Satisfied if input.byte_len.is_some_and(|length| length >= 64) => {

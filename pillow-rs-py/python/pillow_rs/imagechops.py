@@ -135,7 +135,7 @@ def blend(image1: Image, image2: Image, alpha: float) -> Image:
 
 
 # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 def composite(image1: Image, image2: Image, mask: Image) -> Image:
     """Composite image1 over image2 using mask."""
     from . import operations
