@@ -112,7 +112,7 @@ pub fn registry() -> Result<&'static HashMap<&'static str, OpEntry>, PilError> {
 ///
 /// The key must match the string used during operation registration. It is kept
 /// static so backend support checks avoid allocation.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub fn variant_key(op: &PipelineOp) -> &'static str {
     match op {
         PipelineOp::Resize { .. } | PipelineOp::ResizeBoxed { .. } => "Resize",

@@ -15,9 +15,9 @@ review unless marked otherwise in a later entry.
 | `pillow-rs/src/image/pipeline_ops.rs` | 998 | Lazy pipeline construction, mode/size planning, context and cache lifecycle reviewed 2026-11-30; parity and fault-order evidence remain pending |
 | `pillow-rs/src/compute/registry/support/request/guards/core.rs` | 991 | CPU strategy guard predicates reviewed 2026-11-30; admission and parity receipts remain pending |
 | `pillow-rs/src/compute/registry/support/request/facts.rs` | 986 | Typed strategy request facts and builders reviewed 2026-11-30; admission/parity evidence remains pending |
-| `pillow-rs/src/pipeline.rs` | 982 | pending |
+| `pillow-rs/src/pipeline.rs` | 992 | All 87 operation descriptors and their `OperationId`/registry-key mappings reviewed 2026-11-30; preparation and behavior evidence remain pending |
 | `pillow-rs/src/compute/pool_cpu/ops/composite/ops.rs` | 979 | Composite-family source reviewed 2026-11-30; function-size and parity remain pending |
-| `pillow-rs/src/raster/buffer.rs` | 970 | pending |
+| `pillow-rs/src/raster/buffer.rs` | 970 | `ImageBuffer`, hidden-lane storage, iterator extents, and DynamicImage mutation boundaries reviewed 2026-11-30; public behavior evidence remains pending |
 | `pillow-rs/src/compute/pool_cpu/ops/put/ops.rs` | 966 | Family-entry support and shared helpers reviewed 2026-11-30; all 25 Put mode support owners reviewed; function-size proof remains pending |
 | `pillow-rs/src/lib.rs` | 950 | pending |
 | `pillow-rs/src/raster/dynamic.rs` | 978 | DynamicImage/Mode identity, layout, and hidden-lane source reviewed 2026-11-30; I/F convenience conversion and parity evidence remain pending |
@@ -19791,17 +19791,7 @@ portable `wide::u8x16` byte kernel, not direct ISA-intrinsic bodies. Their
 `NativeBytePrefix` guard checks overflow and requires the full logical image
 prefix while allowing extra backing bytes. The public Rust `ImageBuffer::from_raw`
 also accepts an overlong backing vector, while `Image.frombytes` truncates
-surplus input before constructing its raster. This exposes one source-level
-Default/architecture discrepancy for direct Rust inputs with trailing raw
-storage: Default `invert_bytes` transforms the whole slice; architecture
-strategies transform the logical prefix and preserve the suffix. Contract and
-parity cases remain open under the TODO at `helpers/pixel.rs`; no behavior was
-changed pending the frozen CPU parity phase. Hidden physical output lanes are
-initialized to zero after each prepared route. No source-level strategy owner,
-carrier, mode-output, or guard mismatch was found. Wrapper callback/fault
-ordering, fallback receipts, target compilation/hardware execution, parity,
-benchmarking, and CPU size review remain pending. No build, formatter,
-checkstyle, lint, test, parity, benchmark, or coverage ran.
+surplus input before constructing its raster. The Default/architecture discrepancy for direct Rust overlong storage was fixed on 2026-11-30: Default now inverts the checked pixel prefix and preserves the suffix. Public parity passed 668 cases × 13 selectors (8,684 executions across seven modes), but public inputs trim surplus bytes, so the direct Rust edge still needs a target-only case. The run host was AArch64; native x86 execution is unproven. Benchmark, wrapper fault order, fallback receipts and size review remain open.
 
 2026-11-23 ImagingCore PutBand/FillBand source crosscheck (`pillow-rs#3ptb`):
 the classifiers admit 20 Pillow byte/integer/float mode identities for PutBand

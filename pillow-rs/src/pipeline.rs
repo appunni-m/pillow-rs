@@ -63,6 +63,7 @@ pub struct ExpandMargins {
 
 impl ExpandMargins {
     /// Creates equal margins on every edge.
+    // VERIFY: source=reviewed@2026-11-30; parity=n/a; benchmark=n/a
     pub const fn uniform(border: u32) -> Self {
         let border = border as i64;
         Self {
@@ -74,6 +75,7 @@ impl ExpandMargins {
     }
 
     /// Returns the nonnegative symmetric margin when all edges match.
+    // VERIFY: source=reviewed@2026-11-30; parity=n/a; benchmark=n/a
     pub const fn uniform_nonnegative(self) -> Option<u32> {
         if self.left == self.top
             && self.left == self.right
@@ -102,10 +104,12 @@ enum NativeColorInputValue {
 }
 
 impl NativeColorInput {
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
     pub(crate) const fn scalar(value: i64) -> Self {
         Self(NativeColorInputValue::IntegerScalar(value))
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
     pub(crate) fn components(values: &[i64]) -> Option<Self> {
         if values.len() > 4 {
             return None;
@@ -118,10 +122,12 @@ impl NativeColorInput {
         }))
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
     pub(crate) fn floating_scalar(value: f64) -> Self {
         Self(NativeColorInputValue::FloatScalar(value.to_bits()))
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
     pub(crate) fn floating_components(values: &[f64]) -> Option<Self> {
         if values.len() > 4 {
             return None;
@@ -137,6 +143,7 @@ impl NativeColorInput {
     }
 
     /// Returns one input band or the exact-mode default for a missing band.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
     pub(crate) const fn component(self, band: usize, default: i64) -> i64 {
         match self.0 {
             NativeColorInputValue::IntegerScalar(value) if band == 0 => value,
@@ -151,6 +158,7 @@ impl NativeColorInput {
     }
 
     /// Returns one native float sample, preserving floating-point input values.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
     pub(crate) fn float_component(self, band: usize, default: f64) -> f64 {
         match self.0 {
             NativeColorInputValue::IntegerScalar(value) if band == 0 => value as f64,
@@ -170,6 +178,7 @@ impl NativeColorInput {
 }
 
 impl PartialEq for NativeColorInput {
+    // VERIFY: source=reviewed@2026-11-30; parity=n/a; benchmark=n/a
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0
     }
@@ -183,6 +192,7 @@ pub type PadColorInput = NativeColorInput;
 
 /// Every image-producing operation maps to one variant.
 /// Input image is the source; output image is the result of applying this op.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[derive(Debug, Clone)]
 pub enum PipelineOp {
     // ── Geometry ──
