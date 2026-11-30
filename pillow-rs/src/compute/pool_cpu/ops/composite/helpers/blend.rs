@@ -189,6 +189,7 @@ fn blend_hidden_lanes(
     .ok_or_else(|| PilError::InternalError("Blend physical lane extents did not match".into()))
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pass@migration-parity-3315c6b0a6514ab1991e3451cdc723fb; benchmark=pass@migration-benchmark-9da9660848874aaa978a226efba1904d
 fn blend_bytes(
     width: u32,
     height: u32,
@@ -199,15 +200,23 @@ fn blend_bytes(
     first_lab: bool,
     second_lab: bool,
 ) -> Result<DynamicImage, PilError> {
-    let alpha = alpha as f32;
-    let output = source_bytes
-        .iter()
-        .zip(other_bytes)
-        .enumerate()
-        .map(|(index, (&left, &right))| {
-            blend_sample(left, right, index, first_lab, second_lab, alpha)
-        })
-        .collect();
+    // Pillow's Blend endpoints are exact input copies. Avoid a floating-point
+    // operation for every byte when the caller selects either endpoint.
+    let output = if alpha == 0.0 {
+        source_bytes.to_vec()
+    } else if alpha == 1.0 && first_lab == second_lab {
+        other_bytes.to_vec()
+    } else {
+        let alpha = alpha as f32;
+        source_bytes
+            .iter()
+            .zip(other_bytes)
+            .enumerate()
+            .map(|(index, (&left, &right))| {
+                blend_sample(left, right, index, first_lab, second_lab, alpha)
+            })
+            .collect()
+    };
     crate::compute::pool_cpu::ops::composite::helpers::native_bytes::construct(
         width, height, mode, output,
     )
