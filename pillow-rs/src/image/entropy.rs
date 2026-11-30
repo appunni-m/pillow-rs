@@ -140,10 +140,15 @@ impl Image {
         }
     }
 }
+// TODO(pillow-rs#3ptb): freeze empty-image and all-zero-mask Entropy NaN parity.
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-
 fn entropy_from_bins(bins: &[u32]) -> f64 {
     let total = bins.iter().copied().sum::<u32>() as f64;
+    if total == 0.0 {
+        // Pillow divides zero bins by a zero total; NaN then survives its
+        // `p != 0` check and propagates through the logarithm.
+        return f64::NAN;
+    }
     let mut entropy = 0.0f64;
     for &count in bins {
         if count > 0 {
