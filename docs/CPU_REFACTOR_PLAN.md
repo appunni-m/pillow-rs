@@ -10192,3 +10192,20 @@ generator is in source, but the cases still need importing into the frozen
 input snapshot and running across every declared architecture. Full
 GetProjection mode × architecture results, fallback receipts, GPU fallback,
 lazy terminal routes, and benchmarks remain pending. Source: [Pillow 13.0.0 GetBBox.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/GetBBox.c#L1258-L1313).
+
+2026-11-30 stale CPU Default failure recheck (`pillow-rs#brg0`): the
+2026-11-29 partial run reported
+`PIL.Image.Image.point.nuanced.coverage-batch-point-mode-output-l-to-rgb-valid-lut-rejected-target`
+as a status mismatch on source commit `65f2e6e21`, before the L-to-RGB Point
+strategy in commit `961a1ac59`. After rebuilding the current CPU parity
+extension, this exact case passed against Pillow 13.0 from the verified
+PostgreSQL snapshot (`402e8fe4679eea37e7cf39ee2e1c84cf8f58ea9769d70c1714a354354041de8c`):
+1 selected, 1 executed, 1 passed, no mismatches or infrastructure errors.
+The case-ID SHA256 is
+`8348098a3c2b3d519c68f870bc8419bcc718a0dcc263dcefbd933ef5bfbf53d7`; the
+result SHA256 is
+`a1304237153cde939d485f067be62909bed3cbe7773c63103361b6c2fbf91e3d`.
+The report remains local at
+`build/migration-parity/cpu-point-l-to-rgb-current/parity-result.json`. This
+older mismatch is resolved in current source; full current CPU parity and the
+remaining mode/architecture and benchmark gates are still pending.
