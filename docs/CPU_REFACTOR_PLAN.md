@@ -4480,6 +4480,11 @@ remain pending the CPU parity gate. Source-only; no validation ran. Sources:
 [Pillow 12.2 Equalize](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L2408-L2460)
 and [Pillow 12.2 `_lut`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L1735-L1756).
 
+TODO(pillow-rs#3ptb): decide direct Rust Equalize semantics for an overlong
+`ImageBuffer::from_raw` backing slice. The shared LUT helper currently rejects
+bytes beyond the logical image extent; Pillow-facing construction trims
+surplus bytes, so this Rust-only case needs a target-only contract.
+
 ImageOps Colorize composition update (2026-11-04): Python now performs the
 Pillow sequence in the wrapper: assert L mode and point ordering, parse color
 strings, build the two- or three-color channel LUT while leaving point values

@@ -495,7 +495,7 @@ pub(crate) fn equalize_lut(
     equalize_lut_for_bytes(img.as_bytes(), img.width(), img.height(), channels, mask)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn equalize_lut_for_bytes(
     raw: &[u8],
     width: u32,
@@ -509,6 +509,9 @@ pub(crate) fn equalize_lut_for_bytes(
     let expected_len = (width as usize)
         .checked_mul(height as usize)?
         .checked_mul(channels)?;
+    // TODO(pillow-rs#3ptb): settle direct Rust Equalize behavior for an
+    // overlong ImageBuffer backing slice; Pillow-facing images are normalized
+    // to the logical extent before this helper is reached.
     if raw.len() != expected_len {
         return None;
     }
