@@ -18,7 +18,7 @@ review unless marked otherwise in a later entry.
 | `pillow-rs/src/pipeline.rs` | 982 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/composite/ops.rs` | 979 | Composite-family source reviewed 2026-11-30; function-size and parity remain pending |
 | `pillow-rs/src/raster/buffer.rs` | 970 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/put/ops.rs` | 966 | Family-entry support, F32 leaves, and shared Put helpers reviewed 2026-11-30; other mode leaves and function-size proof remain pending |
+| `pillow-rs/src/compute/pool_cpu/ops/put/ops.rs` | 966 | Family-entry support, F32 leaves, shared helpers, and all 25 PutData mode owners reviewed 2026-11-30; other Put mode leaves and function-size proof remain pending |
 | `pillow-rs/src/lib.rs` | 950 | pending |
 | `pillow-rs/src/raster/dynamic.rs` | 978 | DynamicImage/Mode identity, layout, and hidden-lane source reviewed 2026-11-30; I/F convenience conversion and parity evidence remain pending |
 | `pillow-rs/src/draw/text.rs` | 933 | pending |
@@ -315,6 +315,24 @@ pixel span; the vector batch helper is specialized for the four-byte RGBA run.
 This closes helper source tracing, not per-mode admissions, wrapper mutation
 order, outputs, route receipts, or latency. No build, formatter, checkstyle,
 lint, test, parity, benchmark, or coverage ran.
+
+2026-11-30 PutData all-mode source pass (`pillow-rs#3ptb`): traced all 25
+`default/put_data_impl::execute` owners against their exact support declarations
+and the 16-entry payload/output table. Same-layout byte prefixes retain their
+source carrier and `Mode`; different layouts construct the mode-declared byte
+target before applying the prefix. I;16 variants keep the byte-row writer and
+typed-u16 writes in their own paths; the five CoreOnly high-depth modes are
+excluded from byte payload identities and use typed writes. Sixteen modes
+declare SSE2, NEON, and Wasm SIMD128 adapters; each adapter dispatches the
+shared native-byte copy helper and reconstructs its exact `DynamicImage`
+variant. Nine I;16/CoreOnly modes remain Default-only for byte payloads.
+The native-byte guard checks exact storage layout and payload membership; it
+does not inspect payload length. A full replacement therefore selects the
+declared architecture route but takes `to_vec()` before the vector-copy helper.
+TODO: verify selected/path receipts for full replacements and partial prefixes
+across all declared architecture lanes. Public output, metadata, fault order,
+architecture receipts, and latency remain pending. No build, formatter,
+checkstyle, lint, test, parity, benchmark, or coverage ran.
 
 2026-11-29 AVX-512F Chops/Eval/LUT suitability review (`pillow-rs#fvsp`):
 Chops byte arithmetic and Offset use 16-byte/16-word vector blocks with byte

@@ -9,7 +9,9 @@ family-entry support and preparation routing. CompositeModule source tracing is 
 parity, fault, fallback, and latency evidence remains open. ImageOps mode
 helpers/kernels, Put mode leaves, Enhance mode kernels, Analysis mode reducers,
 and Filter mode owners remain under source
-review. The serial CPU batch executor is also source-reviewed; its
+review. PutData's 25 exact-mode Default owners and declared architecture
+adapters now have a source pass; other Put mode leaves remain under review.
+The serial CPU batch executor is also source-reviewed; its
 selection/telemetry outcomes and runtime behavior remain unverified. The
 support registry's exhaustive `OperationId` family binding, exact-mode
 classifier, and wrapper-route view also have a source pass; runtime route

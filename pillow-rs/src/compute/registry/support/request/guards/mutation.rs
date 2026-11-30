@@ -32,6 +32,8 @@ pub(crate) fn extract_band_bytes_guard(input: StrategyInputs, channels: u8) -> G
     }
 }
 
+// TODO(pillow-rs#3ptb): verify selected/path receipts for full replacements
+// and partial PutData prefixes on every declared architecture.
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn put_data_native_guard(
     input: StrategyInputs,
