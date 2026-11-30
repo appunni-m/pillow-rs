@@ -1,5 +1,6 @@
 //! Native-sample projection loops shared by exact-mode strategies.
 
+use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{Mode, RgbImage, RgbaImage};
 
 pub(crate) type ProjectionAxes = (Vec<u32>, Vec<u32>);
@@ -88,6 +89,50 @@ pub(crate) fn project_native_bytes(
     }
     for (index, pixel) in bytes.chunks_exact(bytes_per_pixel).enumerate() {
         if pixel.iter().any(|sample| *sample != 0) {
+            horizontal[index % width] = 1;
+            vertical[index / width] = 1;
+        }
+    }
+    Ok((horizontal, vertical))
+}
+
+/// Project LA, La, and PA pixels using their complete four-byte storage word.
+// VERIFY: source=reviewed@2026-11-30; parity=pass@focused-getprojection-hidden-lanes-2026-11-30; benchmark=pending
+// TODO(pillow-rs#3ptb): import the generated cases into the frozen input snapshot and run every selector.
+pub(crate) fn project_two_band_bytes(
+    bytes: &[u8],
+    width: u32,
+    height: u32,
+    hidden_lanes: Option<&HiddenPixelLanes>,
+) -> Result<ProjectionAxes, crate::error::PilError> {
+    let width = width as usize;
+    let height = height as usize;
+    let sample_count = width.checked_mul(height).ok_or_else(|| {
+        crate::error::PilError::DimensionError("getprojection sample count overflow".into())
+    })?;
+    let expected_bytes = sample_count.checked_mul(2).ok_or_else(|| {
+        crate::error::PilError::DimensionError("getprojection byte count overflow".into())
+    })?;
+    if bytes.len() != expected_bytes {
+        return Err(crate::error::PilError::InternalError(
+            "GetProjection two-band storage did not match its dimensions".into(),
+        ));
+    }
+    if hidden_lanes
+        .is_some_and(|lanes| lanes.lane_count() != 2 || lanes.pixel_count() != sample_count)
+    {
+        return Err(crate::error::PilError::InternalError(
+            "GetProjection omitted lanes did not match two-band storage".into(),
+        ));
+    }
+
+    let mut horizontal = vec![0; width];
+    let mut vertical = vec![0; height];
+    for (index, pixel) in bytes.chunks_exact(2).enumerate() {
+        let hidden_nonzero = hidden_lanes
+            .and_then(|lanes| lanes.for_pixel(index))
+            .is_some_and(|lanes| lanes.iter().any(|sample| *sample != 0));
+        if pixel.iter().any(|sample| *sample != 0) || hidden_nonzero {
             horizontal[index % width] = 1;
             vertical[index / width] = 1;
         }

@@ -709,7 +709,7 @@ pub(crate) static GET_BBOX_SUPPORT: OperationSupport =
 pub(crate) use super::helpers::projection::ProjectionOutput;
 use super::helpers::projection::{
     native_pixel_bytes, project_lab_bytes, project_native_bytes, project_stored_words,
-    storage_error,
+    project_two_band_bytes, storage_error,
 };
 
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
@@ -764,7 +764,7 @@ impl PreparedProjection<'_> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pass@cpu-default-closure-2026-11-27; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<ProjectionOutput, PilError> {
         if self.image.mode() != self.mode {
             return Err(PilError::InternalError(
@@ -792,6 +792,14 @@ impl PreparedProjection<'_> {
                     image.as_raw(),
                     self.image.width(),
                     self.image.height(),
+                )?))
+            }
+            Mode::ImageLumaA8 | Mode::ImageLaPremultiplied8 | Mode::ImagePaletteAlpha8 => {
+                Ok(ProjectionOutput::serial(project_two_band_bytes(
+                    self.image.as_bytes(),
+                    self.image.width(),
+                    self.image.height(),
+                    self.image.hidden_pixel_lanes(),
                 )?))
             }
             Mode::ImageI32 | Mode::ImageF32 => {

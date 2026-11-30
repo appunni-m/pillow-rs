@@ -96,6 +96,17 @@ except ModuleNotFoundError:
     from scripts.migration_parity.gpu_batch_inputs import gpu_batch_fault_case
 
 try:
+    from migration_parity.projection_inputs import (
+        getprojection_cmyk_parity_cases,
+        getprojection_hidden_lane_parity_cases,
+    )
+except ModuleNotFoundError:
+    from scripts.migration_parity.projection_inputs import (
+        getprojection_cmyk_parity_cases,
+        getprojection_hidden_lane_parity_cases,
+    )
+
+try:
     from migration_parity.target_output_contracts import (
         brightness_target_output_cases,
         brightness_core_only_matrix_cases,
@@ -45231,7 +45242,16 @@ def build_nuanced_cases(
     cases.extend(cmyk_grayscale_parity_cases(surface_id))
     cases.extend(getbbox_f_signed_zero_parity_cases(surface_id))
     cases.extend(getprojection_performance_parity_cases(surface_id))
-    cases.extend(getprojection_cmyk_parity_cases(surface_id))
+    cases.extend(
+        getprojection_cmyk_parity_cases(
+            surface_id, literal=literal, binding=binding
+        )
+    )
+    cases.extend(
+        getprojection_hidden_lane_parity_cases(
+            surface_id, literal=literal, binding=binding, asset_value=asset_value
+        )
+    )
     cases.extend(putpixel_input_parity_cases(surface_id))
     cases.extend(solarize_threshold_parity_cases(surface_id))
     cases.extend(metadata_result_parity_cases(surface_id))
@@ -47230,138 +47250,6 @@ def getprojection_performance_parity_cases(
     ]
     return cases
 
-
-def getprojection_cmyk_parity_cases(surface_id: str) -> list[dict[str, Any]]:
-    """Cover native CMYK band scans, including a material-size benchmark input."""
-    if surface_id != "PIL.Image.Image":
-        return []
-
-    cases: list[dict[str, Any]] = []
-    for channel, name in enumerate(("cyan", "magenta", "yellow", "black")):
-        color = [0, 0, 0, 0]
-        color[channel] = 1
-        cases.append(
-            {
-                "case_id": f"{surface_id}.getprojection.nuanced.cmyk-{name}-only",
-                "surface": surface_id,
-                "operation": "getprojection",
-                "covers": [f"{surface_id}.getprojection.behavior.default"],
-                "assets": [],
-                "steps": [
-                    {
-                        "step_id": "image",
-                        "surface": "PIL.Image",
-                        "operation": "new",
-                        "receiver": None,
-                        "arguments": {
-                            "mode": literal("CMYK"),
-                            "size": literal([4, 5]),
-                            "color": literal([0, 0, 0, 0]),
-                        },
-                    },
-                    {
-                        "step_id": "channel-pixel",
-                        "surface": "PIL.Image.Image",
-                        "operation": "putpixel",
-                        "receiver": binding("image"),
-                        "arguments": {
-                            "xy": literal([2, 3]),
-                            "value": literal(color),
-                        },
-                    },
-                    {
-                        "step_id": "call",
-                        "surface": surface_id,
-                        "operation": "getprojection",
-                        "receiver": binding("image"),
-                        "arguments": {},
-                    },
-                ],
-                "observations": ["call"],
-            }
-        )
-
-    cases.append(
-        {
-            "case_id": f"{surface_id}.getprojection.nuanced.material-cmyk-1024x768",
-            "surface": surface_id,
-            "operation": "getprojection",
-            "covers": [f"{surface_id}.getprojection.behavior.default"],
-            "assets": [],
-            "steps": [
-                {
-                    "step_id": "image",
-                    "surface": "PIL.Image",
-                    "operation": "new",
-                    "receiver": None,
-                    "arguments": {
-                        "mode": literal("CMYK"),
-                        "size": literal([1024, 768]),
-                        "color": literal([17, 83, 149, 211]),
-                    },
-                },
-                {
-                    "step_id": "call",
-                    "surface": surface_id,
-                    "operation": "getprojection",
-                    "receiver": binding("image"),
-                    "arguments": {},
-                },
-            ],
-            "observations": ["call"],
-        }
-    )
-
-    sparse_steps = [
-        {
-            "step_id": "image",
-            "surface": "PIL.Image",
-            "operation": "new",
-            "receiver": None,
-            "arguments": {
-                "mode": literal("CMYK"),
-                "size": literal([1024, 768]),
-                "color": literal([0, 0, 0, 0]),
-            },
-        }
-    ]
-    for index, (xy, value) in enumerate(
-        (
-            ([0, 0], [1, 0, 0, 0]),
-            ([400, 100], [0, 1, 0, 0]),
-            ([1023, 767], [0, 0, 0, 1]),
-        )
-    ):
-        sparse_steps.append(
-            {
-                "step_id": f"pixel-{index}",
-                "surface": "PIL.Image.Image",
-                "operation": "putpixel",
-                "receiver": binding("image"),
-                "arguments": {"xy": literal(xy), "value": literal(value)},
-            }
-        )
-    sparse_steps.append(
-        {
-            "step_id": "call",
-            "surface": surface_id,
-            "operation": "getprojection",
-            "receiver": binding("image"),
-            "arguments": {},
-        }
-    )
-    cases.append(
-        {
-            "case_id": f"{surface_id}.getprojection.nuanced.sparse-cmyk-1024x768",
-            "surface": surface_id,
-            "operation": "getprojection",
-            "covers": [f"{surface_id}.getprojection.behavior.default"],
-            "assets": [],
-            "steps": sparse_steps,
-            "observations": ["call"],
-        }
-    )
-    return cases
 
 
 def cmyk_to_rgb_parity_cases(surface_id: str) -> list[dict[str, Any]]:
