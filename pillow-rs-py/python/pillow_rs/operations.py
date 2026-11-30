@@ -86,7 +86,7 @@ def merge(mode: str, bands):
         return bands[0]._new(merged)
 
 
-# VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 def _image_blend_with_context(im1, im2, alpha, context_owner):
     """Run Blend under its source route and honor Pillow's eager boundary."""
     with _execution_context_scope(context_owner):

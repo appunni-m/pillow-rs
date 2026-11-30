@@ -8,7 +8,7 @@ use crate::compute::registry::support::{
 };
 use crate::error::PilError;
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) const fn byte_architectures(
     operation: OperationId,
     mode: crate::raster::Mode,

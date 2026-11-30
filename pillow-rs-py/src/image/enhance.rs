@@ -7,7 +7,7 @@ use pyo3::types::PyAnyMethods;
 
 #[pymethods]
 impl PyImage {
-    // VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn _has_core_only_enhancement_strategy(&self, operation: &str) -> PyResult<bool> {
         let operation = match operation {
             "brightness" => pillow_rs::OperationId::Brightness,
@@ -25,7 +25,7 @@ impl PyImage {
         ))
     }
 
-    // VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[pyo3(signature = (factor, execution_context=None))]
     fn enhance_brightness(
         &self,

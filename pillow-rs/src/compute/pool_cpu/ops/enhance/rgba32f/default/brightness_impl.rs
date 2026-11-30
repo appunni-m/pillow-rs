@@ -3,6 +3,7 @@ use crate::compute::pool_cpu::ops::enhance::helpers::native;
 use crate::error::PilError;
 use crate::raster::Rgba32FImage;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &Rgba32FImage, factor: f64) -> Result<Rgba32FImage, PilError> {
     if factor == 1.0 {
         return Ok(source.clone());

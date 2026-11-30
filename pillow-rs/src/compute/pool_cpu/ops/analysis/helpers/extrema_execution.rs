@@ -6,7 +6,7 @@ use crate::error::PilError;
 use crate::image::FormattedExtrema;
 use crate::raster::{DynamicImage, Mode};
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) const fn support(
     mode: Mode,
     category: GetExtremaSupportCategory,
@@ -83,12 +83,12 @@ pub(crate) struct PreparedGetExtrema<'a> {
 }
 
 impl PreparedGetExtrema<'_> {
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<FormattedExtrema, PilError> {
         if self.image.mode() != self.mode {
             return Err(PilError::InternalError(
@@ -179,7 +179,7 @@ impl PreparedGetExtrema<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 /// Selects exact-mode GetExtrema from the injected CPU context.
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,

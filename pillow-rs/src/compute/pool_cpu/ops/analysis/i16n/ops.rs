@@ -56,6 +56,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_o
     crate::compute::pool_cpu::ops::analysis::i16n::default::stat_impl::execute,
 );
 // NO_PILLOW_SUPPORT: the Rust/JS byte-valued extrema API exposes a compatibility projection.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_owner!(
     ImageI16N,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::Luma16Image,
@@ -92,9 +93,11 @@ crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_get
 );
 // NO_PILLOW_SUPPORT: Rust/JS exposes byte-valued extrema for this typed mode.
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_support!(
     ImageI16N, core_only,
 );
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_execution::declare_getextrema_support!(
     ImageI16N, rejected,
 );

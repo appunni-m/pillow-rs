@@ -5,6 +5,7 @@ use crate::raster::{ImageBuffer, Luma};
 
 pub(crate) type Input = ImageBuffer<Luma<u16>, Vec<u16>>;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn execute_value_at(
     input: &mut Input,
     pixel_index: usize,

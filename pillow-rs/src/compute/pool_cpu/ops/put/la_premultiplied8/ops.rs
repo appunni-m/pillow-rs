@@ -3,12 +3,14 @@
 use super::super::helpers::extract_band_strategy::declare_strategies;
 use crate::compute::registry::support::BandIndexRule;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_strategies! {
     ImageLaPremultiplied8, BandIndexRule::ClampToNative { channels: 2 };
 }
 
 use super::super::helpers::put_pixel_strategy::declare_strategies as declare_pixel_strategies;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_pixel_strategies! {
     ImageLaPremultiplied8, 2;
     single [
@@ -29,15 +31,18 @@ declare_data_strategies! {
 
 use super::super::helpers::put_alpha_strategy::declare_strategies as declare_alpha_strategies;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_alpha_strategies! {
     ImageLaPremultiplied8, ImageLumaA8, 2, 8;
 }
 
 use super::super::helpers::put_alpha_data_strategy::declare_strategies as declare_alpha_data_strategies;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_alpha_data_strategies! {
     ImageLaPremultiplied8, ImageLumaA8, 0, 4;
 }
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 super::super::helpers::scalar_write_support::declare_scalar_write_support!(
     ImageLaPremultiplied8,
     true,

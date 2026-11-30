@@ -3,12 +3,14 @@
 use super::super::helpers::extract_band_strategy::declare_strategies;
 use crate::compute::registry::support::BandIndexRule;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_strategies! {
     ImageLab8, BandIndexRule::RgbWithOpaqueAlpha;
 }
 
 use super::super::helpers::put_pixel_strategy::declare_strategies as declare_pixel_strategies;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_pixel_strategies! {
     ImageLab8, 3;
     single [
@@ -32,7 +34,9 @@ declare_data_strategies! {
 
 use super::super::helpers::put_alpha_strategy::declare_rejected_strategies;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_rejected_strategies! { ImageLab8, ImageRgba8; }
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 super::super::helpers::scalar_write_support::declare_scalar_write_support!(
     ImageLab8, true, false, false,
 );

@@ -7,10 +7,21 @@ support through their public adapters, exact-mode owners, architecture guards,
 and kernel leaves, and reviewed ImageOps, Put, Enhance, Analysis, and Filter
 family-entry support and preparation routing. CompositeModule source tracing is complete; its public
 parity, fault, fallback, and latency evidence remains open. ImageOps mode
-helpers/kernels, Put mode leaves, Enhance mode kernels, Analysis mode reducers,
-and Filter mode owners remain under source
-review. PutData's 25 exact-mode Default owners and declared architecture
-adapters now have a source pass; other Put mode leaves remain under review.
+helpers/kernels, Put mode leaves, Enhance Contrast, ColorSaturation, and
+Sharpness mode kernels, Analysis reducers other than GetExtrema and
+GetExtremaBytes, and Filter mode owners remain under source review. Brightness,
+GetExtrema, and GetExtremaBytes now have current all-mode source passes recorded
+in the inventory. Put support declarations now
+have a complete 25-mode owner pass: ExtractBand has 25 mode entries, while
+PutAlpha and PutAlphaData each declare 20 supported modes and five explicit
+rejections. The declared architecture rows resolve to their mode-owned files,
+and paired alpha operations agree on output identities. PutData's 25 Default
+owners and architecture adapters, PutPixel/PutPixelBatch owners and adapters,
+and typed PutPixelValueAt owners also have source passes. Earlier dated
+crosschecks cover PutAlpha/PutAlphaData and ExtractBand kernels plus the
+ImagingCore PutBand/FillBand caller path; function-size, wrapper fault order,
+runtime output, metadata, selection receipts, parity, and latency evidence
+remain open.
 The serial CPU batch executor is also source-reviewed; its
 selection/telemetry outcomes and runtime behavior remain unverified. The
 support registry's exhaustive `OperationId` family binding, exact-mode

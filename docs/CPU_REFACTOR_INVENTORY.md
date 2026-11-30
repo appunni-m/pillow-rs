@@ -18,13 +18,13 @@ review unless marked otherwise in a later entry.
 | `pillow-rs/src/pipeline.rs` | 982 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/composite/ops.rs` | 979 | Composite-family source reviewed 2026-11-30; function-size and parity remain pending |
 | `pillow-rs/src/raster/buffer.rs` | 970 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/put/ops.rs` | 966 | Family-entry support, F32 leaves, shared helpers, and all 25 PutData mode owners reviewed 2026-11-30; other Put mode leaves and function-size proof remain pending |
+| `pillow-rs/src/compute/pool_cpu/ops/put/ops.rs` | 966 | Family-entry support and shared helpers reviewed 2026-11-30; all 25 Put mode support owners reviewed; function-size proof remains pending |
 | `pillow-rs/src/lib.rs` | 950 | pending |
 | `pillow-rs/src/raster/dynamic.rs` | 978 | DynamicImage/Mode identity, layout, and hidden-lane source reviewed 2026-11-30; I/F convenience conversion and parity evidence remain pending |
 | `pillow-rs/src/draw/text.rs` | 933 | pending |
 | `pillow-rs-js/src/image_io.rs` | 933 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 930 | Family-entry support and preparation routing reviewed 2026-11-30; mode helpers and function-size proof remain pending |
-| `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 930 | Family-entry support and prepared mode routing reviewed 2026-11-30; mode kernels and function-size proof remain pending |
+| `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 930 | Family-entry and all-mode Brightness source reviewed 2026-11-30; other mode kernels and function-size proof remain pending |
 | `pillow-rs/src/compute/registry/support/request.rs` | 927 | Input contracts, strategy-guard declarations, and exhaustive guard dispatch reviewed 2026-11-30; public fault/parity evidence remains pending |
 | `pillow-rs/src/ops/paste/operations.rs` | 912 | pending |
 | `pillow-rs/src/compute/pool_cpu/batch_execution.rs` | 905 | Serial batch orchestration source reviewed 2026-11-30; function-size and runtime evidence remain pending |
@@ -33,7 +33,7 @@ review unless marked otherwise in a later entry.
 | `pillow-rs/src/ops/transform/public.rs` | 889 | pending |
 | `pillow-rs/src/font/mod.rs` | 877 | pending |
 | `pillow-rs/src/image/construction.rs` | 873 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 870 | Family-level mode aggregation and prepared projection dispatch reviewed 2026-11-30; exact-mode owners and function-size proof remain pending |
+| `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 870 | Family aggregation plus GetExtrema and GetExtremaBytes exact-mode dispatch reviewed 2026-11-30; other reducers and function-size proof remain pending |
 | `pillow-rs/src/image/metadata.rs` | 864 | pending |
 | `pillow-rs/src/ops/imageops/geometry.rs` | 857 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/transpose/helpers/strategy.rs` | 855 | pending |
@@ -106,6 +106,56 @@ callback order, mutation-on-error behavior, output/palette contracts, and
 function-size limits remain open. No build, formatter, checkstyle, lint, test,
 parity, benchmark, or coverage command ran.
 
+2026-11-30 Put mode support-owner source pass: reconciled all 25 `ops.rs`
+owners for ExtractBand, PutAlpha, and PutAlphaData against the exact `Mode`
+identity map and shared support classifiers. ExtractBand has 25 entries; its
+36 declared architecture rows resolve to mode-owned leaves. PutAlpha and
+PutAlphaData each have 20 supported identities and five typed rejections; all
+18 and 21 declared architecture rows respectively resolve to mode-owned
+leaves, and paired operations declare matching output identities. The five
+rejections are LAB, YCbCr, HSV, I32, and F32; nine high-depth identities
+remain explicit CPU-only support. This was a source audit only:
+wrapper callback order, mutation/output/metadata contracts, strategy receipts,
+function-size compliance, parity, and latency remain pending. No build,
+formatter, checkstyle, lint, test, parity, benchmark, or coverage command ran.
+
+2026-11-30 ImageLuma8 Brightness strategy source pass: traced its exact-mode
+support, injected context selection, Default output binding, and SSE2/NEON/
+Wasm SIMD128 architecture declarations. The vector guard requires a finite
+factor, nonempty dimensions, and exact one-byte native storage. Default and
+vector routes narrow the factor once to `f32`; alpha 1 copies the input, the
+three binary fractions use truncation-preserving right shifts, and other
+factors use the shared float32 Pillow blend. The vector path builds a byte LUT,
+applies 16-byte blocks and a padded tail, and activates every L byte; the
+public executor then confirms the preserved output mode and has no hidden
+lanes to carry. This source pass does not prove the required factor-edge
+parity, actual architecture receipts, or latency; those remain pending. No
+build, formatter, checkstyle, lint, test, parity, benchmark, or coverage command
+ran.
+
+2026-11-30 Brightness support-owner audit: the family map's 22 exact identities
+match 22 mode owners; `One`, `P`, and `PA` remain explicit Rust-operation
+rejections. All supported owners preserve their `Mode`, declare exact native
+storage, and have a Default leaf. Twelve CoreOnly owners include LAB, I/F,
+I;16 aliases, and internal high-depth modes. Seven byte owners bind the shared
+vector path to SSE2, NEON, and Wasm SIMD128, while three use Default only.
+
+2026-11-30 Brightness all-mode source pass: traced the public Python
+`ImageEnhance.Brightness` route, PyO3 delegation, typed Rust entry, family
+support descriptor, all 22 exact-mode support/preparation/execution owners,
+and all 22 Default leaves. The Python facade uses the direct native strategy
+only for CoreOnly modes; other modes use the Rust-backed `Image.blend` route.
+Each direct mode owner preserves its exact mode and carries the injected
+selection into execution. Byte routes apply the Pillow float32 blend; uppercase
+`A` lanes are preserved, lowercase premultiplied `a` and RGBX padding are
+processed, and retained physical lanes are updated after native execution.
+CoreOnly leaves scale native u16/i32/f32 samples, with LAB/I/F and high-depth
+extensions labeled in support. Seven modes dispatch to the reviewed shared
+SSE2/NEON/Wasm SIMD128 LUT path; the remaining owners use their Default leaf.
+This closes source tracing only. Public outputs, error and metadata ordering,
+architecture receipts, parity, and latency remain pending. No build, formatter,
+checkstyle, lint, test, parity, benchmark, or coverage command ran.
+
 2026-11-30 Enhance family-entry source pass: reviewed support and prepared
 dispatch for Brightness, Contrast, ColorSaturation, and Sharpness. The entry
 declares 22 Brightness and 22 Sharpness identities, nine native Contrast modes
@@ -130,6 +180,57 @@ family-level declarations and dispatch only; per-mode reducers, public
 argument/fault order, output shapes, and callback routes remain open. Existing
 parity receipts were not rerun. No build, formatter, checkstyle, lint, test,
 parity, benchmark, or coverage command ran.
+
+2026-11-30 Analysis GetExtrema all-mode source pass: traced Python
+`Image.getextrema` load-before-call ordering, the PyO3 formatter, the typed Rust
+entry, injected-context selection, prepared exact-mode dispatch, and all 25
+Mode identities. Twenty-two identities have native implementations: 17 Pillow
+modes and five CoreOnly high-depth modes; nonempty `I;16L`, `I;16B`, and `I;16N`
+are explicit rejections. Twenty-one exact-mode owners use generic native
+channel/sample reducers, while `I` has its own scalar reducer and an AVX-512F
+implementation for complete 64-byte blocks with a scalar tail. The AVX-512F
+guard requires exact checked I32 storage and at least one block; context
+capability selection and same-mode Default fallback remain explicit. Byte,
+u16, i32, and f32 paths operate on their native carriers, including every
+physical channel lane; no mode conversion is used. Empty single-band and
+multiband results are formed before execution, and the Python formatter maps
+them to `None` or a tuple of `None` values. Empty I;16 endian aliases therefore
+take the empty result path before the nonempty-mode rejection. Source wiring
+only is closed: public result/fault parity, hardware execution receipts, and
+latency remain pending. The support and owner declarations, shared reducers,
+prepared dispatch, I32 specialization, AVX-512F guard/kernel, and wrapper
+functions now carry 2026-11-30 source-review markers. No build, formatter,
+checkstyle, lint, test, parity, benchmark, or coverage command ran.
+
+2026-11-30 Analysis GetExtremaBytes all-mode source pass: traced the Rust and
+JavaScript byte-valued APIs, exact-mode support and dispatch for all 25
+identities, the serial Default selector, and the shared typed reducers. Fourteen
+byte modes report extrema for their native byte lanes. Eleven CoreOnly modes
+retain the older Rust/JS byte projection: `I` and `F` expose the four raw bytes
+of each carrier pixel; `I;16*` clips each sample at 255; `LA16` repeats the
+scaled luma extrema in both result slots; RGB/RGBA16 scale u16 samples to bytes;
+RGB/RGBA32F normalize float samples, with RGB32F adding its opaque fourth
+slot. Every mode has a Default owner and this operation declares no
+architecture-specific kernels; non-Default requests select same-mode Default
+and retain the fallback reason. Empty images reach the projection reducers and
+return their byte-lane empty extrema, distinct from Python's typed empty-image
+format. The Python facade does not call this byte API. This is source tracing
+only; target-only expected outputs for CoreOnly projections, Pillow parity for
+the 14 byte modes, fallback receipts, function-size proof, and latency remain
+pending. Markers were refreshed for each mode support/owner, Default leaf,
+shared conversion/reduction helper, serial selector, and Rust/JS wrapper. No
+build, formatter, checkstyle, lint, test, parity, benchmark, or coverage command
+ran.
+
+2026-11-30 WIP checkpoint gates: `make docs-lint` passed (15 public pages);
+`make fmt clippy` passed, including the public API boundary, `cargo fmt --check`,
+and the workspace Clippy/size ratchet (zero functions over 100 lines). Clippy
+reported 18,291 existing warning diagnostics across 33 categories. No tests,
+parity, benchmark, or coverage ran because the full CPU source review remains
+open. The source changes in this checkpoint are review comments only; no parity,
+fixture, or other data files were changed or staged. Four untracked QEMU core
+dumps remain outside the checkpoint. These gates do not close Stage 5 or the
+CPU acceptance matrix.
 
 2026-11-30 Filter family-entry source pass: traced the operation-to-mode
 support map and prepared dispatch for Filter3x3/5x5, GaussianBlur, BoxBlur,
@@ -331,8 +432,26 @@ does not inspect payload length. A full replacement therefore selects the
 declared architecture route but takes `to_vec()` before the vector-copy helper.
 TODO: verify selected/path receipts for full replacements and partial prefixes
 across all declared architecture lanes. Public output, metadata, fault order,
-architecture receipts, and latency remain pending. No build, formatter,
-checkstyle, lint, test, parity, benchmark, or coverage ran.
+architecture receipts, and latency remain pending. No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+2026-11-30 PutPixel/PutPixelBatch and typed value-at source pass
+(`pillow-rs#3ptb`): traced all 25 mode support declarations, the exhaustive
+supported/rejected `DynamicImage` match, 20 Default owners, and 45 SSE2/NEON/
+Wasm SIMD128 single-write adapters. Pipeline PutPixel and PutPixelBatch support
+16 modes; the other nine retain their declared `NotImplementedError`. Fifteen
+supported modes declare all three single-write adapters; La is Default-only.
+Only RGBA declares vector batch adapters; the other supported batch routes use
+ordered Default writes. The single-write adapters use the shared masked
+`u8x16` store, and compact 2/3-channel carriers restore mode-owned hidden
+lanes before returning the exact `DynamicImage` variant. Separate serial
+`PutPixelValueAt` support is limited to I32, F32, and the four I;16 identities
+(six modes), with numeric-byte or native-u16 writes; the other 19 modes are
+explicitly rejected. The public Rust route was traced through mode selection,
+validation/normalization boundaries, lazy tuple writes, and synchronous typed
+writes. Result bytes, palette/fault order, materialization, fallback receipts,
+and latency remain unverified. TODO in `put/ops.rs`: close the full 25-mode
+output and strategy-receipt matrix. No build, formatter, checkstyle, lint, test,
+parity, benchmark, or coverage ran.
 
 2026-11-29 AVX-512F Chops/Eval/LUT suitability review (`pillow-rs#fvsp`):
 Chops byte arithmetic and Offset use 16-byte/16-word vector blocks with byte

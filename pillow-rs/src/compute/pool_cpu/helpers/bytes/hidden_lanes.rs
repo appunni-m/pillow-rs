@@ -105,7 +105,7 @@ pub(crate) fn hidden_lanes_for_pixel_ref(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 /// Update omitted bytes for a compact carrier, materializing untouched lanes
 /// from the operation's mode-specific fallback only when needed.
 pub(crate) fn update_hidden_lanes<P, F>(

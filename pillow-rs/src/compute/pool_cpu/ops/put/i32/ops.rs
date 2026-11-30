@@ -3,12 +3,14 @@
 use super::super::helpers::extract_band_strategy::declare_strategies;
 use crate::compute::registry::support::BandIndexRule;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_strategies! {
     ImageI32, BandIndexRule::ClampToNative { channels: 4 };
 }
 
 use super::super::helpers::put_pixel_strategy::declare_strategies as declare_pixel_strategies;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_pixel_strategies! {
     ImageI32, 4;
     single [
@@ -32,7 +34,9 @@ declare_data_strategies! {
 
 use super::super::helpers::put_alpha_strategy::declare_rejected_strategies;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_rejected_strategies! { ImageI32, ImageRgba8; }
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 super::super::helpers::scalar_write_support::declare_scalar_write_support!(
     ImageI32, true, true, false,
 );

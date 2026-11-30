@@ -195,6 +195,7 @@ impl Enlargeable for usize {
 
 /// Convert a non-negative `f32` to an integer with Rust's saturating cast
 /// semantics, without hiding a narrowing conversion from Clippy.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn saturating_trunc_f32_to_u128(value: f32) -> u128 {
     if value.is_nan() || value <= 0.0 {
         return 0;

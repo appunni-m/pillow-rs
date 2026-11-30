@@ -4,6 +4,7 @@ use crate::raster::RgbImage;
 
 // NO_PILLOW_SUPPORT: Pillow's Brightness constructor fails while building its
 // LAB blend base; this native byte strategy extends that operation.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbImage, factor: f64) -> Result<RgbImage, PilError> {
     if factor == 1.0 {
         return Ok(source.clone());

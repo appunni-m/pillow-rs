@@ -11,13 +11,13 @@ impl Image {
     /// Applies Pillow's public `putpixel` scalar/tuple normalization.
     // TODO(pillow-rs#3ptb): verify typed input conversion, palette mutation,
     // partial writes, and strategy receipts over all modes in CPU parity.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn putpixel_value(&mut self, x: u32, y: u32, value: PutPixelValue) -> Result<(), PilError> {
         self.putpixel_value_with_route(x, y, value, None)
     }
 
     /// Applies Pillow's `putpixel` contract under a parent operation route.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putpixel_value_with_context(
         &mut self,
@@ -30,7 +30,7 @@ impl Image {
         self.putpixel_value_with_route(x, y, value, Some((requested_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn putpixel_value_with_route(
         &mut self,
         x: u32,
@@ -67,7 +67,7 @@ impl Image {
         result
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn putpixel_integer_value(
         &mut self,
         x: u32,
@@ -96,7 +96,7 @@ impl Image {
         self.putpixel(x, y, bytes[0], bytes[1], bytes[2], bytes[3])
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn putpixel_float_value(
         &mut self,
         x: u32,
@@ -115,7 +115,7 @@ impl Image {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn putpixel_components_value(
         &mut self,
         x: u32,
@@ -158,7 +158,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn putpixel_float_components_value(
         &mut self,
         x: u32,
@@ -176,7 +176,7 @@ impl Image {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn invalid_putpixel_value_error(mode: Mode) -> PilError {
     if mode.is_single_character_pillow_mode() {
         return PilError::TypeError("color must be int or single-element tuple".into());

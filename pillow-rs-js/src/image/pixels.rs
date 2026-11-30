@@ -400,6 +400,7 @@ impl Image {
             .map_err(err)
     }
     /// Returns the minimum and maximum value for each image band.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[wasm_bindgen(js_name = "getextrema")]
     pub fn getextrema(&self) -> Result<js_sys::Array, JsValue> {
         let extrema = self.inner.getextrema().map_err(err)?;

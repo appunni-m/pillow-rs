@@ -20,7 +20,7 @@ const GET_EXTREMA_ARCHITECTURES: &[ImplementationSupport] = &[ImplementationSupp
     StrategyGuard::GetExtremaI32Avx512F,
 )];
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) const GET_EXTREMA_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::GetExtrema,
     Mode::ImageI32,
@@ -48,7 +48,7 @@ pub(crate) fn execute_get_data(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn execute_getextrema(
     image: &RgbaImage,
     selection: StrategySelection,
@@ -129,6 +129,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_o
     crate::compute::pool_cpu::ops::analysis::i32::default::stat_impl::execute,
 );
 // NO_PILLOW_SUPPORT: the Rust/JS byte-valued extrema API exposes a compatibility projection.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_owner!(
     ImageI32,
     crate::raster::RgbaImage,
@@ -165,6 +166,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_get
 );
 // NO_PILLOW_SUPPORT: Rust/JS exposes byte-valued extrema for this typed mode.
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_support!(
     ImageI32, core_only,
 );

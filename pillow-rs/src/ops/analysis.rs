@@ -139,14 +139,14 @@ impl Image {
 impl Image {
     /// Returns minimum and maximum byte values per result lane.
     ///
-    /// Lanes follow the existing Rust/JS result contract. Wide modes project
-    /// native samples to bytes; Python's Pillow-facing method uses typed
-    /// results from `getextrema_formatted` instead.
+    /// Lanes follow the existing Rust/JS byte-valued result contract. Wide
+    /// modes use their mode-specific byte projection, which may differ from
+    /// Pillow's typed extrema; Python uses `getextrema_formatted` instead.
     ///
     /// # Errors
     ///
     /// Returns [`PilError`] when materialization fails.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn getextrema(&self) -> Result<Vec<(u8, u8)>, PilError> {
         let mode = self.mode_identity()?;
         OperationId::GetExtremaBytes

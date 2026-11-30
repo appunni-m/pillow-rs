@@ -11,6 +11,7 @@ pub(crate) type Input = crate::raster::RgbImage;
 pub(crate) type Kernel<'a> = PixelInput<'a, Rgb<u8>>;
 pub(crate) type BatchKernel<'a> = BatchInput<'a, Rgb<u8>>;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn prepare(input: &Input, write: PixelWrite) -> Kernel<'_> {
     PixelInput {
@@ -19,11 +20,13 @@ pub(crate) fn prepare(input: &Input, write: PixelWrite) -> Kernel<'_> {
     }
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn prepare_batch<'a>(input: &'a Input, ops: &'a [PipelineOp]) -> BatchKernel<'a> {
     BatchInput { image: input, ops }
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     let color = input.write.color;
@@ -37,6 +40,7 @@ pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageLab8(image))
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn execute_batch(input: BatchKernel<'_>) -> Result<DynamicImage, PilError> {
     helpers::write_batch_with_hidden_lanes(

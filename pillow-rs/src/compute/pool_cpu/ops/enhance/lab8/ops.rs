@@ -19,6 +19,7 @@ const INPUTS: &[InputContract] = &[InputContract::ExactNativeBytes {
 // NO_PILLOW_SUPPORT: Pillow's Brightness wrapper mistakes LAB's A color
 // component for alpha and fails while creating its blend base. The direct
 // native result is covered by the target-only expected-output contract.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     OperationId::Brightness,
     Mode::ImageLab8,
@@ -217,6 +218,7 @@ pub(crate) fn execute_contrast(strategy: ContrastStrategy<'_>) -> Result<Dynamic
 
 pub(crate) type Strategy<'a> = Prepared<(&'a RgbImage, f64)>;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     source: &'a RgbImage,
     facts: StrategyInputs,
@@ -228,6 +230,7 @@ pub(crate) fn prepare<'a>(
     Ok(Prepared::new((source, factor), selection))
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     let architecture = strategy.selection().implementation.architecture;
     let (source, factor) = strategy.implementation;

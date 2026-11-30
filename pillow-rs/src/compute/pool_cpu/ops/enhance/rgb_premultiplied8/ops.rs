@@ -15,6 +15,7 @@ const INPUTS: &[InputContract] = &[InputContract::ExactNativeBytes {
     mismatch_reason: "Brightness source bytes did not match its dimensions",
 }];
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Brightness,
     Mode::ImageRgbPremultiplied8,
@@ -25,6 +26,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
 
 pub(crate) type Strategy<'a> = Prepared<(&'a RgbaImage, f64)>;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     source: &'a RgbaImage,
     facts: StrategyInputs,
@@ -36,6 +38,7 @@ pub(crate) fn prepare<'a>(
     Ok(Prepared::new((source, factor), selection))
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     let architecture = strategy.selection().implementation.architecture;
     let (source, factor) = strategy.implementation;

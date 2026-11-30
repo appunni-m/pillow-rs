@@ -17,6 +17,7 @@ const INPUTS: &[InputContract] = &[InputContract::ExactNativeBytes {
 
 // NO_PILLOW_SUPPORT: internal high-depth luma-alpha Brightness is a native
 // Rust extension with no Pillow mode identity.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     OperationId::Brightness,
     Mode::ImageLumaA16,
@@ -29,6 +30,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
 pub(crate) type Strategy<'a> =
     Prepared<(&'a ImageBuffer<crate::raster::LumaA<u16>, Vec<u16>>, f64)>;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     source: &'a ImageBuffer<crate::raster::LumaA<u16>, Vec<u16>>,
     facts: StrategyInputs,
@@ -40,6 +42,7 @@ pub(crate) fn prepare<'a>(
     Ok(Prepared::new((source, factor), selection))
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     let architecture = strategy.selection().implementation.architecture;
     let (source, factor) = strategy.implementation;

@@ -3,6 +3,7 @@
 use super::super::helpers::extract_band_strategy::{declare_into, declare_strategies};
 use crate::compute::registry::support::BandIndexRule;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_strategies! {
     ImageRgba8, BandIndexRule::ClampToNative { channels: 4 };
     Ssse3, ssse3, any(target_arch = "x86_64", all(target_arch = "x86", target_feature = "ssse3")),
@@ -20,6 +21,7 @@ declare_into!(4);
 
 use super::super::helpers::put_pixel_strategy::declare_strategies as declare_pixel_strategies;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_pixel_strategies! {
     ImageRgba8, 4;
     single [
@@ -46,6 +48,7 @@ declare_data_strategies! {
 
 use super::super::helpers::put_alpha_strategy::declare_strategies as declare_alpha_strategies;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_alpha_strategies! {
     ImageRgba8, ImageRgba8, 4, 4;
     Sse2, sse2, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2"), &[crate::compute::Architecture::Sse2];
@@ -55,9 +58,11 @@ declare_alpha_strategies! {
 
 use super::super::helpers::put_alpha_data_strategy::declare_strategies as declare_alpha_data_strategies;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_alpha_data_strategies! {
     ImageRgba8, ImageRgba8, 0, 4;
 }
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 super::super::helpers::scalar_write_support::declare_scalar_write_support!(
     ImageRgba8, true, false, false,
 );

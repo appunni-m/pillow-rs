@@ -2,6 +2,7 @@
 
 use wide::u8x16;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn source_byte<const CHANNELS: usize>(fill: (u8, u8, u8, u8), byte: usize) -> u8 {
     match CHANNELS {
         1 => fill.0,

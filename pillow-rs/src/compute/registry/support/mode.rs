@@ -389,6 +389,7 @@ impl ModeSupport {
 
     /// Resolves this declaration once, before preparing a serial algorithm.
     // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn select_serial(
         self,
         ctx: &ExecutionContext,

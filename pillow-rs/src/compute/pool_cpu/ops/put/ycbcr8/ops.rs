@@ -3,6 +3,7 @@
 use super::super::helpers::extract_band_strategy::{declare_into, declare_strategies};
 use crate::compute::registry::support::BandIndexRule;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_strategies! {
     ImageYCbCr8, BandIndexRule::RgbWithOpaqueAlpha;
     Ssse3, ssse3, any(target_arch = "x86_64", all(target_arch = "x86", target_feature = "ssse3")),
@@ -20,6 +21,7 @@ declare_into!(3);
 
 use super::super::helpers::put_pixel_strategy::declare_strategies as declare_pixel_strategies;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_pixel_strategies! {
     ImageYCbCr8, 3;
     single [
@@ -43,7 +45,9 @@ declare_data_strategies! {
 
 use super::super::helpers::put_alpha_strategy::declare_rejected_strategies;
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_rejected_strategies! { ImageYCbCr8, ImageRgba8; }
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 super::super::helpers::scalar_write_support::declare_scalar_write_support!(
     ImageYCbCr8,
     true,

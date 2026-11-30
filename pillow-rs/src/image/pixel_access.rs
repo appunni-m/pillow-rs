@@ -216,7 +216,7 @@ impl Image {
     /// Returns [`PilError::IndexError`] when coordinates are outside the image,
     /// or another [`PilError`] when image size lookup requires decoding and that
     /// fails.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn putpixel(&mut self, x: u32, y: u32, r: u8, g: u8, b: u8, a: u8) -> Result<(), PilError> {
         let (w, h) = self.size()?;
         if x >= w || y >= h {
@@ -281,7 +281,7 @@ impl Image {
     }
 
     /// Queues a byte pixel write under a route captured by a host wrapper.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putpixel_with_execution_context(
         &mut self,
@@ -300,7 +300,7 @@ impl Image {
 
     // Pillow reserves only the current `Image.info` values during allocation;
     // do not infer an index from a retained palette-alpha sidecar.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn palette_reserved_indices(&self) -> Vec<u32> {
         self.compatibility_info()
             .into_iter()
@@ -322,7 +322,7 @@ impl Image {
             .collect()
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn resolve_palette_color_with_reserved(
         &self,
         color: [u8; 3],
@@ -363,7 +363,7 @@ impl Image {
     /// # Errors
     ///
     /// Returns the same errors as [`Image::putpixel`].
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn putpixel_mode(&mut self, x: u32, y: u32, v: u8) -> Result<(), PilError> {
         let (width, height) = self.size()?;
         if x >= width || y >= height {
@@ -373,6 +373,7 @@ impl Image {
         self.putpixel_mode_for_mode(x, y, v, mode)
     }
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn putpixel_mode_for_mode(
         &mut self,
         x: u32,
@@ -422,12 +423,12 @@ impl Image {
     /// conversion here so `putpixel` preserves Pillow's modulo-65536 behavior
     /// for negative and over-range values without routing the value through the
     /// eight-bit `PipelineOp::PutPixel` representation.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn putpixel_l16(&mut self, x: u32, y: u32, value: i64) -> Result<(), PilError> {
         self.putpixel_l16_with_route(x, y, value, None)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn putpixel_l16_with_route(
         &mut self,
         x: u32,
@@ -457,7 +458,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn putpixel_sample_at_with_route(
         &mut self,
         mode: Mode,
@@ -510,7 +511,7 @@ impl Image {
     /// floating-point sample. The ordinary byte-oriented mode helper remains
     /// intentionally narrow for `L`, `1`, and `P` inputs. The source raster's
     /// exact identity determines whether the value is stored as I32 or F32.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn putpixel_mode_scalar(&mut self, x: u32, y: u32, value: f64) -> Result<(), PilError> {
         let (width, height) = self.size()?;
         if x >= width || y >= height {
@@ -520,7 +521,7 @@ impl Image {
         self.putpixel_mode_scalar_for_mode(x, y, value, image_mode, None)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn putpixel_mode_scalar_for_mode(
         &mut self,
         x: u32,

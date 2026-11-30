@@ -804,6 +804,8 @@ fn rejected_write(mode: Mode) -> ModeSupport {
     }
 }
 
+// TODO(pillow-rs#3ptb): verify the 25-mode PutPixel/PutPixelBatch support and
+// rejection matrix, hidden-lane outputs, and architecture/fallback receipts.
 macro_rules! declare_write_modes {
     (supported { $($mode:ident => $module:ident),+ $(,)? }
         rejected { $($rejected:ident),+ $(,)? }

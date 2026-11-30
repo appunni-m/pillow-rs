@@ -157,7 +157,7 @@ impl Image {
     /// # Errors
     ///
     /// Returns a palette allocation or component-range error.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn prepare_putpixel_palette(
         &mut self,
         value: PutPixelValue,

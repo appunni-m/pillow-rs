@@ -219,7 +219,7 @@ impl Image {
     ///
     /// Currently returns `Ok(Image)`; deferred pipeline execution reports later
     /// materialization failures.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn enhance_brightness(&self, factor: f64) -> Result<Image, PilError> {
         validate_operation_mode(self, OperationId::Brightness)?;
         Ok(Image::push_op(self, PipelineOp::Brightness { factor }))
