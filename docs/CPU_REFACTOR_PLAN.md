@@ -15,8 +15,10 @@ review now covers Colorize: Python admits L, builds its LUT through host
 callbacks, then composes public Convert and Point. Direct Rust
 Colorize still lacks the legacy non-L input route, which remains a native
 per-mode TODO. Remaining ImageOps mode helpers/kernels, Put mode leaves,
-Enhance Contrast, ColorSaturation, and
-Sharpness mode kernels, remaining Analysis operations, and Filter mode owners
+Enhance Contrast route tracing is now source-reviewed; its output parity,
+fault order, route receipts, architecture behavior, and latency remain open.
+ColorSaturation and Sharpness mode kernels, remaining Analysis
+operations, and Filter mode owners
 remain under source review. Brightness, GetExtrema, GetExtremaBytes, GetColors,
 Histogram, and Entropy now have current all-mode source passes recorded in this
 plan. Histogram declares its per-mode band/bin result shape, and Entropy now
@@ -10257,3 +10259,36 @@ The report remains local at
 `build/migration-parity/cpu-point-l-to-rgb-current/parity-result.json`. This
 older mismatch is resolved in current source; full current CPU parity and the
 remaining mode/architecture and benchmark gates are still pending.
+
+2026-12-01 Contrast source-route review (`pillow-rs#3ptb`): traced the public
+Python `ImageEnhance.Contrast` constructor and call boundary, its context-scoped
+`convert("L")` → `ImageStat.Stat(...).mean` → rounded L base → conversion back
+to the original mode → uppercase `A` channel restore sequence, and its eager
+context-bound `Blend` result. This stateful API keeps its constructor-time base
+snapshot; the one-shot Rust `Image::enhance_contrast` instead captures the
+current image in a lazy `PipelineOp::Contrast` when the exact mode has a
+prepared route. Unsupported routes use the context-aware eager base and Blend
+composition. These two entry contracts remain separate.
+
+The prepared route supports L, LA, RGB, RGBA, RGBX, CMYK, YCbCr, HSV, and LAB.
+L/LA/RGB/RGBA/RGBX/CMYK declare Default, SSE2, NEON, and Wasm SIMD128; YCbCr
+and HSV are Default-only, while LAB composes Default Convert and Blend
+selections. One, P, PA, I, F, I;16 aliases, La, RGBa, and the five CoreOnly
+typed modes retain their declared route-specific rejections. The native base
+helper computes the rounded mode-specific luma mean and converted constant
+base without a whole-frame temporary; alpha and omitted physical lanes are
+preserved separately. The SIMD adapters currently share the `wide::u8x16`
+nibble-table helper, and no AVX-512F Contrast strategy is declared. Whether a
+measured AVX-512F gather implementation is worthwhile remains an architecture
+optimization question; this source pass does not claim one is suitable.
+
+The selected byte formula uses f32 fused multiply-add, consistent with the
+maintained Blend helper. Pillow 13 Blend narrows alpha to C `float` and blends
+the byte samples; output, endpoint, exception-order, and route-receipt parity
+remain pending for every declared mode and architecture. The host `ImageStat`
+adapter also still omits Pillow's public `h` and `bands` attributes and eagerly
+computes cached properties; preserve that separate API task and its effect on
+Contrast fault order. This remains source review only; parity, benchmark, and
+coverage were not run. Sources: [Pillow 13.0.0
+ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py),
+[Pillow 13.0.0 Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c).

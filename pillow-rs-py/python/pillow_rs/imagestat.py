@@ -8,7 +8,7 @@ class Stat:
 
     # TODO(pillow-rs#3ptb): preserve public h/bands and per-property lazy
     # evaluation; verify custom histogram callbacks, faults, and Contrast order.
-    # VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     def __init__(self, image_or_list, mask=None):
         if isinstance(image_or_list, Image):
             with _execution_context_scope(image_or_list):

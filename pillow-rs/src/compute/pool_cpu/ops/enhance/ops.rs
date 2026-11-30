@@ -297,7 +297,7 @@ fn classify_color_saturation_route(mode: Mode) -> OperationModeRoute {
 }
 
 trait ContrastLaneContext {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn lane_context(&self) -> Option<(ContrastBase, f64)>;
 }
 
@@ -305,14 +305,14 @@ impl<'a, P> ContrastLaneContext for Prepared<(&'a ImageBuffer<P, Vec<u8>>, Contr
 where
     P: Pixel<Subpixel = u8>,
 {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn lane_context(&self) -> Option<(ContrastBase, f64)> {
         Some((self.implementation.1, self.implementation.2))
     }
 }
 
 impl<'a> ContrastLaneContext for super::lab8::ops::ContrastStrategy<'a> {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn lane_context(&self) -> Option<(ContrastBase, f64)> {
         None
     }
@@ -330,7 +330,7 @@ macro_rules! declare_contrast_modes {
             strategy: PreparedContrastMode<'a>,
         }
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
         pub(super) fn classify_contrast_mode(mode: Mode) -> ModeSupport {
             match mode {
                 $(Mode::$mode => super::$module::ops::CONTRAST_SUPPORT,)+
@@ -365,7 +365,7 @@ macro_rules! declare_contrast_modes {
             }
         }
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
         pub(super) fn prepare_contrast_mode<'a>(
             image: &'a DynamicImage,
             facts: crate::compute::registry::support::StrategyInputs,
@@ -402,21 +402,21 @@ macro_rules! declare_contrast_modes {
         }
 
         impl PreparedContrast<'_> {
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match &self.strategy {
                     $(PreparedContrastMode::$mode(strategy) => strategy.selection(),)+
                 }
             }
 
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
             pub(crate) fn composed_selections(&self) -> &[StrategySelection] {
                 match &self.strategy {
                     $(PreparedContrastMode::$mode(strategy) => strategy.composed_selections(),)+
                 }
             }
 
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 let source = self.source;
                 let lane_context = self.lane_context;

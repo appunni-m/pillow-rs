@@ -38,7 +38,7 @@ class _Enhance:
     def __init__(self, image: Image):
         self.image = image
 
-    # VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     def enhance(self, factor: float):
         with _execution_context_scope(self.image):
             rust_image = self._apply(factor)
@@ -141,7 +141,7 @@ class Contrast(_Enhance):
     """Adjust contrast. 1.0 = unchanged, 0.0 = solid gray."""
     # TODO(pillow-rs#3ptb): verify retained-base pixels, callback faults,
     # metadata, and mode/architecture receipts in the frozen CPU matrix.
-    # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     def __init__(self, image: Image):
         super().__init__(image)
         with _execution_context_scope(image):
@@ -166,7 +166,7 @@ class Contrast(_Enhance):
             if "A" in self.image.getbands():
                 self.degenerate.putalpha(self.image.getchannel("A"))
 
-    # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     def _apply(self, factor):
         from .operations import _image_blend_with_context
 

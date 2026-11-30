@@ -21,6 +21,7 @@ enum ContrastColorSpace {
     Hsv,
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn contrast_luma(pixel: &[u8], color_space: ContrastColorSpace) -> u8 {
     match color_space {
         ContrastColorSpace::Luma => pixel[0],
@@ -40,11 +41,13 @@ fn contrast_luma(pixel: &[u8], color_space: ContrastColorSpace) -> u8 {
 }
 
 /// Native-mode equivalent of convert-to-L, rounded mean, and L-to-source base.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn contrast_base(img: &DynamicImage) -> Option<ContrastBase> {
     contrast_base_for_mode(img.mode(), img.as_bytes())
 }
 
 /// Projects a converted Contrast base's physical lanes omitted by its carrier.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn contrast_base_hidden_lanes(
     mode: Mode,
     base: &ContrastBase,
@@ -59,6 +62,7 @@ pub(crate) fn contrast_base_hidden_lanes(
 }
 
 /// Computes a Contrast base from one exact mode and its native byte samples.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn contrast_base_for_mode(mode: Mode, source: &[u8]) -> Option<ContrastBase> {
     let (channels, alpha, color_space) = match mode {
         Mode::ImageLuma8 => (1, None, ContrastColorSpace::Luma),
