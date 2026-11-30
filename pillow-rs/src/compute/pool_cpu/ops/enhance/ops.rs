@@ -59,7 +59,7 @@ macro_rules! declare_color_saturation_modes {
             strategy: PreparedColorSaturationMode<'a>,
         }
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
         fn classify_color_saturation_mode(mode: Mode) -> ModeSupport {
             match mode {
                 $(Mode::$mode => super::$module::ops::COLOR_SATURATION_SUPPORT,)+
@@ -89,7 +89,7 @@ macro_rules! declare_color_saturation_modes {
             }
         }
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
         fn prepare_color_saturation_mode<'a>(
             image: &'a DynamicImage,
             facts: crate::compute::registry::support::StrategyInputs,
@@ -129,14 +129,14 @@ macro_rules! declare_color_saturation_modes {
         }
 
         impl PreparedColorSaturation<'_> {
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match &self.strategy {
                     $(PreparedColorSaturationMode::$mode(strategy) => strategy.selection(),)+
                 }
             }
 
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 let source = self.source;
                 let factor = self.factor;
@@ -174,7 +174,7 @@ const COLOR_SATURATION_CONVERT_BLEND: &[OperationId] = &[
 const COLOR_SATURATION_SOURCE_CONVERSION: &[OperationId] = &[OperationId::Convert];
 const COLOR_SATURATION_ROUND_TRIP: &[OperationId] = &[OperationId::Convert, OperationId::Convert];
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 const fn color_saturation_intermediate_mode(mode: Mode) -> Mode {
     if mode.uppercase_a_band_index().is_some() {
         Mode::ImageLumaA8
@@ -183,7 +183,7 @@ const fn color_saturation_intermediate_mode(mode: Mode) -> Mode {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn composed_color_saturation_route(
     mode: Mode,
     scope: SupportScope,
@@ -201,7 +201,7 @@ fn composed_color_saturation_route(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn color_saturation_rejection(
     mode: Mode,
     scope: SupportScope,
@@ -221,7 +221,7 @@ fn color_saturation_rejection(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn color_saturation_composed_route(mode: Mode) -> OperationModeRoute {
     match mode {
         Mode::ImageYCbCr8 | Mode::ImageLab8 | Mode::ImageHsv8 => composed_color_saturation_route(
@@ -282,7 +282,7 @@ fn color_saturation_composed_route(mode: Mode) -> OperationModeRoute {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn classify_color_saturation_route(mode: Mode) -> OperationModeRoute {
     let prepared_support = classify_color_saturation_mode(mode);
     if matches!(prepared_support, ModeSupport::Supported { .. }) {
@@ -838,6 +838,7 @@ pub(crate) static SUPPORT: OperationSupport =
 /// strategy support. The wrapper reads this intermediate mode directly.
 /// TODO(pillow-rs#3ptb): verify all 25 source-reviewed ColorSaturation route
 /// outcomes and prepared/default/architecture receipts in frozen CPU parity.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) static COLOR_SATURATION_SUPPORT: OperationSupport = OperationSupport::routed(
     OperationId::ColorSaturation,
     INPUTS,
@@ -855,7 +856,7 @@ fn rejected_error(mode: Mode) -> PilError {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rejected_color_saturation_error(mode: Mode) -> PilError {
     match COLOR_SATURATION_SUPPORT.for_mode(mode) {
         ModeSupport::Rejected { reason, kind, .. } => kind.into_error(reason),
@@ -906,7 +907,7 @@ pub(crate) fn prepare_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_brightness)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn prepare_color_saturation<'a>(
     input: OperationInputs<'a>,
     factor: f64,
@@ -915,7 +916,7 @@ pub(crate) fn prepare_color_saturation<'a>(
     prepare_color_saturation_mode(input.image, input.facts(), factor, context)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn prepare_color_saturation_pipeline<'a>(
     input: OperationInputs<'a>,
     operation: &'a PipelineOp,

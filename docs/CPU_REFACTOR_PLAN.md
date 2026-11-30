@@ -17,7 +17,10 @@ Colorize still lacks the legacy non-L input route, which remains a native
 per-mode TODO. Remaining ImageOps mode helpers/kernels, Put mode leaves,
 Enhance Contrast route tracing is now source-reviewed; its output parity,
 fault order, route receipts, architecture behavior, and latency remain open.
-ColorSaturation and Sharpness mode kernels, remaining Analysis
+ColorSaturation route tracing is now source-reviewed; its focused RGBX NEON
+cases pass, while AVX-FMA route validation and broader mode coverage remain
+pending. Sharpness mode kernels,
+remaining Analysis
 operations, and Filter mode owners
 remain under source review. Brightness, GetExtrema, GetExtremaBytes, GetColors,
 Histogram, and Entropy now have current all-mode source passes recorded in this
@@ -10290,5 +10293,38 @@ adapter also still omits Pillow's public `h` and `bands` attributes and eagerly
 computes cached properties; preserve that separate API task and its effect on
 Contrast fault order. This remains source review only; parity, benchmark, and
 coverage were not run. Sources: [Pillow 13.0.0
+ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py),
+[Pillow 13.0.0 Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c).
+
+2026-12-01 ColorSaturation source-route review (`pillow-rs#3ptb`): traced
+Pillow's `Color` wrapper intermediate-mode rule (`LA` when bands contain `A`,
+otherwise `L`), two-conversion base construction, constructor-time retained
+image, and final eager Blend. The maintained wrapper uses the Rust shortcut
+only for the exact base Image methods and when transpose metadata does not
+require host loading; subclass overrides keep the public callback path. The
+native route copies image info and handles RGB/P transparency separately.
+One-shot Rust ColorSaturation has prepared exact-mode strategies for L, LA,
+RGB, RGBA, RGBX, and CMYK; YCbCr, LAB, and HSV use their conversion-plus-Blend
+route. The other 16 mode identities retain route-specific rejections.
+
+L selects AVX-FMA or NEON; LA, RGB, RGBA, RGBX, and CMYK also declare AVX-512F.
+The mode owner computes its exact mode base and selects execution from the
+injected architecture. AVX-FMA and NEON use the shared `wide::f32x8` native
+byte kernel; AVX-512F uses its explicit dword-lane kernel. Source tracing
+found RGBX advertised AVX-FMA and NEON but lacked those executor arms and
+mode-owned leaves. Added both leaves and dispatch arms. On 2026-12-01 the four
+frozen RGBX cases below passed against Pillow 13.0 with the NEON vector route
+selected and no fallback: `PIL.ImageEnhance.Color.enhance.nuanced.audit-RGBX-varied-0`,
+`PIL.ImageEnhance.Color.enhance.nuanced.audit-RGBX-varied-0.3`,
+`PIL.ImageEnhance.Color.enhance.nuanced.audit-RGBX-varied-1`, and
+`PIL.ImageEnhance.Color.enhance.nuanced.audit-RGBX-varied-2`. Their indexed
+input identity is `8e47546fd8eac4b49ed95bbc4375c77bbb7d9f264dc0c898f74b225393cd775f`.
+The same four cases with AVX-FMA requested also passed, but the execution
+receipt selected Default with `unavailable_hardware` on this arm64 host; that
+run does not verify the AVX-FMA leaf. Add an AVX-FMA execution check on an
+AVX-FMA-capable x86_64 host before marking that route verified. Exact outputs
+for all prepared and composed modes, alpha/padding lanes, metadata,
+callback/fault order, unsupported routes, complete architecture receipts, and
+per-mode benchmarks remain pending. Sources: [Pillow 13.0.0
 ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py),
 [Pillow 13.0.0 Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c).

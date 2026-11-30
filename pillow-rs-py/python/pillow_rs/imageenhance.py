@@ -7,7 +7,7 @@ def _uses_core_only_strategy(image: Image, operation: str) -> bool:
     return type(image) is Image and image._rust_image._has_core_only_enhancement_strategy(operation)
 
 
-# VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 def _uses_base_color_method(image: Image, name: str, method=None) -> bool:
     if type(image) is not Image:
         return False
@@ -22,7 +22,7 @@ def _uses_base_color_method(image: Image, name: str, method=None) -> bool:
     return False
 
 
-# VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 def _can_use_native_color_degenerate(image: Image) -> bool:
     return (
         all(
@@ -84,7 +84,7 @@ class Brightness(_Enhance):
 
 class Color(_Enhance):
     """Adjust color saturation. 1.0 = unchanged, 0.0 = grayscale."""
-    # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     def __init__(self, image: Image):
         super().__init__(image)
         # TODO(pillow-rs#3ptb): parity-check custom getbands/mode/convert/load
@@ -124,7 +124,7 @@ class Color(_Enhance):
 
     # TODO(pillow-rs#3ptb): verify eager Blend validation, endpoint output,
     # metadata, and route receipts for callback and ordinary inputs.
-    # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     def enhance(self, factor: float):
         from .operations import _image_blend_with_context
 

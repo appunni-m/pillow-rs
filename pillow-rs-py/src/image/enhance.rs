@@ -73,7 +73,7 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[pyo3(signature = (execution_context=None))]
     fn color_degenerate(
         &self,
@@ -94,7 +94,7 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[pyo3(signature = (value, execution_context=None))]
     fn color_transparency(
         slf: Py<Self>,

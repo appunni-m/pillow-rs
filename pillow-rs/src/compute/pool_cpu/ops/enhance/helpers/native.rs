@@ -82,7 +82,7 @@ pub(crate) fn carry_brightness_hidden_lanes(
 }
 
 /// Applies the native Color Saturation blend to retained omitted physical lanes.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn carry_color_saturation_hidden_lanes(
     source: &DynamicImage,
     output: &mut DynamicImage,

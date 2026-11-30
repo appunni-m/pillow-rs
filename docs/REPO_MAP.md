@@ -8247,6 +8247,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- pillow_campaign.py
     |   |-- pillow_fixture_adapter.py
     |   |-- pipeline_contract.py
+    |   |-- projection_inputs.py
     |   |-- quantize_inputs.py
     |   |-- streaming_json.py
     |   `-- target_output_contracts.py

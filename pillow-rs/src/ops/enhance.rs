@@ -107,14 +107,14 @@ impl Image {
     /// Returns conversion or materialization failures during construction.
     // TODO(pillow-rs#3ptb): verify the converted base and construction-time
     // fault order across the frozen CPU mode/architecture matrix.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn color_degenerate(&self) -> Result<Image, PilError> {
         let (_, context) = self.cpu_arch_execution_route_advisory();
         self.color_degenerate_with_execution_context(context)
     }
 
     /// Builds Color's retained base under a route captured by its host wrapper.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn color_degenerate_with_execution_context(
         &self,
@@ -126,7 +126,7 @@ impl Image {
             .map(|image| image.with_execution_context(context))
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn color_degenerate_with_context(
         &self,
         context: crate::compute::ExecutionContext,
@@ -408,7 +408,7 @@ impl Image {
     // TODO(pillow-rs#3ptb): verify fallback Blend pixels, errors, and context
     // receipts for every frozen mode and CPU architecture. The base children
     // and queued Blend graph already receive the captured context.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn enhance_color(&self, factor: f64) -> Result<Image, PilError> {
         let mode = exact_mode(self)?;
         if has_prepared_mode_strategy(OperationId::ColorSaturation, mode) {
@@ -423,7 +423,7 @@ impl Image {
     /// Adjusts color saturation using the architecture captured by the host wrapper.
     // TODO(pillow-rs#3ptb): verify fallback Blend pixels, faults, and route
     // receipts for each frozen CPU mode/architecture case.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn enhance_color_with_execution_context(
         &self,

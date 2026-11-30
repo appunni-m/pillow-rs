@@ -86,7 +86,7 @@ pub(crate) const fn contrast_architectures(
     ]
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) const fn color_saturation_architectures(
     operation: OperationId,
     mode: crate::raster::Mode,
@@ -124,7 +124,7 @@ pub(crate) const fn color_saturation_architectures(
     ]
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) const fn color_saturation_luma_architectures(
     operation: OperationId,
     mode: crate::raster::Mode,
