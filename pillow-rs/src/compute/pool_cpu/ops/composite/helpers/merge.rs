@@ -17,7 +17,7 @@ pub(crate) enum MergeLayout {
 }
 
 impl MergeLayout {
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) const fn channels(self) -> u8 {
         match self {
             Self::Two => 2,
@@ -27,7 +27,7 @@ impl MergeLayout {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn interleave(
     first: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -37,7 +37,7 @@ pub(crate) fn interleave(
     interleave_with_lab_chroma::<false>(first, remaining, mode, layout)
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn interleave_lab(
     first: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -47,7 +47,7 @@ pub(crate) fn interleave_lab(
     interleave_with_lab_chroma::<true>(first, remaining, mode, layout)
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn interleave_with_lab_chroma<const LAB_CHROMA: bool>(
     first: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -73,6 +73,7 @@ fn interleave_with_lab_chroma<const LAB_CHROMA: bool>(
     Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn collect_bands<'a>(
     first: &'a DynamicImage,
     remaining: &'a [Arc<DynamicImage>],
@@ -96,6 +97,7 @@ pub(crate) fn collect_bands<'a>(
     Ok(bands)
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn interleave_two(bands: &[&[u8]], output: &mut [u8]) {
     for (index, pixel) in output.chunks_exact_mut(2).enumerate() {
         pixel[0] = bands[0][index];
@@ -160,6 +162,7 @@ pub(crate) fn preserve_merged_padding(
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn interleave_four(bands: &[&[u8]], output: &mut [u8]) {
     for (index, pixel) in output.chunks_exact_mut(4).enumerate() {
         pixel[0] = bands[0][index];
@@ -171,7 +174,7 @@ fn interleave_four(bands: &[&[u8]], output: &mut [u8]) {
 
 /// Interleaves canonical native L bands with the archived portable 16-byte
 /// shuffle, retaining a scalar tail for every channel count.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn interleave_wide(
     first: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -230,6 +233,7 @@ pub(crate) fn interleave_wide(
     Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn merge_wide_block(bands: &[&[u8]], pixel: usize, channels: usize) -> Option<(usize, [u8; 16])> {
     let pixels_per_block = match channels {
         2 => 8,
