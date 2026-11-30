@@ -61,7 +61,7 @@ pub(crate) struct PreparedEqualize<'a> {
 }
 
 impl<'a> PreparedEqualize<'a> {
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn new(input: &'a RgbImage, lut: Vec<u8>, selection: StrategySelection) -> Self {
         Self {
             input,
@@ -70,12 +70,12 @@ impl<'a> PreparedEqualize<'a> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => super::default::equalize_impl::execute(self.input, &self.lut),

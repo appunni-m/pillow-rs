@@ -6,7 +6,11 @@ remains incomplete. The latest source passes traced Merge and CompositeModule
 support through their public adapters, exact-mode owners, architecture guards,
 and kernel leaves, and reviewed ImageOps, Put, Enhance, Analysis, and Filter
 family-entry support and preparation routing. CompositeModule source tracing is complete; its public
-parity, fault, fallback, and latency evidence remains open. ImageOps mode
+parity, fault, fallback, and latency evidence remains open. ImageOps Equalize
+source review now covers its L/RGB/P mode routing, P-to-RGB transition, mask
+and palette contracts, histogram/LUT path, and Default/SSE2/NEON/Wasm
+execution. Its direct Rust overlong-backing contract remains an explicit TODO;
+output parity, receipts, and latency are pending. The remaining ImageOps mode
 helpers/kernels, Put mode leaves, Enhance Contrast, ColorSaturation, and
 Sharpness mode kernels, remaining Analysis operations, and Filter mode owners
 remain under source review. Brightness, GetExtrema, GetExtremaBytes, GetColors,
@@ -2156,6 +2160,20 @@ The CPU acceptance matrix is still incomplete across operation × Mode ×
 Architecture.
 
 ### Operation-family source work
+
+ImageOps Equalize source pass (2026-12-01): the operation classifier admits
+exact modes L and RGB with preserved output identity and P with a fixed RGB
+output; the other 22 exact modes reject. L/RGB use the one-/three-band
+histogram and LUT path, with Default plus declared SSE2, NEON, and Wasm SIMD128
+application strategies. P expands palette indices to RGB, computes the RGB
+histogram using the same validated L/1 mask, and applies its LUT to the owned
+RGB buffer through the selected data strategy. The Python callback route
+preserves Pillow's P conversion, public histogram call, host LUT operations,
+post-LUT mode checks, and public `point` call order. Strategy guards route
+empty or non-exact L/RGB storage to Default; the current helper rejects
+overlong direct Rust storage before execution. That Rust-only behavior remains
+TODO(pillow-rs#3ptb). Output/fault parity, architecture receipts, native
+hardware execution, and per-mode latency are not verified by this source pass.
 
 | Family / area | Current state | Next pending work | Exit condition |
 | --- | --- | --- | --- |

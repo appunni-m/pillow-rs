@@ -27,7 +27,7 @@ fn native_luma_minmax(raw: &[u8]) -> Option<(u8, u8)> {
     Some((minimum, maximum))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn native_luma_lut_tables(lut: &[u8]) -> Option<[u8x16; 16]> {
     if lut.len() != 256 {
         return None;
@@ -43,7 +43,7 @@ pub(crate) fn native_luma_lut_tables(lut: &[u8]) -> Option<[u8x16; 16]> {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn native_luma_lut_chunk(input: u8x16, tables: &[u8x16; 16]) -> u8x16 {
     let low = input & u8x16::splat(0x0f);
     let high: u8x16 = input >> 4u32;
@@ -61,7 +61,7 @@ fn native_luma_lut_chunk(input: u8x16, tables: &[u8x16; 16]) -> u8x16 {
     bit3.select(level3[0], level3[1])
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn apply_native_luma_lut_row(
     source: &[u8],
     destination: &mut [u8],
@@ -425,7 +425,7 @@ fn fill_contrast_channel(channel: &mut [u8], low: f64, high: f64) {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn equalize_histogram<const BANKS: usize>(raw: &[u8], channels: usize) -> [[u32; 256]; 3] {
     let mut banks = [[[0u32; 260]; 3]; BANKS];
     if channels == 1 {
@@ -486,7 +486,7 @@ fn equalize_histogram<const BANKS: usize>(raw: &[u8], channels: usize) -> [[u32;
 /// Histogram construction is scalar reduction/control work. The returned
 /// native-band table is intentionally separate from applying it so SIMD can
 /// keep the complete pixel pass in its vector LUT data plane.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn equalize_lut(
     img: &DynamicImage,
     channels: usize,
@@ -546,7 +546,7 @@ pub(crate) fn equalize_lut_for_bytes(
 }
 
 /// Builds an Equalize LUT from the eager public histogram result.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn equalize_lut_from_histogram(histogram: &[u32]) -> Option<Vec<u8>> {
     if histogram.len() % 256 != 0 {
         return None;
@@ -558,7 +558,7 @@ pub(crate) fn equalize_lut_from_histogram(histogram: &[u32]) -> Option<Vec<u8>> 
     Some(lut)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn fill_equalize_lut_channel(histogram: &[u32], lut: &mut [u8]) {
     for (value, output) in lut.iter_mut().enumerate() {
         *output = value as u8;
@@ -589,7 +589,7 @@ fn fill_equalize_lut_channel(histogram: &[u32], lut: &mut [u8]) {
         cumulative += count;
     }
 }
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn lut_is_identity(lut: &[u8], channels: usize) -> bool {
     lut.len() == channels.saturating_mul(256)
         && lut.chunks_exact(256).all(|table| {
@@ -602,7 +602,7 @@ pub(crate) fn lut_is_identity(lut: &[u8], channels: usize) -> bool {
 
 /// Applies native L/RGB lookup tables using the archived portable-vector path.
 /// Partial L blocks and RGB pixel groups are padded without exposing padding.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn apply_native_lut(
     source: &[u8],
     width: usize,
@@ -663,7 +663,7 @@ pub(crate) fn apply_native_lut(
 }
 
 /// Applies a three-band RGB table to the already allocated P-to-RGB result.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn apply_native_rgb_lut_in_place(
     bytes: &mut [u8],
     width: usize,
@@ -708,7 +708,7 @@ pub(crate) fn apply_native_rgb_lut_in_place(
     Some((blocks, 0))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn apply_luma_architecture(
     input: &GrayImage,
     lut: &[u8],
@@ -742,7 +742,7 @@ pub(crate) fn apply_luma_architecture(
     crate::image_utils::raw_bytes_to_image(width, height, output, 1)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn apply_rgb_architecture(
     input: &RgbImage,
     lut: &[u8],
@@ -767,7 +767,7 @@ pub(crate) fn apply_rgb_architecture(
 }
 
 /// Applies a selected RGB kernel to an owned palette-expanded result buffer.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn apply_rgb_architecture_in_place(
     mut input: RgbImage,
     lut: &[u8],

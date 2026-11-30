@@ -129,7 +129,7 @@ static EQUALIZE_ARCHITECTURES: [ImplementationSupport; 3] = strategy::cpu_archit
     Mode::ImagePalette8,
     StrategyGuard::Always,
 );
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) const EQUALIZE_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Equalize,
     Mode::ImagePalette8,
@@ -184,7 +184,7 @@ pub(crate) struct PreparedEqualize {
 }
 
 impl PreparedEqualize {
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn new(input: RgbImage, lut: Vec<u8>, selection: StrategySelection) -> Self {
         Self {
             input,
@@ -193,14 +193,14 @@ impl PreparedEqualize {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
     // TODO(pillow-rs#3ptb): refresh P Equalize parity and latency evidence for
     // this owned P-to-RGB buffer path; prior receipts predate in-place LUT use.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let Self {
             input,
