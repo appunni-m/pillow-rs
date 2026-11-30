@@ -158,15 +158,17 @@ const SHARPNESS_INPUTS: &[crate::compute::registry::support::InputContract] = &[
         mismatch_reason: "Sharpness source bytes did not match its dimensions",
     },
 ];
-// NO_PILLOW_SUPPORT: this exact-mode Sharpness route is a native core extension.
+// Pillow supports HSV Sharpness through Filter(SMOOTH) followed by Blend.
+// Keep this exact-mode direct Rust operation on the CPU Default strategy so
+// the Python enhancer retains the constructor-time filtered image.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) const SHARPNESS_SUPPORT: crate::compute::registry::support::ModeSupport =
-    crate::compute::registry::support::ModeSupport::cpu_core_only(
+    crate::compute::registry::support::ModeSupport::cpu(
         crate::compute::registry::support::OperationId::Sharpness,
         crate::raster::Mode::ImageHsv8,
         crate::compute::registry::support::OutputModeRule::Preserve,
         SHARPNESS_INPUTS,
         &[],
-        "native Sharpness extension has no Pillow parity contract",
     );
 
 pub(crate) type SharpnessStrategy<'a> =

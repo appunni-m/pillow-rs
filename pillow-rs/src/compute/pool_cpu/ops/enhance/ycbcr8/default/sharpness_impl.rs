@@ -1,6 +1,7 @@
 //! Default native ImageYCbCr8 Sharpness implementation.
 
-// NO_PILLOW_SUPPORT: native Sharpness execution extends Pillow for this mode.
+// TODO(pillow-rs#3ptb): add this direct route to frozen source-comparison cases.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 use crate::error::PilError;
 
 pub(crate) fn execute(

@@ -26,11 +26,14 @@
 //! modes return their exact typed output; One/P/PA retain their declared
 //! rejections. The six Pillow-native byte modes preserve the archived Default
 //! channel, border, alpha, and RGBX behavior, and their seven vector entries
-//! route through the matching mode-owned kernels. The other 16 accepted modes
-//! are exact native extensions marked `NO_PILLOW_SUPPORT` in their owners.
-//! TODO(pillow-rs#3ptb): include Sharpness in the frozen CPU parity matrix after
-//! source migration is complete. No standalone SIMD registration remains
-//! active, and compatibility requests enter through CPU context selection.
+//! route through the matching mode-owned kernels. RGBa, YCbCr, and HSV also
+//! have Pillow Sharpness routes; their CPU Default declarations keep the Python
+//! wrapper on its retained Filter(SMOOTH)-then-Blend path. Thirteen accepted
+//! modes remain exact native extensions marked `NO_PILLOW_SUPPORT` in their
+//! owners. TODO(pillow-rs#3ptb): move RGBa, YCbCr, and HSV from target-only
+//! expected-output records into Pillow parity cases. No standalone SIMD
+//! registration remains active, and compatibility requests enter through CPU
+//! context selection.
 //! ImageI32 and ImageF32 Sharpness read and write their exact little-endian
 //! scalar samples in the existing four-byte carrier; these native routes are
 //! core extensions and are not reported as Pillow parity.

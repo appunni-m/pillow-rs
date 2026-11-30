@@ -260,9 +260,10 @@ CROP_PILLOW_MODE_CASES: tuple[tuple[str, str, str, tuple[int | float, ...]], ...
 )
 
 
-# Sharpness has exact native strategies for these 16 modes, but no Pillow
-# parity contract. Store explicit degenerate, identity, and over-unity outputs
-# so the expected values do not depend on the Rust blend implementation.
+# Sharpness has exact native strategies for these modes. Several have no
+# Pillow Sharpness contract; RGBa, YCbCr, and HSV are Pillow-supported but are
+# still represented only by target-output records. Keep explicit outputs until
+# those three records move into the source-comparison parity matrix.
 SHARPNESS_CORE_ONLY_MODES: tuple[
     tuple[
         str,
@@ -280,8 +281,8 @@ SHARPNESS_CORE_ONLY_MODES: tuple[
         "core-only-rgb-premultiplied",
         "u8",
         (234, 221, 208, 247),
-        (90, 85, 80, 247),
-        (255, 255, 255, 247),
+        (90, 85, 80, 95),
+        (255, 255, 255, 255),
     ),
     ("YCbCr", "core-only-ycbcr", "u8", (234, 221, 208), (90, 85, 80), (255, 255, 255)),
     ("LAB", "core-only-lab", "u8", (234, 221, 208), (90, 85, 80), (255, 255, 255)),
@@ -2927,9 +2928,10 @@ def _sharpness_matrix_output(
     }
     dtype = sample_dtypes[sample_kind]
     channels = _MODE_MATRIX_CHANNELS[mode]
+    # Pillow's Sharpness wrapper restores only an uppercase "A" band. The
+    # lowercase RGBa alpha sample is filtered as part of all four channels.
     active_channels = {
         "La": 1,
-        "RGBa": 3,
         "ImageLumaA16": 1,
         "ImageRgba16": 3,
         "ImageRgba32F": 3,
