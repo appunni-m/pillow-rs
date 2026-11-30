@@ -10325,6 +10325,22 @@ Sharpness matched the same impulses after RGBa's active-channel correction.
 No benchmark was run. Sources: [Pillow 13.0.0 ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py)
 and [Filter.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Filter.c).
 
+2026-12-01 Sharpness focused local source-parity follow-up: added 12 temporary
+Pillow comparisons for RGBa, YCbCr, and HSV at factors 0, 0.3, 1, and 2. The
+12 cases and the existing 63-case Sharpness selection passed on both CPU
+Default and NEON (75/75 outputs per selector: 59 Pillow comparisons and 16
+target-only expected outputs). The new cases selected Default kernels on
+Default and NEON vector Filter3x3/BlendModule paths on NEON. They were appended
+only to the ignored local input fixture; no frozen generator, manifest, or
+corpus-lock entry was added. Therefore these runs are local diagnostic evidence,
+not durable parity coverage, and the TODO above remains open. Callback/fault
+ordering and performance remain unverified. The temporary input document SHA-256
+is `6c2f8f6f1159823a21f574c43fc8eccf10bed93aafc93df631f484e8c5a6a4a8`; the
+12-case ID-list SHA-256 is
+`ba837ea8a1dab0f5a272d0b5bcbe509ad09c9416757f2b0a096addf0fefe356a`. Raw
+inputs, result artifacts, and case lists stay local and are not part of this
+documentation checkpoint.
+
 2026-12-01 ColorSaturation source-route review (`pillow-rs#3ptb`): traced
 Pillow's `Color` wrapper intermediate-mode rule (`LA` when bands contain `A`,
 otherwise `L`), two-conversion base construction, constructor-time retained
