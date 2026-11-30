@@ -177,7 +177,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_h
     ImageI32, 1, pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_support!(
-    ImageI32, pillow,
+    ImageI32, 1, pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::split_support::declare_split_support!(
     ImageI32, pillow, Identity,

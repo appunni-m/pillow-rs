@@ -103,7 +103,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_h
     ImageLab8, 3, pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_support!(
-    ImageLab8, pillow,
+    ImageLab8, 3, pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::split_support::declare_split_support!(
     ImageLab8, pillow, Bands,

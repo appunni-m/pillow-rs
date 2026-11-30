@@ -5,7 +5,8 @@ use crate::compute::registry::support::{
     PaletteKnowledge, RequestFacts, StrategyInputs, StrategySelection,
 };
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::buffer::HiddenPixelLanes;
+use crate::raster::{DynamicImage, GrayAlphaImage, Mode};
 
 use super::bbox::BBox;
 
@@ -18,12 +19,12 @@ pub(crate) struct PreparedGetBBox<'a> {
 }
 
 impl PreparedGetBBox<'_> {
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=passed@2026-11-30; benchmark=pending
     pub(crate) fn execute(self) -> Result<BBox, PilError> {
         if self.image.mode() != self.mode {
             return Err(PilError::InternalError(
@@ -35,6 +36,8 @@ impl PreparedGetBBox<'_> {
         }
         let selection = self.selection;
         let alpha_only = self.alpha_only;
+        let mode = self.mode;
+        let hidden_lanes = self.image.hidden_pixel_lanes();
         match self.image {
             DynamicImage::One(image) => {
                 super::super::one::ops::execute_getbbox(image, alpha_only, selection)
@@ -42,17 +45,13 @@ impl PreparedGetBBox<'_> {
             DynamicImage::ImageLuma8(image) => {
                 super::super::luma8::ops::execute_getbbox(image, alpha_only, selection)
             }
-            DynamicImage::ImageLumaA8(image) => {
-                super::super::luma_a8::ops::execute_getbbox(image, alpha_only, selection)
-            }
-            DynamicImage::ImageLaPremultiplied8(image) => {
-                super::super::la_premultiplied8::ops::execute_getbbox(image, alpha_only, selection)
+            DynamicImage::ImageLumaA8(image)
+            | DynamicImage::ImageLaPremultiplied8(image)
+            | DynamicImage::ImagePaletteAlpha8(image) => {
+                execute_alpha_getbbox(mode, image, alpha_only, hidden_lanes, selection)
             }
             DynamicImage::ImagePalette8(image) => {
                 super::super::palette8::ops::execute_getbbox(image, alpha_only, selection)
-            }
-            DynamicImage::ImagePaletteAlpha8(image) => {
-                super::super::palette_alpha8::ops::execute_getbbox(image, alpha_only, selection)
             }
             DynamicImage::ImageRgb8(image) => {
                 super::super::rgb8::ops::execute_getbbox(image, alpha_only, selection)
@@ -112,6 +111,36 @@ impl PreparedGetBBox<'_> {
                 super::super::rgba32f::ops::execute_getbbox(image, alpha_only, selection)
             }
         }
+    }
+}
+
+// VERIFY: source=reviewed@2026-11-30; parity=passed@2026-11-30; benchmark=pending
+fn execute_alpha_getbbox(
+    mode: Mode,
+    image: &GrayAlphaImage,
+    alpha_only: bool,
+    hidden_lanes: Option<&HiddenPixelLanes>,
+    selection: StrategySelection,
+) -> Result<BBox, PilError> {
+    match mode {
+        Mode::ImageLumaA8 => {
+            super::super::luma_a8::ops::execute_getbbox(image, alpha_only, hidden_lanes, selection)
+        }
+        Mode::ImageLaPremultiplied8 => super::super::la_premultiplied8::ops::execute_getbbox(
+            image,
+            alpha_only,
+            hidden_lanes,
+            selection,
+        ),
+        Mode::ImagePaletteAlpha8 => super::super::palette_alpha8::ops::execute_getbbox(
+            image,
+            alpha_only,
+            hidden_lanes,
+            selection,
+        ),
+        _ => Err(PilError::InternalError(
+            "GetBBox alpha-byte dispatch received a non-alpha mode".into(),
+        )),
     }
 }
 

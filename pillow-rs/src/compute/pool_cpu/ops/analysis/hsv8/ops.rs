@@ -103,7 +103,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_h
     ImageHsv8, 3, pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_support!(
-    ImageHsv8, pillow,
+    ImageHsv8, 3, pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::split_support::declare_split_support!(
     ImageHsv8, pillow, Bands,

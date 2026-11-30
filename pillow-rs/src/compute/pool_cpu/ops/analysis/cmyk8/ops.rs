@@ -190,7 +190,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_h
     ImageCmyk8, 4, pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_support!(
-    ImageCmyk8, pillow,
+    ImageCmyk8, 4, pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::split_support::declare_split_support!(
     ImageCmyk8, pillow, Bands,

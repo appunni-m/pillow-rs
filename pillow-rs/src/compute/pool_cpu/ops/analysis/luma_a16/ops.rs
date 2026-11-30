@@ -126,6 +126,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_h
 
 crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_support!(
     ImageLumaA16,
+    2,
     core_only,
 );
 // NO_PILLOW_SUPPORT: exact-mode native high-depth Split extends Pillow.

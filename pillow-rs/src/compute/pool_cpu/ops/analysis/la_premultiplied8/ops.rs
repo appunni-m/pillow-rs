@@ -33,6 +33,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::bbox::declare_getbbox_owner!(
     ImageLaPremultiplied8,
     crate::raster::GrayAlphaImage,
     Pillow,
+    hidden_lanes,
 );
 
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
@@ -114,6 +115,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_h
 );
 crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_support!(
     ImageLaPremultiplied8,
+    2,
     pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::split_support::declare_split_support!(

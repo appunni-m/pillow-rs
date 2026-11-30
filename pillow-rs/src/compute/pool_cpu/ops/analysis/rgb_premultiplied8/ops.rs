@@ -114,6 +114,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_h
 );
 crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_support!(
     ImageRgbPremultiplied8,
+    4,
     pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::split_support::declare_split_support!(

@@ -10,14 +10,17 @@ use crate::compute::registry::support::{OperationId, StrategySelection};
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 /// Builds Stat support for one exact-mode owner.
 pub(crate) fn mode_support(
     mode: Mode,
+    result_bands: usize,
     core_only: bool,
 ) -> crate::compute::registry::support::ModeSupport {
-    use crate::compute::registry::support::{ModeSupport, OperationId, OutputModeRule};
-    if core_only {
+    use crate::compute::registry::support::{
+        ModeSupport, OperationId, OperationValueResult, OutputModeRule,
+    };
+    let support = if core_only {
         ModeSupport::cpu_core_only(
             OperationId::Stat,
             mode,
@@ -34,24 +37,30 @@ pub(crate) fn mode_support(
             super::super::ops::ANALYSIS_MASK_INPUTS,
             &[],
         )
-    }
+    };
+    support.with_value_result(OperationValueResult::F64Matrix {
+        rows: result_bands,
+        columns: 10,
+    })
 }
 
 macro_rules! declare_stat_support {
-    ($mode:ident, pillow $(,)?) => {
-        // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    ($mode:ident, $result_bands:literal, pillow $(,)?) => {
+        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
         pub(crate) fn stat_mode_support() -> $crate::compute::registry::support::ModeSupport {
             $crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::mode_support(
                 $crate::raster::Mode::$mode,
+                $result_bands,
                 false,
             )
         }
     };
-    ($mode:ident, core_only $(,)?) => {
-        // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    ($mode:ident, $result_bands:literal, core_only $(,)?) => {
+        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
         pub(crate) fn stat_mode_support() -> $crate::compute::registry::support::ModeSupport {
             $crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::mode_support(
                 $crate::raster::Mode::$mode,
+                $result_bands,
                 true,
             )
         }

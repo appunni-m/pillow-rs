@@ -191,7 +191,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_h
     ImageRgb8, 3, pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_support!(
-    ImageRgb8, pillow,
+    ImageRgb8, 3, pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::split_support::declare_split_support!(
     ImageRgb8, pillow, Bands,

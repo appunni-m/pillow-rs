@@ -77,7 +77,8 @@ pub(crate) fn mode_support(
             super::super::ops::ENTROPY_INPUTS,
             &[],
         )
-    };
+    }
+    .with_value_result(OperationValueResult::F64Scalar);
     (histogram, entropy)
 }
 

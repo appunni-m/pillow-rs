@@ -116,7 +116,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_h
     One, 1, pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_support!(
-    One, pillow,
+    One, 1, pillow,
 );
 crate::compute::pool_cpu::ops::analysis::helpers::split_support::declare_split_support!(
     One, pillow, Identity,

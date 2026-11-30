@@ -120,7 +120,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_h
 // NO_PILLOW_SUPPORT: native-sample Stat extends Pillow.
 
 crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_support!(
-    ImageRgb16, core_only,
+    ImageRgb16, 3, core_only,
 );
 // NO_PILLOW_SUPPORT: exact-mode native high-depth Split extends Pillow.
 

@@ -113,6 +113,17 @@ pub enum OutputModeRule {
 /// Shape of a non-raster value returned by an operation for one exact mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperationValueResult {
+    /// One `f64` scalar.
+    F64Scalar,
+    /// A matrix of `f64` values with the declared row and column counts.
+    F64Matrix {
+        /// Number of output rows.
+        rows: usize,
+        /// Number of values in each output band row.
+        columns: usize,
+    },
+    /// An optional half-open rectangle with unsigned 32-bit coordinates.
+    OptionalU32Rect,
     /// Result shape of one exact-mode pixel read.
     Pixel(PixelValueShape),
     /// Histogram output concatenates fixed-size bins in band order.

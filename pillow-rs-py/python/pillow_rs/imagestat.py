@@ -6,9 +6,9 @@ from .image import Image, _execution_context_scope
 class Stat:
     """Calculate image statistics. Thin wrapper over Rust core stat()."""
 
-    # TODO(pillow-rs#3ptb): verify custom histogram callback results, faults,
-    # and ImageEnhance.Contrast construction order in the frozen CPU matrix.
-    # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    # TODO(pillow-rs#3ptb): preserve public h/bands and per-property lazy
+    # evaluation; verify custom histogram callbacks, faults, and Contrast order.
+    # VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     def __init__(self, image_or_list, mask=None):
         if isinstance(image_or_list, Image):
             with _execution_context_scope(image_or_list):

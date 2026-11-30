@@ -1,6 +1,9 @@
 //! Native GetBBox scans shared by exact-mode Default strategies.
 
-use crate::compute::registry::support::{InputContract, ModeSupport, OperationId, OutputModeRule};
+use crate::compute::registry::support::{
+    InputContract, ModeSupport, OperationId, OperationValueResult, OutputModeRule,
+};
+use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{GrayAlphaImage, GrayImage, Mode, RgbImage, RgbaImage};
 
 const ALPHA_MODES: &[Mode] = &[
@@ -23,9 +26,9 @@ pub(crate) enum GetBBoxSupportKind {
     CoreOnly,
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn mode_support(mode: Mode, kind: GetBBoxSupportKind) -> ModeSupport {
-    match kind {
+    let support = match kind {
         GetBBoxSupportKind::Pillow => ModeSupport::cpu(
             OperationId::GetBBox,
             mode,
@@ -41,7 +44,8 @@ pub(crate) fn mode_support(mode: Mode, kind: GetBBoxSupportKind) -> ModeSupport 
             &[],
             "native high-depth GetBBox extends the Pillow mode contract",
         ),
-    }
+    };
+    support.with_value_result(OperationValueResult::OptionalU32Rect)
 }
 
 pub(crate) type BBox = Option<(u32, u32, u32, u32)>;
@@ -127,17 +131,49 @@ pub(crate) fn luma8(image: &GrayImage) -> BBox {
     bounds.finish()
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
-pub(crate) fn luma_alpha8(image: &GrayAlphaImage, alpha_only: bool) -> BBox {
+// VERIFY: source=reviewed@2026-11-30; parity=passed@2026-11-30; benchmark=pending
+pub(crate) fn luma_alpha8(
+    image: &GrayAlphaImage,
+    alpha_only: bool,
+    hidden_lanes: Option<&HiddenPixelLanes>,
+) -> BBox {
     let (width, height) = image.dimensions();
+    if width == 0 || height == 0 {
+        return None;
+    }
+    if alpha_only {
+        let mut bounds = Bounds::new(width, height);
+        for (index, pixel) in image.pixels().enumerate() {
+            if pixel[1] != 0 {
+                bounds.include_index(index);
+            }
+        }
+        return bounds.finish();
+    }
+    if let Some(hidden_lanes) = hidden_lanes {
+        if hidden_lanes.is_constant() {
+            if hidden_lanes
+                .for_pixel(0)
+                .is_some_and(|lanes| lanes.iter().any(|&sample| sample != 0))
+            {
+                return Some((0, 0, width, height));
+            }
+        } else {
+            let mut bounds = Bounds::new(width, height);
+            for (index, pixel) in image.pixels().enumerate() {
+                let hidden_nonzero = hidden_lanes
+                    .for_pixel(index)
+                    .is_some_and(|lanes| lanes.iter().any(|&sample| sample != 0));
+                if pixel[0] != 0 || pixel[1] != 0 || hidden_nonzero {
+                    bounds.include_index(index);
+                }
+            }
+            return bounds.finish();
+        }
+    }
     let mut bounds = Bounds::new(width, height);
     for (index, pixel) in image.pixels().enumerate() {
-        let nonzero = if alpha_only {
-            pixel[1] != 0
-        } else {
-            pixel[0] != 0 || pixel[1] != 0
-        };
-        if nonzero {
+        if pixel[0] != 0 || pixel[1] != 0 {
             bounds.include_index(index);
         }
     }
@@ -194,8 +230,9 @@ pub(crate) fn rgb8(image: &RgbImage) -> BBox {
     Some((bbox_left, coordinate(top), bbox_right, bbox_bottom))
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
-// Scope: LAB treats raw chroma value 128 as internal zero for GetBBox.
+// VERIFY: source=reviewed@2026-11-30; parity=passed@2026-11-30; benchmark=pending
+// LAB's public byte carrier biases neutral chroma to 128; Pillow GetBBox treats
+// those neutral chroma values as zero in its internal storage representation.
 pub(crate) fn lab8(image: &RgbImage) -> BBox {
     let (width, height) = image.dimensions();
     let mut bounds = Bounds::new(width, height);
@@ -426,8 +463,8 @@ where
 }
 
 macro_rules! declare_getbbox_owner {
-    ($module:ident, $mode:ident, $image_ty:ty, $kind:ident $(,)?) => {
-        // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    ($module:ident, $mode:ident, $image_ty:ty, $kind:ident $(, $hidden_lanes:ident)? $(,)?) => {
+        // VERIFY: source=reviewed@2026-11-30; parity=passed@2026-11-30; benchmark=pending
         pub(crate) fn get_bbox_mode_support() ->
             crate::compute::registry::support::ModeSupport
         {
@@ -436,10 +473,11 @@ macro_rules! declare_getbbox_owner {
                 crate::compute::pool_cpu::ops::analysis::helpers::bbox::GetBBoxSupportKind::$kind,
             )
         }
-        // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-11-30; parity=passed@2026-11-30; benchmark=pending
         pub(crate) fn execute_getbbox(
             image: &$image_ty,
             alpha_only: bool,
+            $( $hidden_lanes: Option<&crate::raster::buffer::HiddenPixelLanes>, )?
             selection: crate::compute::registry::support::StrategySelection,
         ) -> Result<crate::compute::pool_cpu::ops::analysis::helpers::bbox::BBox, crate::error::PilError> {
             let implementation = selection.implementation;
@@ -457,6 +495,7 @@ macro_rules! declare_getbbox_owner {
                     crate::compute::pool_cpu::ops::analysis::$module::default::getbbox_impl::execute(
                         image,
                         alpha_only,
+                        $( $hidden_lanes, )?
                     ),
                 ),
                 architecture => Err(crate::error::PilError::InternalError(format!(
