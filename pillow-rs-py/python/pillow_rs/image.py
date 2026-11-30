@@ -1643,7 +1643,9 @@ class Image:
                 self._current_execution_context()
             )
 
-    # VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    # TODO(pillow-rs#3ptb): preserve Pillow's visible ``self.mode`` branch and
+    # overridable ``self.getextrema()`` preflight for I/F histogram ranges.
+    # VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     def histogram(self, mask=None, extrema=None):
         """Image histogram per band, optionally ranged for I/F samples."""
         # Pillow loads the source before checking mask truthiness, then loads
@@ -1872,7 +1874,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): freeze GetColors outputs, mode-property override
     # faults, maxcolors comparison faults, and route receipts in CPU parity.
-    # VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     def getcolors(self, maxcolors=256):
         """Return list of [count, color] pairs or None if too many colors."""
         # Pillow loads before mode-specific maxcolors handling.

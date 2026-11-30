@@ -92,6 +92,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::bbox::declare_getbbox_owner!(
     Pillow,
 );
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_histogram_owner!(
     ImageI32,
     crate::raster::RgbaImage,
@@ -161,6 +162,7 @@ pub(crate) fn execute_get_pixel(
     )?;
     super::default::get_pixel_impl::execute(image, x, y)
 }
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_getcolors_support!(
     ImageI32, pillow,
 );
@@ -170,6 +172,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_get
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_support!(
     ImageI32, core_only,
 );
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_histogram_support!(
     ImageI32, 1, pillow,
 );

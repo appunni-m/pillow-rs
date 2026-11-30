@@ -44,6 +44,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::extrema::declare_getextrema_ow
 );
 
 // NO_PILLOW_SUPPORT: native-width multiband histograms extend the core API.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_histogram_owner!(
     ImageRgb16,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::Rgb16Image,
@@ -94,6 +95,7 @@ pub(crate) fn execute_get_pixel(
 }
 // NO_PILLOW_SUPPORT: native high-depth GetColors returns native-width tuples.
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_getcolors_support!(
     ImageRgb16, core_only,
 );
@@ -111,6 +113,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::extrema_execution::declare_get
 );
 // NO_PILLOW_SUPPORT: native high-depth Histogram and Entropy extend Pillow.
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_histogram_support!(
     ImageRgb16, 3, core_only,
 );

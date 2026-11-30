@@ -61,11 +61,13 @@ pub fn validate_transparency_mask(image: &Image, mask: &Image) -> Result<(), Pil
 
 impl Image {
     /// Computes a histogram after validating a host-neutral optional mask.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn histogram_with_input(&self, mask: ImageAnalysisMask) -> Result<Vec<u32>, PilError> {
         self.histogram_with_input_and_extrema(mask, None)
     }
 
     /// Computes a histogram with Pillow's optional native `I`/`F` range.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn histogram_with_input_and_extrema(
         &self,
         mask: ImageAnalysisMask,
@@ -99,12 +101,14 @@ impl Image {
     }
 
     /// Computes entropy after validating a host-neutral optional mask.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn entropy_with_input(&self, mask: ImageAnalysisMask) -> Result<f64, PilError> {
         self.entropy_with_input_and_extrema(mask, None)
     }
 
     /// Computes entropy using an optional native `I`/`F` histogram range.
     // NO_PILLOW_SUPPORT: Pillow's public `Image.entropy` accepts a mask only.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn entropy_with_input_and_extrema(
         &self,
         mask: ImageAnalysisMask,

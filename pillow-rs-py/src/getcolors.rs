@@ -14,6 +14,7 @@ impl<'py> IntoPyObject<'py> for PyGetColorsEntry {
     type Output = Bound<'py, PyTuple>;
     type Error = PyErr;
 
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn into_pyobject(self, py: Python<'py>) -> PyResult<Self::Output> {
         let color = match self.color {
             pillow_rs::FormattedPixelValue::Scalar(value) => value.into_py_any(py)?,

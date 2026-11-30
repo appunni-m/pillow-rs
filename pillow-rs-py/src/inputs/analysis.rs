@@ -5,6 +5,7 @@ use pyo3::types::{PyAnyMethods, PyTupleMethods, PyTypeMethods};
 /// Parses Pillow's optional histogram range only for its native I/F modes.
 // TODO(pillow-rs#3ptb): parity-check tuple shape, __index__/float coercion,
 // overflow text, mask precedence, and omitted/explicit extrema cases.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn histogram_extrema_from_python(
     extrema: Option<&Bound<'_, PyAny>>,
     mode: pillow_rs::Mode,
@@ -31,6 +32,7 @@ pub(crate) fn histogram_extrema_from_python(
         _ => Ok(None),
     }
 }
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 
 fn extrema_tuple<'py>(
     value: &Bound<'py, PyAny>,
@@ -52,6 +54,7 @@ fn extrema_tuple<'py>(
     }
     Ok((tuple.get_item(0)?, tuple.get_item(1)?))
 }
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 
 fn integer_extrema(value: &Bound<'_, PyAny>) -> PyResult<(i32, i32)> {
     let (minimum, maximum) = extrema_tuple(value)?;
@@ -60,6 +63,7 @@ fn integer_extrema(value: &Bound<'_, PyAny>) -> PyResult<(i32, i32)> {
         super::c_int_from_python(&maximum)?,
     ))
 }
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 
 fn float_extrema(value: &Bound<'_, PyAny>) -> PyResult<(f64, f64)> {
     let (minimum, maximum) = extrema_tuple(value)?;

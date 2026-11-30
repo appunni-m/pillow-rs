@@ -229,7 +229,7 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] when mode detection or materialization fails.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[allow(clippy::type_complexity)]
     pub fn getcolors(
         &self,
@@ -239,7 +239,7 @@ impl Image {
     }
 
     /// Counts colors using a route captured by the Pillow wrapper.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[doc(hidden)]
     #[allow(clippy::type_complexity)]
     pub fn getcolors_with_execution_context(
@@ -305,7 +305,7 @@ impl Image {
 
     /// Applies Pillow's signed `maxcolors` argument semantics for bindings.
     /// Negative limits still load and validate the image, then return `None`.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn getcolors_with_signed_limit(
         &self,
         maxcolors: i32,
@@ -314,7 +314,7 @@ impl Image {
     }
 
     /// Applies Pillow's signed limit while retaining a caller's route.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getcolors_with_signed_limit_and_context(
         &self,
@@ -347,7 +347,7 @@ impl Image {
     /// Those modes use their exact GetColors strategy when the raster has the
     /// same identity. A visible-mode override over another raster uses the
     /// first 256 bins of Histogram, represented as scalar byte values.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn getcolors_via_histogram_mode(
         &self,
     ) -> Result<Option<Vec<(u32, FormattedPixelValue)>>, PilError> {
@@ -355,7 +355,7 @@ impl Image {
     }
 
     /// Executes Pillow's histogram-selected route with a captured CPU context.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getcolors_via_histogram_mode_with_context(
         &self,
@@ -393,7 +393,7 @@ impl Image {
     /// A raster in `1`, `L`, or `P` cannot use ImagingGetColors. Pillow checks
     /// the signed table limit first, so an unrepresentable table size takes
     /// precedence over that wrong-mode error.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn getcolors_via_low_level_mode_with_signed_limit(
         &self,
         maxcolors: i32,
@@ -402,7 +402,7 @@ impl Image {
     }
 
     /// Executes the low-level route while retaining a caller's CPU context.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getcolors_via_low_level_mode_with_signed_limit_and_context(
         &self,
@@ -439,6 +439,7 @@ impl Image {
     /// Color counting and mode-specific truncation remain in the core; the
     /// binding is responsible only for constructing the host list and tuple
     /// objects.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn getcolors_formatted(
         &self,
         maxcolors: u32,
@@ -447,6 +448,7 @@ impl Image {
     }
 
     /// Returns formatted colors using Pillow's signed `maxcolors` limit.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn getcolors_formatted_with_signed_limit(
         &self,
         maxcolors: i32,

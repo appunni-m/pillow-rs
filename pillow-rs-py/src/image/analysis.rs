@@ -38,8 +38,8 @@ impl PyImage {
     }
 
     /// ImagingCore orders optional arguments as extrema, then mask.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[pyo3(signature = (extrema=None, mask=None))]
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
     fn histogram(
         slf: Py<Self>,
         extrema: Option<&Bound<'_, PyAny>>,
@@ -67,7 +67,7 @@ impl PyImage {
 
     /// ImagingCore orders optional arguments as extrema, then mask.
     #[pyo3(signature = (extrema=None, mask=None))]
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn entropy(
         slf: Py<Self>,
         extrema: Option<&Bound<'_, PyAny>>,
@@ -171,7 +171,7 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[pyo3(signature = (mask=None, extrema=None, execution_context=None))]
     fn histogram_with_input(
         slf: Py<Self>,
@@ -211,7 +211,7 @@ impl PyImage {
     // The Python Image.getcolors adapter passes the result of its overridable
     // `self.mode in ("1", "L", "P")` branch after loading. Keep that branch
     // decision as a bool; pixel strategies use the actual DynamicImage mode.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     fn getcolors_formatted(
         slf: Py<Self>,
         maxcolors: Option<&Bound<'_, PyAny>>,

@@ -19,11 +19,13 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] when materialization fails.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn histogram(&self) -> Result<Vec<u32>, PilError> {
         self.histogram_with_mask(None)
     }
 
     /// Computes a native `I`/`F` histogram with caller-supplied extrema.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn histogram_with_extrema(
         &self,
         extrema: Option<HistogramExtrema>,
@@ -33,13 +35,14 @@ impl Image {
 
     /// Computes a per-band histogram restricted to pixels where an optional
     /// mask is non-zero, matching Pillow's masked-histogram semantics.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn histogram_with_mask(&self, mask: Option<&Image>) -> Result<Vec<u32>, PilError> {
         self.histogram_with_mask_and_extrema(mask, None)
     }
 
     /// Computes a masked histogram, applying a native `I`/`F` range only when
     /// no mask is present.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn histogram_with_mask_and_extrema(
         &self,
         mask: Option<&Image>,

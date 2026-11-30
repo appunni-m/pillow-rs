@@ -38,6 +38,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::extrema::declare_getextrema_ow
     crate::compute::pool_cpu::ops::analysis::helpers::extrema::bytes,
 );
 
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_histogram_owner!(
     ImageLab8,
     crate::raster::RgbImage,
@@ -85,6 +86,7 @@ pub(crate) fn execute_get_pixel(
     )?;
     super::default::get_pixel_impl::execute(image, x, y)
 }
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_getcolors_support!(
     ImageLab8, pillow,
 );
@@ -96,6 +98,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::decla
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_execution::declare_getextrema_support!(
     ImageLab8, pillow,
 );
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_histogram_support!(
     ImageLab8, 3, pillow,
 );

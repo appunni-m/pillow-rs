@@ -52,6 +52,13 @@ const HISTOGRAM_MASK_INPUT: InputContract = InputContract::HistogramMask {
     size_rejection: "images do not match",
 };
 pub(super) const ANALYSIS_MASK_INPUTS: &[InputContract] = &[HISTOGRAM_MASK_INPUT];
+// NO_PILLOW_SUPPORT: Entropy's explicit I/F extrema input is a Rust API extension.
+pub(super) const ENTROPY_INPUTS: &[InputContract] = &[
+    HISTOGRAM_MASK_INPUT,
+    InputContract::HistogramExtrema {
+        modes: HISTOGRAM_EXTREMA_MODES,
+    },
+];
 pub(super) const HISTOGRAM_INPUTS: &[InputContract] = &[
     HISTOGRAM_MASK_INPUT,
     InputContract::HistogramExtrema {
@@ -224,7 +231,7 @@ pub(crate) static HISTOGRAM_SUPPORT: OperationSupport = OperationSupport::new(
 /// Exhaustive Entropy support; the implementation composes the Histogram child.
 pub(crate) static ENTROPY_SUPPORT: OperationSupport = OperationSupport::composed(
     OperationId::Entropy,
-    ANALYSIS_MASK_INPUTS,
+    ENTROPY_INPUTS,
     classify_entropy_mode,
     &[OperationId::Histogram],
 );
@@ -263,6 +270,7 @@ fn classify_getcolors_mode(mode: Mode) -> ModeSupport {
 /// Exhaustive GetColors mode contract, including Pillow's I;16 rejection.
 /// TODO(pillow-rs#3ptb): freeze CPU parity and terminal-receipt cases for the
 /// 25-mode × Architecture matrix before marking this operation complete.
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) static GET_COLORS_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::GetColors, NO_INPUTS, classify_getcolors_mode);
 

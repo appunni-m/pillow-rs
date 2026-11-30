@@ -19,25 +19,28 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] when materialization fails.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn entropy(&self) -> Result<f64, PilError> {
         self.entropy_with_mask(None)
     }
 
     /// Computes entropy with an optional native `I`/`F` histogram range.
     // NO_PILLOW_SUPPORT: Pillow's public `Image.entropy` accepts a mask only.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn entropy_with_extrema(&self, extrema: Option<HistogramExtrema>) -> Result<f64, PilError> {
         self.entropy_with_mask_and_extrema(None, extrema)
     }
 
     /// Computes entropy over pixels where an optional mask is non-zero,
     /// matching Pillow's masked-entropy semantics.
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn entropy_with_mask(&self, mask: Option<&Image>) -> Result<f64, PilError> {
         self.entropy_with_mask_and_extrema(mask, None)
     }
 
     /// Computes entropy from the selected native histogram, ignoring extrema
     /// when a mask is present.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub fn entropy_with_mask_and_extrema(
         &self,
         mask: Option<&Image>,
@@ -47,7 +50,7 @@ impl Image {
     }
 
     /// Computes entropy with a route captured by the Pillow wrapper.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn entropy_with_mask_and_extrema_with_context(
         &self,
@@ -137,6 +140,7 @@ impl Image {
         }
     }
 }
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 
 fn entropy_from_bins(bins: &[u32]) -> f64 {
     let total = bins.iter().copied().sum::<u32>() as f64;

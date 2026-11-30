@@ -8,10 +8,10 @@ and kernel leaves, and reviewed ImageOps, Put, Enhance, Analysis, and Filter
 family-entry support and preparation routing. CompositeModule source tracing is complete; its public
 parity, fault, fallback, and latency evidence remains open. ImageOps mode
 helpers/kernels, Put mode leaves, Enhance Contrast, ColorSaturation, and
-Sharpness mode kernels, Analysis reducers other than GetExtrema and
+Sharpness mode kernels, Analysis reducers other than GetExtrema,
 GetExtremaBytes, and Filter mode owners remain under source review. Brightness,
-GetExtrema, and GetExtremaBytes now have current all-mode source passes recorded
-in the inventory. Put support declarations now
+GetExtrema, GetExtremaBytes, and GetColors now have current all-mode source
+passes recorded in this plan. Put support declarations now
 have a complete 25-mode owner pass: ExtractBand has 25 mode entries, while
 PutAlpha and PutAlphaData each declare 20 supported modes and five explicit
 rejections. The declared architecture rows resolve to their mode-owned files,
@@ -10055,3 +10055,33 @@ generator now defines below-block, full-block, and row-tail cases for each of
 the eight modes. Inputs have not been generated, and output parity, fallback
 receipts, AVX-512 hardware builds, and per-mode latency remain pending. No
 build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+
+2026-11-30 GetColors all-mode source pass (`pillow-rs#3ptb`): traced the
+exhaustive support map, mode-owned Default leaves, shared native counters,
+Python/PyO3 formatting, signed-limit paths, and injected Architecture
+selection. The 25 modes classify as 16 Pillow modes (One, L, LA, La, P, PA,
+RGB, RGBA, RGBa, RGBX, CMYK, YCbCr, LAB, HSV, I, F), five Rust-only
+CoreOnly modes (LA16, RGB16, RGBA16, RGB32F, RGBA32F), and four rejected
+I;16 identities. One/L/P count scalar bytes in ascending order; byte multiband
+and scalar I/F owners retain Pillow-compatible packed-key slot order; CoreOnly
+owners return native typed tuples in first-seen order. No mode conversion is
+used. Every accepted mode has only a Default leaf; other CPU architecture
+requests select same-mode Default with the selection fallback reason.
+
+The public Python path loads first, then selects histogram versus low-level
+GetColors from overridable `self.mode in ("1", "L", "P")`. Histogram-route
+`maxcolors` remains a Python object until the result list is built and compared;
+low-level calls extract the signed integer limit. Rust materializes and validates
+the actual typed mode before scanning; a negative signed limit returns None only
+after supported-mode validation. Visible-mode override faults and route receipts
+remain pending parity. This supersedes earlier inventory wording that claimed
+I;16 GetColors rejection preceded materialization.
+
+The source pass also found and removed a Pillow table-size check from CoreOnly
+u16/f32 counting: those native HashMap paths do not use Pillow's C table and
+now rely on their existing fallible reservations. Target-only behavior at very
+large limits still needs a recorded expected-output case. Result/fault parity,
+25-mode architecture receipts, function-size proof, and per-mode latency remain
+open. No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
+ran.
