@@ -25,6 +25,8 @@ cases pass, while AVX-FMA route validation and broader mode coverage remain
 pending. Sharpness's exact-mode and architecture-owner crosswalk is
 source-reviewed in the inventory; durable Pillow parity for RGBa, YCbCr, and
 HSV, callback/fault order, route receipts, and performance remain pending.
+GetPixelRgba's 25-mode CoreOnly/Default support and projection route are now
+source-reviewed; target-only output and fallback receipts remain pending.
 Remaining Analysis operations are still under source review. Filter's
 per-mode Default/vector ownership, architecture guards, blur/rank contracts,
 and direct/eager caller crosswalks are source-reviewed in the inventory;
@@ -10338,6 +10340,15 @@ receipt does not verify it. Malformed range fault mapping, coercion callbacks,
 and masked/fault order still need frozen cases and parity. Source references:
 [`_imaging.c`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L1373-L1438)
 and [`Storage.c`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Storage.c#L55-L123).
+
+2026-12-01 GetPixelRgba source review (`pillow-rs#3ptb`): audited the 25
+mode-owned support declarations, the shared CoreOnly fixed-RGBA8 contract,
+exact-mode classifier, serial Default fallback, selection validation, and the
+Rust/JavaScript public accessor. The core projects one sample through
+`DynamicImage::get_pixel`; Pillow's Python `PixelAccess` uses the separate
+typed `GetPixel` route. This extension has no Pillow parity target. Rust-only
+expected output cases and exact fallback receipts remain to be frozen and
+verified. No quality or runtime validation ran.
 
 2026-12-01 Sharpness mode-route correction (`pillow-rs#3ptb`): Pillow 13.0
 successfully runs `ImageEnhance.Sharpness` for RGBa, YCbCr, and HSV. These modes

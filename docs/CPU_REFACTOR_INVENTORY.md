@@ -33,7 +33,7 @@ review unless marked otherwise in a later entry.
 | `pillow-rs/src/ops/transform/public.rs` | 889 | pending |
 | `pillow-rs/src/font/mod.rs` | 877 | pending |
 | `pillow-rs/src/image/construction.rs` | 873 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 870 | Family aggregation plus GetExtrema and GetExtremaBytes exact-mode dispatch reviewed 2026-11-30; other reducers and function-size proof remain pending |
+| `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 870 | Analysis aggregation; GetPixelRgba/GetExtrema/GetExtremaBytes dispatch reviewed through 2026-12-01; other reducers and size proof pending |
 | `pillow-rs/src/image/metadata.rs` | 864 | pending |
 | `pillow-rs/src/ops/imageops/geometry.rs` | 857 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/transpose/helpers/strategy.rs` | 855 | pending |

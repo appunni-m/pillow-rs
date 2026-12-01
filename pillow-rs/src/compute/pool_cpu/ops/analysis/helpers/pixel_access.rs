@@ -46,7 +46,7 @@ pub(crate) const fn core_get_pixel_support(
 
 /// Declares the Rust/JavaScript fixed-RGBA8 access as a core extension.
 // NO_PILLOW_SUPPORT: this Rust/JavaScript accessor has no matching Pillow GetPixel result.
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) const fn rgba_get_pixel_support(mode: crate::raster::Mode) -> ModeSupport {
     ModeSupport::cpu_core_only(
         OperationId::GetPixelRgba,
@@ -60,7 +60,7 @@ pub(crate) const fn rgba_get_pixel_support(mode: crate::raster::Mode) -> ModeSup
 }
 
 /// Checks that a mode owner received its declared Default pixel-read strategy.
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn validate_default_selection(
     selection: StrategySelection,
     operation: OperationId,
@@ -186,7 +186,7 @@ pub(crate) fn components_f32_4(image: &Rgba32FImage, x: u32, y: u32) -> Formatte
 
 /// Reads one pixel using the Rust/JavaScript accessor's fixed RGBA8 shape.
 // NO_PILLOW_SUPPORT: Pillow's `getpixel` preserves each mode's scalar/tuple shape.
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn rgba_pixel(image: &DynamicImage, x: u32, y: u32) -> [u8; 4] {
     image.get_pixel(x, y).0
 }

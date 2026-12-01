@@ -101,7 +101,7 @@ fn classify_get_pixel_mode(mode: Mode) -> ModeSupport {
 pub(crate) static GET_PIXEL_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::GetPixel, NO_INPUTS, classify_get_pixel_mode);
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn classify_get_pixel_rgba_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::GET_PIXEL_RGBA_SUPPORT,
@@ -511,7 +511,7 @@ pub(crate) fn select_get_pixel(
 }
 
 /// Selects the exact-mode, serial RGBA8 convenience reader.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn select_get_pixel_rgba(
     mode: Mode,
     context: &ExecutionContext,
@@ -615,7 +615,7 @@ pub(crate) fn execute_get_pixel_rgb(
 }
 
 /// Executes the Rust/JavaScript fixed-RGBA8 pixel accessor.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn execute_get_pixel_rgba(
     image: &DynamicImage,
     x: u32,
