@@ -2,35 +2,58 @@ use super::{Bound, PyAny, PyResult, PyTuple};
 use pyo3::exceptions::PyTypeError;
 use pyo3::types::{PyAnyMethods, PyTupleMethods, PyTypeMethods};
 
-/// Parses Pillow's optional histogram range only for its native I/F modes.
+/// Parses ImagingCore's optional histogram range according to its storage type.
 // TODO(pillow-rs#3ptb): parity-check tuple shape, __index__/float coercion,
 // overflow text, mask precedence, and omitted/explicit extrema cases.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn histogram_extrema_from_python(
     extrema: Option<&Bound<'_, PyAny>>,
     mode: pillow_rs::Mode,
     masked: bool,
 ) -> PyResult<Option<pillow_rs::HistogramExtrema>> {
-    let Some(extrema) = extrema.filter(|_| !masked) else {
+    let Some(extrema) = extrema else {
         return Ok(None);
     };
-    match mode {
+    let parsed = match mode {
         pillow_rs::Mode::ImageI32 => {
             let (minimum, maximum) = integer_extrema(extrema)?;
-            Ok(Some(pillow_rs::HistogramExtrema::ImageI32 {
-                minimum,
-                maximum,
-            }))
+            Some(pillow_rs::HistogramExtrema::ImageI32 { minimum, maximum })
         }
         pillow_rs::Mode::ImageF32 => {
             let (minimum, maximum) = float_extrema(extrema)?;
-            Ok(Some(pillow_rs::HistogramExtrema::ImageF32 {
+            Some(pillow_rs::HistogramExtrema::ImageF32 {
                 minimum: minimum as f32,
                 maximum: maximum as f32,
-            }))
+            })
         }
-        _ => Ok(None),
-    }
+        pillow_rs::Mode::One
+        | pillow_rs::Mode::ImageLuma8
+        | pillow_rs::Mode::ImageLumaA8
+        | pillow_rs::Mode::ImageLaPremultiplied8
+        | pillow_rs::Mode::ImagePalette8
+        | pillow_rs::Mode::ImagePaletteAlpha8
+        | pillow_rs::Mode::ImageRgb8
+        | pillow_rs::Mode::ImageRgba8
+        | pillow_rs::Mode::ImageRgbPremultiplied8
+        | pillow_rs::Mode::ImageRgbx8
+        | pillow_rs::Mode::ImageCmyk8
+        | pillow_rs::Mode::ImageYCbCr8
+        | pillow_rs::Mode::ImageLab8
+        | pillow_rs::Mode::ImageHsv8 => {
+            // Pillow's UINT8 ImagingCore parser converts both values before
+            // the histogram scan discards the range for these modes.
+            let _ = integer_extrema(extrema)?;
+            None
+        }
+        // Pillow's I;16 parser has no IMAGING_TYPE_I16 arm. It passes a null
+        // range to the byte-prefix histogram path without coercing extrema.
+        pillow_rs::Mode::ImageI16
+        | pillow_rs::Mode::ImageI16L
+        | pillow_rs::Mode::ImageI16B
+        | pillow_rs::Mode::ImageI16N => None,
+        _ => None,
+    };
+    if masked { Ok(None) } else { Ok(parsed) }
 }
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 

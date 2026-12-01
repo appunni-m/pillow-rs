@@ -10327,6 +10327,18 @@ Overridden `getextrema()` callback/fault behavior, extrema coercion, complete
 mode output, strategy receipts, and latency remain pending; no benchmark ran.
 Result and test data stay in local ignored build output and PostgreSQL storage.
 
+Histogram range-parser source follow-up (`pillow-rs#3ptb`): Pillow's
+`_imaging.c::parse_histogram_extremap` converts two C integers for
+UINT8-backed modes, even though their histogram scan ignores the range; I/F
+use their typed parsers. I;16 has `IMAGING_TYPE_I16`, for which that parser
+returns no range and performs no coercion. Updated the PyO3 helper to follow
+these underlying storage-type distinctions and to parse before dropping a
+masked range. This binding change was made after the 7/7 run above, so that
+receipt does not verify it. Malformed range fault mapping, coercion callbacks,
+and masked/fault order still need frozen cases and parity. Source references:
+[`_imaging.c`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L1373-L1438)
+and [`Storage.c`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Storage.c#L55-L123).
+
 2026-12-01 Sharpness mode-route correction (`pillow-rs#3ptb`): Pillow 13.0
 successfully runs `ImageEnhance.Sharpness` for RGBa, YCbCr, and HSV. These modes
 were incorrectly classified as native-only, which made the Python wrapper skip
