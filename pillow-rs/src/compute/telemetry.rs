@@ -162,6 +162,7 @@ pub struct PipelineAllocationTelemetry {
 }
 
 /// Start bounded host-buffer telemetry for a backend execution.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn host_resource_telemetry(img: &DynamicImage) -> PipelineResourceTelemetry {
     let bytes = img.as_bytes().len() as u64;
     PipelineResourceTelemetry {
@@ -175,6 +176,7 @@ pub(crate) fn host_resource_telemetry(img: &DynamicImage) -> PipelineResourceTel
 /// Account for one owned output buffer crossing a backend operation boundary.
 /// Internal allocator activity inside a kernel remains deliberately outside
 /// this receipt; the counters describe observable working-buffer ownership.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn account_host_buffer_boundary(
     telemetry: &mut PipelineResourceTelemetry,
     before: &DynamicImage,
@@ -226,6 +228,7 @@ thread_local! {
     static PENDING_PIPELINE_HANDOFFS: RefCell<u64> = const { RefCell::new(0) };
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(super) fn set_pipeline_telemetry_enabled(enabled: bool) -> bool {
     let previous = PIPELINE_TELEMETRY_ENABLED.with(|setting| setting.replace(enabled));
     if !enabled {
@@ -310,17 +313,20 @@ pub(super) fn take_gpu_shader_coverage() -> Vec<GpuShaderDispatchTelemetry> {
         .collect()
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn reset_pipeline_allocation_telemetry() {
     LAST_PIPELINE_ALLOCATION_TELEMETRY.with(|last| {
         *last.borrow_mut() = PipelineAllocationTelemetry::default();
     });
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn take_pipeline_allocation_telemetry() -> PipelineAllocationTelemetry {
     LAST_PIPELINE_ALLOCATION_TELEMETRY.with(|last| std::mem::take(&mut *last.borrow_mut()))
 }
 
 /// Clears operation-level records before a new managed pipeline sample.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn reset_pipeline_operation_telemetry() {
     LAST_PIPELINE_OPERATION_TELEMETRY.with(|last| {
         last.borrow_mut().clear();
@@ -349,6 +355,7 @@ pub(crate) struct PipelineOperationTelemetryCapture {
 
 impl PipelineOperationTelemetryCapture {
     /// Starts a fresh ordered receipt capture when telemetry is enabled.
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn begin() -> Self {
         let enabled = pipeline_telemetry_enabled();
         if enabled {
@@ -365,6 +372,7 @@ impl PipelineOperationTelemetryCapture {
     }
 
     /// Starts a nested capture without discarding the caller's ordered receipts.
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn begin_preserving_current() -> Self {
         let enabled = pipeline_telemetry_enabled();
         let mut capture = Self {
@@ -393,6 +401,7 @@ impl PipelineOperationTelemetryCapture {
     }
 
     /// Saves receipts emitted by the most recently completed materialization.
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn capture(&mut self) {
         if !self.enabled {
             return;
@@ -403,6 +412,7 @@ impl PipelineOperationTelemetryCapture {
     }
 
     /// Restores captured receipts before the next operation appends its own.
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn restore(&mut self) {
         if !self.enabled || self.restored {
             return;
@@ -432,12 +442,14 @@ impl PipelineOperationTelemetryCapture {
 }
 
 impl Drop for PipelineOperationTelemetryCapture {
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn drop(&mut self) {
         self.restore();
     }
 }
 
 /// Takes operation-level execution evidence collected on this thread.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub fn take_pipeline_operation_telemetry() -> Vec<PipelineOperationTelemetry> {
     LAST_PIPELINE_OPERATION_TELEMETRY.with(|last| {
         last.borrow_mut()
@@ -460,7 +472,7 @@ pub fn take_pipeline_operation_telemetry() -> Vec<PipelineOperationTelemetry> {
 /// Restores logical order after a group of operation receipts completed LIFO.
 // TODO(pillow-rs#3ptb): verify grouped receipt order and pending-handoff
 // attribution in frozen CPU receipt cases.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn restore_pipeline_operation_telemetry_order(count: usize) {
     if !pipeline_telemetry_enabled() || count < 2 {
         return;
@@ -475,6 +487,7 @@ pub(crate) fn restore_pipeline_operation_telemetry_order(count: usize) {
 }
 
 /// Begin evidence collection for one logical operation.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn begin_pipeline_operation_telemetry(operation: &'static str) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -498,7 +511,7 @@ pub(crate) fn begin_pipeline_operation_telemetry(operation: &'static str) {
 }
 
 /// Mark the active operation's data path.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_path(path: &'static str) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -517,6 +530,7 @@ pub(crate) fn record_pipeline_operation_path(path: &'static str) {
 }
 
 /// Add vector-block evidence to the active operation.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_vector_blocks(count: u64) {
     if !pipeline_telemetry_enabled() || count == 0 {
         return;
@@ -537,6 +551,7 @@ pub(crate) fn record_pipeline_operation_vector_blocks(count: u64) {
 }
 
 /// Add scalar-tail evidence to the active operation.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_scalar_tail(count: u64) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -549,6 +564,7 @@ pub(crate) fn record_pipeline_operation_scalar_tail(count: u64) {
 }
 
 /// Add an operation-local mode-conversion count.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_mode_conversion(count: u64) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -572,7 +588,7 @@ pub(crate) fn record_pipeline_operation_mode_conversion(count: u64) {
 }
 
 /// Add an operation-local backend handoff count.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_handoff(count: u64) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -594,6 +610,7 @@ pub(crate) fn record_pipeline_operation_handoff(count: u64) {
 }
 
 /// Finish evidence collection for one logical operation.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn finish_pipeline_operation_telemetry() {
     if !pipeline_telemetry_enabled() {
         return;
@@ -608,6 +625,7 @@ pub(crate) fn finish_pipeline_operation_telemetry() {
 }
 
 /// Record an operation rejected before backend execution.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_unsupported(operation: &'static str) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -628,7 +646,7 @@ pub(crate) fn record_pipeline_operation_unsupported(operation: &'static str) {
 }
 
 /// Record the concrete mode/architecture strategy selected for an operation.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_selection(selection: &StrategySelection) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -648,6 +666,7 @@ pub(crate) fn record_pipeline_operation_selection(selection: &StrategySelection)
 
 /// Clear architecture selection when a composite operation runs child plans
 /// whose architecture cannot yet be represented by one operation receipt.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn clear_pipeline_operation_architecture() {
     if !pipeline_telemetry_enabled() {
         return;
@@ -661,6 +680,7 @@ pub(crate) fn clear_pipeline_operation_architecture() {
 
 /// Records one checked host pixel-buffer allocation for the active managed
 /// benchmark sample.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_allocation(bytes: usize) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -672,10 +692,12 @@ pub(crate) fn record_pipeline_allocation(bytes: usize) {
     });
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(super) fn pipeline_telemetry_enabled() -> bool {
     PIPELINE_TELEMETRY_ENABLED.with(Cell::get)
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(super) fn take_pipeline_telemetry() -> Option<PipelineTelemetrySample> {
     LAST_PIPELINE_TELEMETRY.with(|last| {
         last.borrow_mut().take().map(|sample| {
@@ -697,6 +719,7 @@ pub(super) fn take_pipeline_telemetry() -> Option<PipelineTelemetrySample> {
 }
 
 /// Record a resize coefficient cache hit for the current timed pipeline.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_resize_coeff_cache_hit() {
     if !pipeline_telemetry_enabled() {
         return;
@@ -708,6 +731,7 @@ pub(crate) fn record_pipeline_resize_coeff_cache_hit() {
 }
 
 /// Record a resize coefficient cache miss for the current timed pipeline.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_resize_coeff_cache_miss() {
     if !pipeline_telemetry_enabled() {
         return;
@@ -718,12 +742,14 @@ pub(crate) fn record_pipeline_resize_coeff_cache_miss() {
     });
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(super) fn take_pipeline_resize_coeff_cache_stats() -> (u64, u64) {
     LAST_PIPELINE_RESIZE_CACHE_STATS.with(|stats| std::mem::take(&mut *stats.borrow_mut()))
 }
 
 // This recorder is shared by CPU/SIMD and the optional GPU executor. The
 // recorder remains a no-op unless benchmark telemetry is explicitly enabled.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_resource_telemetry(resource: PipelineResourceTelemetry) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -746,10 +772,12 @@ pub(crate) fn record_pipeline_dispatch_count(count: u64) {
     });
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(super) fn take_pipeline_dispatch_count() -> Option<u64> {
     LAST_PIPELINE_DISPATCH_COUNT.with(|last| last.borrow_mut().take())
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(super) fn take_pipeline_resource_telemetry() -> Option<PipelineResourceTelemetry> {
     LAST_PIPELINE_RESOURCE_TELEMETRY.with(|last| last.borrow_mut().take())
 }
@@ -765,6 +793,7 @@ pub(crate) fn record_pipeline_backend_fallback(reason: impl Into<String>) {
     record_pipeline_operation_handoff(1);
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(super) fn take_pipeline_backend_override() -> Option<(Backend, String)> {
     LAST_PIPELINE_BACKEND_OVERRIDE.with(|last| last.borrow_mut().take())
 }
@@ -787,6 +816,7 @@ pub(crate) fn restore_pipeline_backend_override(override_value: (Backend, String
     });
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(super) fn record_pipeline_telemetry(sample: PipelineTelemetry) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -796,6 +826,7 @@ pub(super) fn record_pipeline_telemetry(sample: PipelineTelemetry) {
     });
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(super) fn elapsed_ns(start: Option<Instant>) -> u64 {
     start
         .map(|start| start.elapsed().as_nanos().min(u64::MAX as u128) as u64)

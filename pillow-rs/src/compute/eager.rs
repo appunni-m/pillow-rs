@@ -43,7 +43,7 @@ fn discard_eager_image_operation_telemetry() {
     let _ = take_pipeline_telemetry();
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_eager_cpu_getprojection(
     input: &DynamicImage,
     context: &ExecutionContext,
@@ -53,7 +53,7 @@ pub(crate) fn execute_eager_cpu_getprojection(
     execute_eager_cpu_getprojection_inner(input, context, requested_backend, fallback_reason, None)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_eager_cpu_getprojection_with_receipts(
     input: &DynamicImage,
     context: &ExecutionContext,
@@ -70,7 +70,7 @@ pub(crate) fn execute_eager_cpu_getprojection_with_receipts(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn execute_eager_cpu_getprojection_inner(
     input: &DynamicImage,
     context: &ExecutionContext,

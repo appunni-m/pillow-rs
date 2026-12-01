@@ -47,7 +47,7 @@ these edits; repeat at final gates.
 | `pillow-rs/src/compute/pool_gpu/operation_admission.rs` | 812 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/resize/helpers/byte_samples.rs` | 806 | reviewed |
 | `pillow-rs-py/src/font.rs` | 804 | pending |
-| `pillow-rs/src/compute/telemetry.rs` | 803 | pending |
+| `pillow-rs/src/compute/telemetry.rs` | 834 | CPU receipt source reviewed 2026-12-02; grouped order and handoff parity pending |
 
 2026-11-30 CompositeModule source pass: traced the Rust wrapper and thin Python
 copy-plus-Paste route, all 25 exact-mode declarations and entries, support

@@ -135,8 +135,14 @@ crosschecks cover PutAlpha/PutAlphaData and ExtractBand kernels plus the
 ImagingCore PutBand/FillBand caller path; function-size, wrapper fault order,
 runtime output, metadata, selection receipts, parity, and latency evidence
 remain open.
-The serial CPU batch executor is also source-reviewed; its
-selection/telemetry outcomes and runtime behavior remain unverified. The
+The serial CPU batch executor is source-reviewed. The CPU telemetry pass on
+2026-12-02 traced eager receipts, nested lazy-pipeline capture/restore, operation
+origin queues, architecture selection, and grouped LIFO receipt ordering. The
+source mechanics start batch receipts in pipeline order and reverse their
+completion order; handoffs increment the active top receipt or remain pending
+until the next receipt starts. Grouped receipt ordering and handoff attribution
+still require frozen CPU receipt cases, so telemetry outcomes and serial runtime
+behavior remain unverified. The
 support registry's exhaustive `OperationId` family binding, exact-mode
 classifier, and wrapper-route view also have a source pass; runtime route
 choice, fault order, and fallback receipts remain unverified. The

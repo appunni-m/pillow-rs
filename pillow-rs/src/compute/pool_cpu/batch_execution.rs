@@ -865,7 +865,7 @@ fn execute_put_pixel_run(
     output
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn finish_cpu_operation_telemetry(ops: &[PipelineOp], selection: Option<&StrategySelection>) {
     let architecture = selection.map(|selection| selection.implementation.architecture);
     let path = match architecture {
@@ -883,7 +883,7 @@ fn finish_cpu_operation_telemetry(ops: &[PipelineOp], selection: Option<&Strateg
 }
 
 /// Start per-operation receipts in pipeline order before their LIFO completion.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn begin_cpu_operations_telemetry(ops: &[PipelineOp]) {
     for op in ops {
         begin_pipeline_operation_telemetry(crate::compute::registry::variant_key(op));

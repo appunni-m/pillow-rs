@@ -26,6 +26,7 @@ thread_local! {
 pub(crate) struct RestorePipelineOperationOrigins(Option<OperationOrigins>);
 
 impl Drop for RestorePipelineOperationOrigins {
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn drop(&mut self) {
         ACTIVE_OPERATION_ORIGINS.with(|active| {
             *active.borrow_mut() = self.0.take();
@@ -33,6 +34,7 @@ impl Drop for RestorePipelineOperationOrigins {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn replace_active_origin(
     origin: Option<PipelineTelemetryOrigin>,
 ) -> Option<PipelineTelemetryOrigin> {
@@ -45,10 +47,12 @@ pub(crate) fn replace_active_origin(
     })
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn capture_active_origin() -> Option<PipelineTelemetryOrigin> {
     ACTIVE_ORIGIN.with(|active| active.borrow().clone())
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn origin_for_event(operation: &'static str) -> Option<PipelineTelemetryOrigin> {
     let queued_origin = ACTIVE_OPERATION_ORIGINS.with(|active| {
         let mut active = active.borrow_mut();
@@ -63,6 +67,7 @@ pub(crate) fn origin_for_event(operation: &'static str) -> Option<PipelineTeleme
     queued_origin.unwrap_or_else(capture_active_origin)
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn enter_operation_origins(
     bindings: impl IntoIterator<Item = (&'static str, Option<PipelineTelemetryOrigin>)>,
 ) -> RestorePipelineOperationOrigins {

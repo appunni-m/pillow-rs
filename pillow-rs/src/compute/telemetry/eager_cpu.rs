@@ -20,7 +20,7 @@ pub(crate) struct EagerCpuOperationTelemetry {
 /// implemented on the host. GPU and SIMD requests begin with a provisional
 /// fallback receipt; a prepared strategy refines SIMD into its actual selected
 /// architecture, while GPU-to-CPU routing remains a backend fallback.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn begin_eager_cpu_operation_telemetry(
     operation: &'static str,
     requested_backend: Option<Backend>,
@@ -28,7 +28,7 @@ pub(crate) fn begin_eager_cpu_operation_telemetry(
     begin_eager_cpu_operation_telemetry_with_reason(operation, requested_backend, None)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn begin_eager_cpu_operation_telemetry_with_reason(
     operation: &'static str,
     requested_backend: Option<Backend>,
@@ -68,6 +68,7 @@ pub(crate) fn begin_eager_cpu_operation_telemetry_with_reason(
 }
 
 /// Record a host-owned operation with its reason and prepared strategy.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn record_eager_cpu_operation_receipt_with_selection(
     operation: &'static str,
     requested_backend: Option<Backend>,
@@ -89,6 +90,7 @@ pub(crate) fn record_eager_cpu_operation_receipt_with_selection(
 }
 
 /// Record a host-owned operation after preserving receipts from its source graph.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn record_eager_cpu_operation_receipt_with_selection_and_receipts(
     operation: &'static str,
     requested_backend: Option<Backend>,
@@ -115,7 +117,7 @@ pub(crate) fn record_eager_cpu_operation_receipt_with_selection_and_receipts(
 /// output buffer. The timing report still covers the complete Python call and
 /// result materialization; this receipt identifies the executor and accounts
 /// for the caller-owned output buffer without claiming a core allocation.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn finish_eager_cpu_operation_telemetry(
     telemetry: EagerCpuOperationTelemetry,
     output_bytes: usize,
@@ -149,7 +151,7 @@ pub(crate) fn finish_eager_cpu_operation_telemetry(
 }
 
 /// Finish a host operation receipt with its prepared architecture selection.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn finish_eager_cpu_operation_telemetry_with_selection(
     mut telemetry: EagerCpuOperationTelemetry,
     output_bytes: usize,
@@ -192,6 +194,7 @@ pub(crate) fn finish_eager_cpu_operation_telemetry_with_selection(
 
 /// Discard a failed host terminal read without leaving a live operation frame
 /// or a partial execution receipt for the next measured operation.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn cancel_eager_cpu_operation_telemetry(telemetry: EagerCpuOperationTelemetry) {
     if !telemetry.timed {
         return;
@@ -209,6 +212,7 @@ pub(crate) fn cancel_eager_cpu_operation_telemetry(telemetry: EagerCpuOperationT
 // by the browser package.  Backend identity and dispatch receipts remain
 // useful there, so keep telemetry available while reporting zero for its
 // host-clock fields instead of panicking during lazy materialization.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(in crate::compute) fn pipeline_timestamp() -> Option<Instant> {
     #[cfg(target_arch = "wasm32")]
     {
