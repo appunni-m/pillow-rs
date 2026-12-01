@@ -132,7 +132,7 @@ impl ColorOutputMode {
 ///
 /// Returns [`crate::PilError::ValueError`] when `hex_str` is present but cannot
 /// be parsed as a color.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@lab-image-new-tuple-focused-2026-12-02; benchmark=pending
 pub fn resolve_new_color(
     mode: Mode,
     hex_str: Option<&str>,
@@ -217,16 +217,37 @@ pub fn resolve_new_color(
             // Keep the resolver's zero-index sentinel for that binding path.
             return Ok((0, 0, 0, 0));
         }
-        return Ok((r, g, b, 255));
+        return Ok(new_color_storage_sample(mode, (r, g, b, 255)));
     }
     if let Some(rgba) = rgba {
-        return Ok(rgba);
+        return Ok(new_color_storage_sample(mode, rgba));
     }
     if mode == Mode::ImageLab8 {
         // LAB's default black is neutral: L=0, a=128, b=128.
         Ok((0, 128, 128, 0))
     } else {
         Ok((0, 0, 0, 0)) // default: black
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@lab-image-new-tuple-focused-2026-12-02; benchmark=pending
+/// Convert tuple color components to the native storage bytes used by `Image.new`.
+///
+/// Pillow's LAB tuple fill represents a/b as unsigned mode values, while the
+/// Rust LAB raster stores their centered byte representation. Scalar LAB fills
+/// are resolved separately above as neutral chroma.
+fn new_color_storage_sample(mode: Mode, color: (u8, u8, u8, u8)) -> (u8, u8, u8, u8) {
+    if mode == Mode::ImageLab8 {
+        // TODO(pillow-rs#3ptb): freeze LAB scalar/tuple inputs for Image.new
+        // and GetProjection in the managed parity input corpus.
+        (
+            color.0,
+            color.1.wrapping_sub(128),
+            color.2.wrapping_sub(128),
+            color.3,
+        )
+    } else {
+        color
     }
 }
 

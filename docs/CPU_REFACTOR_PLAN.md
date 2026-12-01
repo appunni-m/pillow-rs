@@ -10652,3 +10652,17 @@ parity, matrix and quantize context receipts, palette callback order,
 architecture/fallback receipts, and latency remain pending. No build, formatter,
 checkstyle, lint, test, parity, benchmark, or coverage ran. Source reference:
 [Pillow 13.0.0 ImagePalette.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImagePalette.py).
+
+
+2026-12-02 LAB `Image.new` tuple fill follow-up (`pillow-rs#3ptb`): a focused
+public differential against Pillow 13.0.0 found that three- and four-component
+LAB tuple fills must subtract 128 from a/b before storing the Rust raster's
+centered chroma bytes. Scalar/default fills retain their separate neutral
+`(128, 128)` carrier. Added that conversion in `resolve_new_color`. Six inputs
+(`0`, `(0,0,0)`, `(0,128,128)`, `(50,64,192)`, `(50,128,128)`, and
+`(50,64,192,255)`) now match Pillow for `getpixel`, `tobytes`, `getprojection`,
+and `getbbox`. This is a focused local comparison through the public Python
+facade, not a managed frozen-corpus receipt. The manifest currently omits LAB
+from both `Image.new` and `GetProjection`; freeze those mode cases and verify
+them across declared CPU architectures before claiming matrix coverage. No
+benchmark was run.
