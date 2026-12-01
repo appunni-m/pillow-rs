@@ -1,5 +1,7 @@
 //! Public statistics result values and standalone summary helpers.
 
+use crate::error::PilError;
+
 /// PIL-compatible statistics result. Every statistic is a per-band list.
 #[derive(Debug, Clone)]
 pub struct StatResult {
@@ -34,10 +36,347 @@ pub enum StatValue {
     IntList(Vec<i64>),
     /// Per-band floating-point statistics.
     FloatList(Vec<f64>),
+    /// Per-band values whose zero-count entries retain Pillow's integer `0`
+    /// while non-empty entries are floating-point results.
+    NumberList(Vec<StatNumber>),
     /// Single-band extrema pair.
     ExtremaSingle((i64, i64)),
     /// Per-band extrema pairs.
     ExtremaList(Vec<(i64, i64)>),
+}
+
+/// One element in a lazily evaluated ImageStat property.
+#[derive(Debug, Clone, Copy)]
+pub enum StatNumber {
+    /// Integer-valued result.
+    Int(i64),
+    /// Floating-point result.
+    Float(f64),
+}
+
+/// Histogram storage accepted by one lazy ImageStat property request.
+#[derive(Debug, Clone, Copy)]
+pub enum StatHistogram<'a> {
+    /// Nonnegative integer histogram values.
+    Integer(&'a [u64]),
+    /// Floating-point or otherwise non-integer histogram values.
+    Float(&'a [f64]),
+}
+
+/// The lazy ImageStat property and the cached dependencies it consumes.
+pub enum StatPropertyRequest<'a> {
+    /// Sum the histogram in 256-value slices, including a partial tail.
+    Count(StatHistogram<'a>),
+    /// Weighted sum; Pillow indexes all 256 bins in each slice.
+    Sum(StatHistogram<'a>),
+    /// Weighted squared sum; Pillow indexes all 256 bins in each slice.
+    Sum2(StatHistogram<'a>),
+    /// Arithmetic mean from the independently cached sum and count.
+    Mean {
+        /// Public band indices.
+        bands: &'a [usize],
+        /// Cached sum values.
+        sum: &'a [f64],
+        /// Cached count values.
+        count: &'a [f64],
+    },
+    /// Median from the histogram and independently cached counts.
+    Median {
+        /// Histogram bins.
+        histogram: StatHistogram<'a>,
+        /// Public band indices.
+        bands: &'a [usize],
+        /// Cached count values.
+        count: &'a [f64],
+    },
+    /// Root-mean-square from cached squared sums and counts.
+    Rms {
+        /// Public band indices.
+        bands: &'a [usize],
+        /// Cached squared sums.
+        sum2: &'a [f64],
+        /// Cached count values.
+        count: &'a [f64],
+    },
+    /// Variance from the independently cached count, sum, and squared sum.
+    Variance {
+        /// Public band indices.
+        bands: &'a [usize],
+        /// Cached sum values.
+        sum: &'a [f64],
+        /// Cached squared sums.
+        sum2: &'a [f64],
+        /// Cached count values.
+        count: &'a [f64],
+    },
+    /// Standard deviation from cached variances.
+    Stddev {
+        /// Public band indices.
+        bands: &'a [usize],
+        /// Cached variance values.
+        variance: &'a [f64],
+    },
+    /// Minimum and maximum occupied bins in each 256-value slice.
+    Extrema(StatHistogram<'a>),
+}
+
+/// Evaluates one ImageStat property using only the dependencies Pillow reads.
+///
+/// Keeping each request separate preserves lazy cache dependencies and the
+/// property-specific `IndexError` behavior of partial histogram bands.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+pub fn stat_histogram_property(request: StatPropertyRequest<'_>) -> Result<StatValue, PilError> {
+    match request {
+        StatPropertyRequest::Count(histogram) => property_count(histogram),
+        StatPropertyRequest::Sum(histogram) => property_sum(histogram, false),
+        StatPropertyRequest::Sum2(histogram) => property_sum(histogram, true),
+        StatPropertyRequest::Mean { bands, sum, count } => property_mean(bands, sum, count),
+        StatPropertyRequest::Median {
+            histogram,
+            bands,
+            count,
+        } => property_median(histogram, bands, count),
+        StatPropertyRequest::Rms { bands, sum2, count } => property_rms(bands, sum2, count),
+        StatPropertyRequest::Variance {
+            bands,
+            sum,
+            sum2,
+            count,
+        } => property_variance(bands, sum, sum2, count),
+        StatPropertyRequest::Stddev { bands, variance } => property_stddev(bands, variance),
+        StatPropertyRequest::Extrema(histogram) => property_extrema(histogram),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+fn property_count(histogram: StatHistogram<'_>) -> Result<StatValue, PilError> {
+    match histogram {
+        StatHistogram::Integer(data) => Ok(StatValue::IntList(
+            data.chunks(256)
+                .map(|band| band.iter().map(|&value| i128::from(value)).sum::<i128>() as i64)
+                .collect(),
+        )),
+        StatHistogram::Float(data) => Ok(StatValue::FloatList(
+            data.chunks(256).map(|band| band.iter().sum()).collect(),
+        )),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+fn property_sum(histogram: StatHistogram<'_>, squared: bool) -> Result<StatValue, PilError> {
+    match histogram {
+        StatHistogram::Integer(data) => {
+            let bands = integer_weighted_sums(data, squared)?;
+            Ok(StatValue::IntList(bands))
+        }
+        StatHistogram::Float(data) => {
+            let bands = float_weighted_sums(data, squared)?;
+            Ok(StatValue::FloatList(bands))
+        }
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+fn integer_weighted_sums(data: &[u64], squared: bool) -> Result<Vec<i64>, PilError> {
+    let mut results = Vec::new();
+    for start in (0..data.len()).step_by(256) {
+        let mut total = 0i128;
+        for bin in 0..256 {
+            let frequency = *data.get(start + bin).ok_or_else(stat_index_error)?;
+            let bin_value = bin as i128;
+            let weight = if squared {
+                bin_value * bin_value
+            } else {
+                bin_value
+            };
+            total += weight * i128::from(frequency);
+        }
+        results.push(total as i64);
+    }
+    Ok(results)
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+fn float_weighted_sums(data: &[f64], squared: bool) -> Result<Vec<f64>, PilError> {
+    let mut results = Vec::new();
+    for start in (0..data.len()).step_by(256) {
+        let mut total = 0.0;
+        for bin in 0..256 {
+            let frequency = *data.get(start + bin).ok_or_else(stat_index_error)?;
+            let bin_value = bin as f64;
+            let weight = if squared {
+                bin_value * bin_value
+            } else {
+                bin_value
+            };
+            total += weight * frequency;
+        }
+        results.push(total);
+    }
+    Ok(results)
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+fn property_mean(bands: &[usize], sum: &[f64], count: &[f64]) -> Result<StatValue, PilError> {
+    let values = bands
+        .iter()
+        .map(|&band| {
+            if *count.get(band).ok_or_else(stat_index_error)? != 0.0 {
+                Ok(StatNumber::Float(
+                    *sum.get(band).ok_or_else(stat_index_error)? / count[band],
+                ))
+            } else {
+                Ok(StatNumber::Int(0))
+            }
+        })
+        .collect::<Result<_, PilError>>()?;
+    Ok(StatValue::NumberList(values))
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-f790a43a17f74935b3ba5b6b8ee72b42; benchmark=pending
+fn property_median(
+    histogram: StatHistogram<'_>,
+    bands: &[usize],
+    count: &[f64],
+) -> Result<StatValue, PilError> {
+    let values = bands
+        .iter()
+        .map(|&band| {
+            let count = *count.get(band).ok_or_else(stat_index_error)?;
+            // Pillow 13.0 keeps half at zero for an empty band, so the scan
+            // falls through to bin 255 instead of selecting bin zero.
+            let half = (count / 2.0).floor();
+            let start = band.checked_mul(256).ok_or_else(stat_index_error)?;
+            median_bin(histogram, start, half)
+        })
+        .collect::<Result<_, PilError>>()?;
+    Ok(StatValue::IntList(values))
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-f790a43a17f74935b3ba5b6b8ee72b42; benchmark=pending
+fn median_bin(histogram: StatHistogram<'_>, start: usize, half: f64) -> Result<i64, PilError> {
+    let mut cumulative = 0.0;
+    for bin in 0..256 {
+        cumulative += histogram_value(histogram, start + bin)?;
+        if cumulative > half {
+            return Ok(bin as i64);
+        }
+    }
+    Ok(255)
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-f790a43a17f74935b3ba5b6b8ee72b42; benchmark=pending
+fn histogram_value(histogram: StatHistogram<'_>, index: usize) -> Result<f64, PilError> {
+    match histogram {
+        StatHistogram::Integer(data) => data
+            .get(index)
+            .map(|&value| value as f64)
+            .ok_or_else(stat_index_error),
+        StatHistogram::Float(data) => data.get(index).copied().ok_or_else(stat_index_error),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+fn property_rms(bands: &[usize], sum2: &[f64], count: &[f64]) -> Result<StatValue, PilError> {
+    let values = bands
+        .iter()
+        .map(|&band| {
+            let count = *count.get(band).ok_or_else(stat_index_error)?;
+            if count != 0.0 {
+                let value = *sum2.get(band).ok_or_else(stat_index_error)? / count;
+                Ok(StatNumber::Float(python_sqrt(value)?))
+            } else {
+                Ok(StatNumber::Int(0))
+            }
+        })
+        .collect::<Result<_, PilError>>()?;
+    Ok(StatValue::NumberList(values))
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+fn property_variance(
+    bands: &[usize],
+    sum: &[f64],
+    sum2: &[f64],
+    count: &[f64],
+) -> Result<StatValue, PilError> {
+    let values = bands
+        .iter()
+        .map(|&band| {
+            let count = *count.get(band).ok_or_else(stat_index_error)?;
+            if count != 0.0 {
+                let sum = *sum.get(band).ok_or_else(stat_index_error)?;
+                let sum2 = *sum2.get(band).ok_or_else(stat_index_error)?;
+                Ok(StatNumber::Float((sum2 - (sum * sum) / count) / count))
+            } else {
+                Ok(StatNumber::Int(0))
+            }
+        })
+        .collect::<Result<_, PilError>>()?;
+    Ok(StatValue::NumberList(values))
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+fn property_stddev(bands: &[usize], variance: &[f64]) -> Result<StatValue, PilError> {
+    let values = bands
+        .iter()
+        .map(|&band| {
+            let value = *variance.get(band).ok_or_else(stat_index_error)?;
+            Ok(python_sqrt(value)?)
+        })
+        .collect::<Result<_, PilError>>()?;
+    Ok(StatValue::FloatList(values))
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+fn property_extrema(histogram: StatHistogram<'_>) -> Result<StatValue, PilError> {
+    let mut values = Vec::new();
+    match histogram {
+        StatHistogram::Integer(data) => {
+            for band in data.chunks(256) {
+                if band.len() != 256 {
+                    return Err(stat_index_error());
+                }
+                values.push(extrema_in_band(band.iter().map(|&value| value != 0)));
+            }
+        }
+        StatHistogram::Float(data) => {
+            for band in data.chunks(256) {
+                if band.len() != 256 {
+                    return Err(stat_index_error());
+                }
+                values.push(extrema_in_band(band.iter().map(|&value| value != 0.0)));
+            }
+        }
+    }
+    Ok(StatValue::ExtremaList(values))
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+fn extrema_in_band(present: impl Iterator<Item = bool>) -> (i64, i64) {
+    let mut minimum = None;
+    let mut maximum = None;
+    for (index, present) in present.enumerate() {
+        if present {
+            let index = index as i64;
+            minimum.get_or_insert(index);
+            maximum = Some(index);
+        }
+    }
+    (minimum.unwrap_or(255), maximum.unwrap_or(0))
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+fn python_sqrt(value: f64) -> Result<f64, PilError> {
+    if value < 0.0 {
+        return Err(PilError::ValueError("math domain error".into()));
+    }
+    Ok(if value == 0.0 { 0.0 } else { value.sqrt() })
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+fn stat_index_error() -> PilError {
+    PilError::IndexError("list index out of range".into())
 }
 
 impl StatResult {

@@ -21,6 +21,52 @@ fn imaging_core_mask(mask: Option<&Bound<'_, PyAny>>) -> PyResult<Option<pillow_
     Ok(Some(core.borrow().inner.clone()))
 }
 
+enum ParsedStatHistogram {
+    Integer(Vec<u64>),
+    Float(Vec<f64>),
+}
+
+impl ParsedStatHistogram {
+    fn as_core(&self) -> pillow_rs::StatHistogram<'_> {
+        match self {
+            Self::Integer(values) => pillow_rs::StatHistogram::Integer(values),
+            Self::Float(values) => pillow_rs::StatHistogram::Float(values),
+        }
+    }
+}
+
+fn stat_histogram_from_python(data: &Bound<'_, PyAny>) -> PyResult<ParsedStatHistogram> {
+    if let Ok(values) = data.cast::<PyList>() {
+        let mut integer_counts = Vec::with_capacity(values.len());
+        let mut all_nonnegative_integers = true;
+        for value in values.iter() {
+            if !value.is_instance_of::<PyInt>() {
+                all_nonnegative_integers = false;
+                break;
+            }
+            match value.extract::<u64>() {
+                Ok(count) => integer_counts.push(count),
+                Err(_) => {
+                    all_nonnegative_integers = false;
+                    break;
+                }
+            }
+        }
+        if all_nonnegative_integers {
+            return Ok(ParsedStatHistogram::Integer(integer_counts));
+        }
+    }
+    Ok(ParsedStatHistogram::Float(data.extract::<Vec<f64>>()?))
+}
+
+fn stat_property_dependency<'a>(values: Option<&'a [f64]>, property: &str) -> PyResult<&'a [f64]> {
+    values.ok_or_else(|| {
+        pyo3::exceptions::PyRuntimeError::new_err(format!(
+            "ImageStat {property} request omitted a cached dependency"
+        ))
+    })
+}
+
 #[pymethods]
 impl PyImage {
     // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
@@ -348,33 +394,86 @@ impl PyImage {
 #[pyfunction]
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn stat_from_histogram(data: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
-    if let Ok(values) = data.cast::<PyList>() {
-        let mut integer_counts = Vec::with_capacity(values.len());
-        let mut all_nonnegative_integers = true;
-        for value in values.iter() {
-            if !value.is_instance_of::<PyInt>() {
-                all_nonnegative_integers = false;
-                break;
-            }
-            match value.extract::<u64>() {
-                Ok(count) => integer_counts.push(count),
-                Err(_) => {
-                    all_nonnegative_integers = false;
-                    break;
-                }
-            }
-        }
-        if all_nonnegative_integers {
+    match stat_histogram_from_python(data)? {
+        ParsedStatHistogram::Integer(integer_counts) => {
             let result = pillow_rs::stat_from_integer_histogram(&integer_counts);
-            return stat_result_to_python(&result);
+            stat_result_to_python(&result)
+        }
+        ParsedStatHistogram::Float(data) => {
+            let result = pillow_rs::stat_from_histogram(&data);
+            stat_result_to_python(&result)
         }
     }
-    let data = data.extract::<Vec<f64>>()?;
-    let result = pillow_rs::stat_from_histogram(&data);
-    stat_result_to_python(&result)
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, bands, property, count=None, sum=None, sum2=None, variance=None))]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+fn stat_histogram_property(
+    data: &Bound<'_, PyAny>,
+    bands: &Bound<'_, PyAny>,
+    property: &str,
+    count: Option<&Bound<'_, PyAny>>,
+    sum: Option<&Bound<'_, PyAny>>,
+    sum2: Option<&Bound<'_, PyAny>>,
+    variance: Option<&Bound<'_, PyAny>>,
+    py: Python<'_>,
+) -> PyResult<Py<PyAny>> {
+    let histogram = stat_histogram_from_python(data)?;
+    let bands = bands.extract::<Vec<usize>>()?;
+    let count = count
+        .map(|values| values.extract::<Vec<f64>>())
+        .transpose()?;
+    let sum = sum.map(|values| values.extract::<Vec<f64>>()).transpose()?;
+    let sum2 = sum2
+        .map(|values| values.extract::<Vec<f64>>())
+        .transpose()?;
+    let variance = variance
+        .map(|values| values.extract::<Vec<f64>>())
+        .transpose()?;
+    let histogram = histogram.as_core();
+    let request = match property {
+        "count" => pillow_rs::StatPropertyRequest::Count(histogram),
+        "sum" => pillow_rs::StatPropertyRequest::Sum(histogram),
+        "sum2" => pillow_rs::StatPropertyRequest::Sum2(histogram),
+        "mean" => pillow_rs::StatPropertyRequest::Mean {
+            bands: &bands,
+            sum: stat_property_dependency(sum.as_deref(), "sum")?,
+            count: stat_property_dependency(count.as_deref(), "count")?,
+        },
+        "median" => pillow_rs::StatPropertyRequest::Median {
+            histogram,
+            bands: &bands,
+            count: stat_property_dependency(count.as_deref(), "count")?,
+        },
+        "rms" => pillow_rs::StatPropertyRequest::Rms {
+            bands: &bands,
+            sum2: stat_property_dependency(sum2.as_deref(), "sum2")?,
+            count: stat_property_dependency(count.as_deref(), "count")?,
+        },
+        "var" => pillow_rs::StatPropertyRequest::Variance {
+            bands: &bands,
+            sum: stat_property_dependency(sum.as_deref(), "sum")?,
+            sum2: stat_property_dependency(sum2.as_deref(), "sum2")?,
+            count: stat_property_dependency(count.as_deref(), "count")?,
+        },
+        "stddev" => pillow_rs::StatPropertyRequest::Stddev {
+            bands: &bands,
+            variance: stat_property_dependency(variance.as_deref(), "var")?,
+        },
+        "extrema" => pillow_rs::StatPropertyRequest::Extrema(histogram),
+        _ => {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "unknown ImageStat property {property:?}"
+            )));
+        }
+    };
+    let result = pillow_rs::stat_histogram_property(request).map_err(map_error)?;
+    stat_value_to_python(py, &result)
 }
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(stat_from_histogram, m)?)?;
+    m.add_function(wrap_pyfunction!(stat_histogram_property, m)?)?;
     Ok(())
 }

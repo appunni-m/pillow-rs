@@ -41,17 +41,15 @@ empty-image path, and Python/Rust execution route are now source-reviewed;
 output/fault parity, fallback receipts, and CPU latency remain pending.
 Stat's 25-mode declarations and owners, same-context Histogram child, typed
 results, and Contrast caller are source-reviewed. The Python `ImageStat.Stat`
-wrapper still lacks `h` and `bands`, copies list input instead of preserving its
-identity, and eagerly computes all properties instead of lazily caching each
-one. Pillow computes an Image histogram during construction, retains the exact
-list supplied directly, derives `bands` from its length, and observes list
-mutations when a not-yet-read cached property is first accessed. Preserve that
-contract and its callback/fault order before marking the wrapper complete. The
-source also distinguishes incomplete trailing bands: `bands` uses floor
-division, while `count`, `sum`, `sum2`, and `extrema` iterate by the full
-histogram length; this can change both results and which property raises.
-`stat_from_histogram` currently drops that tail and eagerly calculates every
-property, so it cannot yet serve as the wrapper's per-property implementation.
+wrapper now exposes `h` and `bands`, preserves direct list identity, and lazily
+caches each property. A focused CPU/Default run selected 35 available cases:
+34 passed initially, and the zero-histogram median mismatch was corrected and
+passed on an exact-case retry. List identity, mutation/cache ordering,
+partial-band faults, and Contrast's lazy-mean route still need frozen parity
+coverage. Pillow derives `bands` by floor division while properties inspect
+their own histogram ranges, so incomplete trailing bands can affect values
+and fault order. The older eager `stat_from_histogram` helper remains separate
+from the new public wrapper's per-property implementation.
 Metadata and lazy mode planning are source-reviewed: encoded `Image::Bytes`
 uses its header Mode before decode, and pipeline identity planning uses
 operation declarations until a path requires materialization. CPU backend
@@ -604,9 +602,11 @@ virtual results retain their own boundary. The private direct-stat PyO3 hook
 was removed because the public adapter now owns the histogram callback. Rust
 statistics group only complete 256-bin bands, which matches canonical image
 histograms but not every public `ImageStat.Stat(list)` property on a trailing
-partial segment. The earlier claim of full Pillow parity here was incorrect;
-the property-specific contract is recorded in the pending ImageStat wrapper
-item above.
+partial segment. The Python wrapper now uses distinct Rust reducers for each
+cached property, preserving its property-specific access and fault behavior.
+The standalone aggregate helpers remain separate from that lazy API. Focused
+parity and the remaining unverified cases are recorded in the 2026-12-02
+ImageStat follow-up below.
 Source callback review is complete; output, fault, and mode/architecture
 parity remain pending. The high-level Python Paste base-conversion boundary is
 source-reviewed: the facade calls exact base-image `Image.convert` under the
@@ -10725,3 +10725,18 @@ receipts, AVX-512F hardware receipts, and latency remain pending. No build,
 formatter, checkstyle, lint, test, parity, benchmark, or coverage ran. The
 local corpus lock, compressed fixture, database contents, and crash dumps were
 not staged or included in this source-only review.
+
+2026-12-02 ImageStat lazy-property follow-up (`pillow-rs#3ptb`): the Python
+adapter now exposes Pillow's `h` and `bands`, retains the exact list supplied
+to `Stat`, and computes each property through `cached_property`. Rust reducers
+preserve the separate lazy dependency paths and property-specific partial-band
+behavior. On Pillow 13.0.0, CPU/Default parity selected the 35 ImageStat cases
+available in the frozen input: 34 passed in
+`migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb`; the only mismatch was the
+zero-histogram median, where Pillow returns 255. The implementation was
+corrected and that exact case passed in
+`migration-parity-f790a43a17f74935b3ba5b6b8ee72b42`. Two requested cases,
+`PIL.ImageStat.Stat.parameter.image-or-list` and
+`PIL.ImageStat.Stat.mode.rgb`, were absent from the frozen input. List identity,
+mutation/cache ordering, partial-band faults, and Contrast's lazy-mean route
+remain TODO; no full ImageStat or CPU matrix claim is made.

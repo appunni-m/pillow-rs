@@ -409,6 +409,9 @@ pub use crate::image::NewColorInput as PythonNewColorInput;
 pub use crate::image::OpenFormatsInput as PythonOpenFormatsInput;
 #[doc(hidden)]
 pub use crate::image::OpenModeInput as PythonOpenModeInput;
+pub use crate::image::StatHistogram;
+pub use crate::image::StatNumber;
+pub use crate::image::StatPropertyRequest;
 pub use crate::image::StatResult;
 pub use crate::image::StatValue;
 pub use crate::image::imaging_core_to_bytes;
@@ -416,6 +419,7 @@ pub use crate::image::prepare_exif_compat;
 pub use crate::image::stat_from_histogram;
 pub use crate::image::stat_from_integer_histogram;
 pub use crate::image::stat_from_list;
+pub use crate::image::stat_histogram_property;
 pub use crate::image::validate_open_inputs;
 #[doc(hidden)]
 pub use crate::image::validate_open_inputs as validate_python_open_inputs;

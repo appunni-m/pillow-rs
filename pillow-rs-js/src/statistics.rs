@@ -22,7 +22,7 @@ impl ImageStat {
         Ok(ImageStat { inner: s })
     }
     fn val_to_js(&self, v: &pillow_rs::StatValue) -> JsValue {
-        use pillow_rs::StatValue;
+        use pillow_rs::{StatNumber, StatValue};
         match v {
             StatValue::Int(i) => JsValue::from_f64(*i as f64),
             StatValue::Float(f) => JsValue::from_f64(*f),
@@ -37,6 +37,17 @@ impl ImageStat {
                 let arr = js_sys::Array::new();
                 for &x in l {
                     arr.push(&JsValue::from_f64(x));
+                }
+                arr.into()
+            }
+            StatValue::NumberList(l) => {
+                let arr = js_sys::Array::new();
+                for x in l {
+                    let value = match x {
+                        StatNumber::Int(value) => *value as f64,
+                        StatNumber::Float(value) => *value,
+                    };
+                    arr.push(&JsValue::from_f64(value));
                 }
                 arr.into()
             }

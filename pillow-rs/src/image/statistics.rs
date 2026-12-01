@@ -3,7 +3,8 @@
 mod result;
 
 pub use result::{
-    StatResult, StatValue, stat_from_histogram, stat_from_integer_histogram, stat_from_list,
+    StatHistogram, StatNumber, StatPropertyRequest, StatResult, StatValue, stat_from_histogram,
+    stat_from_integer_histogram, stat_from_list, stat_histogram_property,
 };
 
 use crate::compute::PipelineOperationTelemetryCapture;

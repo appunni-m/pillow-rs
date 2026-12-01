@@ -87,7 +87,8 @@ pub use pixel_access::{PaletteColorComponent, PutPixelValue};
 mod projection;
 mod statistics;
 pub use statistics::{
-    StatResult, StatValue, stat_from_histogram, stat_from_integer_histogram, stat_from_list,
+    StatHistogram, StatNumber, StatPropertyRequest, StatResult, StatValue, stat_from_histogram,
+    stat_from_integer_histogram, stat_from_list, stat_histogram_property,
 };
 
 /// A decoded P-mode (palette) image.
