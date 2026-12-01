@@ -11,12 +11,15 @@ source review now covers its L/RGB/P mode routing, P-to-RGB transition, mask
 and palette contracts, histogram/LUT path, and Default/SSE2/NEON/Wasm
 execution. Its direct Rust overlong-backing contract remains an explicit TODO;
 output parity, receipts, and latency are pending. ImageOps mode-helper source
-review now covers Colorize: Python admits L, builds its LUT through host
-callbacks, then composes public Convert and Point. Direct Rust
-Colorize still lacks the legacy non-L input route, which remains a native
-per-mode TODO. Remaining ImageOps mode helpers/kernels, Put mode leaves,
-Enhance Contrast route tracing is now source-reviewed; its output parity,
-fault order, route receipts, architecture behavior, and latency remain open.
+review now covers Colorize: Python and the public Rust entry admit exact L;
+Python builds its LUT through host callbacks, then composes public Convert and
+Point. The archived lower-level helper accepted non-L DynamicImage inputs by
+materializing `to_luma8()`, but that private fallback is not a public mode
+contract and is intentionally not restored. Colorize output/fault parity,
+route receipts, and latency remain open. Remaining ImageOps mode helpers and
+kernels, Put mode leaves, and Enhance Contrast route tracing are source-
+reviewed; their output parity, fault order, route receipts, architecture
+behavior, and latency remain open.
 ColorSaturation route tracing is now source-reviewed; its focused RGBX NEON
 cases pass, while AVX-FMA route validation and broader mode coverage remain
 pending. Sharpness mode kernels,
@@ -2187,10 +2190,10 @@ archived implementation; the selected SSE2, NEON, and Wasm SIMD128 leaves use
 the same 16-byte nibble lookup and RGB packing helper as the archived SIMD
 adapter. The architecture guard requires nonempty exact L storage; other
 shapes fall back to Default. No AVX-512F route is declared for this byte-shuffle
-kernel. The archived direct Rust operation also accepted non-L DynamicImage
-inputs through `to_luma8`; restoring that behavior with native per-mode input
-strategies remains TODO(pillow-rs#3ptb), without staging a converted image.
-Callback faults, subclass Convert results, output/fault parity, exact child
+kernel. The archived `op_colorize` non-L projection was private pool code; the
+public Rust `imageops_colorize` and Python wrapper both require exact L input,
+so the old internal conversion is not a compatibility requirement. Callback
+faults, subclass Convert results, output/fault parity, exact child
 receipts, native architecture execution, and latency remain unverified. See
 [Pillow 12.2.0 ImageOps.colorize](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L1992-L2105).
 

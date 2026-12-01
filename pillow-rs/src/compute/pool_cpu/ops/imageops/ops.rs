@@ -681,10 +681,9 @@ declare_colorize_modes! {
     ImageRgba32F,
 }
 
-/// Pillow's exact `L` source mode and fixed-RGB output contract for Colorize.
-// TODO(pillow-rs#3ptb): the archived direct Rust Colorize operation accepted
-// non-L DynamicImage inputs via to_luma8; restore any retained modes with
-// native per-mode sampling, without staging a converted image.
+/// Public Colorize accepts exact `L` input and always outputs `RGB`.
+// The archive's non-L `to_luma8` path was private implementation behavior;
+// retain the public exact-L contract and avoid inserting an implicit L raster.
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) static COLORIZE_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::Colorize, &[], classify_colorize_mode)
