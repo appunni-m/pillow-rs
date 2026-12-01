@@ -28,6 +28,12 @@ cases pass, while AVX-FMA route validation and broader mode coverage remain
 pending. Sharpness's exact-mode and architecture-owner crosswalk is
 source-reviewed in the inventory; durable Pillow parity for RGBa, YCbCr, and
 HSV, callback/fault order, route receipts, and performance remain pending.
+Enhance family support and prepared dispatch were rechecked 2026-12-02: exact
+Mode matches compose Brightness, Contrast, ColorSaturation, and Sharpness with
+mode-owned declarations, carry the injected context, and expose
+ColorSaturation's wrapper composition. Per-mode kernel leaves and the final
+size proof remain open; outputs, faults, route receipts, and latency remain
+unverified.
 GetPixelRgba's 25-mode CoreOnly/Default support and projection route are now
 source-reviewed; target-only output and fallback receipts remain pending.
 GetBBox's 25-mode support, alpha-only carrier selection, exact-mode owners,

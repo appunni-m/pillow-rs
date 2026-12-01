@@ -18,8 +18,8 @@ these edits; repeat at final gates.
 | `pillow-rs/src/raster/dynamic.rs` | 978 | DynamicImage/Mode identity, layout, and hidden-lane source reviewed 2026-11-30; I/F convenience conversion and parity evidence remain pending |
 | `pillow-rs/src/draw/text.rs` | 933 | reviewed |
 | `pillow-rs-js/src/image_io.rs` | 933 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 930 | family routing reviewed 11/30; mode helpers/size pending |
-| `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 930 | Family-entry and all-mode Brightness source reviewed 2026-11-30; other mode kernels and function-size proof remain pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 935 | family routing reviewed 11/30; mode helpers/size pending |
+| `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 935 | Family routing reviewed 2026-12-02; mode kernel leaves and function-size proof pending |
 | `pillow-rs/src/compute/registry/support/request.rs` | 927 | contracts/guards reviewed 11/30; public fault/parity pending |
 | `pillow-rs/src/ops/paste/operations.rs` | 924 | Paste wrapper/input and 25-mode dispatch reviewed 2026-12-01; parity, receipts, and size pending |
 | `pillow-rs/src/compute/pool_cpu/batch_execution.rs` | 905 | Serial batch orchestration source reviewed 2026-11-30; function-size and runtime evidence remain pending |
