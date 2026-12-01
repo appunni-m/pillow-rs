@@ -10347,6 +10347,18 @@ coverage were not run. Sources: [Pillow 13.0.0
 ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py),
 [Pillow 13.0.0 Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c).
 
+2026-12-01 failed-case-only CPU/Default recheck (`pillow-rs#3ptb`): reran the
+14 LAB GetBBox cases from the saved failed-ID list and the previously failing
+L-to-RGB Point case against the current CPU extension and verified PostgreSQL
+input snapshot. All 15/15 passed; the result schema passed strict validation,
+with zero failures, not-run cases, or infrastructure errors. Case-ID SHA-256:
+`7bd00590fa51e0516af5b8680929c0e693063d7f84672013e6d46b0fc793455e`;
+result SHA-256: `6366b80572c2bf7eb97d17ec9f10b0b1348aed7061225a912c529114912a59a4`.
+The case list and report remain local under ignored
+`build/migration-parity/source-review-20261201/`; neither is a Git input or
+commit. This closes those focused mismatches only. The full frozen CPU
+operation × mode × architecture denominator and benchmark gate remain pending.
+
 2026-12-01 Color3DLUT fault-order and target-mode correction
 (`pillow-rs#3ptb`): the Rust binding now applies Python tuple-membership
 semantics for `channels` at the public call's existing preflight point. The
