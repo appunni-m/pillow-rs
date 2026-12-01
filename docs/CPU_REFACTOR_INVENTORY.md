@@ -16,9 +16,9 @@ below.
 | `pillow-rs/src/compute/pool_cpu/ops/composite/ops.rs` | 979 | Composite-family source reviewed 2026-11-30; function-size and parity remain pending |
 | `pillow-rs/src/raster/buffer.rs` | 970 | `ImageBuffer`, hidden-lane storage, iterator extents, and DynamicImage mutation boundaries reviewed 2026-11-30; public behavior evidence remains pending |
 | `pillow-rs/src/compute/pool_cpu/ops/put/ops.rs` | 966 | Family-entry support and shared helpers reviewed 2026-11-30; all 25 Put mode support owners reviewed; function-size proof remains pending |
-| `pillow-rs/src/lib.rs` | 950 | pending |
+| `pillow-rs/src/lib.rs` | 950 | reviewed |
 | `pillow-rs/src/raster/dynamic.rs` | 978 | DynamicImage/Mode identity, layout, and hidden-lane source reviewed 2026-11-30; I/F convenience conversion and parity evidence remain pending |
-| `pillow-rs/src/draw/text.rs` | 933 | pending |
+| `pillow-rs/src/draw/text.rs` | 933 | reviewed |
 | `pillow-rs-js/src/image_io.rs` | 933 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 930 | Family-entry support and preparation routing reviewed 2026-11-30; mode helpers and function-size proof remain pending |
 | `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 930 | Family-entry and all-mode Brightness source reviewed 2026-11-30; other mode kernels and function-size proof remain pending |
@@ -26,7 +26,7 @@ below.
 | `pillow-rs/src/ops/paste/operations.rs` | 924 | Paste wrapper/input and 25-mode dispatch reviewed 2026-12-01; parity, receipts, and size pending |
 | `pillow-rs/src/compute/pool_cpu/batch_execution.rs` | 905 | Serial batch orchestration source reviewed 2026-11-30; function-size and runtime evidence remain pending |
 | `pillow-rs/src/compute/pool_cpu/ops/filter/ops.rs` | 899 | Family support and prepared dispatch reviewed 2026-11-30; mode owners and function-size proof remain pending |
-| `pillow-rs/src/draw/mod.rs` | 897 | pending |
+| `pillow-rs/src/draw/mod.rs` | 897 | reviewed |
 | `pillow-rs/src/ops/transform/public.rs` | 889 | pending |
 | `pillow-rs/src/font/mod.rs` | 877 | pending |
 | `pillow-rs/src/image/construction.rs` | 873 | Constructors, raw layouts/transforms, and lazy decode boundary reviewed 2026-12-01; raw parity and size proof pending |

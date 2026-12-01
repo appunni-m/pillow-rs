@@ -10354,6 +10354,23 @@ coverage were not run. Sources: [Pillow 13.0.0
 ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py),
 [Pillow 13.0.0 Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c).
 
+2026-12-01 source-review inventory reconciliation: reviewed `pillow-rs/src/lib.rs`
+module declarations and 593 public re-exports across 12 roots. `Mode` and
+`DynamicImage` both export from `raster`; GPU, test-api, and opt-in parallel
+gates are explicit. Crate-root Rayon helpers are reserved for `pool_parallel`,
+and maintained `pool_cpu` has no active callers. Compiler/configuration
+reachability and generated API-route reconciliation remain pending.
+
+Also reconciled Draw inventory rows with source evidence: `draw/text.rs` public
+text routes were reviewed 2026-11-25, and its 2026-11-28 update changed VERIFY
+tags only. Six historical `pillow-rs#brg0` outputs, callback/fault ordering,
+mode/architecture receipts, latency, and function-size proof remain open.
+`draw/mod.rs` context/mode routing, embedded-color eligibility, native ink
+handling, and LAB storage-lane encoding were reviewed through 2026-11-26; the
+focused LAB checks carry `draw-rerun-3`. Full mode/fault output, direct-Rust
+validation timing, callbacks, architecture/fallback receipts, latency, and
+function-size proof remain open. No validation ran during this review.
+
 2026-12-01 failed-case-only CPU/Default recheck (`pillow-rs#3ptb`): reran the
 14 LAB GetBBox cases from the saved failed-ID list and the previously failing
 L-to-RGB Point case against the current CPU extension and verified PostgreSQL

@@ -103,7 +103,7 @@ use rayon as _;
 mod checked_dims;
 /// Pillow-compatible color parsing and color-space conversion.
 mod color;
-/// CPU/GPU/SIMD operation registration and dispatch infrastructure.
+/// CPU operation strategies, including SIMD architecture choices, and GPU dispatch.
 mod compute;
 /// Pillow-compatible drawing primitives and text rendering.
 mod draw;
@@ -124,7 +124,7 @@ mod lab;
 /// Reusable image operation implementations.
 mod ops;
 #[cfg(feature = "parallel")]
-/// Approved parallel iteration helpers for pixel and row operations.
+/// Feature-gated Rayon helpers reserved for the later `pool_parallel` executor.
 mod par;
 /// Two-dimensional vector paths used by drawing APIs.
 mod path;
