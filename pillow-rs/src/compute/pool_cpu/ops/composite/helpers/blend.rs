@@ -17,7 +17,7 @@ pub(crate) mod avx_fma;
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 pub(crate) mod neon;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=fail@migration-benchmark-d74985f714ee45c7942b2ddddae11b32/pil-imagechops.blend.standard
 pub(crate) fn execute(
     source: &DynamicImage,
     other: &DynamicImage,
@@ -36,11 +36,19 @@ pub(crate) fn execute(
     {
         return Err(PilError::ValueError("images do not match".into()));
     }
-    blend_bytes(width, height, mode, alpha, source_bytes, other_bytes)
+    blend_bytes(
+        width,
+        height,
+        mode,
+        other.mode(),
+        alpha,
+        source_bytes,
+        other_bytes,
+    )
 }
 
 /// Blend the base and input LAB rasters through the portable byte strategy.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn execute_lab_samples(
     base: &RgbImage,
     source: &RgbImage,
@@ -65,6 +73,7 @@ pub(crate) fn execute_lab_samples(
     let mut output = blend_bytes(
         base.width(),
         base.height(),
+        Mode::ImageLab8,
         Mode::ImageLab8,
         alpha,
         base.as_raw(),
@@ -182,23 +191,32 @@ fn blend_hidden_lanes(
     .ok_or_else(|| PilError::InternalError("Blend physical lane extents did not match".into()))
 }
 
-// TODO(pillow-rs#3ptb): freeze and run generated cases for narrowed endpoints,
-// cross-mode LAB raw-byte blending, and LAB Contrast.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): freeze and run generated cases for narrowed endpoints
+// and LAB Contrast.
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=fail@migration-benchmark-d74985f714ee45c7942b2ddddae11b32/pil-imagechops.blend.standard
 fn blend_bytes(
     width: u32,
     height: u32,
     mode: Mode,
+    other_mode: Mode,
     alpha: f64,
     source_bytes: &[u8],
     other_bytes: &[u8],
 ) -> Result<DynamicImage, PilError> {
     // Pillow's binding narrows alpha to C float before its endpoint checks.
     let alpha = alpha as f32;
-    // Pillow's Blend endpoints are exact input copies. Avoid a floating-point
-    // operation for every byte when the caller selects either endpoint.
+    // Pillow's Blend endpoints are exact input copies. The first mode controls
+    // output encoding, so only a cross-mode endpoint needs channel repacking.
     let output = if alpha == 0.0 {
         source_bytes.to_vec()
+    } else if alpha == 1.0 && mode == other_mode {
+        other_bytes.to_vec()
+    } else if mode == Mode::ImageLab8 && other_mode == Mode::ImageLab8 {
+        blend_lab_bytes::<true, true>(source_bytes, other_bytes, alpha)
+    } else if mode == Mode::ImageLab8 {
+        blend_lab_bytes::<true, false>(source_bytes, other_bytes, alpha)
+    } else if other_mode == Mode::ImageLab8 {
+        blend_lab_bytes::<false, true>(source_bytes, other_bytes, alpha)
     } else if alpha == 1.0 {
         other_bytes.to_vec()
     } else {
@@ -211,6 +229,44 @@ fn blend_bytes(
     crate::compute::pool_cpu::ops::composite::helpers::native_bytes::construct(
         width, height, mode, output,
     )
+}
+
+/// Blend public LAB bytes using Pillow's centered internal A/B channels.
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=pending
+fn blend_lab_bytes<const SOURCE_LAB: bool, const OTHER_LAB: bool>(
+    source_bytes: &[u8],
+    other_bytes: &[u8],
+    alpha: f32,
+) -> Vec<u8> {
+    let mut output = Vec::with_capacity(source_bytes.len());
+    for (source, other) in source_bytes
+        .chunks_exact(3)
+        .zip(other_bytes.chunks_exact(3))
+    {
+        let source_a = if SOURCE_LAB {
+            source[1] ^ 0x80
+        } else {
+            source[1]
+        };
+        let source_b = if SOURCE_LAB {
+            source[2] ^ 0x80
+        } else {
+            source[2]
+        };
+        let other_a = if OTHER_LAB { other[1] ^ 0x80 } else { other[1] };
+        let other_b = if OTHER_LAB { other[2] ^ 0x80 } else { other[2] };
+        let mut pixel = [
+            blend_raw_sample(source[0], other[0], alpha),
+            blend_raw_sample(source_a, other_a, alpha),
+            blend_raw_sample(source_b, other_b, alpha),
+        ];
+        if SOURCE_LAB {
+            pixel[1] ^= 0x80;
+            pixel[2] ^= 0x80;
+        }
+        output.extend_from_slice(&pixel);
+    }
+    output
 }
 
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending

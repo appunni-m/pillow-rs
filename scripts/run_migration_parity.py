@@ -4,7 +4,7 @@
 The manifest and input documents are specifications. This module turns them
 into independently executed source/target workflows and strict
 ``migration-parity/parity-result@3`` artifacts. Target-only expected outputs
-are explicit contracts and remain separate from Pillow comparisons.
+are explicit contracts; verified Pillow-supported modes use live comparisons.
 
 The side runner is invoked in a fresh Python process for each implementation.
 The source process imports the installed Pillow package and the target process
@@ -112,6 +112,17 @@ TARGET_ID = "pillow-rs-python"
 ORACLE_ID = "pillow"
 ORACLE_VERSION = os.environ.get("MIGRATION_ORACLE_VERSION", "13.0.0")
 ORACLE_NAME = os.environ.get("MIGRATION_ORACLE_NAME", "Pillow")
+# These source-supported Sharpness mode requirements predate live source
+# comparison in the immutable input snapshot.
+_PILLOW_SOURCE_PARITY_OUTPUT_REQUIREMENTS = {
+    ("PIL.ImageEnhance.Sharpness", "enhance"): frozenset(
+        {
+            "PIL.ImageEnhance.Sharpness.enhance.mode.core-only-rgb-premultiplied",
+            "PIL.ImageEnhance.Sharpness.enhance.mode.core-only-ycbcr",
+            "PIL.ImageEnhance.Sharpness.enhance.mode.core-only-hsv",
+        }
+    ),
+}
 TIMED_SOURCE_FLAG = "MIGRATION_PARITY_TIMED_SOURCE"
 TARGET_BACKEND = os.environ.get("MIGRATION_TARGET_BACKEND", "cpu").strip().lower()
 TARGET_PROFILE_OVERRIDE = os.environ.get("MIGRATION_TARGET_PROFILE", "").strip().lower()
@@ -4230,7 +4241,7 @@ def selected_case_ids(args: argparse.Namespace) -> list[str]:
     return selected
 
 
-# VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=n/a
 def load_cases(
     manifest: dict[str, Any],
     *,
@@ -4241,11 +4252,16 @@ def load_cases(
     input_store = os.environ.get("MIGRATION_PARITY_INPUT_STORE", "fixtures")
     input_store = input_store.strip().lower()
     if input_store in {"postgres", "postgresql"}:
-        return load_cases_from_postgres(
+        cases, case_inputs, document_digests = load_cases_from_postgres(
             manifest,
             case_ids=case_ids,
             surface=surface,
             manifest_path=manifest_path,
+        )
+        return (
+            _promote_source_parity_output_cases(cases),
+            case_inputs,
+            document_digests,
         )
     if input_store not in {"", "fixture", "fixtures", "file", "files"}:
         raise ValueError(f"unsupported parity input store: {input_store!r}")
@@ -4277,7 +4293,25 @@ def load_cases(
             + ", ".join(unknown_case_ids)
         )
     cases.sort(key=lambda item: item["case_id"])
-    return cases, case_inputs, {}
+    return _promote_source_parity_output_cases(cases), case_inputs, {}
+
+
+# VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=n/a
+def _promote_source_parity_output_cases(
+    cases: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Use Pillow for supported modes frozen as target-output cases."""
+
+    for case in cases:
+        if case.get("verification") != "expected-output":
+            continue
+        supported_requirements = _PILLOW_SOURCE_PARITY_OUTPUT_REQUIREMENTS.get(
+            (case.get("surface"), case.get("operation")),
+            frozenset(),
+        )
+        if supported_requirements.intersection(case.get("covers", [])):
+            case["verification"] = "parity"
+    return cases
 
 
 # VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=n/a
@@ -5892,6 +5926,7 @@ def run_orchestrator(args: argparse.Namespace) -> int:
     return 0 if summary["failed"] == 0 and summary["not_run"] == 0 else 1
 
 
+# VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=n/a
 def iter_postgres_case_batches(
     store: Any,
     project_id: str,
@@ -5922,6 +5957,7 @@ def iter_postgres_case_batches(
                     f"case {record.case_id!r} has a mismatched source-document digest"
                 )
             cases.append(record_to_runner_case(record))
+        _promote_source_parity_output_cases(cases)
         identity["assets"].extend(identity_asset_records(cases, case_inputs))
         del records
         if cases:
@@ -5929,6 +5965,7 @@ def iter_postgres_case_batches(
         del cases
 
 
+# VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=n/a
 def run_orchestrator_postgres_streamed(
     args: argparse.Namespace,
     manifest_path: Path,
@@ -5971,6 +6008,15 @@ def run_orchestrator_postgres_streamed(
         ).fetchall()
         if len(metadata_rows) != len(ordered_ids):
             raise ValueError("PostgreSQL case metadata does not match the selected IDs")
+        requirement_rows = store.connection.execute(
+            "SELECT case_id, requirement_id FROM parity_case_requirement "
+            "WHERE project_id = %s AND specification_digest = %s "
+            "AND case_id = ANY(%s)",
+            (PROJECT_ID, specification_digest, ordered_ids),
+        ).fetchall()
+        requirements_by_case: dict[str, list[str]] = {}
+        for case_id, requirement_id in requirement_rows:
+            requirements_by_case.setdefault(case_id, []).append(requirement_id)
         case_inputs_all = {
             case_id: source_document
             for case_id, surface, _operation, _verification, source_document in metadata_rows
@@ -5982,10 +6028,12 @@ def run_orchestrator_postgres_streamed(
                 "surface": surface,
                 "operation": operation,
                 "verification": verification.replace("_", "-"),
+                "covers": requirements_by_case.get(case_id, []),
             }
             for case_id, surface, operation, verification, _source_document in metadata_rows
             if args.surface is None or surface == args.surface
         ]
+        _promote_source_parity_output_cases(metadata_cases)
         cases_for_profile, case_inputs = select_cases_for_profile(
             metadata_cases,
             case_inputs_all,

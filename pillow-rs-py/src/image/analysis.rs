@@ -285,7 +285,7 @@ impl PyImage {
     }
 
     #[pyo3(signature = (mask=None, extrema=None, execution_context=None))]
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=fail@migration-benchmark-d74985f714ee45c7942b2ddddae11b32/pil-image-image.entropy.standard
     fn entropy_with_input(
         slf: Py<Self>,
         mask: Option<&Bound<'_, PyAny>>,
@@ -308,7 +308,18 @@ impl PyImage {
                 .mode_identity()
                 .map_err(map_error)?
         };
-        let extrema = histogram_extrema_from_python(extrema, mode, masked)?;
+        // Pillow's public Image.entropy only forwards extrema for I/F images
+        // without a mask. Other modes and the masked route ignore the value.
+        let extrema = if masked {
+            None
+        } else {
+            match mode {
+                pillow_rs::Mode::ImageI32 | pillow_rs::Mode::ImageF32 => {
+                    histogram_extrema_from_python(extrema, mode, false)?
+                }
+                _ => None,
+            }
+        };
         let route = route_from_context(execution_context, py);
         let execution_context = route.map(|route| route.context);
         let inner = slf.bind(py).borrow().inner.clone();
