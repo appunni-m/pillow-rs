@@ -22,22 +22,22 @@ class Stat:
             raise TypeError("first argument must be image or list")
         self.bands = list(range(len(self.h) // 256))
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
     @cached_property
     def count(self):
         return _core.stat_histogram_property(self.h, self.bands, "count")
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
     @cached_property
     def sum(self):
         return _core.stat_histogram_property(self.h, self.bands, "sum")
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
     @cached_property
     def sum2(self):
         return _core.stat_histogram_property(self.h, self.bands, "sum2")
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
     @cached_property
     def mean(self):
         count = self.count
@@ -46,14 +46,14 @@ class Stat:
             self.h, self.bands, "mean", sum=sum_values, count=count
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-f790a43a17f74935b3ba5b6b8ee72b42; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
     @cached_property
     def median(self):
         return _core.stat_histogram_property(
             self.h, self.bands, "median", count=self.count
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
     @cached_property
     def rms(self):
         count = self.count
@@ -62,7 +62,7 @@ class Stat:
             self.h, self.bands, "rms", sum2=sum2, count=count
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
     @cached_property
     def var(self):
         count = self.count
@@ -81,14 +81,14 @@ class Stat:
             count=count,
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
     @cached_property
     def stddev(self):
         return _core.stat_histogram_property(
             self.h, self.bands, "stddev", variance=self.var
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
     @cached_property
     def extrema(self):
         return _core.stat_histogram_property(self.h, self.bands, "extrema")

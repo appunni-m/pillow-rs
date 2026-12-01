@@ -35,6 +35,21 @@ impl ParsedStatHistogram {
     }
 }
 
+enum ParsedStatSeries {
+    Integer(Vec<i64>),
+    Float(Vec<f64>),
+}
+
+impl ParsedStatSeries {
+    // VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+    fn as_core(&self) -> pillow_rs::StatSeries<'_> {
+        match self {
+            Self::Integer(values) => pillow_rs::StatSeries::Integer(values),
+            Self::Float(values) => pillow_rs::StatSeries::Float(values),
+        }
+    }
+}
+
 fn stat_histogram_from_python(data: &Bound<'_, PyAny>) -> PyResult<ParsedStatHistogram> {
     if let Ok(values) = data.cast::<PyList>() {
         let mut integer_counts = Vec::with_capacity(values.len());
@@ -59,7 +74,47 @@ fn stat_histogram_from_python(data: &Bound<'_, PyAny>) -> PyResult<ParsedStatHis
     Ok(ParsedStatHistogram::Float(data.extract::<Vec<f64>>()?))
 }
 
-fn stat_property_dependency<'a>(values: Option<&'a [f64]>, property: &str) -> PyResult<&'a [f64]> {
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+fn stat_series_from_python(data: &Bound<'_, PyAny>) -> PyResult<ParsedStatSeries> {
+    if let Ok(values) = data.cast::<PyList>() {
+        let mut integers = Vec::with_capacity(values.len());
+        let mut all_integers = true;
+        for value in values.iter() {
+            if !value.is_instance_of::<PyInt>() {
+                all_integers = false;
+                break;
+            }
+            match value.extract::<i64>() {
+                Ok(value) => integers.push(value),
+                Err(_) => {
+                    all_integers = false;
+                    break;
+                }
+            }
+        }
+        if all_integers {
+            return Ok(ParsedStatSeries::Integer(integers));
+        }
+    }
+    Ok(ParsedStatSeries::Float(data.extract::<Vec<f64>>()?))
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+fn stat_series_dependency<'a>(
+    values: Option<&'a ParsedStatSeries>,
+    property: &str,
+) -> PyResult<pillow_rs::StatSeries<'a>> {
+    values
+        .ok_or_else(|| {
+            pyo3::exceptions::PyRuntimeError::new_err(format!(
+                "ImageStat {property} request omitted a cached dependency"
+            ))
+        })
+        .map(ParsedStatSeries::as_core)
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+fn stat_float_dependency<'a>(values: Option<&'a [f64]>, property: &str) -> PyResult<&'a [f64]> {
     values.ok_or_else(|| {
         pyo3::exceptions::PyRuntimeError::new_err(format!(
             "ImageStat {property} request omitted a cached dependency"
@@ -408,7 +463,7 @@ fn stat_from_histogram(data: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
 
 #[pyfunction]
 #[pyo3(signature = (data, bands, property, count=None, sum=None, sum2=None, variance=None))]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
 fn stat_histogram_property(
     data: &Bound<'_, PyAny>,
     bands: &Bound<'_, PyAny>,
@@ -421,13 +476,9 @@ fn stat_histogram_property(
 ) -> PyResult<Py<PyAny>> {
     let histogram = stat_histogram_from_python(data)?;
     let bands = bands.extract::<Vec<usize>>()?;
-    let count = count
-        .map(|values| values.extract::<Vec<f64>>())
-        .transpose()?;
-    let sum = sum.map(|values| values.extract::<Vec<f64>>()).transpose()?;
-    let sum2 = sum2
-        .map(|values| values.extract::<Vec<f64>>())
-        .transpose()?;
+    let count = count.map(stat_series_from_python).transpose()?;
+    let sum = sum.map(stat_series_from_python).transpose()?;
+    let sum2 = sum2.map(stat_series_from_python).transpose()?;
     let variance = variance
         .map(|values| values.extract::<Vec<f64>>())
         .transpose()?;
@@ -438,28 +489,28 @@ fn stat_histogram_property(
         "sum2" => pillow_rs::StatPropertyRequest::Sum2(histogram),
         "mean" => pillow_rs::StatPropertyRequest::Mean {
             bands: &bands,
-            sum: stat_property_dependency(sum.as_deref(), "sum")?,
-            count: stat_property_dependency(count.as_deref(), "count")?,
+            sum: stat_series_dependency(sum.as_ref(), "sum")?,
+            count: stat_series_dependency(count.as_ref(), "count")?,
         },
         "median" => pillow_rs::StatPropertyRequest::Median {
             histogram,
             bands: &bands,
-            count: stat_property_dependency(count.as_deref(), "count")?,
+            count: stat_series_dependency(count.as_ref(), "count")?,
         },
         "rms" => pillow_rs::StatPropertyRequest::Rms {
             bands: &bands,
-            sum2: stat_property_dependency(sum2.as_deref(), "sum2")?,
-            count: stat_property_dependency(count.as_deref(), "count")?,
+            sum2: stat_series_dependency(sum2.as_ref(), "sum2")?,
+            count: stat_series_dependency(count.as_ref(), "count")?,
         },
         "var" => pillow_rs::StatPropertyRequest::Variance {
             bands: &bands,
-            sum: stat_property_dependency(sum.as_deref(), "sum")?,
-            sum2: stat_property_dependency(sum2.as_deref(), "sum2")?,
-            count: stat_property_dependency(count.as_deref(), "count")?,
+            sum: stat_series_dependency(sum.as_ref(), "sum")?,
+            sum2: stat_series_dependency(sum2.as_ref(), "sum2")?,
+            count: stat_series_dependency(count.as_ref(), "count")?,
         },
         "stddev" => pillow_rs::StatPropertyRequest::Stddev {
             bands: &bands,
-            variance: stat_property_dependency(variance.as_deref(), "var")?,
+            variance: stat_float_dependency(variance.as_deref(), "var")?,
         },
         "extrema" => pillow_rs::StatPropertyRequest::Extrema(histogram),
         _ => {

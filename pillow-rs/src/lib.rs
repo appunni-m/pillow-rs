@@ -413,6 +413,7 @@ pub use crate::image::StatHistogram;
 pub use crate::image::StatNumber;
 pub use crate::image::StatPropertyRequest;
 pub use crate::image::StatResult;
+pub use crate::image::StatSeries;
 pub use crate::image::StatValue;
 pub use crate::image::imaging_core_to_bytes;
 pub use crate::image::prepare_exif_compat;

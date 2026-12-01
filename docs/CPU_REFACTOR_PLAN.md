@@ -42,10 +42,14 @@ output/fault parity, fallback receipts, and CPU latency remain pending.
 Stat's 25-mode declarations and owners, same-context Histogram child, typed
 results, and Contrast caller are source-reviewed. The Python `ImageStat.Stat`
 wrapper now exposes `h` and `bands`, preserves direct list identity, and lazily
-caches each property. A focused CPU/Default run selected 35 available cases:
-34 passed initially, and the zero-histogram median mismatch was corrected and
-passed on an exact-case retry. List identity, mutation/cache ordering,
-partial-band faults, and Contrast's lazy-mean route still need frozen parity
+caches each property. The complete frozen ImageStat selection passed on
+CPU/Default: 3,743/3,743 cases across its four input documents, including all
+13 integer precision mismatches from the preceding run. The 97 cases that had
+failed in the earlier full CPU Default corpus also passed in a focused rerun
+against this source. Strict parity validation passed for both reports. These
+are ImageStat and prior-failure closures, not the complete CPU matrix. Direct
+list identity, mutation/cache ordering, partial-band faults, Contrast's
+lazy-mean route, and custom floating-point histogram inputs still need frozen
 coverage. Pillow derives `bands` by floor division while properties inspect
 their own histogram ranges, so incomplete trailing bands can affect values
 and fault order. The older eager `stat_from_histogram` helper remains separate
@@ -10740,3 +10744,19 @@ corrected and that exact case passed in
 `PIL.ImageStat.Stat.mode.rgb`, were absent from the frozen input. List identity,
 mutation/cache ordering, partial-band faults, and Contrast's lazy-mean route
 remain TODO; no full ImageStat or CPU matrix claim is made.
+
+2026-12-02 ImageStat precision correction: source review traced the 13
+remaining mismatches to converting Python's cached integer `count`, `sum`, and
+`sum2` lists to `f64` before applying Pillow's integer true-division order.
+`StatSeries` now retains integer series through Rust reduction and computes the
+same rounded integer ratios before floating subtraction. The full frozen
+ImageStat CPU/Default selection then passed 3,743/3,743 cases with zero
+failures, not-run cases, or infrastructure errors
+(`migration-parity-a65b043008f34ba993f1a1c13c76ca74`; strict result validation
+passed). The earlier 97-case failed-ID selection passed 97/97 against this
+source (`migration-parity-db526752e0a541748a695ad1be9ee2d8`; strict result
+validation passed). The 3,743-case raw output was removed after validation;
+its compact summary, frozen ID list, prior failure IDs, and pass intersection
+remain in the ignored `build/migration-parity/image-stat/` directory. The
+floating `StatSeries` branch and `ImageStat.Stat(list)` edge contracts remain
+unverified; benchmark evidence is also pending.
