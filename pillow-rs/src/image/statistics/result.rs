@@ -198,11 +198,13 @@ fn integer_ratio_to_f64(numerator: u128, denominator: u128) -> f64 {
 
 /// Computes Pillow `ImageStat.Stat` values from a precomputed histogram.
 ///
-/// A histogram is partitioned into 256-bin bands. Each returned band contains
-/// `[count, sum, sum2, mean, median, rms, var, stddev, min, max]`, matching the
-/// representation used by [`crate::image::Image::stat`]. An incomplete final
-/// band is ignored.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+/// A histogram is partitioned into complete 256-bin bands. Each returned band
+/// contains `[count, sum, sum2, mean, median, rms, var, stddev, min, max]`,
+/// matching the representation used by [`crate::image::Image::stat`]. An
+/// incomplete final band is ignored. This typed core reducer is not the
+/// property-by-property compatibility adapter for arbitrary Python
+/// `ImageStat.Stat(list)` inputs.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub fn stat_from_histogram(data: &[f64]) -> StatResult {
     let bands: Vec<Vec<f64>> = data
         // Pillow creates one band per complete 256-entry histogram segment.

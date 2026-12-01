@@ -40,7 +40,12 @@ identity, and eagerly computes all properties instead of lazily caching each
 one. Pillow computes an Image histogram during construction, retains the exact
 list supplied directly, derives `bands` from its length, and observes list
 mutations when a not-yet-read cached property is first accessed. Preserve that
-contract and its callback/fault order before marking the wrapper complete.
+contract and its callback/fault order before marking the wrapper complete. The
+source also distinguishes incomplete trailing bands: `bands` uses floor
+division, while `count`, `sum`, `sum2`, and `extrema` iterate by the full
+histogram length; this can change both results and which property raises.
+`stat_from_histogram` currently drops that tail and eagerly calculates every
+property, so it cannot yet serve as the wrapper's per-property implementation.
 Metadata and lazy mode planning are source-reviewed: encoded `Image::Bytes`
 uses its header Mode before decode, and pipeline identity planning uses
 operation declarations until a path requires materialization. CPU backend
@@ -585,8 +590,11 @@ the public histogram method while Rust computes the summary; a base
 Convert/`_new`/`load` route materializes before construction returns, while
 virtual results retain their own boundary. The private direct-stat PyO3 hook
 was removed because the public adapter now owns the histogram callback. Rust
-statistics group only complete 256-bin bands, matching Pillow's handling of a
-trailing incomplete histogram segment.
+statistics group only complete 256-bin bands, which matches canonical image
+histograms but not every public `ImageStat.Stat(list)` property on a trailing
+partial segment. The earlier claim of full Pillow parity here was incorrect;
+the property-specific contract is recorded in the pending ImageStat wrapper
+item above.
 Source callback review is complete; output, fault, and mode/architecture
 parity remain pending. The high-level Python Paste base-conversion boundary is
 source-reviewed: the facade calls exact base-image `Image.convert` under the

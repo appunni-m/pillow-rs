@@ -18700,14 +18700,11 @@ test, parity, benchmark, or coverage ran. Sources: [Pillow 13.0
 `ImageEnhance.py`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py#L64-L74),
 [`ImageStat.Stat`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageStat.py#L31-L57).
 
-2026-11-23 ImageStat histogram-band source correction: Rust
-`stat_from_histogram` now processes only complete 256-entry bands. Pillow's
-`ImageStat.Stat` sets its band count to floor(histogram length / 256), so any
-trailing partial segment is ignored. This matters for custom `Image.histogram`
-callbacks and direct `ImageStat.Stat(list)` input; ordinary image histograms
-are unchanged. Source-reviewed; unusual histogram-output parity remains
-pending. No build, formatting, checkstyle, lint, test, parity, benchmark, or
-coverage ran. Source: [Pillow 13.0 `ImageStat.Stat`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageStat.py#L31-L57).
+2026-11-23 ImageStat band note corrected 2026-12-02: Pillow uses complete bands
+for `bands`/`median`, but `count` includes a trailing slice and `sum`/`sum2`/
+`extrema` may raise `IndexError` on it. Derived properties follow lazy cached
+dependencies. The Rust aggregate helper ignores the tail; public wrapper parity
+remains open. Source: [Pillow 13.0 `ImageStat.Stat`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageStat.py#L31-L151).
 
 2026-11-23 Paste direct-route context review (`pillow-rs#5e8f`): the high-level
 Python `Image.paste` path calls exact base `Image.convert` under the active
