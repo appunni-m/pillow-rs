@@ -1011,28 +1011,20 @@ the baseline. Keep `pillow-rs-bad` as reference.
 
 ## Current pending matrix
 
-The run summaries in this section preserve prior history. As of 2026-11-29,
-the only retained result artifact is the pre-diff 179,882-case CPU Default
-corpus at
-`build/migration-parity/cpu-architecture/cpu-full-default-current-develop-20261128/`.
-Its receipts do not verify the current worktree. The referenced Neon,
-architecture-selector, Filter, and F32 resolver/Resize run directories are
-absent; those results are historical descriptions and cannot be reused as
-current evidence. Current PostgreSQL-backed CPU Default batches 01–02 passed
-strict validation for all 20,000 selected IDs, with no failures, not-run cases,
-or infrastructure errors. Batch 01 has 9,385 Pillow comparisons and 615
-recorded-output cases; batch 02 has 8,258 Pillow comparisons and 1,742
-recorded-output cases. Their receipts and summaries are in
-`build/migration-parity/cpu-architecture/cpu-full-default-current-develop-20261129/`.
-The initial no-test-api attempt is excluded; its 35 test-hook cases passed in a
-focused retry after the proper architecture test build. Batch 03 executed
-10,000 cases and its report passed strict schema validation: 9,999 passed and
-the sole mismatch was L-to-RGB Point. That case now passes in an isolated
-retry after the native strategy fix; the failed report and retry receipt are
-preserved locally, while the validated retry payload was deleted. Batch 03 is
-not represented by a single all-pass batch receipt. Batches 04–18 remain
-pending. Rebuild the required architecture lanes from their frozen inputs
-after source closure.
+The December 1 CPU/Default corpus selected all 179,891 frozen CPU cases in 18
+batches and completed without not-run cases or infrastructure errors. It
+recorded 179,794 passes and 97 failures; the three failing batches were 02
+(2), 07 (17), and 16 (78). All 97 failed IDs passed in a focused rerun against
+the 2026-12-02 source, with strict result validation
+(`migration-parity-db526752e0a541748a695ad1be9ee2d8`). The original full run
+used a dirty, earlier source snapshot, so its 179,794 successes are not current
+whole-corpus evidence. The current source also passed the complete 3,743-case
+ImageStat selection; these results close only those affected slices. Re-run
+the full Default denominator after Stage 5 and Stage 6 close, then rebuild the
+required architecture lanes from their frozen inputs. Historical pre-diff
+CPU, Neon, architecture-selector, Filter, and F32 resolver/Resize results do
+not verify the current worktree; their absent receipts must be rebuilt where
+the acceptance matrix requires them.
 
 The current shared input matrix has 38 unique sizes and 115 deterministic
 size/pattern pairs, using varied, checkerboard, boundary, impulse, and seeded
