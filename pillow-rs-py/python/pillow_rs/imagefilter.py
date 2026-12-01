@@ -317,12 +317,17 @@ class Color3DLUT(MultibandFilter):
 
     name = "Color 3D LUT"
 
+    # TODO(pillow-rs#3ptb): preserve Pillow's constructor acceptance of
+    # channels=3.0/4.0 through table diagnostics and later object methods.
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
     def __init__(self, size, table=None, channels=3, target_mode=None, **_kwargs):
+        _core.color3dlut_check_channels(channels)
         self.size = _core.color3dlut_check_size(size)
         self.channels = channels
         self.mode = target_mode
         self.table = _core.color3dlut_new(table, self.size, channels)
 
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     @classmethod
     def generate(cls, size, callback, channels=3, target_mode=None):
         """Generates new LUT using provided callback.
@@ -337,6 +342,7 @@ class Color3DLUT(MultibandFilter):
                             lookup table.
         """
         validated_size = _core.color3dlut_check_size(size)
+        _core.color3dlut_check_channels(channels)
         table = _core.color3dlut_generate(validated_size, channels, callback)
         return cls(
             validated_size,
@@ -345,6 +351,7 @@ class Color3DLUT(MultibandFilter):
             target_mode=target_mode,
         )
 
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     def transform(self, callback, with_normals=False, channels=None, target_mode=None):
         """Transforms the table values using provided callback and returns
         a new LUT with altered values.
@@ -364,10 +371,11 @@ class Color3DLUT(MultibandFilter):
         :param target_mode: Passed to the constructor of the resulting
                             lookup table.
         """
+        _core.color3dlut_check_channels(channels, allow_none=True)
         table, ch_out = _core.color3dlut_transform(
             self.table, self.size, self.channels, channels, with_normals, callback
         )
-        result_mode = self.mode if target_mode is None else target_mode
+        result_mode = target_mode or self.mode
 
         # The core has already converted callback results to floats. For the
         # built-in class, a correctly sized result also satisfies the table

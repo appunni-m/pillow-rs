@@ -68,7 +68,14 @@ Pillow's visible-mode preflight and calls overridable `getextrema()` only for
 an omitted unmasked `I`/`F` range; masked calls use `(0, 0)`, and other visible
 modes discard supplied ranges. Histogram callback, fault, extrema coercion,
 output, receipt, and latency evidence remain pending. Empty-image and all-zero-
-mask Entropy NaN parity also remains pending. Put support declarations now
+mask Entropy NaN parity also remains pending. Color3DLUT parameter validation
+now follows Pillow's constructor, generate, and transform order, and transform
+uses Pillow's truthy target-mode fallback. The 14 existing Color3DLUT parity
+cases pass; direct Pillow 13 probes also match for invalid-channel ordering,
+callback suppression, and the falsey target-mode image output. Full mode,
+architecture, callback/fault, and latency coverage remain pending. A
+constructor-only float-channel edge (`3.0`/`4.0`) is tracked as a TODO. Put
+support declarations now
 have a complete 25-mode owner pass: ExtractBand has 25 mode entries, while
 PutAlpha and PutAlphaData each declare 20 supported modes and five explicit
 rejections. The declared architecture rows resolve to their mode-owned files,
@@ -10339,6 +10346,25 @@ Contrast fault order. This remains source review only; parity, benchmark, and
 coverage were not run. Sources: [Pillow 13.0.0
 ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py),
 [Pillow 13.0.0 Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c).
+
+2026-12-01 Color3DLUT fault-order and target-mode correction
+(`pillow-rs#3ptb`): the Rust binding now applies Python tuple-membership
+semantics for `channels` at the public call's existing preflight point. The
+Python wrapper checks channels before size in construction, after size in
+`generate`, and before table work or callbacks in `transform`. Transform uses
+Pillow's `target_mode or self.mode` rule. This fixes invalid-channel precedence
+and the falsey-target-mode mismatch. The 14 existing Color3DLUT parity cases
+passed against Pillow 13.0 on CPU/Default with strict validation (run
+`migration-parity-917134815fa44a298c0b29ab8c5bbc74`; case-ID SHA-256
+`e612ce32231fde7bc4e30831d2d47400e4c40c42e03b8012591cb1c3fc3f2e55`). Separate
+public probes matched the constructor/generate/transform error order and an
+RGB image output of `1964c8` for an empty transform target mode. They are
+diagnostic probes, not frozen cases. Pillow also accepts `channels=3.0` in the
+constructor while typed Rust conversion rejects it; this remaining behavior is
+tracked at the constructor TODO. The raw passing report was removed after
+strict validation; selector and compact summary remain in ignored
+`build/migration-parity/source-review-20261201/`. Full mode/architecture,
+callback/fault, and latency evidence remains pending.
 
 2026-12-01 RawDecoderPlan source review (`pillow-rs#3ptb`): traced every
 mode/rawmode layout through checked row sizing, stride/orientation handling,

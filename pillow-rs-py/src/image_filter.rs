@@ -3,6 +3,27 @@ use pyo3::{pyfunction, wrap_pyfunction};
 
 // --- ImageFilter helper functions ---
 
+/// Validates Color3DLUT channel membership using Python tuple equality.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
+#[pyfunction]
+#[pyo3(signature = (channels, allow_none=false))]
+fn color3dlut_check_channels(
+    channels: &Bound<'_, PyAny>,
+    allow_none: bool,
+    py: Python<'_>,
+) -> PyResult<()> {
+    if allow_none && channels.is_none() {
+        return Ok(());
+    }
+    let supported = PyTuple::new(py, [3, 4])?;
+    if !supported.contains(channels)? {
+        return Err(PyValueError::new_err(
+            "Only 3 or 4 output channels are supported",
+        ));
+    }
+    Ok(())
+}
+
 /// Validate and normalize 3D LUT size. Accepts int (converted to 3-tuple)
 /// or sequence of 3 ints. Each dimension must be in [2, 65].
 #[pyfunction]
@@ -99,6 +120,7 @@ fn color3dlut_repr(
 }
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(color3dlut_check_channels, m)?)?;
     m.add_function(wrap_pyfunction!(color3dlut_check_size, m)?)?;
     m.add_function(wrap_pyfunction!(color3dlut_new, m)?)?;
     m.add_function(wrap_pyfunction!(color3dlut_generate, m)?)?;
