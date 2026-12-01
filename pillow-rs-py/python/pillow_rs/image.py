@@ -1643,19 +1643,27 @@ class Image:
                 self._current_execution_context()
             )
 
-    # TODO(pillow-rs#3ptb): preserve Pillow's visible ``self.mode`` branch and
-    # overridable ``self.getextrema()`` preflight for I/F histogram ranges.
-    # VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    # TODO(pillow-rs#3ptb): parity-check histogram mode/getextrema callbacks,
+    # mask faults, and extrema coercion order against the frozen fault matrix.
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     def histogram(self, mask=None, extrema=None):
         """Image histogram per band, optionally ranged for I/F samples."""
-        # Pillow loads the source before checking mask truthiness, then loads
-        # a truthy mask before handing both cores to the histogram operation.
+        # Pillow loads the source before checking mask truthiness. A masked
+        # histogram always uses (0, 0); an unmasked I/F histogram obtains a
+        # missing range through the overridable public getextrema method.
         with _execution_context_scope(self):
             self.load()
             if mask:
                 mask.load()
+                mask = mask.im
+                extrema = (0, 0)
             else:
                 mask = None
+                if self.mode in ("I", "F"):
+                    if extrema is None:
+                        extrema = self.getextrema()
+                else:
+                    extrema = None
             execution_context = self._current_execution_context()
             if execution_context is None:
                 return self._rust_image.histogram_with_input(mask, extrema)

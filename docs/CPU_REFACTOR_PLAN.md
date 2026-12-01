@@ -22,15 +22,22 @@ reviewed; their output parity, fault order, route receipts, architecture
 behavior, and latency remain open.
 ColorSaturation route tracing is now source-reviewed; its focused RGBX NEON
 cases pass, while AVX-FMA route validation and broader mode coverage remain
-pending. Sharpness mode kernels,
-remaining Analysis
-operations, and Filter mode owners
-remain under source review. Brightness, GetExtrema, GetExtremaBytes, GetColors,
+pending. Sharpness's exact-mode and architecture-owner crosswalk is
+source-reviewed in the inventory; durable Pillow parity for RGBa, YCbCr, and
+HSV, callback/fault order, route receipts, and performance remain pending.
+Remaining Analysis operations are still under source review. Filter's
+per-mode Default/vector ownership, architecture guards, blur/rank contracts,
+and direct/eager caller crosswalks are source-reviewed in the inventory;
+public outputs, faults, callback order, selection/fallback receipts, and
+performance remain pending. Brightness, GetExtrema, GetExtremaBytes, GetColors,
 Histogram, and Entropy now have current all-mode source passes recorded in this
 plan. Histogram declares its per-mode band/bin result shape, and Entropy now
-declares its scalar f64 result shape. The Python Histogram path still needs the
-visible-mode and overridable `getextrema()` preflight review; empty-image and
-all-zero-mask Entropy NaN parity remains pending. Put support declarations now
+declares its scalar f64 result shape. The Python Histogram adapter now follows
+Pillow's visible-mode preflight and calls overridable `getextrema()` only for
+an omitted unmasked `I`/`F` range; masked calls use `(0, 0)`, and other visible
+modes discard supplied ranges. Histogram callback, fault, extrema coercion,
+output, receipt, and latency evidence remain pending. Empty-image and all-zero-
+mask Entropy NaN parity also remains pending. Put support declarations now
 have a complete 25-mode owner pass: ExtractBand has 25 mode entries, while
 PutAlpha and PutAlphaData each declare 20 supported modes and five explicit
 rejections. The declared architecture rows resolve to their mode-owned files,
@@ -10301,6 +10308,24 @@ Contrast fault order. This remains source review only; parity, benchmark, and
 coverage were not run. Sources: [Pillow 13.0.0
 ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py),
 [Pillow 13.0.0 Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c).
+
+2026-12-01 Histogram Python preflight correction (`pillow-rs#3ptb`): verified
+the [Pillow 13.0 public order](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1639-L1668): load source, test mask truthiness, load a truthy
+mask and pass its `im` with fixed `(0, 0)` extrema; otherwise inspect visible
+`self.mode`, call overridable `self.getextrema()` only for omitted I/F ranges,
+and ignore supplied extrema for other modes. Updated the thin facade to carry
+that branch while Rust continues to parse native extrema and compute bins.
+The focused public CPU Default slice passed 7/7, including default and explicit
+extrema, I/F scalar inputs, masked success, mask-size failure, and a truthy
+invalid mask. Run `migration-parity-b16cf15be7ba410583e42a3fc24b71cc` used the
+immutable PostgreSQL snapshot `570af21b3c728ad98365393f42e6ada5e62252ec2f14c01e6e79d1a4a985f3a9`,
+manifest SHA-256 `bf2734893b35e365054efa90ddf26ec54710e8cd47a70b86b6b7daf5251eb26f`,
+and input-document SHA-256 `226bdcdf631a988861e592de9f88435ef0891416d62c95d2b68be539da0476e0`.
+The sorted case-ID SHA-256 is
+`d6c2ca7ed3bea0f1aa3c71fc3f9de13b2b3e599d2c76e53f4645a5a051eb25a4`.
+Overridden `getextrema()` callback/fault behavior, extrema coercion, complete
+mode output, strategy receipts, and latency remain pending; no benchmark ran.
+Result and test data stay in local ignored build output and PostgreSQL storage.
 
 2026-12-01 Sharpness mode-route correction (`pillow-rs#3ptb`): Pillow 13.0
 successfully runs `ImageEnhance.Sharpness` for RGBa, YCbCr, and HSV. These modes
