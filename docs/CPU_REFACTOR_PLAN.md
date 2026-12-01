@@ -68,7 +68,14 @@ Pillow's visible-mode preflight and calls overridable `getextrema()` only for
 an omitted unmasked `I`/`F` range; masked calls use `(0, 0)`, and other visible
 modes discard supplied ranges. Histogram callback, fault, extrema coercion,
 output, receipt, and latency evidence remain pending. Empty-image and all-zero-
-mask Entropy NaN parity also remains pending. Color3DLUT parameter validation
+mask Entropy NaN parity also remains pending. The public RGB Entropy default
+case passed CPU/Default parity 1/1 (`migration-parity-01f89abc97c64b24af4ad5d53490a1e0`).
+The selected standard workload completed 100 samples per subject: Pillow median
+11.500 µs and CPU/Default median 11.917 µs (+3.6%). This remains slower than
+Pillow and does not meet the no-slower CPU target. The frozen manifest has no
+CMYK Entropy mode case; the zero-fill CMYK shortcut remains unverified and is
+tracked by `pillow-rs#3ptb`. Other mode, mask, extrema, empty-image, NaN, and
+architecture receipts remain open. Color3DLUT parameter validation
 now follows Pillow's constructor, generate, and transform order, and transform
 uses Pillow's truthy target-mode fallback. The 14 existing Color3DLUT parity
 cases pass; direct Pillow 13 probes also match for invalid-channel ordering,

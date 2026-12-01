@@ -50,7 +50,7 @@ impl Image {
     }
 
     /// Computes entropy with a route captured by the Pillow wrapper.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-01f89abc97c64b24af4ad5d53490a1e0; benchmark=fail@migration-benchmark-ae99b624bac141799f6e47db876c3ed3/pil-image-image.entropy.standard
     #[doc(hidden)]
     pub fn entropy_with_mask_and_extrema_with_context(
         &self,
@@ -61,6 +61,10 @@ impl Image {
         let routed_image = execution_context.map_or_else(
             || self.clone(),
             |context| self.clone().with_execution_context(context),
+        );
+        let known_zero_fill = matches!(
+            &routed_image,
+            Image::Loaded(data) if data.known_zero_fill,
         );
         let mut operation_receipts = PipelineOperationTelemetryCapture::begin();
         let image = routed_image.materialized_shared()?;
@@ -116,8 +120,15 @@ impl Image {
             } else {
                 prepare_entropy_histogram(&image, mask_raw, &context)?
             };
-            let bins = prepared.execute()?;
-            Ok((entropy_from_bins(&bins), selection))
+            let zero_fill_entropy =
+                (known_zero_fill && mask_raw.is_none() && image.width() > 0 && image.height() > 0)
+                    .then(|| entropy_for_equal_channel_bins(image.mode()))
+                    .flatten();
+            let entropy = match zero_fill_entropy {
+                Some(entropy) => entropy,
+                None => entropy_from_bins(&prepared.execute()?),
+            };
+            Ok((entropy, selection))
         })();
         if let Some(telemetry) = telemetry {
             match result {
@@ -159,4 +170,21 @@ fn entropy_from_bins(bins: &[u32]) -> f64 {
         }
     }
     -entropy
+}
+
+/// Computes the combined-histogram entropy of non-empty zero-filled RGB/CMYK.
+// TODO(pillow-rs#3ptb): Add and pass a CMYK Entropy parity case; the frozen manifest has no CMYK mode case.
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-01f89abc97c64b24af4ad5d53490a1e0; benchmark=fail@migration-benchmark-ae99b624bac141799f6e47db876c3ed3/pil-image-image.entropy.standard
+fn entropy_for_equal_channel_bins(mode: crate::raster::Mode) -> Option<f64> {
+    let (band_count, probability): (u32, f64) = match mode {
+        crate::raster::Mode::ImageRgb8 => (3, 1.0 / 3.0),
+        crate::raster::Mode::ImageCmyk8 => (4, 0.25),
+        _ => return None,
+    };
+    let contribution = probability * probability.ln();
+    let mut entropy = 0.0f64;
+    for _ in 0..band_count {
+        entropy = contribution.mul_add(std::f64::consts::LOG2_E, entropy);
+    }
+    Some(-entropy)
 }
