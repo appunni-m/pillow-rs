@@ -35,9 +35,12 @@ empty-image path, and Python/Rust execution route are now source-reviewed;
 output/fault parity, fallback receipts, and CPU latency remain pending.
 Stat's 25-mode declarations and owners, same-context Histogram child, typed
 results, and Contrast caller are source-reviewed. The Python `ImageStat.Stat`
-wrapper still lacks `h` and `bands` and eagerly computes all properties instead
-of lazily caching each one; preserve that public contract and its list-input
-fault order before marking the wrapper complete.
+wrapper still lacks `h` and `bands`, copies list input instead of preserving its
+identity, and eagerly computes all properties instead of lazily caching each
+one. Pillow computes an Image histogram during construction, retains the exact
+list supplied directly, derives `bands` from its length, and observes list
+mutations when a not-yet-read cached property is first accessed. Preserve that
+contract and its callback/fault order before marking the wrapper complete.
 Metadata and lazy mode planning are source-reviewed: encoded `Image::Bytes`
 uses its header Mode before decode, and pipeline identity planning uses
 operation declarations until a path requires materialization. CPU backend
