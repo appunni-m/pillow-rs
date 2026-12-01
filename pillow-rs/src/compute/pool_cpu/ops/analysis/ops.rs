@@ -274,7 +274,7 @@ fn classify_getcolors_mode(mode: Mode) -> ModeSupport {
 pub(crate) static GET_COLORS_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::GetColors, NO_INPUTS, classify_getcolors_mode);
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn classify_stat_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::stat_mode_support(),
@@ -667,7 +667,7 @@ pub(crate) use get_data_execution::{
     get_data_scalar_samples, supports_get_data_band_into, supports_get_data_band_terminal,
 };
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn classify_get_bbox_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::get_bbox_mode_support(),
@@ -699,9 +699,8 @@ fn classify_get_bbox_mode(mode: Mode) -> ModeSupport {
 }
 
 /// Exhaustive GetBBox support aggregated from exact-mode owners.
-/// TODO(pillow-rs#3ptb): verify GetBBox outputs and error order for all 25 modes,
-/// including alpha-only modes, empty/zero-axis images, CoreOnly expected outputs,
-/// Default and fallback receipts, and CPU latency.
+/// TODO(pillow-rs#3ptb): verify GetBBox outputs, public fault order, and 25-mode
+/// Default/fallback receipts, CoreOnly expected outputs, and CPU latency.
 pub(crate) static GET_BBOX_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::GetBBox, &[], classify_get_bbox_mode);
 

@@ -34,7 +34,7 @@ impl Image {
     ///
     /// Composed operations use this to keep their conversion, extraction, and
     /// blend children on the context selected at the public operation boundary.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn with_execution_context(mut self, context: crate::compute::ExecutionContext) -> Image {
         if self.injected_execution_context() == Some(context) {
@@ -45,7 +45,7 @@ impl Image {
     }
 
     /// Returns the context attached to this pipeline node, if one was injected.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn injected_execution_context(&self) -> Option<crate::compute::ExecutionContext> {
         match self {
             Image::Pipeline { ops, .. } => ops.execution_context(),
@@ -53,7 +53,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn inject_execution_context_recursive(&mut self, context: crate::compute::ExecutionContext) {
         let Image::Pipeline {
             source,
@@ -88,7 +88,7 @@ impl Image {
         *materialized = materialization_cache();
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn inject_op_execution_context_recursive(
         operation: &mut PipelineOp,
         context: crate::compute::ExecutionContext,
@@ -150,7 +150,7 @@ impl Image {
     }
 
     /// Applies a caller-selected pipeline backend and architecture together.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn with_backend_and_execution_context(
         self,
         backend: Option<crate::compute::Backend>,
@@ -166,7 +166,7 @@ impl Image {
         image.with_execution_context(context)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn lock_backend_recursive(&mut self, b: crate::compute::Backend) {
         let Image::Pipeline {
             source,
@@ -207,7 +207,7 @@ impl Image {
         *materialized = materialization_cache();
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn lock_op_backend_recursive(op: &mut PipelineOp, b: crate::compute::Backend) {
         match op {
             PipelineOp::Add { other, .. }
@@ -271,9 +271,11 @@ impl Image {
     /// architecture when GPU is preferred but has no operation strategy.
     // TODO(pillow-rs#3ptb): Stage 7 must verify backend, architecture, selected
     // strategy, and fallback receipts for direct eager routes across the
-    // frozen CPU mode/architecture matrix; this source audit is not runtime
-    // evidence.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // frozen CPU mode/architecture matrix. Include the order-sensitive case
+    // where use_backend follows an injected architecture context; composed
+    // wrappers must re-inject their captured context after relocking. This
+    // source audit is not runtime evidence.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn cpu_arch_execution_route(
         &self,
     ) -> Result<
@@ -292,7 +294,7 @@ impl Image {
     /// Host adapters use this only after Pillow's wrapper validation reaches
     /// the first public child call. Passing the result into that call keeps
     /// nested work on the parent's selected architecture.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn capture_cpu_execution_context(
         &self,
@@ -301,7 +303,7 @@ impl Image {
     }
 
     /// Captures the requested CPU backend and architecture for a composed call.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn capture_cpu_execution_route(
         &self,
@@ -317,7 +319,7 @@ impl Image {
 
     /// Resolves one CPU-owned operation's route and whether its backend is an
     /// explicit request rather than an automatic preference.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn cpu_arch_execution_route_with_policy(
         &self,
     ) -> Result<
@@ -352,7 +354,7 @@ impl Image {
     }
 
     /// Resolves the requested backend without choosing a CPU architecture.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn requested_backend_route(
         &self,
     ) -> Result<Option<crate::compute::Backend>, PilError> {
@@ -360,7 +362,7 @@ impl Image {
             .map(|(requested_backend, _, _)| requested_backend)
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn backend_request_policy(
         &self,
     ) -> Result<
@@ -393,7 +395,7 @@ impl Image {
     ///
     /// Direct host operations that historically ignored backend-state errors
     /// retain CPU Default when routing policy cannot be inspected.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn cpu_arch_execution_route_advisory(
         &self,
     ) -> (
@@ -405,7 +407,7 @@ impl Image {
     }
 
     /// Captures the route without moving its existing advisory error boundary.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn cpu_execution_route_advisory(&self) -> crate::compute::CpuExecutionRoute {
         let (requested_backend, context) = self.cpu_arch_execution_route_advisory();
         crate::compute::CpuExecutionRoute::new(requested_backend, context)
@@ -413,7 +415,7 @@ impl Image {
 
     /// Advisory CPU route that also retains whether the route is explicitly
     /// pinned or is the only active backend.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn cpu_arch_execution_route_advisory_with_policy(
         &self,
     ) -> (
@@ -437,7 +439,7 @@ impl Image {
 impl Image {
     /// Try applying ImageOps.grayscale immediately for the bounded native-RGB
     /// CPU/SIMD path. Other inputs keep the ordinary lazy pipeline semantics.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn try_grayscale_eager_rgb(&self) -> Result<Option<Image>, PilError> {
         let Image::Loaded(data) = self else {
             return Ok(None);

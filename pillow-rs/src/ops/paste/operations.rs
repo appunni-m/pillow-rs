@@ -18,6 +18,7 @@ use crate::ops::crop::check_crop_extent;
 use crate::pipeline::PipelineOp;
 use crate::raster::Mode;
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn coordinate_overflow() -> PilError {
     PilError::OverflowError("signed integer is greater than maximum".into())
 }
@@ -42,7 +43,7 @@ impl Image {
     /// and solid-color resolution are prepared before the caller realizes the
     /// destination and mask; the final method then validates dimensions and
     /// queues the mode-preserving Paste operation.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn paste_with_input(
         &mut self,
         source: PasteSourceInput,
@@ -61,6 +62,7 @@ impl Image {
     /// Validates Paste box syntax before source loading or conversion.
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
     #[doc(hidden)]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn prepare_paste_box(
         box_input: PasteBoxInput,
         has_mask: bool,
@@ -114,6 +116,7 @@ impl Image {
     /// Executes a Paste after box/source preparation and destination/mask loads.
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
     #[doc(hidden)]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn paste_prepared(
         &mut self,
         box_plan: PasteBoxPlan,
@@ -126,6 +129,7 @@ impl Image {
     /// Queues Paste while retaining a composed caller's execution context.
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
     #[doc(hidden)]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn paste_prepared_with_execution_context(
         &mut self,
         box_plan: PasteBoxPlan,
@@ -141,6 +145,7 @@ impl Image {
     /// Queues Paste with its complete requested-backend and CPU-context route.
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
     #[doc(hidden)]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn paste_prepared_with_execution_route(
         &mut self,
         box_plan: PasteBoxPlan,
@@ -155,6 +160,7 @@ impl Image {
     /// Applies a staged Paste with the already-loaded abbreviated box mask.
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
     #[doc(hidden)]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn paste_prepared_with_box_mask(
         &mut self,
         box_plan: PasteBoxPlan,
@@ -229,7 +235,7 @@ impl Image {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn paste_prepared_source(
         &mut self,
         plan: PasteSourcePlan,
@@ -312,7 +318,7 @@ impl Image {
     /// Python's public wrapper owns its sequence protocols and arithmetic so
     /// Crop keeps Pillow's host conversion order and subclass callbacks.
     #[doc(hidden)]
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn alpha_composite_crop_plan(
         source: &Image,
         dest: AlphaCompositeBox,
@@ -383,7 +389,7 @@ impl Image {
     /// both regions, composite them, and paste the result back. The Python
     /// facade keeps host sequence arithmetic and public crop/paste callbacks
     /// at its boundary; this Rust entry is for integer-only callers.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn alpha_composite_public(
         &mut self,
         source: &Image,
@@ -460,6 +466,7 @@ impl Image {
     /// Returns [`PilError::ValueError`] when a color paste has no valid box.
     /// Returns other [`PilError`] values when source size lookup or color-image
     /// construction fails.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn paste(
         &mut self,
         source: PasteSource,
@@ -481,6 +488,7 @@ impl Image {
     /// # Errors
     ///
     /// Returns the same errors as [`Image::paste`].
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn paste_at(
         &mut self,
         source: PasteSource,
@@ -492,7 +500,7 @@ impl Image {
     }
 
     /// Queues a position Paste with its parent operation route.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn paste_at_with_execution_route(
         &mut self,
         source: PasteSource,
@@ -513,6 +521,7 @@ impl Image {
     /// Queues a bitmap solid-color source as one pixel for native masked-Paste
     /// backends. The mask defines the full region; CPU fallback expands the
     /// sample before applying the ordinary Paste semantics.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn paste_bitmap_solid_masked_at(
         &mut self,
         source: PasteSource,
@@ -532,7 +541,7 @@ impl Image {
     }
 
     /// Queues a compact masked Bitmap Paste with its parent operation route.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn paste_bitmap_solid_masked_at_with_execution_route(
         &mut self,
         source: PasteSource,
@@ -554,7 +563,7 @@ impl Image {
 
     // TODO(pillow-rs#3ptb): verify selected and fallback Backend/Architecture
     // receipts for eager source Convert and the queued Paste.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn paste_impl(
         &mut self,
         source: PasteSource,
@@ -656,7 +665,7 @@ impl Image {
     // TODO(pillow-rs#3ptb): verify direct Rust mode/size admission before
     // queueing, deferred pixel execution, and selection/fallback receipts
     // separately from the Pillow static wrapper's load-before-admission route.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn alpha_composite(
         &mut self,
         source: &Image,
@@ -723,6 +732,7 @@ impl Image {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn resolve_paste_placement(
     placement: PastePlacement,
     source_size: Option<(u32, u32)>,
@@ -771,7 +781,7 @@ fn resolve_paste_placement(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn paste_mask_uses_alpha(destination_mode: Mode, mask: Option<&Image>) -> Result<bool, PilError> {
     let Some(mask_image) = mask else {
         return Ok(false);
@@ -784,7 +794,7 @@ fn paste_mask_uses_alpha(destination_mode: Mode, mask: Option<&Image>) -> Result
 
 /// Validate resolved Python sources before lazy pipeline queuing.
 /// Prepared execution applies this same mode declaration after materialization.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn validate_paste_source_contract(
     destination_mode: Mode,
     source: &Image,
@@ -829,6 +839,7 @@ fn validate_paste_source_contract(
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn validate_paste_pixel_size(destination_mode: Mode, source_mode: Mode) -> Result<(), PilError> {
     if let (Some(destination), Some(source)) = (
         destination_mode.pillow_pixel_size(),
@@ -840,6 +851,7 @@ fn validate_paste_pixel_size(destination_mode: Mode, source_mode: Mode) -> Resul
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn paste_region_intersects_destination(
     position: (i32, i32),
     region_size: (u32, u32),
@@ -856,7 +868,7 @@ fn paste_region_intersects_destination(
     clipped_left < clipped_right && clipped_top < clipped_bottom
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn resolve_solid_source(
     color: ResolvedPasteColor,
     destination_mode: Mode,

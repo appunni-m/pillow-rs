@@ -4,6 +4,7 @@ use super::{
     packed_color_layout, rawmode_byte_order,
 };
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn rgba_family_raw_layout(mode: Mode, rawmode: &str) -> Option<RawDecoderLayout> {
     match mode {
         Mode::ImageRgba8 => rgba_raw_layout(rawmode),
@@ -13,6 +14,7 @@ pub(super) fn rgba_family_raw_layout(mode: Mode, rawmode: &str) -> Option<RawDec
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgba_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     rgba_channel_order_layout(rawmode)
         .or_else(|| rgba_packed_layout(rawmode))
@@ -20,6 +22,7 @@ fn rgba_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
         .or_else(|| rgba_typed_layout(rawmode))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgba_channel_order_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     let source_lanes = match rawmode {
         "BGRA" => [2, 1, 0, 3],
@@ -39,6 +42,7 @@ fn rgba_channel_order_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgba_packed_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     let format = match rawmode {
         "RGBA;15" => PackedColorFormat::Rgba5551,
@@ -50,6 +54,7 @@ fn rgba_packed_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     Some(packed_color_layout(format, 4))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgba_alpha_input_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     match rawmode {
         "LA" => Some(RawDecoderLayout::new(
@@ -94,6 +99,7 @@ fn rgba_alpha_input_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn raw_rgba_four_lane_skip(rawmode: &str) -> Option<RawDecoderLayout> {
     let source_bytes_per_pixel = if rawmode == "RGBAX" { 5 } else { 6 };
     Some(RawDecoderLayout::new(
@@ -107,6 +113,7 @@ fn raw_rgba_four_lane_skip(rawmode: &str) -> Option<RawDecoderLayout> {
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn raw_rgba_unpremultiply(rawmode: &str) -> Option<RawDecoderLayout> {
     let source_bytes_per_pixel = match rawmode {
         "RGBa" => 4,
@@ -125,6 +132,7 @@ fn raw_rgba_unpremultiply(rawmode: &str) -> Option<RawDecoderLayout> {
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn raw_rgba_unpremultiply_16(rawmode: &str) -> RawDecoderLayout {
     let order = rawmode_byte_order(rawmode, "RGBa;16L", "RGBa;16B");
     RawDecoderLayout::new(
@@ -139,6 +147,7 @@ fn raw_rgba_unpremultiply_16(rawmode: &str) -> RawDecoderLayout {
     )
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgba_typed_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     match rawmode {
         "RGBA;I" => Some(RawDecoderLayout::new(
@@ -186,6 +195,7 @@ fn rgba_typed_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgba_band(rawmode: &str) -> usize {
     match rawmode.as_bytes()[0] {
         b'R' => 0,
@@ -195,6 +205,7 @@ fn rgba_band(rawmode: &str) -> usize {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgb_premultiplied_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     let source_lanes = match rawmode {
         "BGRa" => [2, 1, 0, 3],
@@ -213,12 +224,14 @@ fn rgb_premultiplied_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgbx_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     rgbx_byte_layout(rawmode)
         .or_else(|| rgbx_word_layout(rawmode))
         .or_else(|| rgbx_packed_layout(rawmode))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgbx_byte_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     match rawmode {
         "BGRX" => Some(RawDecoderLayout::new(
@@ -291,6 +304,7 @@ fn rgbx_byte_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgbx_word_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     match rawmode {
         "RGBX;16L" | "RGBX;16B" | "RGBX;16N" => {
@@ -302,6 +316,7 @@ fn rgbx_word_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgbx_packed_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     let format = match rawmode {
         "RGB;15" => PackedColorFormat::Rgb555,

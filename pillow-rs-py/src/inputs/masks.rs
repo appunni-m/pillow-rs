@@ -34,6 +34,7 @@ pub(crate) fn image_analysis_mask_from_python(
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn stat_result_to_python(result: &pillow_rs::StatResult) -> PyResult<Py<PyAny>> {
     use pillow_rs::StatValue;
 

@@ -44,7 +44,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar3
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar32_into<
     const IS_FLOAT: bool,
 >(
@@ -74,7 +74,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar3
     )
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar32_into_with_validity<
     const IS_FLOAT: bool,
 >(
@@ -105,7 +105,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar3
     )
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
 fn transform_projective_scalar32_into_impl<const IS_FLOAT: bool, const TRACK_VALIDITY: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
@@ -289,7 +289,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32_reco
     );
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
 #[inline]
 fn apply_mesh_scalar32_record_with_coefficients<const IS_FLOAT: bool>(
     source: &[u8],

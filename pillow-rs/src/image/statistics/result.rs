@@ -41,6 +41,7 @@ pub enum StatValue {
 }
 
 impl StatResult {
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(super) fn from_bands(bands: &[Vec<f64>]) -> Self {
         let fi = |idx: usize| -> StatValue {
             StatValue::IntList(bands.iter().map(|b| b[idx] as i64).collect())
@@ -76,7 +77,7 @@ impl StatResult {
 /// Pillow 13 accumulates integer histogram bins into integer `count`, `sum`,
 /// and `sum2` values. Keeping the sum integer until after squaring preserves
 /// the exact quotient rounding used by its variance formula.
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn stat_from_integer_histogram(data: &[u64]) -> StatResult {
     let mut count_values = Vec::new();
     let mut sum_values = Vec::new();
@@ -127,6 +128,7 @@ pub fn stat_from_integer_histogram(data: &[u64]) -> StatResult {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn integer_histogram_moments(histogram: &[u64]) -> (u128, u128, u128, usize, usize, usize) {
     let count = histogram.iter().map(|&value| u128::from(value)).sum();
     let mut sum = 0u128;
@@ -151,6 +153,7 @@ fn integer_histogram_moments(histogram: &[u64]) -> (u128, u128, u128, usize, usi
     (count, sum, sum2, median, minimum, maximum)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn integer_ratio_to_f64(numerator: u128, denominator: u128) -> f64 {
     if numerator == 0 || denominator == 0 {
         return 0.0;
@@ -199,7 +202,7 @@ fn integer_ratio_to_f64(numerator: u128, denominator: u128) -> f64 {
 /// `[count, sum, sum2, mean, median, rms, var, stddev, min, max]`, matching the
 /// representation used by [`crate::image::Image::stat`]. An incomplete final
 /// band is ignored.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn stat_from_histogram(data: &[f64]) -> StatResult {
     let bands: Vec<Vec<f64>> = data
         // Pillow creates one band per complete 256-entry histogram segment.
@@ -260,6 +263,7 @@ pub fn stat_from_histogram(data: &[f64]) -> StatResult {
 ///
 /// This is the Pillow `ImageStat` fallback for plain lists. The returned tuple
 /// is `(count, sum, mean, min, max)`.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn stat_from_list(data: &[f64]) -> (f64, f64, f64, f64, f64) {
     let count = data.len() as f64;
     let sum: f64 = data.iter().sum();

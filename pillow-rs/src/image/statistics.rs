@@ -25,14 +25,14 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] when materialization fails.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn stat_formatted(&self) -> Result<StatResult, PilError> {
         let bands = self.stat()?;
         Ok(StatResult::from_bands(&bands))
     }
 
     /// Returns formatted statistics using a route captured by the host wrapper.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn stat_formatted_with_context(
         &self,
@@ -48,7 +48,7 @@ impl Image {
     /// unmasked scan followed by a validation-only mask check. Reusing the
     /// histogram path keeps the count, extrema, and all derived values
     /// restricted to the non-zero mask pixels.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn stat_formatted_with_mask(
         &self,
         mask: crate::ops::imageops::ImageOpsMask,
@@ -57,7 +57,7 @@ impl Image {
     }
 
     /// Computes Pillow statistics with a route captured by the host wrapper.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn stat_formatted_with_mask_and_context(
         &self,
@@ -77,7 +77,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn stat_formatted_with_image_mask(
         &self,
         mask: &Image,
@@ -151,13 +151,13 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] when materialization fails.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn stat(&self) -> Result<Vec<Vec<f64>>, PilError> {
         self.stat_with_execution_context(None)
     }
 
     /// Computes statistics with a route captured by the host wrapper.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn stat_with_execution_context(
         &self,

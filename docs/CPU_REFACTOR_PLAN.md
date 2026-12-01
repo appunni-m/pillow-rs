@@ -27,6 +27,35 @@ source-reviewed in the inventory; durable Pillow parity for RGBa, YCbCr, and
 HSV, callback/fault order, route receipts, and performance remain pending.
 GetPixelRgba's 25-mode CoreOnly/Default support and projection route are now
 source-reviewed; target-only output and fallback receipts remain pending.
+GetBBox's 25-mode support, alpha-only carrier selection, exact-mode owners,
+empty-image path, and Python/Rust execution route are now source-reviewed;
+output/fault parity, fallback receipts, and CPU latency remain pending.
+Stat's 25-mode declarations and owners, same-context Histogram child, typed
+results, and Contrast caller are source-reviewed. The Python `ImageStat.Stat`
+wrapper still lacks `h` and `bands` and eagerly computes all properties instead
+of lazily caching each one; preserve that public contract and its list-input
+fault order before marking the wrapper complete.
+Metadata and lazy mode planning are source-reviewed: encoded `Image::Bytes`
+uses its header Mode before decode, and pipeline identity planning uses
+operation declarations until a path requires materialization. CPU backend
+context recursion, histogram/LUT helpers, byte Resize, transpose strategy
+macros, and scalar Transform helpers have source passes. `use_backend()` after
+an injected architecture context clears that context during pipeline rebuild;
+verify this order and wrapper re-injection receipts in focused route parity.
+GPU pending-graph behavior remains deferred to the GPU stage.
+Public Transform source review now covers typed method-data preflight, exact
+mode and filter selection, preallocated MESH destinations, per-record strategy
+execution, hidden-lane handling, and empty-result metadata. Callback/output
+fault order, palette retention, mode × architecture receipts, and latency
+remain pending the frozen CPU matrix.
+Image construction is source-reviewed through `Image.new` and its Python
+color/P-palette adapter, 25-mode empty images, typed raw carriers, and lazy
+encoded open through header identity, decode, retagging, and materialization.
+RawDecoderPlan's mode/rawmode layouts, stride/orientation processing, row
+transforms, and hidden-lane extraction are now source-reviewed. The focused
+Rust-only `frombytes` expected-output slice passed 687/687 on CPU/Default with
+strict result validation. The full Pillow-comparison mode/rawmode output/fault
+matrix and function/file size proof remain pending.
 Remaining Analysis operations are still under source review. Filter's
 per-mode Default/vector ownership, architecture guards, blur/rank contracts,
 and direct/eager caller crosswalks are source-reviewed in the inventory;
@@ -10310,6 +10339,52 @@ Contrast fault order. This remains source review only; parity, benchmark, and
 coverage were not run. Sources: [Pillow 13.0.0
 ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py),
 [Pillow 13.0.0 Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c).
+
+2026-12-01 RawDecoderPlan source review (`pillow-rs#3ptb`): traced every
+mode/rawmode layout through checked row sizing, stride/orientation handling,
+typed row transforms, hidden physical lanes, and the typed image constructor.
+`CheckedDims` now runs after the short-input check and before hidden-lane or
+transformed-row allocation, preserving short-buffer precedence without
+allocating oversized images. The Python empty-size shortcut returns before
+decoder-name/layout parsing and buffer access; verify that public fault order
+against Pillow 13 before changing it. On 2026-12-01, `make build-parity` and
+the focused 687-case CPU/Default `frombytes` expected-output slice passed; the
+strict result validator reported zero failed, not-run, or infrastructure-error
+cases. These are Rust-only expected-output contracts, not Pillow comparisons.
+Run ID `migration-parity-ce2c5062c9e24a1fb729d1ecc27f3d2f`; case-ID SHA-256
+`020ce8ccd9232062c1c430c5acdd3accceebecc4d070ec974ec9e08e22b87158`; target
+revision `29298edc64aa64b77cc18e688ef611dbc6df5623`. The 1.7 GB raw report was
+removed after strict validation; local case IDs and compact summary remain under
+ignored `build/migration-parity/source-review-20261201/`. Full rawmode/Pillow
+output and fault parity and size proof remain pending.
+
+2026-12-01 Paste source review (`pillow-rs#3ptb`): traced Python scalar,
+tuple, string, and image input conversion through typed `PasteSourceInput`,
+destination-mode conversion rules, staged wrapper preparation, box/mask
+validation, the 25-mode support classifier, and exact `DynamicImage` strategy
+dispatch. CoreOnly high-depth identities are explicitly represented in the
+support table; they do not reuse byte-mode algorithms. No confirmed source
+gap was found in this pass. Public callback/fault ordering, conversion and
+Paste route receipts, all mode/architecture outputs, and size proof remain
+pending; no build or parity ran.
+
+2026-12-01 image-construction source pass (`pillow-rs#3ptb`): traced public
+`Image.new` from Pillow's size/color and P-palette wrapper through typed mode
+parsing, the Rust color resolver, and exact `DynamicImage` construction.
+`new_empty_with_mode` covers all 25 identities; the public fill constructor
+supports Pillow-facing modes, creates P's palette wrapper explicitly, and
+rejects the five CoreOnly identities. The direct raw-byte path checks required
+length before allocation limits, uses explicit MSB-first rows for `1`, native
+u16/f32 decoding for CoreOnly carriers, then restores the exact requested
+mode and hidden lanes. `Image.open` keeps the header-translated Mode in the
+unmaterialized `Image::Bytes` wrapper; size and mode queries use that header,
+and `materialized_shared` performs decode before the codec adapter retags the
+exact `DynamicImage` and attaches hidden lanes. The source pass found no eager
+pixel decode in the open or header-mode path and made no algorithm changes.
+RawDecoderPlan aliases/stride/orientation transforms, allocation and callback
+fault order, constructor/raw-output parity, route receipts, size proof, and
+latency remain pending. No build, formatter, checkstyle, lint, test, parity,
+benchmark, or coverage command ran.
 
 2026-12-01 Histogram Python preflight correction (`pillow-rs#3ptb`): verified
 the [Pillow 13.0 public order](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1639-L1668): load source, test mask truthiness, load a truthy

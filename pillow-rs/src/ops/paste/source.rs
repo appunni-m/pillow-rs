@@ -6,7 +6,7 @@ use crate::raster::Mode;
 /// Resolves the captured source mode under the destination-selected Convert route.
 // TODO(pillow-rs#3ptb): parity-check each eager source Convert under a distinct
 // destination route and verify the queued Paste selection/fallback receipt.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn resolve_image_source(
     image: Box<Image>,
     destination_mode: Mode,

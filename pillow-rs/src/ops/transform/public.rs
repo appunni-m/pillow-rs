@@ -11,7 +11,7 @@ const TRANSFORM_RESAMPLE_GUIDANCE: &str = concat!(
     "Image.Resampling.BICUBIC (3)"
 );
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn parse_transform_resample(code: i32) -> Result<ResampleFilter, PilError> {
     match code {
         0 => Ok(ResampleFilter::Nearest),
@@ -48,7 +48,7 @@ pub(crate) fn validate_transform_resample_filter(filter: ResampleFilter) -> Resu
     parse_transform_resample(code).map(|_| ())
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn public_transform_filter(mode: Mode, requested: ResampleFilter) -> ResampleFilter {
     // Pillow's public Image.transform forces nearest for modes 1 and P after
     // validating the requested filter. PA keeps the requested filter.
@@ -184,7 +184,7 @@ fn validate_extent_data(extent: &[f64], size: (u32, u32)) -> Result<(), PilError
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn quad_coefficients(size: (u32, u32), corners: &[f64]) -> Result<[f64; 8], PilError> {
     if size.0 == 0 || size.1 == 0 {
         return Err(PilError::ZeroDivisionError("division by zero".into()));
@@ -281,7 +281,7 @@ pub struct PreparedTransformOutput {
 
 impl TransformMeshAccumulator {
     /// Returns the allocated destination image after the streamed records run.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn finish(mut self) -> Result<Image, PilError> {
         let mode = self.prepared.mode;
         let data = [0.0; 12];
@@ -312,7 +312,7 @@ impl TransformMeshAccumulator {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn output_dynamic_mut(image: &mut Image) -> Result<&mut DynamicImage, PilError> {
     match image {
         Image::Loaded(data) => Ok(std::sync::Arc::make_mut(&mut data.image)),
@@ -335,7 +335,7 @@ impl Image {
     /// Pillow's `fill` argument is unused for these built-in transform methods;
     /// `fillcolor` controls pixels outside the transformed area. Keep `_fill`
     /// at this boundary because the host binding forwards Pillow's signature.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn transform_public(
         &self,
         size: (u32, u32),
@@ -352,7 +352,7 @@ impl Image {
 
     /// Resolves a transform destination fill after the wrapper has captured
     /// the output mode and before it evaluates method data callbacks.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_transform_fill_for_mode(
         &self,
@@ -370,7 +370,7 @@ impl Image {
     }
 
     /// Allocates the MESH destination and captures its backend and architecture route.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_transform_mesh_public(
         &self,
@@ -382,7 +382,7 @@ impl Image {
     }
 
     /// Allocates an exact-mode destination and captures its backend/architecture context.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_transform_output_public(
         &self,
@@ -393,7 +393,7 @@ impl Image {
     }
 
     /// Allocates a Transform destination with the host wrapper's captured route.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_transform_output_public_with_context(
         &self,
@@ -419,7 +419,7 @@ impl Image {
     }
 
     /// Starts a MESH accumulator from the destination allocated before callbacks.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_transform_mesh_from_output_public(
         &self,
@@ -450,7 +450,7 @@ impl Image {
     }
 
     /// Applies one QUAD-shaped MESH record to the reusable destination.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn apply_transform_mesh_record_public(
         &self,
@@ -517,7 +517,7 @@ impl Image {
     }
 
     /// Executes the built-in Transform method with a previously resolved fill.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn transform_prepared_public(
         &self,
@@ -563,7 +563,7 @@ impl Image {
     /// Executes normalized non-MESH host Transform data into a destination
     /// prepared before Python method-data callbacks ran. QUAD data arrives as
     /// coefficients after Pillow's observable Python arithmetic.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn transform_prepared_output_public(
         &self,
@@ -631,7 +631,7 @@ impl Image {
         Ok(destination.output)
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn apply_public_transform_method(
         &self,
         size: (u32, u32),
@@ -673,7 +673,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn transform_public_affine_method(
         &self,
         size: (u32, u32),
@@ -703,7 +703,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn transform_public_extent_method(
         &self,
         size: (u32, u32),
@@ -748,7 +748,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn transform_public_projective_method(
         &self,
         size: (u32, u32),
@@ -794,7 +794,7 @@ impl Image {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn transform_public_mesh(
     image: &Image,
     size: (u32, u32),
@@ -844,7 +844,7 @@ fn transform_public_mesh(
     image.transform_mesh_with_filter(size, data, fill, filter, fill_is_none)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn empty_transform_output(
     image: &Image,
     size: (u32, u32),

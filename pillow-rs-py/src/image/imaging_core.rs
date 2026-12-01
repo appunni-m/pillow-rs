@@ -171,6 +171,7 @@ impl PyImage {
     // scalar color coercion, mutation timing, argument faults, and route receipts.
     // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     #[pyo3(signature = (source, box_coords, mask=None))]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn paste(
         slf: Py<Self>,
         source: &Bound<'_, PyAny>,

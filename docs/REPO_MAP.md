@@ -3314,6 +3314,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       `-- sharpness_impl.rs
 |   |   |   |       |   |-- rgbx8/
 |   |   |   |       |   |   |-- avx/
+|   |   |   |       |   |   |   |-- color_saturation_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- avx2/
@@ -3330,6 +3331,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- neon/
+|   |   |   |       |   |   |   |-- color_saturation_impl.rs
 |   |   |   |       |   |   |   |-- contrast_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- sharpness_impl.rs

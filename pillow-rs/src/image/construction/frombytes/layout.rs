@@ -150,6 +150,7 @@ pub(super) struct RawDecoderLayout {
 }
 
 impl RawDecoderLayout {
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     const fn new(input_bits: u8, bit_planes: u8, transform: RawDecoderTransform) -> Self {
         Self {
             input_bits,
@@ -159,12 +160,14 @@ impl RawDecoderLayout {
         }
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     const fn with_hidden_lane(mut self, hidden_lane: RawDecoderHiddenLane) -> Self {
         self.hidden_lane = hidden_lane;
         self
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn raw_layout(
     mode: Mode,
     rawmode: &str,
@@ -203,11 +206,12 @@ pub(super) fn raw_layout(
     };
     layout.ok_or_else(|| {
         // TODO(pillow-rs#3ptb): finish the full Pillow 13 mode/rawmode-pair
-        // parity sweep, including stride and orientation variants.
+        // parity sweep, including stride, orientation, and hidden-lane cases.
         PilError::ValueError("unknown raw mode for given image mode".into())
     })
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn one_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     let layout = match rawmode {
         "1;I" => RawDecoderLayout::new(1, 1, RawDecoderTransform::InvertBytes),
@@ -219,6 +223,7 @@ fn one_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     Some(layout)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn luma_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     let packed = |bits, reverse, invert| {
         RawDecoderLayout::new(
@@ -253,6 +258,7 @@ fn luma_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     Some(layout)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn palette_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     let packed = |bits, bit_planes| {
         RawDecoderLayout::new(
@@ -275,6 +281,7 @@ fn palette_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     Some(layout)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn alpha_luma_raw_layout(mode: Mode, rawmode: &str) -> Option<RawDecoderLayout> {
     let transform = match (mode, rawmode) {
         (Mode::ImageLumaA8, "LA;L") | (Mode::ImagePaletteAlpha8, "PA;L") => {
@@ -286,6 +293,7 @@ fn alpha_luma_raw_layout(mode: Mode, rawmode: &str) -> Option<RawDecoderLayout> 
     Some(RawDecoderLayout::new(16, 1, transform))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgb_family_raw_layout(mode: Mode, rawmode: &str) -> Option<RawDecoderLayout> {
     match mode {
         Mode::ImageRgb8 => rgb_raw_layout(rawmode),
@@ -296,6 +304,7 @@ fn rgb_family_raw_layout(mode: Mode, rawmode: &str) -> Option<RawDecoderLayout> 
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgb_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     rgb_byte_layout(rawmode)
         .or_else(|| rgb_word_layout(rawmode))
@@ -303,6 +312,7 @@ fn rgb_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
         .or_else(|| rgb_band_or_special_layout(rawmode))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgb_byte_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     let layout = match rawmode {
         "RGB;L" => RawDecoderLayout::new(24, 1, RawDecoderTransform::InterleavedThreeBandLine),
@@ -353,6 +363,7 @@ fn rgb_byte_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     Some(layout)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgb_word_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     let layout = match rawmode {
         "RGB;16L" | "RGB;16B" | "RGB;16N" => {
@@ -382,6 +393,7 @@ fn rgb_word_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     Some(layout)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgb_packed_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     let layout = match rawmode {
         "RGB;15" => packed_color_layout(PackedColorFormat::Rgb555, 3),
@@ -396,6 +408,7 @@ fn rgb_packed_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     Some(layout)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgb_band_or_special_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     let layout = match rawmode {
         "CMYK" => RawDecoderLayout::new(32, 1, RawDecoderTransform::CmykToRgb),
@@ -406,6 +419,7 @@ fn rgb_band_or_special_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     Some(layout)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn ycbcr_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     match rawmode {
         "YCbCr;L" => Some(RawDecoderLayout::new(
@@ -427,6 +441,7 @@ fn ycbcr_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn lab_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     match rawmode {
         "L" => Some(channel_band_layout(8, 0, 3, false, 0)),
@@ -436,6 +451,7 @@ fn lab_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn hsv_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     match rawmode {
         "H" => Some(channel_band_layout(8, 0, 3, false, 0)),
@@ -446,6 +462,7 @@ fn hsv_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn channel_band_layout(
     input_bits: u8,
     source_offset: usize,
@@ -466,6 +483,7 @@ fn channel_band_layout(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgb_band(rawmode: &str) -> usize {
     match rawmode.as_bytes()[0] {
         b'R' => 0,
@@ -474,6 +492,7 @@ fn rgb_band(rawmode: &str) -> usize {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn packed_color_layout(format: PackedColorFormat, output_lanes: usize) -> RawDecoderLayout {
     RawDecoderLayout::new(
         16,
@@ -485,6 +504,7 @@ fn packed_color_layout(format: PackedColorFormat, output_lanes: usize) -> RawDec
     )
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn high_bytes_layout(
     channels: usize,
     output_lanes: usize,
@@ -499,6 +519,7 @@ fn high_bytes_layout(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn high_bytes_layout_ordered(
     channels: usize,
     source_lanes: [u8; 4],
@@ -519,6 +540,7 @@ fn high_bytes_layout_ordered(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rawmode_byte_order(rawmode: &str, little: &str, big: &str) -> RawByteOrder {
     if rawmode == little {
         RawByteOrder::Little
@@ -529,6 +551,7 @@ fn rawmode_byte_order(rawmode: &str, little: &str, big: &str) -> RawByteOrder {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn high_byte_offset(order: RawByteOrder) -> usize {
     match order {
         RawByteOrder::Little => 1,
@@ -538,6 +561,7 @@ fn high_byte_offset(order: RawByteOrder) -> usize {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn channel_layout(
     input_bits: u8,
     source_lanes: [u8; 4],
@@ -557,10 +581,12 @@ fn channel_layout(
     .with_hidden_lane(hidden_lane)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgba_family_raw_layout(mode: Mode, rawmode: &str) -> Option<RawDecoderLayout> {
     rgb_alpha::rgba_family_raw_layout(mode, rawmode)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn cmyk_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     match rawmode {
         "CMYK;I" => Some(RawDecoderLayout::new(
@@ -597,6 +623,7 @@ fn cmyk_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn cmyk_band(rawmode: &str) -> usize {
     match rawmode.as_bytes()[0] {
         b'C' => 0,
@@ -606,6 +633,7 @@ fn cmyk_band(rawmode: &str) -> usize {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn i16_raw_layout(mode: Mode, rawmode: &str) -> Option<RawDecoderLayout> {
     // The four public I;16 identities retain their declared byte order.
     match (mode, rawmode) {
@@ -645,6 +673,7 @@ fn i16_raw_layout(mode: Mode, rawmode: &str) -> Option<RawDecoderLayout> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn scalar32_raw_layout(mode: Mode, rawmode: &str) -> Option<RawDecoderLayout> {
     match mode {
         Mode::ImageI32 => integer32_raw_layout(rawmode),
@@ -653,6 +682,7 @@ fn scalar32_raw_layout(mode: Mode, rawmode: &str) -> Option<RawDecoderLayout> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn integer32_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     let (sample_bytes, byte_order, signed) = match rawmode {
         "I;8" => (1, RawByteOrder::Native, false),
@@ -682,7 +712,7 @@ fn integer32_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
 // TODO(pillow-rs#3ptb): freeze F;64F/BF/NF raw input cases, checking
 // little/big/native byte order and f64-to-f32 conversion against the pinned
 // Pillow build, then add target-only expectations when FLOAT64 is unavailable.
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn float32_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     let (sample_bytes, byte_order, sample_type) = match rawmode {
         "F;8" => (
@@ -773,6 +803,7 @@ fn float32_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn scalar_layout(
     sample_bytes: u8,
     byte_order: RawByteOrder,

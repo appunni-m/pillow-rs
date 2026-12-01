@@ -47,6 +47,7 @@ enum PasteIntegerField {
     CInt,
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn paste_component_from_python(
     value: &Bound<'_, PyAny>,
     integer_field: Option<PasteIntegerField>,
@@ -91,6 +92,7 @@ fn paste_component_from_python(
     Ok(paste_invalid_component(value))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn paste_tuple_integer_field(
     mode: pillow_rs::Mode,
     length: usize,
@@ -106,6 +108,7 @@ fn paste_tuple_integer_field(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn paste_invalid_component(value: &Bound<'_, PyAny>) -> pillow_rs::PasteColorComponent {
     pillow_rs::PasteColorComponent::Invalid {
         type_name: value
@@ -115,7 +118,7 @@ fn paste_invalid_component(value: &Bound<'_, PyAny>) -> pillow_rs::PasteColorCom
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn paste_source_from_python(
     value: &Bound<'_, PyAny>,
     mode: pillow_rs::Mode,
@@ -123,7 +126,7 @@ pub(crate) fn paste_source_from_python(
     paste_source_from_python_with_image_wrappers(value, mode, true)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn paste_source_from_imaging_core(
     value: &Bound<'_, PyAny>,
     mode: pillow_rs::Mode,
@@ -131,7 +134,7 @@ pub(crate) fn paste_source_from_imaging_core(
     paste_source_from_python_with_image_wrappers(value, mode, false)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn paste_source_from_python_with_image_wrappers(
     value: &Bound<'_, PyAny>,
     mode: pillow_rs::Mode,
@@ -330,6 +333,7 @@ pub(crate) fn paste_mask_from_python(
     )))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
 pub(crate) fn open_mode_input_from_python(
     value: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<pillow_rs::OpenModeInput> {
@@ -342,6 +346,7 @@ pub(crate) fn open_mode_input_from_python(
     Ok(pillow_rs::OpenModeInput::Invalid(value.str()?.to_string()))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
 pub(crate) fn open_formats_input_from_python(
     value: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<pillow_rs::OpenFormatsInput> {

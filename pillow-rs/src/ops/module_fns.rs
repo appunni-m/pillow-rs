@@ -30,6 +30,7 @@ pub use point::{
 ///
 /// Decoder selection is part of the public operation contract, not a binding
 /// concern. Host adapters pass the decoder name through after extracting it.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn frombytes(
     mode: Mode,
     size: (u32, u32),
@@ -46,6 +47,7 @@ pub fn frombytes(
 
 /// Creates an image from an owned raw byte buffer, avoiding a second copy for
 /// raw raster modes when the decoder can adopt the supplied allocation.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn frombytes_owned(
     mode: Mode,
     size: (u32, u32),
@@ -61,6 +63,7 @@ pub fn frombytes_owned(
 }
 
 /// Creates an image using a validated raw decoder plan.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn frombytes_with_plan(
     size: (u32, u32),
     data: &[u8],
@@ -76,6 +79,7 @@ pub fn frombytes_with_plan(
 }
 
 /// Creates an image from an owned buffer using a validated raw decoder plan.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn frombytes_owned_with_plan(
     size: (u32, u32),
     data: Vec<u8>,

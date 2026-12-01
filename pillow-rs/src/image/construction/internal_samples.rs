@@ -7,6 +7,7 @@ use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, ImageBuffer, Mode};
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
 fn bytes_per_pixel(mode: Mode) -> Option<u8> {
     match mode {
         Mode::ImageLumaA16 => Some(4),
@@ -18,6 +19,7 @@ fn bytes_per_pixel(mode: Mode) -> Option<u8> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
 fn expected_bytes(width: u32, height: u32, bytes_per_pixel: u8) -> Result<usize, PilError> {
     (width as usize)
         .checked_mul(height as usize)
@@ -25,23 +27,27 @@ fn expected_bytes(width: u32, height: u32, bytes_per_pixel: u8) -> Result<usize,
         .ok_or_else(|| PilError::DimensionError("image buffer size overflow".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn u16_samples(data: &[u8]) -> Vec<u16> {
     data.chunks_exact(2)
         .map(|sample| u16::from_ne_bytes([sample[0], sample[1]]))
         .collect()
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn f32_samples(data: &[u8]) -> Vec<f32> {
     data.chunks_exact(4)
         .map(|sample| f32::from_ne_bytes([sample[0], sample[1], sample[2], sample[3]]))
         .collect()
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
 fn buffer_error() -> PilError {
     PilError::ValueError("frombytes: buffer error".into())
 }
 
 /// Decodes direct native-endian samples for the five internal raster variants.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn decode(
     mode: Mode,
     (width, height): (u32, u32),

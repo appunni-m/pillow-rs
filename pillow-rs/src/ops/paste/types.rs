@@ -127,6 +127,7 @@ impl PasteSource {
     ///
     /// When `image` is present it takes priority. Otherwise the RGBA tuple is
     /// used as a solid color source.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn from_parts(image: Option<Image>, r: u8, g: u8, b: u8, a: u8) -> Self {
         if let Some(img) = image {
             PasteSource::Image(Box::new(img))

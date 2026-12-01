@@ -91,7 +91,7 @@ impl PyImage {
         .map_err(map_error)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[pyo3(signature = (alpha_only=None, execution_context=None))]
     fn getbbox(
         &self,
@@ -336,6 +336,7 @@ impl PyImage {
 }
 
 #[pyfunction]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn stat_from_histogram(data: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
     if let Ok(values) = data.cast::<PyList>() {
         let mut integer_counts = Vec::with_capacity(values.len());

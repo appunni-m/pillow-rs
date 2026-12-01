@@ -309,7 +309,7 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn _paste_prepare_source(
         slf: Py<Self>,
         source: &Bound<'_, PyAny>,
@@ -343,7 +343,7 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn _paste_defer_resolved_source(&self, source: &Bound<'_, PyAny>) -> PyPasteSourcePlan {
         PyPasteSourcePlan {
             prepared: None,
@@ -352,7 +352,7 @@ impl PyImage {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn _paste_prepare_resolved_image_source(
         &self,
         source: &Bound<'_, PyImage>,
@@ -373,6 +373,7 @@ impl PyImage {
     // and native Paste argument validation.
     // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
     #[pyo3(signature = (box_plan, source_plan, mask=None, execution_context=None))]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn _paste_apply_prepared(
         slf: pyo3::Py<Self>,
         box_plan: pyo3::PyRef<'_, PyPasteBoxPlan>,

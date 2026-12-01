@@ -72,7 +72,7 @@ def _crop_core_max_pixels(max_image_pixels):
     return None
 
 
-# VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
 @_contextmanager
 def _execution_context_scope(image, execution_context=None, *, override=False):
     """Share a supplied or lazily captured Rust route across public calls.
@@ -577,7 +577,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): verify configurable bomb limits and warnings while
     # preserving Pillow's lazy pixel load in the frozen open fault matrix.
-    # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     @classmethod
     def open(
         cls,
@@ -608,7 +608,7 @@ class Image:
         result._transpose_loads_info = rust_image.format == "WEBP"
         return result
 
-    # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     @classmethod
     def new(
         cls,
@@ -1623,7 +1623,7 @@ class Image:
             )
         )
 
-    # VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     def getbbox(self, *, alpha_only: bool = True):
         """Bounding box of non-zero regions."""
         # Pillow loads before coercing the native alpha_only argument.

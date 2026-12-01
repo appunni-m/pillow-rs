@@ -3,14 +3,17 @@ use super::types::{PasteColorComponent, PasteSource};
 use crate::error::PilError;
 use crate::raster::Mode;
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn byte_color(value: i64) -> Result<u8, PilError> {
     u8::try_from(value).map_err(|_| PilError::TypeError("im must be Image or color".to_owned()))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn clipped_byte(value: i64) -> u8 {
     value.clamp(0, 255) as u8
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn paste_scalar_source(value: i64, mode: Mode) -> PasteSource {
     if matches!(
         mode,
@@ -28,6 +31,7 @@ pub(super) fn paste_scalar_source(value: i64, mode: Mode) -> PasteSource {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn wide_integer_scalar_source(
     mode: Mode,
     float_value: Option<f64>,
@@ -42,6 +46,7 @@ pub(super) fn wide_integer_scalar_source(
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn paste_tuple_source(
     values: &[PasteColorComponent],
     mode: Mode,
@@ -63,6 +68,7 @@ pub(super) fn paste_tuple_source(
     Err(invalid_component_error(mode))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn paste_single_tuple_component(
     value: &PasteColorComponent,
     mode: Mode,
@@ -96,6 +102,7 @@ fn paste_single_tuple_component(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn paste_luma_alpha_tuple(
     values: &[PasteColorComponent],
     mode: Mode,
@@ -111,6 +118,7 @@ fn paste_luma_alpha_tuple(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn paste_multi_band_tuple(
     values: &[PasteColorComponent],
     mode: Mode,
@@ -141,6 +149,7 @@ fn paste_multi_band_tuple(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn paste_long_long_component(value: &PasteColorComponent) -> Result<i64, PilError> {
     match value {
         PasteColorComponent::Integer(value) => Ok(*value),
@@ -152,6 +161,7 @@ fn paste_long_long_component(value: &PasteColorComponent) -> Result<i64, PilErro
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn paste_c_int_component(value: &PasteColorComponent) -> Result<i64, PilError> {
     let value = match value {
         PasteColorComponent::WideInteger { .. } => {
@@ -170,6 +180,7 @@ fn paste_c_int_component(value: &PasteColorComponent) -> Result<i64, PilError> {
     })
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn is_single_band_mode(mode: Mode) -> bool {
     matches!(
         mode,
@@ -184,6 +195,7 @@ fn is_single_band_mode(mode: Mode) -> bool {
     )
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn is_luma_alpha_mode(mode: Mode) -> bool {
     matches!(
         mode,
@@ -191,6 +203,7 @@ fn is_luma_alpha_mode(mode: Mode) -> bool {
     )
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn is_multi_band_mode(mode: Mode) -> bool {
     matches!(
         mode,
@@ -205,6 +218,7 @@ fn is_multi_band_mode(mode: Mode) -> bool {
     )
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn paste_list_source_error(mode: Mode) -> PilError {
     if mode == Mode::ImageF32 {
         return real_number_type_error("list");
@@ -212,10 +226,12 @@ pub(super) fn paste_list_source_error(mode: Mode) -> PilError {
     paste_non_tuple_scalar_error(mode)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn paste_float_source_error(mode: Mode) -> PilError {
     paste_non_tuple_scalar_error(mode)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn paste_invalid_type_error(mode: Mode, type_name: &str) -> PilError {
     if mode == Mode::ImageF32 {
         return real_number_type_error(type_name);
@@ -223,6 +239,7 @@ pub(super) fn paste_invalid_type_error(mode: Mode, type_name: &str) -> PilError 
     paste_non_tuple_scalar_error(mode)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn paste_non_tuple_scalar_error(mode: Mode) -> PilError {
     if is_single_band_mode(mode) {
         bad_single_color()
@@ -235,6 +252,7 @@ fn paste_non_tuple_scalar_error(mode: Mode) -> PilError {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn non_integer_component_error(type_name: &str, mode: Mode) -> PilError {
     if is_single_band_mode(mode) {
         bad_single_color()
@@ -245,16 +263,19 @@ fn non_integer_component_error(type_name: &str, mode: Mode) -> PilError {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn real_number_type_error(type_name: &str) -> PilError {
     PilError::TypeError(format!("must be real number, not {type_name}"))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn cannot_convert_to_integer(type_name: &str) -> PilError {
     PilError::TypeError(format!(
         "'{type_name}' object cannot be interpreted as an integer"
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn paste_source_from_color_string(
     value: &str,
     mode: Mode,
@@ -290,6 +311,7 @@ pub(super) fn paste_source_from_color_string(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn coordinate(value: i64) -> Result<i32, PilError> {
     i32::try_from(value).map_err(|_| {
         if value > i64::from(i32::MAX) {
@@ -300,6 +322,7 @@ pub(super) fn coordinate(value: i64) -> Result<i32, PilError> {
     })
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn invalid_component_error(mode: Mode) -> PilError {
     let message = match mode {
         Mode::ImageF32 => "must be real number, not tuple",

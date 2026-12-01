@@ -9,7 +9,7 @@ impl Image {
     /// iterate user objects or raise. `Some(length)` means the host confirmed
     /// a list/tuple whose items are all integers. Core invokes the inspector
     /// only for the typed P mode, then accepts lengths three or four.
-    // VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn new_palette_lookup_required<E>(
         mode: Option<Mode>,

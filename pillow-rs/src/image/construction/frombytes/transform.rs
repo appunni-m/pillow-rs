@@ -11,6 +11,7 @@ struct ChannelBandFormat {
     invert: bool,
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn transform_row(
     transform: RawDecoderTransform,
     width: usize,
@@ -45,6 +46,7 @@ pub(super) fn transform_row(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn interleaved_row(transform: RawDecoderTransform, width: usize, input: &[u8], output: &mut [u8]) {
     match transform {
         RawDecoderTransform::InterleavedTwoBandLine => interleave_two_bands(width, input, output),
@@ -64,6 +66,7 @@ fn interleaved_row(transform: RawDecoderTransform, width: usize, input: &[u8], o
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn sample_transform_row(
     transform: RawDecoderTransform,
     width: usize,
@@ -105,6 +108,7 @@ fn sample_transform_row(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn storage_transform_row(
     transform: RawDecoderTransform,
     width: usize,
@@ -184,6 +188,7 @@ fn storage_transform_row(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn channel_order(
     source_lanes: [u8; 4],
     source_count: usize,
@@ -201,6 +206,7 @@ fn channel_order(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn channel_order_with_padding(
     source_lanes: [u8; 3],
     source_bytes_per_pixel: usize,
@@ -218,6 +224,7 @@ fn channel_order_with_padding(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn interleave_two_bands(width: usize, input: &[u8], output: &mut [u8]) {
     for x in 0..width {
         output[x * 2] = input[x];
@@ -225,6 +232,7 @@ fn interleave_two_bands(width: usize, input: &[u8], output: &mut [u8]) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn interleave_three_bands(width: usize, input: &[u8], output: &mut [u8]) {
     for x in 0..width {
         output[x * 3] = input[x];
@@ -233,6 +241,7 @@ fn interleave_three_bands(width: usize, input: &[u8], output: &mut [u8]) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn interleave_three_bands_with_padding(width: usize, padding: u8, input: &[u8], output: &mut [u8]) {
     for x in 0..width {
         let destination = x * 4;
@@ -243,6 +252,7 @@ fn interleave_three_bands_with_padding(width: usize, padding: u8, input: &[u8], 
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn interleave_four_bands(width: usize, input: &[u8], output: &mut [u8]) {
     for x in 0..width {
         let destination = x * 4;
@@ -253,6 +263,7 @@ fn interleave_four_bands(width: usize, input: &[u8], output: &mut [u8]) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgb_triplets(source_lanes: [u8; 3], input: &[u8], output: &mut [u8]) {
     for (source, destination) in input.chunks_exact(3).zip(output.chunks_exact_mut(4)) {
         destination[0] = source[usize::from(source_lanes[0])];
@@ -262,6 +273,7 @@ fn rgb_triplets(source_lanes: [u8; 3], input: &[u8], output: &mut [u8]) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn luma_alpha_to_rgba(
     source_bytes_per_pixel: usize,
     luma_offset: usize,
@@ -281,6 +293,7 @@ fn luma_alpha_to_rgba(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn unpremultiply_rgba(
     source_bytes_per_pixel: usize,
     source_lanes: [u8; 4],
@@ -308,6 +321,7 @@ fn unpremultiply_rgba(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn invert_rgb_keep_alpha(input: &[u8], output: &mut [u8]) {
     for (source, destination) in input.chunks_exact(4).zip(output.chunks_exact_mut(4)) {
         destination[0] = !source[0];
@@ -317,6 +331,7 @@ fn invert_rgb_keep_alpha(input: &[u8], output: &mut [u8]) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn cmyk_to_rgb(input: &[u8], output: &mut [u8]) {
     for (source, destination) in input.chunks_exact(4).zip(output.chunks_exact_mut(3)) {
         let non_key = 255 - u32::from(source[3]);
@@ -327,6 +342,7 @@ fn cmyk_to_rgb(input: &[u8], output: &mut [u8]) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn ycc_to_rgb(input: &[u8], output: &mut [u8], output_lanes: usize) {
     for (source, destination) in input
         .chunks_exact(3)
@@ -340,6 +356,7 @@ fn ycc_to_rgb(input: &[u8], output: &mut [u8], output_lanes: usize) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn ycca_to_rgba(input: &[u8], output: &mut [u8]) {
     for (source, destination) in input.chunks_exact(4).zip(output.chunks_exact_mut(4)) {
         // Pillow's YCCA;P raw mode stores premultiplied PhotoYCC channels.
@@ -357,11 +374,13 @@ fn ycca_to_rgba(input: &[u8], output: &mut [u8]) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn mul_div_255(left: u32, right: u32) -> u32 {
     let product = left * right + 128;
     ((product >> 8) + product) >> 8
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn pack_bilevel_bytes(width: usize, input: &[u8], output: &mut [u8]) {
     for (x, &sample) in input.iter().take(width).enumerate() {
         if sample != 0 {
@@ -370,6 +389,7 @@ fn pack_bilevel_bytes(width: usize, input: &[u8], output: &mut [u8]) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn packed_luma(
     width: usize,
     bits: u8,
@@ -396,6 +416,7 @@ fn packed_luma(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn packed_palette(width: usize, bits: u8, bit_planes: u8, input: &[u8], output: &mut [u8]) {
     if bit_planes == 1 {
         let mask = (1u8 << bits) - 1;
@@ -416,12 +437,14 @@ fn packed_palette(width: usize, bits: u8, bit_planes: u8, input: &[u8], output: 
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn high_byte_16(width: usize, offset: usize, input: &[u8], output: &mut [u8]) {
     for x in 0..width {
         output[x] = input[x * 2 + offset];
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn high_bytes_16(
     source_lanes: [u8; 4],
     source_bytes_per_pixel: usize,
@@ -449,6 +472,7 @@ fn high_bytes_16(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn packed_color_16(
     width: usize,
     format: PackedColorFormat,
@@ -528,14 +552,17 @@ fn packed_color_16(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn scale_channel(value: u16, maximum: u16) -> u8 {
     (u32::from(value) * u32::from(u8::MAX) / u32::from(maximum)) as u8
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn scale_nibble(value: u16) -> u8 {
     (value * 17) as u8
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn unpack_12_to_16(width: usize, input: &[u8], output: &mut [u8]) {
     let mut x = 0;
     let mut input_offset = 0;
@@ -562,11 +589,13 @@ fn unpack_12_to_16(width: usize, input: &[u8], output: &mut [u8]) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn write_native_u16(output: &mut [u8], sample: usize, value: u16) {
     let start = sample * 2;
     output[start..start + 2].copy_from_slice(&value.to_ne_bytes());
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn channel_band(width: usize, format: ChannelBandFormat, input: &[u8], output: &mut [u8]) {
     output.fill(0);
     for x in 0..width {
@@ -576,6 +605,7 @@ fn channel_band(width: usize, format: ChannelBandFormat, input: &[u8], output: &
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn decode_scalar_samples(
     width: usize,
     sample_bytes: u8,
@@ -610,6 +640,7 @@ fn decode_scalar_samples(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn integer_sample_to_i32(sample: &[u8], order: RawByteOrder, signed: bool) -> i32 {
     match sample.len() {
         1 if signed => i32::from(i8::from_ne_bytes([sample[0]])),
@@ -621,6 +652,7 @@ fn integer_sample_to_i32(sample: &[u8], order: RawByteOrder, signed: bool) -> i3
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn integer_sample_to_f32(sample: &[u8], order: RawByteOrder, signed: bool) -> f32 {
     match sample.len() {
         1 if signed => f32::from(i8::from_ne_bytes([sample[0]])),
@@ -633,6 +665,7 @@ fn integer_sample_to_f32(sample: &[u8], order: RawByteOrder, signed: bool) -> f3
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn read_u16(sample: &[u8], order: RawByteOrder) -> u16 {
     let bytes = [sample[0], sample[1]];
     match order {
@@ -642,6 +675,7 @@ fn read_u16(sample: &[u8], order: RawByteOrder) -> u16 {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn read_u32(sample: &[u8], order: RawByteOrder) -> u32 {
     let bytes = [sample[0], sample[1], sample[2], sample[3]];
     match order {
@@ -651,6 +685,7 @@ fn read_u32(sample: &[u8], order: RawByteOrder) -> u32 {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn read_u64(sample: &[u8], order: RawByteOrder) -> u64 {
     let bytes = [
         sample[0], sample[1], sample[2], sample[3], sample[4], sample[5], sample[6], sample[7],
@@ -662,6 +697,7 @@ fn read_u64(sample: &[u8], order: RawByteOrder) -> u64 {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn swap_bytes_16(input: &[u8], output: &mut [u8]) {
     for (source, destination) in input.chunks_exact(2).zip(output.chunks_exact_mut(2)) {
         destination[0] = source[1];
@@ -669,18 +705,21 @@ fn swap_bytes_16(input: &[u8], output: &mut [u8]) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn invert_bytes(input: &[u8], output: &mut [u8]) {
     for (destination, source) in output.iter_mut().zip(input) {
         *destination = !source;
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn reverse_bits(input: &[u8], output: &mut [u8]) {
     for (destination, source) in output.iter_mut().zip(input) {
         *destination = source.reverse_bits();
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn invert_reverse_bits(input: &[u8], output: &mut [u8]) {
     for (destination, source) in output.iter_mut().zip(input) {
         *destination = !source.reverse_bits();

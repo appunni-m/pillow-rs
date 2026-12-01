@@ -12,7 +12,7 @@ use pyo3::types::{
 };
 use std::io::Write;
 
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn finish_frombytes_payload(
     py: Python<'_>,
     mode: pillow_rs::Mode,
@@ -37,7 +37,7 @@ fn finish_frombytes_payload(
     .map_err(map_error)
 }
 
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn raw_decoder_plan_from_python(
     mode: pillow_rs::Mode,
     args: &Bound<'_, PyTuple>,
@@ -298,7 +298,7 @@ impl PyImage {
         Ok(PyImage { inner: img })
     }
 
-    // VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[staticmethod]
     fn _new_palette_lookup_required(
         mode: &Bound<'_, PyAny>,
@@ -323,7 +323,7 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[classmethod]
     #[pyo3(signature = (mode, size, color=None))]
     fn new(
@@ -351,7 +351,7 @@ impl PyImage {
         Ok(PyImage { inner: image })
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[classmethod]
     #[pyo3(signature = (fp, mode=None, formats=None))]
     fn open(
@@ -385,6 +385,7 @@ impl PyImage {
     }
 
     #[classmethod]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
     fn validate_open_source(_cls: &Bound<'_, PyType>, fp: &Bound<'_, PyAny>) -> PyResult<()> {
         if let Ok(bytes) = fp.cast::<PyBytes>() {
             pillow_rs::validate_open_source_bytes(bytes.as_bytes()).map_err(map_error)?;
@@ -392,6 +393,7 @@ impl PyImage {
         Ok(())
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
     #[classmethod]
     #[pyo3(signature = (mode=None, formats=None))]
     fn validate_open_inputs(
@@ -549,7 +551,7 @@ impl PyImage {
         self.inner.tell()
     }
 
-    // VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[staticmethod]
     #[pyo3(signature = (mode, size, data, decoder_name="raw", *args))]
     fn frombytes(
@@ -571,6 +573,8 @@ impl PyImage {
                 ))
             })?;
         let size = frombytes_size_from_python(&width, &height)?;
+        // TODO(pillow-rs#3ptb): verify empty-size decoder validation and
+        // buffer-access order against Pillow before changing this shortcut.
         if size.0 == 0 || size.1 == 0 {
             return finish_frombytes_payload(
                 py,

@@ -37,7 +37,7 @@ fn affine_f32_bicubic_vertical(samples: [f64; 4], distance: f64) -> f64 {
     distance.mul_add(middle, p1)
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
 #[inline(always)]
 fn transform_affine_f32_bicubic_pixel(
     source: &[f32],
@@ -71,7 +71,7 @@ fn transform_affine_f32_bicubic_pixel(
     affine_f32_bicubic_vertical(rows, dy_fraction) as f32
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
 #[inline(always)]
 fn transform_affine_f32_pixels<const TRACK_VALIDITY: bool>(
     source: &[f32],
@@ -239,7 +239,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32_into(
     raw: &[u8],
     source_dimensions: (u32, u32),
@@ -263,7 +263,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32_into(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32_into_with_validity(
     raw: &[u8],
     source_dimensions: (u32, u32),
@@ -288,7 +288,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32_into_wi
     )
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
 fn transform_affine_f32_into_impl<const TRACK_VALIDITY: bool>(
     raw: &[u8],
     source_dimensions: (u32, u32),
@@ -541,20 +541,20 @@ fn sample_transform_scalar32<const IS_FLOAT: bool>(
 /// source-coordinate shift and edge clipping.
 #[inline]
 #[cfg(target_arch = "wasm32")]
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn quiet_f32_nan(value: f32) -> f32 {
     f32::from_bits(value.to_bits() | (1 << 22))
 }
 
 #[inline]
 #[cfg(target_arch = "wasm32")]
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn canonical_f32_nan() -> f32 {
     f32::from_bits(0x7fc0_0000)
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn f32_sub_c(left: f32, right: f32) -> f32 {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -579,7 +579,7 @@ pub(super) fn f32_sub_c(left: f32, right: f32) -> f32 {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn f32_add_c(left: f32, right: f32) -> f32 {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -604,7 +604,7 @@ pub(super) fn f32_add_c(left: f32, right: f32) -> f32 {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn f32_fma_c(left: f32, right: f32, addend: f32) -> f32 {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -636,7 +636,7 @@ pub(super) fn f32_fma_c(left: f32, right: f32, addend: f32) -> f32 {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn f64_from_f32_c(value: f32) -> f64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -655,7 +655,7 @@ pub(super) fn f64_from_f32_c(value: f32) -> f64 {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn f32_from_f64_c(value: f64) -> f32 {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -674,7 +674,7 @@ pub(super) fn f32_from_f64_c(value: f64) -> f32 {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn f64_neg_c(value: f64) -> f64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -695,7 +695,7 @@ pub(super) fn f64_neg_c(value: f64) -> f64 {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn f64_sub_c(left: f64, right: f64) -> f64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -720,7 +720,7 @@ pub(super) fn f64_sub_c(left: f64, right: f64) -> f64 {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn f64_add_c(left: f64, right: f64) -> f64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -745,7 +745,7 @@ pub(super) fn f64_add_c(left: f64, right: f64) -> f64 {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn f64_fma_c(left: f64, right: f64, addend: f64) -> f64 {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {

@@ -5,7 +5,7 @@ use wide::u8x16;
 
 /// Reduce a native L byte slice to its extrema using portable vector lanes.
 /// AutoContrast at cutoff zero needs only these two bins, not a full histogram.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn native_luma_minmax(raw: &[u8]) -> Option<(u8, u8)> {
     if raw.is_empty() {
         return None;
@@ -82,7 +82,7 @@ pub(crate) fn apply_native_luma_lut_row(
 /// callers can apply the resulting byte LUT with a backend-specific data
 /// kernel. Keeping this control plane shared prevents the CPU and SIMD paths
 /// from drifting on cutoff rounding, masked selection, or identity channels.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn autocontrast_lut(
     img: &DynamicImage,
     options: &crate::pipeline::AutocontrastOptions,
@@ -112,7 +112,7 @@ pub(crate) fn autocontrast_lut(
 /// The Python ImageOps facade computes the histogram before coercing
 /// `ignore` and `cutoff`, matching Pillow's observable fault order. This
 /// entrypoint keeps the bin arithmetic and LUT construction in Rust.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn autocontrast_lut_from_histogram(
     histogram: &[u32],
     options: &crate::pipeline::AutocontrastOptions,
@@ -144,7 +144,7 @@ struct AutocontrastHistogram {
     zero_cutoff_luma_bounds: Option<(u8, u8)>,
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn collect_autocontrast_histogram(
     img: &DynamicImage,
     mask: Option<&std::sync::Arc<crate::image::Image>>,
@@ -218,7 +218,7 @@ fn collect_autocontrast_histogram(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn fill_native_autocontrast_histogram(
     img: &DynamicImage,
     unmasked: bool,
@@ -256,7 +256,7 @@ fn fill_native_autocontrast_histogram(
     true
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn normalize_ignored_bins(ignore: &Option<Vec<i64>>) -> Result<Vec<usize>, PilError> {
     let Some(ignore) = ignore else {
         return Ok(Vec::new());
@@ -273,7 +273,7 @@ fn normalize_ignored_bins(ignore: &Option<Vec<i64>>) -> Result<Vec<usize>, PilEr
         .collect()
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn validate_cutoff(total: usize, cutoff: f64) -> Result<(), PilError> {
     let count = total as f64 * cutoff / 100.0;
     if count.is_nan() {
@@ -289,7 +289,7 @@ fn validate_cutoff(total: usize, cutoff: f64) -> Result<(), PilError> {
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn cutoff_count(total: usize, cutoff: f64) -> Result<(bool, usize), PilError> {
     validate_cutoff(total, cutoff)?;
     let count = (total as f64 * cutoff / 100.0).floor();
@@ -303,7 +303,7 @@ fn cutoff_count(total: usize, cutoff: f64) -> Result<(bool, usize), PilError> {
     Ok((negative, magnitude))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn trim_histogram_edge(histogram: &mut [usize; 256], cutoff: (bool, usize), high: bool) {
     if cutoff.0 {
         let edge = if high {
@@ -336,7 +336,7 @@ fn trim_histogram_edge(histogram: &mut [usize; 256], cutoff: (bool, usize), high
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn build_autocontrast_lut(
     histogram: &AutocontrastHistogram,
     cutoff: (f64, f64),
@@ -363,7 +363,7 @@ fn build_autocontrast_lut(
     Ok(lut)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn build_lut_channel(
     lut: &mut [u8],
     mut bins: [usize; 256],
@@ -387,12 +387,12 @@ fn build_lut_channel(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn fill_channel_from_bounds(channel: &mut [u8], low: u8, high: u8) {
     fill_autocontrast_lut_from_bounds(channel, usize::from(low), usize::from(high));
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn fill_autocontrast_lut_from_bounds(channel: &mut [u8], low: usize, high: usize) {
     if high <= low {
         fill_identity_channel(channel);
@@ -401,14 +401,14 @@ pub(crate) fn fill_autocontrast_lut_from_bounds(channel: &mut [u8], low: usize, 
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn fill_identity_channel(channel: &mut [u8]) {
     for (index, value) in channel.iter_mut().enumerate() {
         *value = index as u8;
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn fill_contrast_channel(channel: &mut [u8], low: f64, high: f64) {
     let scale = 255.0 / (high - low);
     let offset = -low * scale;
@@ -790,7 +790,7 @@ pub(crate) fn apply_rgb_architecture_in_place(
 ///
 /// The palette is wrapper metadata; this kernel deliberately transforms the
 /// stored index bytes and keeps the output's exact P identity.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn apply_palette_architecture(
     input: &GrayImage,
     lut: &[u8],

@@ -25,6 +25,7 @@ impl Image {
     /// Applies base-image Paste conversion rules and resolves solid inputs.
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
     #[doc(hidden)]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn prepare_paste_source(
         &self,
         source_input: PasteSourceInput,
@@ -40,6 +41,7 @@ impl Image {
     /// Prepares a non-image Paste source after the host captured destination mode.
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
     #[doc(hidden)]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn prepare_paste_source_for_mode(
         destination_mode: Mode,
         source_input: PasteSourceInput,
@@ -50,6 +52,7 @@ impl Image {
     /// Prepares a source under the already selected destination route.
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
     #[doc(hidden)]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn prepare_paste_source_for_mode_with_execution_route(
         destination_mode: Mode,
         source_input: PasteSourceInput,
@@ -58,7 +61,7 @@ impl Image {
         Self::prepare_paste_source_for_mode_inner(destination_mode, source_input, Some(route))
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn prepare_paste_source_for_mode_inner(
         destination_mode: Mode,
         source_input: PasteSourceInput,
@@ -158,6 +161,7 @@ impl Image {
     /// parity remains gated on CPU source completion.
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
     #[doc(hidden)]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn prepare_resolved_paste_image_source(
         &self,
         image: Image,

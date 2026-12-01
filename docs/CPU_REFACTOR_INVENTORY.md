@@ -1,14 +1,11 @@
 # CPU refactor source and evidence inventory
 
-2026-11-30 maintained large-file review set: a read-only physical line count
-using the same three package roots and excluded path components as
-`scripts/check_rust_file_sizes.py` finds 40 maintained Rust files at or above
-800 lines. Twelve are under `pool_cpu`; all are below 1,000 lines, with
-`pillow-rs/src/image/pipeline_ops.rs` largest at 998. These counts establish
-the source-review set only. The 2026-11-30 `make clippy` size report found
-zero functions over 100 lines; that pre-push run preceded closure of source
-review, so final gates remain pending. Every row remains pending a full source
-review unless marked otherwise in a later entry.
+2026-11-30 size review (`scripts/check_rust_file_sizes.py`): 40 maintained Rust
+files are at least 800 lines (12 under `pool_cpu`); none exceeds 1,000. The
+largest is `pipeline_ops.rs` at 998. This defines the review set only. The
+same day's Clippy size report found zero functions over 100 lines before
+source review closed; rerun at final gates. Rows remain pending unless updated
+below.
 
 | Maintained source | Lines | Review |
 | --- | ---: | --- |
@@ -26,15 +23,15 @@ review unless marked otherwise in a later entry.
 | `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 930 | Family-entry support and preparation routing reviewed 2026-11-30; mode helpers and function-size proof remain pending |
 | `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 930 | Family-entry and all-mode Brightness source reviewed 2026-11-30; other mode kernels and function-size proof remain pending |
 | `pillow-rs/src/compute/registry/support/request.rs` | 927 | Input contracts, strategy-guard declarations, and exhaustive guard dispatch reviewed 2026-11-30; public fault/parity evidence remains pending |
-| `pillow-rs/src/ops/paste/operations.rs` | 912 | pending |
+| `pillow-rs/src/ops/paste/operations.rs` | 924 | Paste wrapper/input and 25-mode dispatch reviewed 2026-12-01; parity, receipts, and size pending |
 | `pillow-rs/src/compute/pool_cpu/batch_execution.rs` | 905 | Serial batch orchestration source reviewed 2026-11-30; function-size and runtime evidence remain pending |
 | `pillow-rs/src/compute/pool_cpu/ops/filter/ops.rs` | 899 | Family support and prepared dispatch reviewed 2026-11-30; mode owners and function-size proof remain pending |
 | `pillow-rs/src/draw/mod.rs` | 897 | pending |
 | `pillow-rs/src/ops/transform/public.rs` | 889 | pending |
 | `pillow-rs/src/font/mod.rs` | 877 | pending |
-| `pillow-rs/src/image/construction.rs` | 873 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 870 | Analysis aggregation; GetPixelRgba/GetExtrema/GetExtremaBytes dispatch reviewed through 2026-12-01; other reducers and size proof pending |
-| `pillow-rs/src/image/metadata.rs` | 864 | pending |
+| `pillow-rs/src/image/construction.rs` | 873 | Constructors, raw layouts/transforms, and lazy decode boundary reviewed 2026-12-01; raw parity and size proof pending |
+| `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 870 | Analysis aggregation; GetBBox, Stat, GetPixelRgba, GetExtrema, GetExtremaBytes dispatch reviewed 2026-12-01; remaining reducers/size pending |
+| `pillow-rs/src/image/metadata.rs` | 865 | Mode/size review 12/1; metadata parity pending |
 | `pillow-rs/src/ops/imageops/geometry.rs` | 857 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/transpose/helpers/strategy.rs` | 855 | pending |
 | `pillow-rs-py/src/inputs/ops.rs` | 855 | pending |
@@ -43,11 +40,11 @@ review unless marked otherwise in a later entry.
 | `pillow-rs-py/src/draw.rs` | 839 | pending |
 | `pillow-rs/src/ops/convert/transparency.rs` | 831 | pending |
 | `pillow-rs/src/compute/registry/support/request/contracts.rs` | 830 | pending |
-| `pillow-rs/src/image/backend.rs` | 825 | pending |
+| `pillow-rs/src/image/backend.rs` | 825 | CPU route review 12/1; GPU later |
 | `pillow-rs/src/font/public_api.rs` | 824 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/transform/helpers/scalar.rs` | 823 | pending |
 | `pillow-rs/src/ops/param_filters.rs` | 822 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/histogram.rs` | 815 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/histogram.rs` | 818 | pending |
 | `pillow-rs/src/compute/pool_gpu/operation_admission.rs` | 812 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/resize/helpers/byte_samples.rs` | 806 | pending |
 | `pillow-rs-py/src/font.rs` | 804 | pending |

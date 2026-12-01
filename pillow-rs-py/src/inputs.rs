@@ -39,6 +39,7 @@ pub(crate) fn font_text_input_from_python(
     Ok(pillow_rs::ImageFontTextInput::InvalidType)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
 pub(crate) fn c_int_from_python(value: &Bound<'_, PyAny>) -> PyResult<i32> {
     // Match PyArg_ParseTuple's C `i` conversion: PyLong_AsLong, then int bounds.
     // TODO(pillow-rs#3ptb): verify None, bool, custom __index__, C-long overflow,
@@ -47,7 +48,7 @@ pub(crate) fn c_int_from_python(value: &Bound<'_, PyAny>) -> PyResult<i32> {
     c_int_from_c_long(value_as_long)
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pass@migration-parity-9151618946984508b6673146ca4f53d0; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-9151618946984508b6673146ca4f53d0; benchmark=n/a
 pub(crate) fn c_int_from_c_long(value_as_long: std::os::raw::c_long) -> PyResult<i32> {
     i32::try_from(value_as_long).map_err(|_| {
         PyOverflowError::new_err(if value_as_long < 0 {

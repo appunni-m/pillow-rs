@@ -11,7 +11,7 @@ impl Image {
     /// Unlike `Image::new`, this also supports internal raster identities that
     /// do not have a Pillow-facing `Image.new` mode spelling. Palette mode
     /// starts without an attached palette, matching `Image.new("P", size)`.
-    // VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn new_empty_with_mode(
         width: u32,
         height: u32,

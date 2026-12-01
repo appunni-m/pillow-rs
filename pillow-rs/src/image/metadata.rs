@@ -689,6 +689,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when a lazy image must be decoded and decoding
     /// fails.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn size(&self) -> Result<(u32, u32), PilError> {
         match self {
             Image::Loaded(data) => return Ok(data.image.dimensions()),
@@ -721,7 +722,7 @@ impl Image {
 
     /// Returns dimensions available from headers, cached pixels, or a fully
     /// known pipeline without decoding an unknown lazy source.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=n/a
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
     pub(crate) fn known_size(&self) -> Option<(u32, u32)> {
         match self {
             Image::Loaded(data) => Some(data.image.dimensions()),
@@ -757,7 +758,7 @@ impl Image {
 
     /// Returns a known exact raster identity without materializing pixels.
     ///
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn known_mode_identity(&self) -> Option<Mode> {
         match self {
             Image::Loaded(data) => Some(data.image.mode()),
@@ -789,7 +790,7 @@ impl Image {
     /// pipeline can provide the identity. Host-facing Pillow spellings remain
     /// available through [`Image::mode`].
     ///
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn mode_identity(&self) -> Result<Mode, PilError> {
         if let Some(mode) = self.known_mode_identity() {
             return Ok(mode);
@@ -842,7 +843,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when lazy data must be materialized to determine
     /// the mode and that materialization fails.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn mode(&self) -> Result<String, PilError> {
         let mode = self.mode_identity()?;
         Ok(super::mode_boundary::pillow_mode_name(mode)
@@ -857,7 +858,7 @@ impl Image {
     /// operation cannot fail; keeping this path infallible also makes it clear
     /// that mode selection does not trigger a second decode. The materialized
     /// [`DynamicImage`] variant is the mode authority, including for pipelines.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=n/a
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
     pub(crate) fn mode_from_materialized(image: &DynamicImage) -> Mode {
         image.mode()
     }

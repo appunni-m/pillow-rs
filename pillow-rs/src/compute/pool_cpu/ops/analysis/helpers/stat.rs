@@ -16,6 +16,7 @@ pub(crate) enum StatRequest<'a> {
 }
 
 /// Reduces the prepared 256-bin bands without materializing converted rasters.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn histogram(request: StatRequest<'_>) -> Result<StatOutput, PilError> {
     match request {
         StatRequest::Histogram(histogram) => Ok(stat_from_byte_histogram(histogram)),
@@ -27,6 +28,7 @@ pub(crate) fn histogram(request: StatRequest<'_>) -> Result<StatOutput, PilError
 }
 
 /// Matches the public f64-bin reducer without allocating a widened histogram.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn formatted_histogram(histogram: &[u32]) -> StatOutput {
     histogram
         .chunks(256)
@@ -79,15 +81,18 @@ pub(crate) fn formatted_histogram(histogram: &[u32]) -> StatOutput {
 }
 
 /// Computes Pillow's scaled I-mode statistics from native four-byte samples.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn scalar_i32(image: &RgbaImage) -> Result<Vec<f64>, PilError> {
     scalar_materialized(image.as_raw(), false)
 }
 
 /// Computes Pillow's scaled F-mode statistics from native four-byte samples.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn scalar_f32(image: &RgbaImage) -> Result<Vec<f64>, PilError> {
     scalar_materialized(image.as_raw(), true)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn scalar_materialized(rgba: &[u8], is_f: bool) -> Result<Vec<f64>, PilError> {
     let n_pixels = rgba.len() / 4;
     if n_pixels == 0 {
@@ -120,6 +125,7 @@ fn scalar_materialized(rgba: &[u8], is_f: bool) -> Result<Vec<f64>, PilError> {
     Ok(stat_from_scalar_histogram(&histogram, n_pixels))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn scalar_histogram(rgba: &[u8], is_f: bool, min_val: f64, max_val: f64) -> [i64; 256] {
     let mut histogram = [0i64; 256];
     if is_f {
@@ -152,6 +158,7 @@ fn scalar_histogram(rgba: &[u8], is_f: bool, min_val: f64, max_val: f64) -> [i64
     histogram
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn stat_from_scalar_histogram(histogram: &[i64; 256], n_pixels: usize) -> Vec<f64> {
     let count = n_pixels as f64;
     let sum: f64 = histogram
@@ -199,7 +206,7 @@ fn stat_from_scalar_histogram(histogram: &[i64; 256], n_pixels: usize) -> Vec<f6
     ]
 }
 
-// VERIFY: source=reviewed@2026-11-14; parity=pass@migration-parity-fd2dac291b8048e39dde660533387660 (13/13 ImageStat var/stddev, CPU/default); benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-fd2dac291b8048e39dde660533387660 (13/13 ImageStat var/stddev, CPU/default); benchmark=pending
 fn stat_from_byte_histogram(histogram: &[u32]) -> StatOutput {
     let mut results = Vec::with_capacity(histogram.len() / 256);
     for band in histogram.chunks_exact(256) {
@@ -260,7 +267,7 @@ fn stat_from_byte_histogram(histogram: &[u32]) -> StatOutput {
 }
 
 /// Converts an exact nonnegative integer ratio to its correctly rounded `f64`.
-// VERIFY: source=reviewed@2026-11-14; parity=pass@migration-parity-fd2dac291b8048e39dde660533387660 (13/13 ImageStat var/stddev, CPU/default); benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-fd2dac291b8048e39dde660533387660 (13/13 ImageStat var/stddev, CPU/default); benchmark=pending
 fn exact_integer_ratio_to_f64(numerator: u128, denominator: u64) -> f64 {
     if numerator == 0 {
         return 0.0;

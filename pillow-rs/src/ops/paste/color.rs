@@ -4,7 +4,7 @@ use crate::error::PilError;
 use crate::raster::Mode;
 
 impl PasteSource {
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(super) fn solid_color(&self, mode: Mode) -> Result<ResolvedPasteColor, PilError> {
         match mode {
             Mode::One | Mode::ImageLuma8 | Mode::ImagePalette8 => single_band_color(self),
@@ -31,6 +31,7 @@ impl PasteSource {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn single_band_color(source: &PasteSource) -> Result<ResolvedPasteColor, PilError> {
     match source {
         PasteSource::Scalar(value) => Ok(ResolvedPasteColor::Bytes((*value, *value, *value, 255))),
@@ -42,6 +43,7 @@ fn single_band_color(source: &PasteSource) -> Result<ResolvedPasteColor, PilErro
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn luma_alpha_color(source: &PasteSource) -> Result<ResolvedPasteColor, PilError> {
     match source {
         PasteSource::Scalar(value) => Ok(ResolvedPasteColor::Bytes((*value, *value, *value, 0))),
@@ -64,7 +66,7 @@ fn luma_alpha_color(source: &PasteSource) -> Result<ResolvedPasteColor, PilError
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn multi_band_color(mode: Mode, source: &PasteSource) -> Result<ResolvedPasteColor, PilError> {
     let preserves_alpha = matches!(
         mode,
@@ -91,6 +93,7 @@ fn multi_band_color(mode: Mode, source: &PasteSource) -> Result<ResolvedPasteCol
     Ok(ResolvedPasteColor::Bytes(color))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn numeric_color(mode: Mode, source: &PasteSource) -> Result<ResolvedPasteColor, PilError> {
     match (mode, source) {
         (Mode::ImageI32, PasteSource::Scalar(value)) => {
@@ -122,6 +125,7 @@ fn numeric_color(mode: Mode, source: &PasteSource) -> Result<ResolvedPasteColor,
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn luma16_color(source: &PasteSource) -> Result<ResolvedPasteColor, PilError> {
     match source {
         PasteSource::Scalar(value) => Ok(ResolvedPasteColor::Luma16(u16::from(*value))),
@@ -135,14 +139,17 @@ fn luma16_color(source: &PasteSource) -> Result<ResolvedPasteColor, PilError> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn bad_single_color() -> PilError {
     PilError::TypeError("color must be int or single-element tuple".to_owned())
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn bad_luma_alpha_color() -> PilError {
     PilError::TypeError("color must be int, or tuple of one or two elements".to_owned())
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn bad_multi_band_color() -> PilError {
     PilError::TypeError("color must be int, or tuple of one, three or four elements".to_owned())
 }

@@ -16,13 +16,13 @@ impl Image {
     /// # Errors
     ///
     /// Returns an error when materialization or strategy preparation fails.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn getbbox(&self, alpha_only: bool) -> Result<Option<(u32, u32, u32, u32)>, PilError> {
         self.getbbox_with_execution_context(alpha_only, None)
     }
 
     /// Returns a bounding box using a route captured by the Pillow wrapper.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getbbox_with_execution_context(
         &self,

@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
+use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::raster::Mode;
 use crate::raster::buffer::HiddenPixelLanes;
@@ -38,6 +39,7 @@ impl RawDecoderPlan {
     ///
     /// A supplied `rawmode` selects a mode-specific raw layout. Row stride and
     /// orientation are applied while decoding and never change the output mode.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn new(
         mode: Mode,
         rawmode: Option<&str>,
@@ -63,6 +65,7 @@ impl RawDecoderPlan {
 
     /// Returns the exact output mode selected when this plan was prepared.
     #[must_use]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub const fn mode(self) -> Mode {
         self.mode
     }
@@ -71,7 +74,7 @@ impl RawDecoderPlan {
     ///
     /// The raw-mode unpacker supplies the normalized samples; the palette
     /// model selects the target raster mode before this helper is called.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn decode_palette_data(
         mode: Mode,
         rawmode: &str,
@@ -101,15 +104,18 @@ impl RawDecoderPlan {
     }
 
     /// Decodes an immutable input buffer using this prepared row layout.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn decode(self, size: (u32, u32), data: &[u8]) -> Result<Image, PilError> {
         self.decode_prepared(size, Cow::Borrowed(data))
     }
 
     /// Decodes an owned input buffer, preserving ownership when rows are tight.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn decode_owned(self, size: (u32, u32), data: Vec<u8>) -> Result<Image, PilError> {
         self.decode_prepared(size, Cow::Owned(data))
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn decode_prepared<'a>(
         self,
         (width, height): (u32, u32),
@@ -123,6 +129,7 @@ impl RawDecoderPlan {
         Ok(image)
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn prepare_data<'a>(
         self,
         (width, height): (u32, u32),
@@ -141,14 +148,10 @@ impl RawDecoderPlan {
         if data.len() < required {
             return Err(PilError::ValueError("not enough image data".into()));
         }
-        let hidden_lanes = self.prepare_hidden_lanes(
-            data.as_ref(),
-            width as usize,
-            height as usize,
-            input_row_bytes,
-            stride,
-        )?;
+        let dimensions = CheckedDims::new(width, height, raw_bytes_per_pixel(self.mode))?;
         let packed_bytes = packed_image_bytes(output_row_bytes, height)?;
+        let hidden_lanes =
+            self.prepare_hidden_lanes(data.as_ref(), dimensions, input_row_bytes, stride)?;
         if input_row_bytes == output_row_bytes
             && stride == input_row_bytes
             && self.orientation >= 0
@@ -163,9 +166,8 @@ impl RawDecoderPlan {
             data.as_ref(),
             input_row_bytes,
             output_row_bytes,
-            width as usize,
             stride,
-            height,
+            dimensions,
             self.orientation,
             packed_bytes,
             self.transform,
@@ -176,27 +178,23 @@ impl RawDecoderPlan {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn prepare_hidden_lanes(
         self,
         data: &[u8],
-        width: usize,
-        height: usize,
+        dimensions: CheckedDims,
         input_row_bytes: usize,
         stride: usize,
     ) -> Result<Option<HiddenPixelLanes>, PilError> {
         if self.hidden_lane == RawDecoderHiddenLane::Default {
             return Ok(None);
         }
-        let pixel_count = width.checked_mul(height).ok_or_else(|| {
-            PilError::DimensionError("physical pixel lane count overflows".into())
-        })?;
-        let lane_bytes = pixel_count
-            .checked_mul(1)
-            .ok_or_else(|| PilError::DimensionError("physical pixel lane size overflows".into()))?;
+        let width = dimensions.width as usize;
+        let height = dimensions.height as usize;
+        let pixel_count = dimensions.total_pixels();
         let mut lanes = Vec::new();
         lanes
-            .try_reserve_exact(lane_bytes)
+            .try_reserve_exact(pixel_count)
             .map_err(|_| PilError::MemoryError("unable to allocate raw image lanes".into()))?;
         for output_row in 0..height {
             let input_row = if self.orientation < 0 {
@@ -219,7 +217,7 @@ impl RawDecoderPlan {
 }
 
 impl RawDecoderHiddenLane {
-    // VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn value(self, row: &[u8], width: usize, x: usize) -> Option<u8> {
         match self {
             Self::Default => None,
@@ -258,6 +256,7 @@ struct PreparedRawData<'a> {
     hidden_lanes: Option<HiddenPixelLanes>,
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn native_input_bits(mode: Mode) -> u8 {
     match mode {
         Mode::One => 1,
@@ -279,6 +278,7 @@ fn native_input_bits(mode: Mode) -> u8 {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn validate_mode(mode: Mode) -> Result<(), PilError> {
     if mode.pillow_name().is_some() {
         FromBytesMode::from_mode(mode).map(|_| ())
@@ -296,10 +296,20 @@ fn validate_mode(mode: Mode) -> Result<(), PilError> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn raw_row_bytes(mode: Mode, width: u32) -> Result<usize, PilError> {
     let width = width as usize;
-    let bytes_per_pixel = match mode {
-        Mode::One => return Ok(width.div_ceil(8)),
+    if mode == Mode::One {
+        return Ok(width.div_ceil(8));
+    }
+    width
+        .checked_mul(usize::from(raw_bytes_per_pixel(mode)))
+        .ok_or_else(|| PilError::DimensionError("image buffer size overflow".into()))
+}
+
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+fn raw_bytes_per_pixel(mode: Mode) -> u8 {
+    match mode {
         Mode::ImageLuma8 | Mode::ImagePalette8 => 1,
         Mode::ImageLumaA8 | Mode::ImageLaPremultiplied8 | Mode::ImagePaletteAlpha8 => 2,
         Mode::ImageI16 | Mode::ImageI16L | Mode::ImageI16B | Mode::ImageI16N => 2,
@@ -315,12 +325,11 @@ fn raw_row_bytes(mode: Mode, width: u32) -> Result<usize, PilError> {
         Mode::ImageRgba16 => 8,
         Mode::ImageRgb32F => 12,
         Mode::ImageRgba32F => 16,
-    };
-    width
-        .checked_mul(bytes_per_pixel)
-        .ok_or_else(|| PilError::DimensionError("image buffer size overflow".into()))
+        Mode::One => 1,
+    }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn decoder_input_row_bytes(width: u32, input_bits: u8, bit_planes: u8) -> Result<usize, PilError> {
     let width = width as usize;
     let row_bytes = if bit_planes > 1 {
@@ -333,6 +342,7 @@ fn decoder_input_row_bytes(width: u32, input_bits: u8, bit_planes: u8) -> Result
     row_bytes.ok_or_else(|| PilError::DimensionError("image buffer size overflow".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn effective_stride(stride: i32, row_bytes: usize) -> Result<usize, PilError> {
     if stride == 0 {
         return Ok(row_bytes);
@@ -345,6 +355,7 @@ fn effective_stride(stride: i32, row_bytes: usize) -> Result<usize, PilError> {
     Ok(stride)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn required_input_bytes(row_bytes: usize, stride: usize, height: u32) -> Result<usize, PilError> {
     (height as usize - 1)
         .checked_mul(stride)
@@ -352,13 +363,14 @@ fn required_input_bytes(row_bytes: usize, stride: usize, height: u32) -> Result<
         .ok_or_else(|| PilError::DimensionError("image buffer size overflow".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn packed_image_bytes(row_bytes: usize, height: u32) -> Result<usize, PilError> {
     row_bytes
         .checked_mul(height as usize)
         .ok_or_else(|| PilError::DimensionError("image buffer size overflow".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn attach_raw_hidden_lanes(image: &mut Image, lanes: HiddenPixelLanes) -> Result<(), PilError> {
     let Image::Loaded(data) = image else {
         return Err(PilError::InternalError(
@@ -373,6 +385,7 @@ fn attach_raw_hidden_lanes(image: &mut Image, lanes: HiddenPixelLanes) -> Result
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn trim_data<'a>(data: Cow<'a, [u8]>, expected: usize) -> Cow<'a, [u8]> {
     match data {
         Cow::Borrowed(data) => Cow::Borrowed(&data[..expected]),
@@ -383,23 +396,24 @@ fn trim_data<'a>(data: Cow<'a, [u8]>, expected: usize) -> Cow<'a, [u8]> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn pack_rows(
     data: &[u8],
     input_row_bytes: usize,
     output_row_bytes: usize,
-    width: usize,
     stride: usize,
-    height: u32,
+    dimensions: CheckedDims,
     orientation: i32,
     packed_bytes: usize,
     transform: RawDecoderTransform,
 ) -> Result<Vec<u8>, PilError> {
+    let width = dimensions.width as usize;
+    let rows = dimensions.height as usize;
     let mut packed = Vec::new();
     packed
         .try_reserve_exact(packed_bytes)
         .map_err(|_| PilError::MemoryError("unable to allocate raw image data".into()))?;
     packed.resize(packed_bytes, 0);
-    let rows = height as usize;
     for output_row in 0..rows {
         let input_row = if orientation < 0 {
             rows - 1 - output_row
