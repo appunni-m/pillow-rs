@@ -5,6 +5,7 @@ use crate::image::{
 use crate::pipeline::DitherMethod;
 use crate::raster::Mode;
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn parse_dither(s: Option<&str>) -> Result<Option<DitherMethod>, PilError> {
     match s {
         Some("NONE") | Some("none") => Ok(Some(DitherMethod::None)),
@@ -46,15 +47,15 @@ pub enum DitherInput {
 ///
 /// Always returns [`PilError::TypeError`] because strings are not valid dither
 /// enum arguments in the Pillow-compatible conversion API.
-pub fn validate_convert_dither(value: &str) -> Result<(), PilError> {
-    let _ = parse_dither(Some(value));
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+pub fn validate_convert_dither(_value: &str) -> Result<(), PilError> {
     Err(PilError::TypeError(
         "'str' object cannot be interpreted as an integer".into(),
     ))
 }
 
 /// Normalizes the host-extracted dither value into the symbolic core form.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn normalize_convert_dither(value: DitherInput) -> Result<Option<String>, PilError> {
     match value {
         DitherInput::None => Ok(None),
@@ -135,7 +136,7 @@ pub enum ConvertPaletteColor {
 }
 
 impl ConvertPaletteColor {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(crate) fn rgb(self) -> [u8; 3] {
         match self {
             Self::Rgb(color) => color,
@@ -297,6 +298,7 @@ impl ConvertInputPlan {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn copy_with_context(image: &Image, context: Option<crate::compute::ExecutionContext>) -> Image {
     match context {
         Some(context) => image.clone().with_execution_context(context).copy(),
@@ -308,7 +310,7 @@ fn copy_with_context(image: &Image, context: Option<crate::compute::ExecutionCon
 impl Image {
     /// Applies Pillow's default-mode, palette, and matrix validation before
     /// entering the shared conversion implementation.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn convert_with_input(
         &self,
         mode: ConvertModeInput,
@@ -323,7 +325,7 @@ impl Image {
     /// Selects Convert's core route before the host adapter converts optional
     /// arguments. `None` in `palette_adaptive` requests the comparison only on
     /// the route where Pillow evaluates it.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_convert_input_plan(
         &self,
@@ -352,7 +354,7 @@ impl Image {
     }
 
     /// Selects Convert using wrapper-visible `Image.info` transparency state.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_convert_input_plan_with_transparency(
         &self,
@@ -373,7 +375,7 @@ impl Image {
     /// Selects Convert after its wrapper-visible transparency value is staged.
     // TODO(pillow-rs#3ptb): parity-check P-to-alpha, transparent-alpha, and
     // matrix-transparency outputs and fault ordering.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_convert_input_plan_with_transparency_preflight(
         &self,
@@ -445,7 +447,7 @@ impl Image {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn resolve_convert_target_mode(
         &self,
         mode: ConvertModeInput,
@@ -477,7 +479,7 @@ impl Image {
 
     /// Executes a finalized Convert plan after the host extracts only values
     /// consumed by the selected branch.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn execute_convert_input_plan(
         &self,
@@ -492,7 +494,7 @@ impl Image {
     }
 
     /// Executes a finalized Convert plan and returns its wrapper metadata delta.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn execute_convert_input_plan_with_metadata(
         &self,
@@ -519,7 +521,7 @@ impl Image {
     // quantize, and transparent-alpha routes; verify pin/context and selected
     // or fallback receipts when ordinary Convert remains lazy. Public Python
     // Convert loads its source first, so pinning must not reroute that load.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn execute_convert_input_plan_with_route(
         &self,
@@ -625,7 +627,7 @@ impl Image {
     }
 
     /// Prepares a cloned source with the palette alpha requested by Convert.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn convert_source_with_palette_alpha(
         &self,
@@ -648,7 +650,7 @@ impl Image {
         Ok(source)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn execute_convert_quantize(
         &self,
         colors: Option<i64>,
@@ -681,7 +683,7 @@ impl Image {
     }
 
     /// Applies Pillow's wrapper conversion contract under an injected route.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn convert_with_input_and_context(
         &self,
@@ -708,7 +710,7 @@ impl Image {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn first_matrix_truthiness(value: ConvertMatrixTruthiness) -> Option<bool> {
     match value {
         ConvertMatrixTruthiness::NotEvaluated => None,
@@ -717,7 +719,7 @@ fn first_matrix_truthiness(value: ConvertMatrixTruthiness) -> Option<bool> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn invalid_mode_preflight(
     mode: &ConvertModeInput,
     matrix_truthiness: ConvertMatrixTruthiness,
@@ -737,7 +739,7 @@ fn invalid_mode_preflight(
     Err(invalid_convert_mode_error(mode.clone()))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn same_mode_convert_preflight(
     target_mode: Mode,
     matrix_truthiness: ConvertMatrixTruthiness,
@@ -758,7 +760,7 @@ fn same_mode_convert_preflight(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn matrix_convert_preflight(
     source_mode: Mode,
     target_mode: Mode,
@@ -786,7 +788,7 @@ fn matrix_convert_preflight(
     Err(PilError::ValueError("illegal conversion".to_owned()))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn staged_convert_transparency(
     source_mode: Mode,
     target_mode: Mode,
@@ -801,7 +803,7 @@ fn staged_convert_transparency(
     transparency.map(Some)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn palette_convert_plan(
     target_mode: Mode,
     transparency: Option<ConvertTransparencyPreflight>,
@@ -823,7 +825,7 @@ fn palette_convert_plan(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn invalid_convert_mode_error(mode: ConvertModeInput) -> PilError {
     match mode {
         ConvertModeInput::InvalidName(_) => PilError::ValueError("image has wrong mode".into()),
@@ -836,7 +838,7 @@ fn invalid_convert_mode_error(mode: ConvertModeInput) -> PilError {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn validate_matrix_length(matrix: &[f64]) -> Result<(), PilError> {
     if matches!(matrix.len(), 4 | 12) {
         Ok(())

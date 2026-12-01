@@ -12,12 +12,14 @@ use crate::raster::Mode;
 
 /// Select the font mask mode used by ImageText.Text for one raster identity.
 #[doc(hidden)]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_text_font_mode(mode: Mode, embedded_color: bool) -> Mode {
     super::text_layout::text_layout_font_mode(mode, embedded_color)
 }
 
 /// Resolve Pillow's text-wrap scaling selector into its core strategy.
 #[doc(hidden)]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_text_scaling(name: &str, limit: f64) -> ImageFontTextScaling {
     if name == "shrink" {
         ImageFontTextScaling::Shrink { limit }
@@ -29,6 +31,7 @@ pub fn imagefont_text_scaling(name: &str, limit: f64) -> ImageFontTextScaling {
 /// Run the Rust-owned wrapping state machine with host callbacks for metrics
 /// and Python protocols.
 #[doc(hidden)]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_text_wrap_with_callbacks<C: ImageFontTextWrapCallbacks>(
     callbacks: &mut C,
     text: ImageFontTextInput,
@@ -40,6 +43,7 @@ pub fn imagefont_text_wrap_with_callbacks<C: ImageFontTextWrapCallbacks>(
 
 /// Split text into Pillow-positioned lines using the shared core layout.
 #[doc(hidden)]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_text_split_positions(
     font: &FreeTypeFont,
     mode: Mode,
@@ -66,6 +70,7 @@ pub fn imagefont_text_split_positions(
 
 /// Split host-classified text into Pillow-positioned lines.
 #[doc(hidden)]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_text_split_positions_input(
     font: &FreeTypeFont,
     mode: Mode,
@@ -87,6 +92,7 @@ pub fn imagefont_text_split_positions_input(
         .collect())
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn text_split_positions<'a>(
     font: &FreeTypeFont,
     mode: Mode,
@@ -104,6 +110,7 @@ fn text_split_positions<'a>(
 
 /// Compute the positioned multiline text bounds used by ImageText.Text.
 #[doc(hidden)]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_text_layout_bbox(
     font: &FreeTypeFont,
     mode: Mode,
@@ -117,6 +124,7 @@ pub fn imagefont_text_layout_bbox(
 
 /// Compute positioned multiline text bounds for host-classified text.
 #[doc(hidden)]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_text_layout_bbox_input(
     font: &FreeTypeFont,
     mode: Mode,
@@ -129,6 +137,7 @@ pub fn imagefont_text_layout_bbox_input(
     text_layout_bbox(font, mode, xy, text.as_ref(), spacing, options)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn text_layout_bbox(
     font: &FreeTypeFont,
     mode: Mode,
@@ -169,6 +178,7 @@ fn text_layout_bbox(
 
 /// Aggregate callback-provided line bounds using core-owned min/max traversal.
 #[doc(hidden)]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_text_layout_bbox_with_callbacks<C: ImageFontTextBoundsCallbacks>(
     callbacks: &mut C,
 ) -> Result<[C::Value; 4], C::Error> {
@@ -177,6 +187,7 @@ pub fn imagefont_text_layout_bbox_with_callbacks<C: ImageFontTextBoundsCallbacks
 
 /// Split text into positioned lines using the Rust-owned layout strategy.
 #[doc(hidden)]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_text_split_with_callbacks<C: ImageFontTextPositionCallbacks>(
     callbacks: &mut C,
 ) -> Result<Vec<C::Line>, C::Error> {
@@ -185,7 +196,7 @@ pub fn imagefont_text_split_with_callbacks<C: ImageFontTextPositionCallbacks>(
 
 /// Measure a single ImageText.Text line with its mode-specific font mask mode.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 // TODO(pillow-rs#3ptb): verify long advances and RGBA color-font mode receipts.
 pub fn imagefont_text_length(
     font: &FreeTypeFont,
@@ -210,6 +221,7 @@ pub fn imagefont_text_length(
 /// Wrap Unicode or byte ImageText text in the Rust core.
 #[doc(hidden)]
 #[allow(clippy::too_many_arguments)]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_text_wrap(
     font: &FreeTypeFont,
     mode: Mode,
@@ -235,6 +247,7 @@ pub fn imagefont_text_wrap(
 /// Apply Pillow's FreeType font-size scaling strategy while wrapping text.
 #[doc(hidden)]
 #[allow(clippy::too_many_arguments)]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_text_wrap_scaled(
     font: &FreeTypeFont,
     mode: Mode,
@@ -260,11 +273,13 @@ pub fn imagefont_text_wrap_scaled(
 }
 
 /// Load a TrueType/OpenType face from bytes at the requested Pillow point size.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_from_bytes(data: Vec<u8>, size: f32) -> Result<FreeTypeFont, PilError> {
     FreeTypeFont::from_bytes(data, size)
 }
 
 /// Load a TrueType/OpenType face from bytes with Pillow constructor options.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_from_bytes_with_options(
     data: Vec<u8>,
     size: f32,
@@ -274,6 +289,7 @@ pub fn imagefont_from_bytes_with_options(
 }
 
 /// Load a TrueType/OpenType face from a host-marshaled source.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_from_source(
     source: ImageFontSourceInput,
     size: f32,
@@ -283,52 +299,61 @@ pub fn imagefont_from_source(
 }
 
 /// Loads the same embedded default font subset as Pillow.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_load_default(size: f32) -> Result<FreeTypeFont, PilError> {
     FreeTypeFont::load_default(size)
 }
 
 /// Return the requested Pillow point size for this FreeType font.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_size(font: &FreeTypeFont) -> f32 {
     font.font_size()
 }
 
 /// Return the non-negative text mask extent for Pillow-style text layout.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_text_bbox(font: &FreeTypeFont, text: &str) -> Result<(u32, u32), PilError> {
     font.text_bbox(text)
 }
 
 /// Return the non-negative text mask extent for Pillow byte text.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_text_bbox_bytes(font: &FreeTypeFont, text: &[u8]) -> Result<(u32, u32), PilError> {
     font.text_bbox_bytes(text)
 }
 
 /// Return Pillow's public `(family, style)` font name tuple.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getname(font: &FreeTypeFont) -> (Option<&str>, Option<&str>) {
     font.getname()
 }
 
 /// Return Pillow's raw public name tuple, preserving missing face names.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getname_optional(font: &FreeTypeFont) -> (Option<&str>, Option<&str>) {
     font.getname_optional()
 }
 
 /// Return Pillow's public ascent/descent metrics.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getmetrics(font: &FreeTypeFont) -> (u32, u32) {
     font.getmetrics()
 }
 
 /// Return Pillow's public text length in pixels.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getlength(font: &FreeTypeFont, text: &str) -> Result<f64, PilError> {
     font.getlength(text)
 }
 
 /// Return Pillow native `_imagingft.Font.getlength()` 26.6 advance.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_native_getlength_26dot6(font: &FreeTypeFont, text: &str) -> Result<i32, PilError> {
     font.native_getlength_26dot6(text)
 }
 
 /// Return native `_imagingft.Font.getlength()` for host-classified text input.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_native_getlength_26dot6_input(
     font: &FreeTypeFont,
     text: ImageFontTextInput,
@@ -337,6 +362,7 @@ pub fn imagefont_native_getlength_26dot6_input(
 }
 
 /// Return Pillow native `_imagingft.Font.getsize()` size and offset tuple.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_native_getsize(
     font: &FreeTypeFont,
     text: &str,
@@ -345,6 +371,7 @@ pub fn imagefont_native_getsize(
 }
 
 /// Return native `_imagingft.Font.getsize()` for host-classified text input.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_native_getsize_input(
     font: &FreeTypeFont,
     text: ImageFontTextInput,
@@ -353,6 +380,7 @@ pub fn imagefont_native_getsize_input(
 }
 
 /// Return Pillow native `_imagingft.Font.render()` mask and offset.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_native_render(
     font: &FreeTypeFont,
     text: &str,
@@ -362,6 +390,7 @@ pub fn imagefont_native_render(
 }
 
 /// Return Pillow native render output for host-classified text input.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_native_render_input(
     font: &FreeTypeFont,
     text: ImageFontTextInput,
@@ -371,6 +400,7 @@ pub fn imagefont_native_render_input(
 }
 
 /// Return Pillow native `_imagingft.Font` public face attributes.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_native_face_attrs(
     font: &FreeTypeFont,
 ) -> (Option<&str>, Option<&str>, u32, u32, u32, u32, u32, i64) {
@@ -378,28 +408,31 @@ pub fn imagefont_native_face_attrs(
 }
 
 /// Return the active font face capabilities reported by fontdone.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_native_face_info(font: &FreeTypeFont) -> ImageFontFaceInfo<'_> {
     font.native_face_info()
 }
 
 /// Return the active font-driver format reported by fontdone.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_font_format(font: &FreeTypeFont) -> &'static str {
     font.font_format()
 }
 
 /// Return whether the active font face has scalable outlines.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_is_scalable(font: &FreeTypeFont) -> bool {
     font.is_scalable()
 }
 
 /// Return Pillow's public text length for byte text.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getlength_bytes(font: &FreeTypeFont, text: &[u8]) -> Result<f64, PilError> {
     font.getlength_bytes(text)
 }
 
 /// Return Pillow's public text length with optional layout arguments.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getlength_with_options(
     font: &FreeTypeFont,
     text: &str,
@@ -409,7 +442,7 @@ pub fn imagefont_getlength_with_options(
 }
 
 /// Return Pillow's public text length for byte text with optional layout arguments.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getlength_bytes_with_options(
     font: &FreeTypeFont,
     text: &[u8],
@@ -419,16 +452,19 @@ pub fn imagefont_getlength_bytes_with_options(
 }
 
 /// Return whether the font exposes variation axes.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_has_variations(font: &FreeTypeFont) -> bool {
     font.has_variations()
 }
 
 /// Create a Pillow-compatible variant font.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_variant(font: &FreeTypeFont, size: Option<f32>) -> Result<FreeTypeFont, PilError> {
     font.font_variant(size)
 }
 
 /// Create a Pillow-compatible variant font with public override arguments.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_variant_with_options(
     font: &FreeTypeFont,
     options: &ImageFontVariantOptions,
@@ -437,6 +473,7 @@ pub fn imagefont_variant_with_options(
 }
 
 /// Return Pillow's public variation-axis records.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_get_variation_axes(
     font: &FreeTypeFont,
 ) -> Result<Vec<ImageFontVariationAxis>, PilError> {
@@ -444,11 +481,13 @@ pub fn imagefont_get_variation_axes(
 }
 
 /// Return Pillow's public named-variation style names.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_get_variation_names(font: &FreeTypeFont) -> Result<Vec<Vec<u8>>, PilError> {
     font.get_variation_names()
 }
 
 /// Set a named variation instance by Pillow-style name bytes.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_set_variation_by_name(
     font: &mut FreeTypeFont,
     name: &[u8],
@@ -457,6 +496,7 @@ pub fn imagefont_set_variation_by_name(
 }
 
 /// Set a named variation instance after applying Pillow's host input rules.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_set_variation_by_name_input(
     font: &mut FreeTypeFont,
     name: ImageFontVariationNameInput,
@@ -465,6 +505,7 @@ pub fn imagefont_set_variation_by_name_input(
 }
 
 /// Set variation design coordinates from Pillow-style user coordinates.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_set_variation_by_axes(
     font: &mut FreeTypeFont,
     axes: &[f32],
@@ -473,6 +514,7 @@ pub fn imagefont_set_variation_by_axes(
 }
 
 /// Validate and set variation axes using Pillow's list-only public contract.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_set_variation_by_axes_input(
     font: &mut FreeTypeFont,
     input: ImageFontVariationAxesInput,
@@ -486,6 +528,7 @@ pub fn imagefont_set_variation_by_axes_input(
 }
 
 /// Return Pillow native `_imagingft.Font.getvaraxes()` records.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_native_getvaraxes(
     font: &FreeTypeFont,
 ) -> Result<Vec<ImageFontVariationAxis>, PilError> {
@@ -493,11 +536,13 @@ pub fn imagefont_native_getvaraxes(
 }
 
 /// Return Pillow native `_imagingft.Font.getvarnames()` records.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_native_getvarnames(font: &FreeTypeFont) -> Result<Vec<Vec<u8>>, PilError> {
     font.native_getvarnames()
 }
 
 /// Set Pillow native `_imagingft.Font` named instance index.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_native_setvarname(
     font: &mut FreeTypeFont,
     instance_index: i64,
@@ -506,11 +551,13 @@ pub fn imagefont_native_setvarname(
 }
 
 /// Set Pillow native `_imagingft.Font` variation coordinates.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_native_setvaraxes(font: &mut FreeTypeFont, axes: &[f32]) -> Result<(), PilError> {
     font.native_setvaraxes(axes)
 }
 
 /// Return Pillow's public text bounding box.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getbbox(
     font: &FreeTypeFont,
     text: &str,
@@ -519,6 +566,7 @@ pub fn imagefont_getbbox(
 }
 
 /// Return Pillow's public text bounding box for byte text.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getbbox_bytes(
     font: &FreeTypeFont,
     text: &[u8],
@@ -528,6 +576,7 @@ pub fn imagefont_getbbox_bytes(
 
 /// Return Pillow's public binary-mode text bounding box.
 #[cfg(feature = "test-api")]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getbbox_binary(
     font: &FreeTypeFont,
     text: &str,
@@ -537,6 +586,7 @@ pub fn imagefont_getbbox_binary(
 
 /// Return Pillow's public binary-mode text bounding box for byte text.
 #[cfg(feature = "test-api")]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getbbox_binary_bytes(
     font: &FreeTypeFont,
     text: &[u8],
@@ -545,6 +595,7 @@ pub fn imagefont_getbbox_binary_bytes(
 }
 
 /// Return Pillow's public text bounding box with optional layout arguments.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getbbox_with_options(
     font: &FreeTypeFont,
     text: &str,
@@ -554,6 +605,7 @@ pub fn imagefont_getbbox_with_options(
 }
 
 /// Return a text bounding box using Pillow's optional draw-font rules.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getbbox_with_optional_font(
     font: Option<&FreeTypeFont>,
     size: Option<f32>,
@@ -564,6 +616,7 @@ pub fn imagefont_getbbox_with_optional_font(
 }
 
 /// Return an offset text bounding box using Pillow's optional draw-font rules.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_textbbox_at_with_optional_font(
     font: Option<&FreeTypeFont>,
     size: Option<f32>,
@@ -581,6 +634,7 @@ pub fn imagefont_textbbox_at_with_optional_font(
 }
 
 /// Return an offset text bounding box using host-classified text input.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_textbbox_at_with_optional_font_input(
     font: Option<&FreeTypeFont>,
     size: Option<f32>,
@@ -600,7 +654,7 @@ pub fn imagefont_textbbox_at_with_optional_font_input(
 }
 
 /// Return text length using Pillow's optional draw-font rules.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getlength_with_optional_font(
     font: Option<&FreeTypeFont>,
     size: Option<f32>,
@@ -613,7 +667,7 @@ pub fn imagefont_getlength_with_optional_font(
 }
 
 /// Return text length using optional-font rules and host-classified text input.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getlength_with_optional_font_input(
     font: Option<&FreeTypeFont>,
     size: Option<f32>,
@@ -626,6 +680,7 @@ pub fn imagefont_getlength_with_optional_font_input(
 }
 
 /// Return Pillow's public multiline text bounding box.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_multiline_textbbox(
     font: &FreeTypeFont,
     xy: (i32, i32),
@@ -638,6 +693,7 @@ pub fn imagefont_multiline_textbbox(
 }
 
 /// Return a multiline text bounding box using Pillow's optional draw-font rules.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_multiline_textbbox_with_optional_font(
     font: Option<&FreeTypeFont>,
     size: Option<f32>,
@@ -653,6 +709,7 @@ pub fn imagefont_multiline_textbbox_with_optional_font(
 }
 
 /// Return a multiline text bounding box using host-classified text input.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_multiline_textbbox_with_optional_font_input(
     font: Option<&FreeTypeFont>,
     size: Option<f32>,
@@ -668,6 +725,7 @@ pub fn imagefont_multiline_textbbox_with_optional_font_input(
 }
 
 /// Return Pillow's public text bounding box for byte text with optional layout arguments.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getbbox_bytes_with_options(
     font: &FreeTypeFont,
     text: &[u8],
@@ -677,6 +735,7 @@ pub fn imagefont_getbbox_bytes_with_options(
 }
 
 /// Return Pillow's public text bounding box for host-classified text input.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getbbox_input_with_options(
     font: &FreeTypeFont,
     text: ImageFontTextInput,
@@ -686,11 +745,13 @@ pub fn imagefont_getbbox_input_with_options(
 }
 
 /// Return the Pillow-compatible grayscale text mask.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getmask(font: &FreeTypeFont, text: &str) -> Result<(u32, u32, Vec<u8>), PilError> {
     font.getmask(text)
 }
 
 /// Return the Pillow-compatible grayscale text mask for byte text.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getmask_bytes(
     font: &FreeTypeFont,
     text: &[u8],
@@ -699,11 +760,13 @@ pub fn imagefont_getmask_bytes(
 }
 
 /// Render a Pillow-compatible mask with offset.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getmask2(font: &FreeTypeFont, text: &str) -> Result<FontMaskAndOffset, PilError> {
     font.getmask2(text)
 }
 
 /// Render a Pillow-compatible mask with offset for byte text.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getmask2_bytes(
     font: &FreeTypeFont,
     text: &[u8],
@@ -712,6 +775,7 @@ pub fn imagefont_getmask2_bytes(
 }
 
 /// Return the Pillow-compatible grayscale text mask with optional render arguments.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getmask_with_options(
     font: &FreeTypeFont,
     text: &str,
@@ -721,6 +785,7 @@ pub fn imagefont_getmask_with_options(
 }
 
 /// Return the Pillow-compatible grayscale text mask for byte text with optional render arguments.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getmask_bytes_with_options(
     font: &FreeTypeFont,
     text: &[u8],
@@ -730,6 +795,7 @@ pub fn imagefont_getmask_bytes_with_options(
 }
 
 /// Return the Pillow-compatible grayscale text mask for host-classified text.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getmask_input_with_options(
     font: &FreeTypeFont,
     text: ImageFontTextInput,
@@ -739,6 +805,7 @@ pub fn imagefont_getmask_input_with_options(
 }
 
 /// Render a Pillow-compatible mask with a fractional raster start.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getmask2_with_start(
     font: &FreeTypeFont,
     text: &str,
@@ -748,6 +815,7 @@ pub fn imagefont_getmask2_with_start(
 }
 
 /// Render a Pillow-compatible byte-text mask with a fractional raster start.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getmask2_bytes_with_start(
     font: &FreeTypeFont,
     text: &[u8],
@@ -757,6 +825,7 @@ pub fn imagefont_getmask2_bytes_with_start(
 }
 
 /// Render a Pillow-compatible mask with optional render arguments.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getmask2_with_options(
     font: &FreeTypeFont,
     text: &str,
@@ -766,6 +835,7 @@ pub fn imagefont_getmask2_with_options(
 }
 
 /// Render a Pillow-compatible byte-text mask with optional render arguments.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getmask2_bytes_with_options(
     font: &FreeTypeFont,
     text: &[u8],
@@ -775,6 +845,7 @@ pub fn imagefont_getmask2_bytes_with_options(
 }
 
 /// Render a Pillow-compatible mask with offset for host-classified text.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_getmask2_input_with_options(
     font: &FreeTypeFont,
     text: ImageFontTextInput,
@@ -784,7 +855,7 @@ pub fn imagefont_getmask2_input_with_options(
 }
 
 /// Return text length for host-classified text input with optional layout.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 // TODO(pillow-rs#3ptb): verify long advances and mode-specific font flags.
 pub fn imagefont_getlength_input_with_options(
     font: &FreeTypeFont,
@@ -795,6 +866,7 @@ pub fn imagefont_getlength_input_with_options(
 }
 
 /// Render a font mask and apply Pillow's optional transpose operation.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_get_transposed_mask(
     font: &FreeTypeFont,
     text: &str,
@@ -804,6 +876,7 @@ pub fn imagefont_get_transposed_mask(
 }
 
 /// Return a transposed mask for host-classified text input.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_get_transposed_mask_input(
     font: &FreeTypeFont,
     text: ImageFontTextInput,
@@ -814,6 +887,7 @@ pub fn imagefont_get_transposed_mask_input(
 
 /// Return Pillow-compatible binary-mode RGBA text rendering.
 #[cfg(feature = "test-api")]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn imagefont_render_text_binary(
     font: &FreeTypeFont,
     text: &str,

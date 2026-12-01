@@ -9,7 +9,7 @@ use super::input::{
     ConvertTransparencyPreflight, ConvertTransparencyValue, ConvertWarning,
 };
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn transparency_value_from_info(value: ImageInfoValue) -> ConvertTransparencyValue {
     match value {
         ImageInfoValue::Integer(value) => {
@@ -44,7 +44,7 @@ pub(super) fn transparency_value_from_info(value: ImageInfoValue) -> ConvertTran
 
 impl Image {
     /// Preflights native transparency retained in core metadata for Rust callers.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_convert_transparency_from_metadata(
         &self,
@@ -57,7 +57,7 @@ impl Image {
     }
 
     /// Resolves wrapper transparency into a typed Convert preflight before execution.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn prepare_convert_transparency(
         &self,
         target_mode: Mode,
@@ -131,7 +131,7 @@ impl Image {
     }
 
     /// Converts a scalar Pillow pixel key into the RGB value used by Convert.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn rgb_from_scalar_transparency(
         &self,
         source_mode: Mode,
@@ -159,7 +159,7 @@ impl Image {
 
     /// Resolves a native palette tuple through the source P palette and maps
     /// the selected entry to the RGB key used by Convert.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn rgb_from_palette_tuple(
         &self,
         values: &[PaletteColorComponent],
@@ -192,7 +192,7 @@ impl Image {
 
     /// Selects a source palette index, using image pixels only when the palette
     /// has no appendable slot.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn allocate_source_palette_index(
         &self,
         palette: &[u8],
@@ -215,7 +215,7 @@ impl Image {
 
 impl Image {
     /// Finishes the output-side transparency transition after the selected Convert strategy.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(super) fn finish_convert_transparency(
         &self,
         mut image: Image,
@@ -324,7 +324,7 @@ impl Image {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn is_convert_transparent_alpha_route(source: Mode, target: Mode) -> bool {
     crate::compute::pool_cpu::ops::color::ops::CONVERT_TRANSPARENT_SUPPORT
         .scope_for_target(source, target)
@@ -332,7 +332,7 @@ pub(super) fn is_convert_transparent_alpha_route(source: Mode, target: Mode) -> 
 }
 
 /// Selects the host value parser from the same staged source/target routes.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn convert_transparency_input_kind(
     source: Mode,
     target: Mode,
@@ -353,7 +353,7 @@ pub(super) fn convert_transparency_input_kind(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn transparent_alpha_preflight(
     value: ConvertTransparencyValue,
 ) -> Result<ConvertTransparencyPreflight, PilError> {
@@ -392,7 +392,7 @@ fn transparent_alpha_preflight(
     Ok(ConvertTransparencyPreflight::TransparentAlpha { key })
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn tuple_transparency_key(values: &[PaletteColorComponent]) -> Result<[i32; 3], PilError> {
     if values.len() != 3 {
         return Err(PilError::TypeError(
@@ -406,7 +406,7 @@ fn tuple_transparency_key(values: &[PaletteColorComponent]) -> Result<[i32; 3], 
     ])
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn bytes_transparency_key(values: &[u8]) -> Result<[i32; 3], PilError> {
     if values.len() != 3 {
         return Err(PilError::TypeError(
@@ -420,12 +420,12 @@ fn bytes_transparency_key(values: &[u8]) -> Result<[i32; 3], PilError> {
     ])
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgb_transparency_key([red, green, blue]: [i32; 3]) -> ImagingCoreTransparencyKey {
     ImagingCoreTransparencyKey::Rgb(red, green, blue)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn is_palette_alpha_route(source: Mode, target: Mode) -> bool {
     source == Mode::ImagePalette8
         && matches!(
@@ -434,7 +434,7 @@ fn is_palette_alpha_route(source: Mode, target: Mode) -> bool {
         )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn palette_alpha_preflight(
     value: ConvertTransparencyValue,
 ) -> Result<ConvertTransparencyPreflight, PilError> {
@@ -465,7 +465,7 @@ fn palette_alpha_preflight(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn is_transparency_color_route(source: Mode, target: Mode) -> bool {
     matches!(
         source,
@@ -476,7 +476,7 @@ fn is_transparency_color_route(source: Mode, target: Mode) -> bool {
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgb_key(
     rgb: [u8; 3],
     background_index: Option<u32>,
@@ -490,7 +490,7 @@ fn rgb_key(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn convert_output(
     image: Image,
     transparency_info: ConvertTransparencyInfoDelta,
@@ -503,7 +503,7 @@ fn convert_output(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn transparency_type_error(mode: Mode) -> PilError {
     match mode {
         Mode::ImageRgb8 => PilError::TypeError("color must be int or tuple".into()),
@@ -511,7 +511,7 @@ fn transparency_type_error(mode: Mode) -> PilError {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn component_to_c_long_long(value: &PaletteColorComponent) -> Result<i64, PilError> {
     match value {
         PaletteColorComponent::Integer(value) => Ok(*value),
@@ -524,18 +524,18 @@ fn component_to_c_long_long(value: &PaletteColorComponent) -> Result<i64, PilErr
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn clip_byte(value: i64) -> u8 {
     value.clamp(0, i64::from(u8::MAX)) as u8
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn packed_rgb(value: i64) -> [u8; 3] {
     let value = value as u64;
     [value as u8, (value >> 8) as u8, (value >> 16) as u8]
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn gray_tuple_pixel(values: &[PaletteColorComponent]) -> Result<[u8; 3], PilError> {
     if values.len() != 1 {
         return Err(PilError::TypeError(
@@ -546,7 +546,7 @@ fn gray_tuple_pixel(values: &[PaletteColorComponent]) -> Result<[u8; 3], PilErro
     Ok([value; 3])
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn rgb_tuple_pixel(values: &[PaletteColorComponent]) -> Result<[u8; 3], PilError> {
     if values.len() == 1 {
         return component_to_c_long_long(&values[0]).map(packed_rgb);
@@ -565,14 +565,15 @@ fn rgb_tuple_pixel(values: &[PaletteColorComponent]) -> Result<[u8; 3], PilError
     Ok([red, green, blue])
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn component_to_c_int(value: &PaletteColorComponent) -> Result<i32, PilError> {
     let value = component_to_c_long_long(value)?;
     i32::try_from(value)
         .map_err(|_| PilError::OverflowError("Python int too large to convert to C int".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): Reconcile CMYK palette tuple key behavior before any source-palette allocation or stride update.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn normalize_palette_color(
     values: &[PaletteColorComponent],
     layout: PaletteLayout,
@@ -591,7 +592,7 @@ fn normalize_palette_color(
     Ok(color)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn palette_in_layout(rgb: &[u8], alpha: &[u8], data: &PaletteData) -> Vec<u8> {
     match data {
         PaletteData::Rgb => rgb.to_vec(),
@@ -610,7 +611,7 @@ fn palette_in_layout(rgb: &[u8], alpha: &[u8], data: &PaletteData) -> Vec<u8> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn palette_color_index(
     palette: &[u8],
     layout: PaletteLayout,
@@ -630,7 +631,7 @@ fn palette_color_index(
         })
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn component_equals_byte(component: &PaletteColorComponent, value: u8) -> bool {
     match component {
         PaletteColorComponent::Integer(component) => *component == i64::from(value),
@@ -642,7 +643,7 @@ fn component_equals_byte(component: &PaletteColorComponent, value: u8) -> bool {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn palette_color_bytes(color: &[PaletteColorComponent]) -> Result<Vec<u8>, PilError> {
     color
         .iter()
@@ -670,7 +671,7 @@ enum PaletteLayout {
 }
 
 impl PaletteLayout {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn from_data(data: &PaletteData) -> Self {
         match data {
             PaletteData::Rgb => Self::Rgb,
@@ -688,7 +689,7 @@ impl PaletteLayout {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn map_palette_transparency_error(error: PilError) -> PilError {
     match error {
         PilError::ValueError(_) => {
@@ -698,7 +699,7 @@ fn map_palette_transparency_error(error: PilError) -> PilError {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn update_palette_bytes(
     mut palette: Vec<u8>,
     layout: PaletteLayout,
@@ -716,7 +717,7 @@ fn update_palette_bytes(
     palette
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn pad_palette_for_reserved_slots(palette: &mut Vec<u8>, layout: PaletteLayout, reserved: &[u32]) {
     let channels = layout.channels();
     let mut entries = palette.len() / channels;
@@ -726,7 +727,7 @@ fn pad_palette_for_reserved_slots(palette: &mut Vec<u8>, layout: PaletteLayout, 
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn palette_rgb_at(palette: &[u8], layout: PaletteLayout, index: usize) -> [u8; 3] {
     let base = index.saturating_mul(layout.channels());
     let color = [
@@ -746,7 +747,7 @@ fn palette_rgb_at(palette: &[u8], layout: PaletteLayout, index: usize) -> [u8; 3
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn palette_index(value: &PaletteColorComponent) -> Option<u32> {
     match value {
         PaletteColorComponent::Integer(value) => u32::try_from(*value).ok(),
@@ -772,7 +773,7 @@ fn palette_index(value: &PaletteColorComponent) -> Option<u32> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn palette_reserved_indices(
     background_index: Option<u32>,
     transparency_index: Option<u32>,
@@ -783,7 +784,7 @@ fn palette_reserved_indices(
         .collect()
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn palette_histogram(samples: Vec<u8>) -> Vec<u64> {
     let mut histogram = vec![0_u64; 256];
     for sample in samples {
@@ -792,7 +793,7 @@ fn palette_histogram(samples: Vec<u8>) -> Vec<u64> {
     histogram
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn put_palette_transparency_color(
     image: &mut Image,
     rgb: [u8; 3],

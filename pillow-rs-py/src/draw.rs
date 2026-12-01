@@ -16,6 +16,7 @@ use input::{
     draw_circle_center_input_from_python, draw_points_input_from_python,
 };
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn draw_line_with_input(
     draw: &mut pillow_rs::Draw,
     xy: &Bound<'_, PyAny>,
@@ -45,20 +46,24 @@ pub struct PyOutline {
 #[pymethods]
 impl PyOutline {
     #[new]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn new() -> Self {
         Self { points: Vec::new() }
     }
 
     #[pyo3(name = "move")]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn move_to(&mut self, x: i32, y: i32) {
         self.points.clear();
         self.points.push((x, y));
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn line(&mut self, x: i32, y: i32) {
         self.points.push((x, y));
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn curve(&mut self, x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64) -> PyResult<()> {
         let (x0, y0) = self.points.last().copied().ok_or_else(|| {
             pyo3::exceptions::PyValueError::new_err("outline has no current point")
@@ -70,6 +75,7 @@ impl PyOutline {
         Ok(())
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn close(&mut self) {
         if self.points.len() > 2 && self.points.first() != self.points.last() {
             self.points.push(self.points[0]);
@@ -90,10 +96,12 @@ struct PyLineCurveJointPlan {
 
 #[pymethods]
 impl PyLineCurveJointPlan {
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn _angles(&self) -> (f64, f64) {
         self.plan.angles()
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn _gap_angle(&self, first: bool) -> f64 {
         self.plan.gap_angle(first)
     }
@@ -103,7 +111,7 @@ impl PyLineCurveJointPlan {
 impl PyDraw {
     #[staticmethod]
     #[pyo3(signature = (pixel, x, y, value, border=None, thresh=0, native_image=None, execution_context=None))]
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn _floodfill(
         py: Python<'_>,
         pixel: &Bound<'_, PyAny>,
@@ -131,7 +139,7 @@ impl PyDraw {
 
     #[new]
     #[pyo3(signature = (image, mode=None, execution_context=None))]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn new(
         image: &Bound<'_, PyImage>,
         mode: Option<&Bound<'_, PyAny>>,
@@ -172,10 +180,12 @@ impl PyDraw {
         })
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn _set_palette(&mut self, data: Vec<u8>, mode: &str) -> PyResult<()> {
         self.draw.set_palette_data(&data, mode).map_err(map_error)
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn _validate_embedded_color(&self) -> PyResult<()> {
         self.draw
             .validate_text_options(&pillow_rs::ImageFontTextOptions {
@@ -185,7 +195,7 @@ impl PyDraw {
             .map_err(map_error)
     }
 
-    // VERIFY: source=reviewed@2026-11-27; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[pyo3(signature = (xy, fill=None, width=1, joint=None))]
     fn line(
         &mut self,
@@ -201,6 +211,7 @@ impl PyDraw {
             .map(|_| ())
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn _line_base(
         &mut self,
         xy: &Bound<'_, PyAny>,
@@ -211,6 +222,7 @@ impl PyDraw {
         draw_line_with_input(&mut self.draw, xy, color, width, None).map(|_| ())
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn _line_curve_joint_plan(
         &self,
         py: Python<'_>,
@@ -227,6 +239,7 @@ impl PyDraw {
     }
 
     #[pyo3(signature = (xy, fill=None, outline=None, width=1))]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn rectangle(
         &mut self,
         xy: &Bound<'_, PyAny>,
@@ -260,6 +273,7 @@ impl PyDraw {
     }
 
     #[pyo3(signature = (xy, fill=None, outline=None, width=1))]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn ellipse(
         &mut self,
         xy: &Bound<'_, PyAny>,
@@ -292,7 +306,7 @@ impl PyDraw {
             .map_err(map_error)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn bitmap(
         &mut self,
         xy: &Bound<'_, PyAny>,
@@ -318,18 +332,21 @@ impl PyDraw {
         result.map_err(map_error)
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn text_ink(&mut self, fill: Option<&Bound<'_, PyAny>>) -> PyResult<i64> {
         self.draw
             .text_ink_with_input(draw_color_input_from_python(fill)?)
             .map_err(map_error)
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn draw_ink(&mut self, fill: &Bound<'_, PyAny>) -> PyResult<i32> {
         self.draw
             .draw_ink_with_input(draw_color_input_from_python(Some(fill))?)
             .map_err(map_error)
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn text_fill_from_ink(&self, py: Python<'_>, ink: i32) -> PyResult<Py<PyAny>> {
         match self
             .draw
@@ -345,7 +362,7 @@ impl PyDraw {
     #[allow(clippy::too_many_arguments)]
     // TODO(pillow-rs#3ptb): verify route-policy errors relative to the ordered
     // Python direct-route callbacks; this binding captures context first.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn draw_text_lines(
         slf: Py<Self>,
         py: Python<'_>,
@@ -409,7 +426,7 @@ impl PyDraw {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn text_color_mask(
         &mut self,
         xy: (i32, i32),
@@ -419,7 +436,7 @@ impl PyDraw {
         text_color_mask_impl(&mut self.draw, xy, color, coverage)
     }
 
-    // VERIFY: source=reviewed@2026-11-12; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pass@regular-polygon-standard-default-neon/pil-imagedraw-imagedraw.regular-polygon.standard
+    // VERIFY: source=reviewed@2026-12-01; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pass@regular-polygon-standard-default-neon/pil-imagedraw-imagedraw.regular-polygon.standard
     #[pyo3(signature = (bounding_circle, n_sides, rotation))]
     fn regular_polygon_vertices(
         &self,
@@ -438,7 +455,7 @@ impl PyDraw {
             .map_err(map_error)
     }
 
-    // VERIFY: source=reviewed@2026-11-12; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pass@regular-polygon-standard-default-neon/pil-imagedraw-imagedraw.regular-polygon.standard
+    // VERIFY: source=reviewed@2026-12-01; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pass@regular-polygon-standard-default-neon/pil-imagedraw-imagedraw.regular-polygon.standard
     fn polygon(
         &mut self,
         xy: &Bound<'_, PyAny>,
@@ -466,7 +483,7 @@ impl PyDraw {
             .map_err(map_error)
     }
 
-    // VERIFY: source=reviewed@2026-11-12; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pending
     #[pyo3(name = "_prepare_polygon_mask_input")]
     fn prepare_polygon_mask_input(&self, xy: &Bound<'_, PyAny>) -> PyResult<()> {
         self.draw
@@ -474,7 +491,7 @@ impl PyDraw {
             .map_err(map_error)
     }
 
-    // VERIFY: source=reviewed@2026-11-12; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pending
     #[pyo3(name = "_polygon_outline")]
     fn polygon_outline(
         &mut self,
@@ -489,6 +506,7 @@ impl PyDraw {
             .map_err(map_error)
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn point(&mut self, xy: &Bound<'_, PyAny>, fill: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
         let color = self.color(fill)?;
         self.draw
@@ -496,6 +514,7 @@ impl PyDraw {
             .map_err(map_error)
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn shape(
         &mut self,
         shape: &Bound<'_, PyAny>,
@@ -520,6 +539,7 @@ impl PyDraw {
     }
 
     #[pyo3(signature = (xy, start, end, fill=None, width=1))]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn arc(
         &mut self,
         xy: &Bound<'_, PyAny>,
@@ -546,6 +566,7 @@ impl PyDraw {
     }
 
     #[pyo3(signature = (xy, start, end, fill=None, outline=None, width=1))]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn chord(
         &mut self,
         xy: &Bound<'_, PyAny>,
@@ -575,6 +596,7 @@ impl PyDraw {
     }
 
     #[pyo3(signature = (xy, start, end, fill=None, outline=None, width=1))]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn pieslice(
         &mut self,
         xy: &Bound<'_, PyAny>,
@@ -604,6 +626,7 @@ impl PyDraw {
     }
 
     #[pyo3(signature = (xy, radius, fill=None, outline=None, width=1))]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn circle(
         &mut self,
         xy: &Bound<'_, PyAny>,
@@ -629,6 +652,7 @@ impl PyDraw {
     /// Returns (left, top, right, bottom).
     #[pyo3(signature = (xy, text, font=None, direction=None, features=None, language=None, stroke_width=0.0, anchor=None, embedded_color=false, font_size=None))]
     #[allow(clippy::too_many_arguments)] // Mirrors the public Pillow ImageDraw API.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn textbbox(
         &mut self,
         xy: &Bound<'_, PyAny>,
@@ -693,6 +717,7 @@ impl PyDraw {
     /// Compute bounding box for multiline text. Matches PIL's exact algorithm.
     #[pyo3(signature = (xy, text, font=None, spacing=4, align="left", direction=None, features=None, language=None, stroke_width=0.0, anchor=None, embedded_color=false, font_size=None))]
     #[allow(clippy::too_many_arguments)] // Mirrors the public Pillow ImageDraw API.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn multiline_textbbox(
         &mut self,
         xy: &Bound<'_, PyAny>,
@@ -759,6 +784,7 @@ impl PyDraw {
     }
 
     #[getter]
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn image(&self) -> PyResult<PyImage> {
         // Return a copy of the current image state
         Ok(PyImage {
@@ -767,6 +793,7 @@ impl PyDraw {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn text_color_mask_impl(
     draw: &mut pillow_rs::Draw,
     xy: (i32, i32),
@@ -781,7 +808,7 @@ pub(super) fn text_color_mask_impl(
         .map_err(map_error)
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn text_color_mask_impl_with_context(
     draw: &mut pillow_rs::Draw,
     xy: (i32, i32),
@@ -805,7 +832,7 @@ pub(super) fn text_color_mask_impl_with_context(
 }
 
 impl PyDraw {
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub(super) fn replace_execution_context_override(
         &mut self,
         context: Option<(Option<pillow_rs::Backend>, pillow_rs::ExecutionContext)>,
@@ -813,11 +840,13 @@ impl PyDraw {
         std::mem::replace(&mut self.execution_context_override, context)
     }
 
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn draw_get_image(&self) -> PyResult<pillow_rs::Image> {
         self.draw.image_clone().map_err(map_error)
     }
 
     /// Parse a draw color, using the image mode to determine byte representation.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn color(&mut self, val: Option<&Bound<'_, PyAny>>) -> PyResult<(u8, u8, u8, u8)> {
         let Some(val) = val else {
             return self
@@ -830,6 +859,7 @@ impl PyDraw {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn register_classes(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyLineCurveJointPlan>()?;
     m.add_class::<PyDraw>()?;

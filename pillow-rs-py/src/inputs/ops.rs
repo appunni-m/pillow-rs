@@ -1,3 +1,5 @@
+// TODO(pillow-rs#3ptb): freeze the host callback/fault order and routed
+// operation receipts for the public input-adapter paths reviewed below.
 use super::{
     Bound, Py, PyAny, PyDict, PyErr, PyInt, PyList, PyOverflowError, PyResult, PyString, PyTuple,
     PyTypeError, PyValueError, Python, c_int_from_python,
@@ -8,6 +10,7 @@ use pyo3::types::{
     PyTypeMethods,
 };
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn resample_input_from_python(
     value: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<Option<pillow_rs::ResampleInput>> {
@@ -26,6 +29,7 @@ pub(crate) fn resample_input_from_python(
     Ok(Some(pillow_rs::ResampleInput::Name(display)))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn resample_filter_code(filter: pillow_rs::ResampleFilter) -> i32 {
     match filter {
         pillow_rs::ResampleFilter::Nearest => 0,
@@ -39,6 +43,7 @@ pub(crate) fn resample_filter_code(filter: pillow_rs::ResampleFilter) -> i32 {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn rotate_resample_input_from_python(
     value: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<pillow_rs::RotateResampleInput> {
@@ -61,6 +66,7 @@ pub(crate) fn rotate_resample_input_from_python(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn nonnegative_output_size_items_from_python<'py>(
     value: &Bound<'py, PyAny>,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
@@ -81,6 +87,7 @@ pub(crate) fn nonnegative_output_size_items_from_python<'py>(
     Ok((width, height))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn rotate_fill_preflight_from_python(
     py: Python<'_>,
     value: Option<&Bound<'_, PyAny>>,
@@ -96,6 +103,7 @@ pub(crate) fn rotate_fill_preflight_from_python(
     Ok((fill.map(imageops_color_from_transform_fill), deferred))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn rotate_fill_from_python(
     value: Option<&Bound<'_, PyAny>>,
     mode: pillow_rs::Mode,
@@ -121,6 +129,7 @@ pub(crate) fn rotate_fill_from_python(
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn transform_fill_preflight_from_python(
     py: Python<'_>,
     value: Option<&Bound<'_, PyAny>>,
@@ -135,6 +144,7 @@ pub(crate) fn transform_fill_preflight_from_python(
     palette_image_new_fill_preflight_from_python(py, value, mode)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn palette_image_new_fill_preflight_from_python(
     py: Python<'_>,
     value: &Bound<'_, PyAny>,
@@ -169,6 +179,7 @@ fn palette_image_new_fill_preflight_from_python(
     palette_transform_fill_from_python(&color).map(|fill| (Some(fill), None))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn transform_fill_after_size_from_python(
     value: Option<&Bound<'_, PyAny>>,
     mode: pillow_rs::Mode,
@@ -189,6 +200,7 @@ pub(crate) fn transform_fill_after_size_from_python(
     transform_fill_from_python(Some(value), mode)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn imageops_color_from_transform_fill(fill: pillow_rs::TransformFill) -> pillow_rs::ImageOpsColor {
     match fill {
         pillow_rs::TransformFill::Scalar(value) => pillow_rs::ImageOpsColor::Scalar(value),
@@ -210,6 +222,7 @@ fn imageops_color_from_transform_fill(fill: pillow_rs::TransformFill) -> pillow_
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn imageops_native_f32_fill_from_python(
     value: &Bound<'_, PyAny>,
 ) -> PyResult<pillow_rs::ImageOpsColor> {
@@ -245,7 +258,7 @@ fn imageops_native_f32_fill_from_python(
 /// P-mode strings pass through ImageColor, then RGB(A) integer lists and tuples
 /// use the temporary palette callback path. Other values retain the
 /// destination-specific typed conversion.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn imageops_fill_from_python(
     py: Python<'_>,
     value: Option<&Bound<'_, PyAny>>,
@@ -329,6 +342,7 @@ pub(crate) fn imageops_fill_from_python(
     Ok(pillow_rs::ImageOpsColor::TupleComponents(components))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn imageops_palette_fill_from_python(
     py: Python<'_>,
     value: &Bound<'_, PyAny>,
@@ -356,6 +370,7 @@ fn imageops_palette_fill_from_python(
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn imageops_temporary_palette_fill_from_python(
     py: Python<'_>,
     value: &Bound<'_, PyAny>,
@@ -384,6 +399,7 @@ fn imageops_temporary_palette_fill_from_python(
     }))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn imageops_tuple_arity_is_valid(len: usize, mode: pillow_rs::Mode) -> bool {
     match mode.band_count() {
         1 => len == 1,
@@ -392,6 +408,7 @@ fn imageops_tuple_arity_is_valid(len: usize, mode: pillow_rs::Mode) -> bool {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn imageops_float_fill_from_python(value: &Bound<'_, PyAny>) -> PyResult<pillow_rs::ImageOpsColor> {
     let scalar = if let Ok(tuple) = value.cast::<PyTuple>() {
         if tuple.len() == 1 {
@@ -416,6 +433,7 @@ fn imageops_float_fill_from_python(value: &Bound<'_, PyAny>) -> PyResult<pillow_
 }
 
 /// Converts a Python integer without narrowing values outside `i64`.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn palette_integer_component_from_python(
     component: &Bound<'_, PyAny>,
 ) -> Option<pillow_rs::PaletteColorComponent> {
@@ -456,7 +474,7 @@ pub(crate) fn palette_integer_component_from_python(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn convert_mode_input_from_python(
     value: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<pillow_rs::ConvertModeInput> {
@@ -475,7 +493,7 @@ pub(crate) fn convert_mode_input_from_python(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn convert_palette_is_adaptive_from_python(
     py: Python<'_>,
     value: Option<&Bound<'_, PyAny>>,
@@ -490,7 +508,7 @@ pub(crate) fn convert_palette_is_adaptive_from_python(
     value.rich_compare(adaptive, CompareOp::Eq)?.is_truthy()
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn convert_matrix_from_python(value: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
     let length = value.len()?;
     if !matches!(length, 4 | 12) {
@@ -507,7 +525,7 @@ pub(crate) fn convert_matrix_from_python(value: &Bound<'_, PyAny>) -> PyResult<V
     Ok(coefficients)
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn convert_dither_input_from_python(
     value: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<pillow_rs::DitherInput> {
@@ -526,6 +544,7 @@ pub(crate) fn convert_dither_input_from_python(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn transform_data_from_python(
     value: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<Option<pillow_rs::TransformData>> {
@@ -552,10 +571,12 @@ pub(crate) fn transform_data_from_python(
     )))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn palette_transform_fill_type_error() -> PyErr {
     PyTypeError::new_err("color must be int or single-element tuple")
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn long_long_from_python(value: &Bound<'_, PyAny>) -> PyResult<i64> {
     value.extract::<i64>().map_err(|error| {
         if error.is_instance_of::<PyOverflowError>(value.py()) {
@@ -566,6 +587,7 @@ fn long_long_from_python(value: &Bound<'_, PyAny>) -> PyResult<i64> {
     })
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn palette_transform_sequence_from_python<'py>(
     values: impl IntoIterator<Item = Bound<'py, PyAny>>,
     len: usize,
@@ -629,6 +651,7 @@ pub(crate) fn palette_transform_sequence_from_python<'py>(
     Ok(pillow_rs::TransformFill::Components(components))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn palette_transform_fill_from_python(
     value: &Bound<'_, PyAny>,
 ) -> PyResult<pillow_rs::TransformFill> {
@@ -656,6 +679,7 @@ pub(crate) fn palette_transform_fill_from_python(
 }
 
 /// Preserves wide integer lanes for Image.new's temporary P RGB(A) palette.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn palette_transform_integer_color_from_python<'py>(
     values: impl IntoIterator<Item = Bound<'py, PyAny>>,
     len: usize,
@@ -675,6 +699,7 @@ fn palette_transform_integer_color_from_python<'py>(
     Some(pillow_rs::TransformFill::PaletteComponents(components))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn transform_fill_from_python(
     value: Option<&Bound<'_, PyAny>>,
     mode: pillow_rs::Mode,
@@ -694,6 +719,7 @@ pub(crate) fn transform_fill_from_python(
     transform_scalar_fill_from_python(value, mode, true).map(Some)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn transform_tuple_fill_from_python(
     tuple: &Bound<'_, PyTuple>,
     mode: pillow_rs::Mode,
@@ -724,6 +750,7 @@ fn transform_tuple_fill_from_python(
     Ok(pillow_rs::TransformFill::Components(components))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn transform_singleton_tuple_fill_from_python(
     value: &Bound<'_, PyAny>,
     mode: pillow_rs::Mode,
@@ -743,6 +770,7 @@ fn transform_singleton_tuple_fill_from_python(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn transform_tuple_arity_is_valid(len: usize, mode: pillow_rs::Mode) -> bool {
     match mode.band_count() {
         1 => false,
@@ -751,6 +779,7 @@ fn transform_tuple_arity_is_valid(len: usize, mode: pillow_rs::Mode) -> bool {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn transform_scalar_fill_from_python(
     value: &Bound<'_, PyAny>,
     mode: pillow_rs::Mode,
@@ -783,6 +812,7 @@ enum ReduceSequence {
     Items(Vec<i64>),
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn reduce_sequence_items(
     value: &Bound<'_, PyAny>,
     expected_length: usize,
@@ -818,6 +848,7 @@ fn reduce_sequence_items(
     Ok(ReduceSequence::Items(items))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn reduce_factor_from_python(
     value: &Bound<'_, PyAny>,
 ) -> PyResult<pillow_rs::ReduceFactor> {
@@ -832,6 +863,7 @@ pub(crate) fn reduce_factor_from_python(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn reduce_box_from_python(value: &Bound<'_, PyAny>) -> PyResult<pillow_rs::ReduceBox> {
     match reduce_sequence_items(value, 4, 2)? {
         ReduceSequence::WrongLength { length } => {
@@ -844,6 +876,7 @@ pub(crate) fn reduce_box_from_python(value: &Bound<'_, PyAny>) -> PyResult<pillo
     }
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn centering_from_python(value: &Bound<'_, PyAny>) -> pillow_rs::CenteringInput {
     if let Ok(value) = value.extract::<f64>() {
         return pillow_rs::CenteringInput::Scalar(value);

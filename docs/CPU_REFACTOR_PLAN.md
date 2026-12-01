@@ -10,7 +10,10 @@ parity, fault, fallback, and latency evidence remains open. ImageOps Equalize
 source review now covers its L/RGB/P mode routing, P-to-RGB transition, mask
 and palette contracts, histogram/LUT path, and Default/SSE2/NEON/Wasm
 execution. Its direct Rust overlong-backing contract remains an explicit TODO;
-output parity, receipts, and latency are pending. ImageOps mode-helper source
+output parity, receipts, and latency are pending. Shared Histogram source review
+now covers cutoff arithmetic, equalize count reduction, masked selection, and
+the portable vector LUT tails; the direct Rust overlong-backing TODO remains.
+ImageOps mode-helper source
 review now covers Colorize: Python and the public Rust entry admit exact L;
 Python builds its LUT through host callbacks, then composes public Convert and
 Point. The archived lower-level helper accepted non-L DynamicImage inputs by
@@ -39,9 +42,21 @@ Metadata and lazy mode planning are source-reviewed: encoded `Image::Bytes`
 uses its header Mode before decode, and pipeline identity planning uses
 operation declarations until a path requires materialization. CPU backend
 context recursion, histogram/LUT helpers, byte Resize, transpose strategy
-macros, and scalar Transform helpers have source passes. `use_backend()` after
+macros, and scalar Transform helpers have source passes. The scalar Transform
+review traced exact F32 affine and generic F32/I interpolation, fill and
+validity behavior, buffer shape checks, fixed-point affine selection, and the
+request contract guarding affine coefficient indexing. Its WASM and x86 `cfg`
+arithmetic branches remain a TODO for the explicit architecture-strategy
+crosswalk; parity receipts and latency are still pending. `use_backend()` after
 an injected architecture context clears that context during pipeline rebuild;
 verify this order and wrapper re-injection receipts in focused route parity.
+The PyO3 Draw binding has also been source-reviewed: it loads the image before
+parsing an explicit mode, adapts host inputs, and delegates drawing algorithms
+to core. Its nested text route captures the injected backend/context before
+host callbacks; callback-versus-route-policy error order remains a TODO. The
+public `PIL.ImageDraw.textbbox` path preserves float coordinates through
+`ImageText.Text.get_bbox` and the f64 layout API; integer coordinates on the
+separate internal `PyDraw.textbbox` helpers are not a public Pillow parity gap.
 GPU pending-graph behavior remains deferred to the GPU stage.
 Public Transform source review now covers typed method-data preflight, exact
 mode and filter selection, preallocated MESH destinations, per-record strategy
@@ -56,11 +71,24 @@ transforms, and hidden-lane extraction are now source-reviewed. The focused
 Rust-only `frombytes` expected-output slice passed 687/687 on CPU/Default with
 strict result validation. The full Pillow-comparison mode/rawmode output/fault
 matrix and function/file size proof remain pending.
-Remaining Analysis operations are still under source review. Filter's
+Remaining Analysis per-mode reducers and direct caller paths are still under
+source review. The 25-mode analysis family dispatcher is now source-reviewed
+for exact owner mappings, Histogram/Entropy/Stat child declarations,
+Split/GetChannel/GetData routes, and prepared GetProjection selection; reducer
+algorithms, public outputs/faults, terminal receipts, and size proof remain
+open. Filter's
 per-mode Default/vector ownership, architecture guards, blur/rank contracts,
 and direct/eager caller crosswalks are source-reviewed in the inventory;
-public outputs, faults, callback order, selection/fallback receipts, and
-performance remain pending. Brightness, GetExtrema, GetExtremaBytes, GetColors,
+`ops/param_filters.rs` now has a function-level pass covering its lazy blur and
+rank entries, eager Mode/Unsharp routes, palette restoration, and Color3DLUT
+preparation and mode planning. Its malformed public prepared-LUT input and
+Parallel/injected-context telemetry gaps are explicitly tracked. Public
+outputs, faults, callback order, selection/fallback receipts, and performance
+remain pending. The 36 Rust declarations in `pillow-rs-py/src/inputs/ops.rs`
+are now source-traced through resize/rotate/transform fills, ImageOps color and
+centering values, Convert inputs, and Reduce sequences; Python host protocols
+stay at this adapter boundary. Their public fault/output parity and operation
+receipts remain pending. Brightness, GetExtrema, GetExtremaBytes, GetColors,
 Histogram, and Entropy now have current all-mode source passes recorded in this
 plan. Histogram declares its per-mode band/bin result shape, and Entropy now
 declares its scalar f64 result shape. The Python Histogram adapter now follows
@@ -2320,7 +2348,14 @@ buffers, then falls back to the Pillow sequence contract; mode, filter,
 channel, and dimension checks precede table parsing. RankFilter and
 Color3DLUT private callback routes remain distinct from their public classes
 where Pillow exposes different shape or channel behavior. Source gaps are
-closed for this surface; output, metadata, callback/fault order, exact
+closed for the ImagingCore callback surface. The public Rust entries in
+`ops/param_filters.rs` were also traced: blur and rank retain their lazy
+boundaries, Mode and Unsharp materialize through the injected CPU context, P
+Mode restores palette metadata, and Color3DLUT records its target identity
+before execution. Two source TODOs remain: the public fields of
+`PreparedColor3DLut` let malformed values reach unchecked table indexing, and
+the eager CPU route's Parallel/injected-context fallback receipts need
+verification. Output, metadata, callback/fault order, exact
 operation/architecture receipts, parity, and performance remain in the CPU
 gate. Exclude the raw `ptr` capsule as implementation-specific. Source
 references: [Pillow 12.2 `ImageFilter.py`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageFilter.py#L1445-L1457), [rank](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageFilter.py#L1537-L1547), [mode](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageFilter.py#L1626-L1628), [Color3DLUT](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageFilter.py#L2318-L2333), and [`_imaging.c`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/_imaging.c#L772-L931).
@@ -10561,3 +10596,56 @@ callback/fault order, unsupported routes, complete architecture receipts, and
 per-mode benchmarks remain pending. Sources: [Pillow 13.0.0
 ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py),
 [Pillow 13.0.0 Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c).
+
+
+2026-12-01 `pillow-rs/src/font/mod.rs` source review (`pillow-rs#3ptb`):
+traced the host-neutral font/text inputs, typed `Mode` in render options,
+layout/default-option predicates, mask construction (`L` or `RGBA`), multiline
+bbox composition, default-font selection, byte-text Latin-1 mapping, font
+variants, face metadata, and variation calls into `imagingft`. `TextCodepoints`
+retains Python code points that Rust `String` cannot represent; Python performs
+host classification while core owns the typed input and operation route.
+Invalid text for bbox/length/mask routes validates BASIC-layout options before
+returning the type error; transposed-mask input has no layout options and
+rejects directly. The lower rendering/FreeType adapter remains separately
+owned by `imagingft`/fontdone. Added current source-review markers to all 68
+function declarations in `font/mod.rs`; the non-marker source is unchanged and
+the file is 940 physical lines. Font output/fault parity and performance remain
+pending; function-body size proof remains in the final quality gate. No build,
+formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+
+2026-12-01 `pillow-rs/src/font/public_api.rs` source review (`pillow-rs#3ptb`):
+traced all 82 Rust facade declarations through typed text input,
+`Mode`-selected font-mask mode, layout/wrap composition, optional-font/default
+selection, and font/variation delegates. `pillow-rs-py` classifies host values
+and converts results; core owns the text/layout state machines. Follow-up
+tracing corrected an earlier text-bounds concern: public `PIL.ImageDraw`
+constructs `ImageText.Text` and calls `get_bbox`, which routes through
+`_image_text_layout_bbox` with `(f64, f64)` coordinates and an f64 result. The
+integer `PyDraw.textbbox` and optional-font Rust helpers are separate internal
+routes and do not establish a public Pillow parity gap. No build, formatter,
+checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+
+2026-12-01 Convert input/transparency source review (`pillow-rs#3ptb`): traced
+mode/source planning, the two-stage matrix truthiness protocol, branch-specific
+argument staging, injected execution context/backend routing, transparent-alpha
+execution, palette-alpha preparation, RGB transparency metadata deltas,
+adaptive palette callbacks, and allocation warnings. The Python adapter
+classifies only values consumed by the selected plan and delegates P palette
+tuple lookup to `ImagePalette.getcolor`. Removed the discarded `parse_dither`
+call from the string validator; its result had no effect on the unconditional
+Pillow TypeError. Refreshed source markers on all 24 `input.rs` and 39
+`transparency.rs` function declarations; the files are 850 and 832 lines.
+
+Source review found a pending Rust-only transparency path: metadata tuples for
+P images with CMYK palettes enter `normalize_palette_color` without the
+mode-specific tuple rejection used by Pillow's `ImagePalette.getcolor`; a
+three-component tuple can then be written using a four-byte palette stride.
+Added `TODO(pillow-rs#3ptb)` before that path. Reconcile the typed Rust route's
+error and mutation contract before marking it complete. Convert output/fault
+parity, matrix and quantize context receipts, palette callback order,
+architecture/fallback receipts, and latency remain pending. No build, formatter,
+checkstyle, lint, test, parity, benchmark, or coverage ran. Source reference:
+[Pillow 13.0.0 ImagePalette.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImagePalette.py).

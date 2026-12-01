@@ -1,6 +1,7 @@
 use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
 #[inline]
 fn affine_f32_bilinear_horizontal(left: f32, right: f32, distance: f64) -> f64 {
     // Geometry.c's FLOAT32 path subtracts the f32 samples before promoting
@@ -8,6 +9,7 @@ fn affine_f32_bilinear_horizontal(left: f32, right: f32, distance: f64) -> f64 {
     f64::from(right - left).mul_add(distance, f64::from(left))
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
 #[inline]
 fn affine_f32_bicubic_horizontal(samples: [f32; 4], distance: f64) -> f64 {
     // The native filter computes the polynomial coefficients in f32 (the
@@ -23,6 +25,7 @@ fn affine_f32_bicubic_horizontal(samples: [f32; 4], distance: f64) -> f64 {
     distance.mul_add(middle, p1)
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
 #[inline]
 fn affine_f32_bicubic_vertical(samples: [f64; 4], distance: f64) -> f64 {
     // Vertical rows are already f64 intermediates in Geometry.c, so the same
@@ -201,6 +204,7 @@ fn transform_affine_f32_pixels<const TRACK_VALIDITY: bool>(
 /// into a neighbouring output byte.  Pillow's `Geometry.c` FLOAT32 filters
 /// promote each source word to `double`, compute horizontal rows with the
 /// compiler's f32-difference/f64-FMA order, then store one f32 word.
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32(
     raw: &[u8],
     source_dimensions: (u32, u32),
@@ -365,6 +369,7 @@ fn transform_affine_f32_into_impl<const TRACK_VALIDITY: bool>(
 /// each source pixel is one f32 word, horizontal rows use f32 coefficient
 /// arithmetic promoted to f64, and the final value is stored as f32.
 #[inline]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(super) fn sample_transform_f32(
     source: &[u8],
     src_w: u32,
@@ -408,6 +413,7 @@ pub(super) fn sample_transform_f32(
             f32_from_f64_c(f64_fma_c(f64_sub_c(bottom, top), dy, top))
         }
         ResampleFilter::Bicubic => {
+            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
             #[inline]
             fn horizontal(samples: [f32; 4], distance: f64) -> f64 {
                 let [v1, v2, v3, v4] = samples;
@@ -456,6 +462,7 @@ pub(super) fn sample_transform_f32(
 /// The I filter subtracts in i32 before promoting to f64. Reuse Rotate's
 /// ordered integer cubic polynomial rather than interpreting its storage as RGBA.
 #[inline]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn sample_transform_i32(
     source: &[u8],
     src_w: u32,
@@ -500,6 +507,7 @@ fn sample_transform_i32(
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn sample_transform_scalar32<const IS_FLOAT: bool>(
     source: &[u8],
     src_w: u32,
@@ -746,6 +754,7 @@ pub(super) fn f64_add_c(left: f64, right: f64) -> f64 {
 
 #[inline]
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): Represent target-specific scalar arithmetic as explicit architecture strategies; these cfg branches can change interpolation results by target.
 pub(super) fn f64_fma_c(left: f64, right: f64, addend: f64) -> f64 {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
@@ -794,6 +803,7 @@ pub(in crate::compute::pool_cpu::ops::transform) use projective::{
 /// Pillow uses 16.16 nearest affine coordinates when the map is not a
 /// pure scale and all four output corners fit its fixed-point range. Keep
 /// this decision shared with SIMD; generic/SPECIAL sampling has another ABI.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub(crate) fn affine_nearest_fixed(data: [f64; 6], width: u32, height: u32) -> Option<[i64; 6]> {
     let [a, b, c, d, e, f] = data;
     if b == 0.0 && d == 0.0 {

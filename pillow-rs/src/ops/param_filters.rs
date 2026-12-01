@@ -11,7 +11,10 @@ use crate::raster::{DynamicImage, Mode};
 
 mod imaging_core;
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): verify Parallel requests and non-CPU injected contexts
+// report the CPU executor and fallback receipts correctly. This helper marks
+// only GPU as fallback while its eager callers execute CPU strategies.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn cpu_only_filter_route_with_execution_route(
     image: &Image,
     operation: &'static str,
@@ -28,6 +31,7 @@ fn cpu_only_filter_route_with_execution_route(
 }
 
 /// Formats the Pillow-compatible representation of a Color3DLUT filter.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn color3dlut_repr(
     table_type: &str,
     size: (u32, u32, u32),
@@ -63,6 +67,7 @@ pub struct PreparedColor3DLut {
     pub channels: u32,
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn validate_color3dlut_size_tuple(size: (u32, u32, u32)) -> Result<(), PilError> {
     if !(2..=65).contains(&size.0) || !(2..=65).contains(&size.1) || !(2..=65).contains(&size.2) {
         return Err(PilError::ValueError(
@@ -72,6 +77,7 @@ fn validate_color3dlut_size_tuple(size: (u32, u32, u32)) -> Result<(), PilError>
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn validate_color3dlut_channels(channels: u32) -> Result<(), PilError> {
     if channels != 3 && channels != 4 {
         return Err(PilError::ValueError(
@@ -81,10 +87,12 @@ fn validate_color3dlut_channels(channels: u32) -> Result<(), PilError> {
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn color3dlut_expected_len(size: (u32, u32, u32), channels: u32) -> usize {
     size.0 as usize * size.1 as usize * size.2 as usize * channels as usize
 }
 
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn color3dlut_table_length_error(
     size: (u32, u32, u32),
     channels: u32,
@@ -103,6 +111,7 @@ fn color3dlut_table_length_error(
 /// zero and even sizes; silently rounding those values changes the operation
 /// instead of reporting the same public error. Pillow's rank kernel also
 /// bounds the float32 workspace against C `INT_MAX` before allocation.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn validate_rank_filter_size(size: u32) -> Result<(), PilError> {
     if size == 0 || size.is_multiple_of(2) {
         return Err(PilError::ValueError("bad filter size".into()));
@@ -115,7 +124,7 @@ fn validate_rank_filter_size(size: u32) -> Result<(), PilError> {
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
 fn validate_box_blur_radii(radius_x: f32, radius_y: f32) -> Result<(), PilError> {
     if !(radius_x >= 0.0) || !(radius_y >= 0.0) {
         return Err(PilError::ValueError("radius must be >= 0".into()));
@@ -126,7 +135,7 @@ fn validate_box_blur_radii(radius_x: f32, radius_y: f32) -> Result<(), PilError>
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
 fn push_gaussian_blur_operation(
     image: &Image,
     sigma_x: f32,
@@ -148,7 +157,7 @@ fn push_gaussian_blur_operation(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
 fn push_box_blur_operation(image: &Image, radius_x: f32, radius_y: f32, passes: u32) -> Image {
     if passes == 1 && radius_x == radius_y && radius_x.fract() == 0.0 && radius_x <= u32::MAX as f32
     {
@@ -176,6 +185,7 @@ fn push_box_blur_operation(image: &Image, radius_x: f32, radius_y: f32, passes: 
 /// the list, including the append behavior when a shortened list moves the
 /// next slice beyond its end. Preserve that behavior before the constructor
 /// performs the final exact-length validation.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn color3dlut_assign_callback_values(
     table: &mut Vec<f64>,
     index: usize,
@@ -188,6 +198,7 @@ fn color3dlut_assign_callback_values(
 }
 
 /// Validates and normalizes the user-facing Color3DLUT size argument.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn color3dlut_check_size(values: &[f64]) -> Result<(u32, u32, u32), PilError> {
     let dimensions = match values {
         [value] => [*value as i32; 3],
@@ -208,6 +219,7 @@ pub fn color3dlut_check_size(values: &[f64]) -> Result<(u32, u32, u32), PilError
 }
 
 /// Validates and flattens a Color3DLUT table.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn color3dlut_prepare_table(
     table: Color3DLutTable,
     size: (u32, u32, u32),
@@ -239,6 +251,7 @@ pub fn color3dlut_prepare_table(
 }
 
 /// Validates a flat table once at the Rust public boundary.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn prepare_color3dlut(
     table: Vec<f64>,
     size: (u32, u32, u32),
@@ -259,6 +272,7 @@ pub fn prepare_color3dlut(
 /// channel counts in the native filter with a distinct error. Keep that
 /// observable order at this boundary while returning an executable prepared
 /// value only for the supported three/four-channel cases.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn prepare_color3dlut_imaging_core(
     table: Vec<f64>,
     size: (u32, u32, u32),
@@ -294,6 +308,7 @@ pub fn prepare_color3dlut_imaging_core(
 
 /// Generates a Color3DLUT table while keeping traversal and callback result
 /// policy in the runtime-independent core.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn color3dlut_generate_table<E, F, M>(
     size: (u32, u32, u32),
     channels: u32,
@@ -330,6 +345,9 @@ where
 
 /// Transforms a Color3DLUT table while keeping traversal and callback result
 /// validation in the runtime-independent core.
+// TODO(pillow-rs#3ptb): validate publicly constructible PreparedColor3DLut
+// dimensions, channel count, and table length before deriving indices.
+// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 pub fn color3dlut_transform_table<E, F, M>(
     input: &PreparedColor3DLut,
     channels_out: Option<u32>,
@@ -421,13 +439,13 @@ impl Image {
     ///
     /// Returns [`PilError`] for unsupported modes; deferred execution can
     /// report radius and materialization failures.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn gaussian_blur(&self, radius: f32) -> Result<Image, PilError> {
         self.gaussian_blur_xy_with_passes(radius, radius, 3)
     }
 
     /// Applies Gaussian blur with independent horizontal and vertical radii.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn gaussian_blur_xy(&self, radius_x: f32, radius_y: f32) -> Result<Image, PilError> {
         self.gaussian_blur_xy_with_passes(radius_x, radius_y, 3)
     }
@@ -440,7 +458,7 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] for invalid pass counts, radii, or modes.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn gaussian_blur_xy_with_passes(
         &self,
         sigma_x: f32,
@@ -475,12 +493,13 @@ impl Image {
     ///
     /// Returns [`PilError`] for unsupported modes or invalid radii; deferred
     /// pipeline execution can report later materialization failures.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn box_blur(&self, radius: f32) -> Result<Image, PilError> {
         self.box_blur_xy(radius, radius)
     }
 
     /// Applies box blur with independent horizontal and vertical radii.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn box_blur_xy(&self, radius_x: f32, radius_y: f32) -> Result<Image, PilError> {
         self.box_blur_xy_with_passes(radius_x, radius_y, 1)
     }
@@ -493,7 +512,7 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] for invalid pass counts, radii, or modes.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn box_blur_xy_with_passes(
         &self,
         radius_x: f32,
@@ -534,7 +553,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when materialization, blur execution, allocation
     /// checks, or raw image reconstruction fails.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn unsharp_mask(
         &self,
         radius: f32,
@@ -547,7 +566,7 @@ impl Image {
     /// Applies unsharp masking with a route captured by a composed caller.
     // TODO(pillow-rs#3ptb): verify nested ImageFilter route receipts and
     // fallback behavior across the frozen CPU mode/architecture matrix.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn unsharp_mask_with_execution_route(
         &self,
@@ -565,7 +584,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn unsharp_mask_with_optional_execution_route(
         &self,
         radius: f32,
@@ -609,6 +628,7 @@ impl Image {
     ///
     /// Returns [`PilError`] for invalid radii or unsupported modes; deferred
     /// pipeline execution can report later materialization failures.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn max_filter(&self, size: u32) -> Result<Image, PilError> {
         self.validate_filter("MaxFilter")?;
         validate_rank_filter_size(size)?;
@@ -621,6 +641,7 @@ impl Image {
     ///
     /// Currently returns `Ok(Image)`; deferred pipeline execution reports later
     /// materialization failures.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn min_filter(&self, size: u32) -> Result<Image, PilError> {
         self.validate_filter("MinFilter")?;
         validate_rank_filter_size(size)?;
@@ -633,6 +654,7 @@ impl Image {
     ///
     /// Currently returns `Ok(Image)`; deferred pipeline execution reports later
     /// materialization failures.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn median_filter(&self, size: u32) -> Result<Image, PilError> {
         self.validate_filter("MedianFilter")?;
         validate_rank_filter_size(size)?;
@@ -657,7 +679,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when materialization, allocation checks, or raw image
     /// reconstruction fails.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn mode_filter(&self, size: u32) -> Result<Image, PilError> {
         self.mode_filter_with_optional_execution_route(size, None)
     }
@@ -665,7 +687,7 @@ impl Image {
     /// Applies the mode filter with a route captured by a composed caller.
     // TODO(pillow-rs#3ptb): verify nested ImageFilter route receipts and
     // fallback behavior across the frozen CPU mode/architecture matrix.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn mode_filter_with_execution_route(
         &self,
@@ -676,7 +698,7 @@ impl Image {
         self.mode_filter_with_optional_execution_route(size, Some((requested_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     fn mode_filter_with_optional_execution_route(
         &self,
         size: u32,
@@ -755,6 +777,7 @@ impl Image {
     ///
     /// Currently returns `Ok(Image)`; deferred pipeline execution reports later
     /// materialization failures.
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn rank_filter(&self, size: u32, rank: u32) -> Result<Image, PilError> {
         self.validate_filter("RankFilter")?;
         validate_rank_filter_size(size)?;
@@ -776,7 +799,7 @@ impl Image {
     ///
     /// Currently returns `Ok(Image)`; LUT validation is handled during pipeline
     /// execution.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn color3dlut(
         &self,
         input: PreparedColor3DLut,

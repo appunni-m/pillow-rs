@@ -20,33 +20,33 @@ below.
 | `pillow-rs/src/raster/dynamic.rs` | 978 | DynamicImage/Mode identity, layout, and hidden-lane source reviewed 2026-11-30; I/F convenience conversion and parity evidence remain pending |
 | `pillow-rs/src/draw/text.rs` | 933 | reviewed |
 | `pillow-rs-js/src/image_io.rs` | 933 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 930 | Family-entry support and preparation routing reviewed 2026-11-30; mode helpers and function-size proof remain pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 930 | family routing reviewed 11/30; mode helpers/size pending |
 | `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 930 | Family-entry and all-mode Brightness source reviewed 2026-11-30; other mode kernels and function-size proof remain pending |
-| `pillow-rs/src/compute/registry/support/request.rs` | 927 | Input contracts, strategy-guard declarations, and exhaustive guard dispatch reviewed 2026-11-30; public fault/parity evidence remains pending |
+| `pillow-rs/src/compute/registry/support/request.rs` | 927 | contracts/guards reviewed 11/30; public fault/parity pending |
 | `pillow-rs/src/ops/paste/operations.rs` | 924 | Paste wrapper/input and 25-mode dispatch reviewed 2026-12-01; parity, receipts, and size pending |
 | `pillow-rs/src/compute/pool_cpu/batch_execution.rs` | 905 | Serial batch orchestration source reviewed 2026-11-30; function-size and runtime evidence remain pending |
 | `pillow-rs/src/compute/pool_cpu/ops/filter/ops.rs` | 899 | Family support and prepared dispatch reviewed 2026-11-30; mode owners and function-size proof remain pending |
 | `pillow-rs/src/draw/mod.rs` | 897 | reviewed |
-| `pillow-rs/src/ops/transform/public.rs` | 889 | pending |
-| `pillow-rs/src/font/mod.rs` | 877 | pending |
-| `pillow-rs/src/image/construction.rs` | 873 | Constructors, raw layouts/transforms, and lazy decode boundary reviewed 2026-12-01; raw parity and size proof pending |
-| `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 870 | Analysis aggregation; GetBBox, Stat, GetPixelRgba, GetExtrema, GetExtremaBytes dispatch reviewed 2026-12-01; remaining reducers/size pending |
-| `pillow-rs/src/image/metadata.rs` | 865 | Mode/size review 12/1; metadata parity pending |
-| `pillow-rs/src/ops/imageops/geometry.rs` | 857 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/transpose/helpers/strategy.rs` | 855 | pending |
-| `pillow-rs-py/src/inputs/ops.rs` | 855 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/strategy.rs` | 849 | Shared ImageOps selection and strategy macros reviewed 2026-11-30; mode kernels and function-size proof remain pending |
-| `pillow-rs/src/ops/convert/input.rs` | 848 | pending |
-| `pillow-rs-py/src/draw.rs` | 839 | pending |
-| `pillow-rs/src/ops/convert/transparency.rs` | 831 | pending |
-| `pillow-rs/src/compute/registry/support/request/contracts.rs` | 830 | pending |
+| `pillow-rs/src/ops/transform/public.rs` | 889 | reviewed |
+| `pillow-rs/src/font/mod.rs` | 877 | reviewed |
+| `pillow-rs/src/image/construction.rs` | 873 | constructors/layouts/lazy decode reviewed 12/1; raw parity/size pending |
+| `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 885 | dispatch maps reviewed 2026-12-01; per-mode reducers, receipts, and size pending |
+| `pillow-rs-py/src/draw.rs` | 869 | reviewed |
+| `pillow-rs/src/image/metadata.rs` | 865 | Mode/size reviewed 12/1; parity pending |
+| `pillow-rs/src/ops/imageops/geometry.rs` | 857 | reviewed |
+| `pillow-rs/src/compute/pool_cpu/ops/transpose/helpers/strategy.rs` | 855 | reviewed |
+| `pillow-rs-py/src/inputs/ops.rs` | 888 | input adapters reviewed 2026-12-01; public fault/output and receipt parity pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/strategy.rs` | 849 | selection/macros reviewed 11/30; mode kernels/size pending |
+| `pillow-rs/src/ops/convert/input.rs` | 848 | reviewed |
+| `pillow-rs/src/compute/pool_cpu/ops/transform/helpers/scalar.rs` | 833 | reviewed |
+| `pillow-rs/src/ops/convert/transparency.rs` | 831 | reviewed |
+| `pillow-rs/src/compute/registry/support/request/contracts.rs` | 830 | reviewed |
 | `pillow-rs/src/image/backend.rs` | 825 | CPU route review 12/1; GPU later |
-| `pillow-rs/src/font/public_api.rs` | 824 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/transform/helpers/scalar.rs` | 823 | pending |
-| `pillow-rs/src/ops/param_filters.rs` | 822 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/histogram.rs` | 818 | pending |
+| `pillow-rs/src/font/public_api.rs` | 824 | reviewed |
+| `pillow-rs/src/ops/param_filters.rs` | 845 | public filter entries traced 2026-12-01; prepared-LUT validity and route receipts remain TODO |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/histogram.rs` | 818 | reviewed |
 | `pillow-rs/src/compute/pool_gpu/operation_admission.rs` | 812 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/resize/helpers/byte_samples.rs` | 806 | pending |
+| `pillow-rs/src/compute/pool_cpu/ops/resize/helpers/byte_samples.rs` | 806 | reviewed |
 | `pillow-rs-py/src/font.rs` | 804 | pending |
 | `pillow-rs/src/compute/telemetry.rs` | 803 | pending |
 
@@ -20782,16 +20782,16 @@ at or above the 800-line review threshold are:
 | 878 | `pillow-rs/src/ops/transform/public.rs` |
 | 877 | `pillow-rs/src/font/mod.rs` |
 | 873 | `pillow-rs/src/image/construction.rs` |
-| 870 | `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` |
+| 885 | `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` |
 | 861 | `pillow-rs/src/image/metadata.rs` |
 | 860 | `pillow-rs/src/draw/mod.rs` |
 | 856 | `pillow-rs/src/ops/convert/input.rs` |
-| 855 | `pillow-rs-py/src/inputs/ops.rs` |
+| 888 | `pillow-rs-py/src/inputs/ops.rs` |
 | 853 | `pillow-rs/src/ops/imageops/geometry.rs` |
 | 851 | `pillow-rs/src/ops/convert/transparency.rs` |
 | 838 | `pillow-rs-py/src/draw.rs` |
 | 833 | `pillow-rs/src/image/backend.rs` |
-| 831 | `pillow-rs/src/ops/param_filters.rs` |
+| 845 | `pillow-rs/src/ops/param_filters.rs` |
 | 824 | `pillow-rs/src/font/public_api.rs` |
 | 822 | `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/histogram.rs` |
 | 812 | `pillow-rs/src/compute/pool_gpu/operation_admission.rs` |
