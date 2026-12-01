@@ -146,13 +146,13 @@ source pass; direct I/F convenience conversions remain a tracked TODO. The
 support follow-up adds its target-sized LUT preflight and an explicit native
 L-to-RGB strategy. The
 isolated L-to-RGB parity case and a 256-sample, three-band Rust-backed smoke
-pass; the remaining Point mode/fault matrix is pending. A read-only physical
-line scan using the repository scanner's workspace roots and exclusions finds
-40 maintained first-party Rust files at or above 800 lines, including twelve
-under `pool_cpu`, and none over 1,000 (the largest is 998 lines); the current
-file review set is listed in the inventory. The pre-push Clippy size report
-found zero functions over 100 lines, but it ran before source review closed and
-must be repeated at the final gate. The current source pass moved Merge preparation into
+pass; the remaining Point mode/fault matrix is pending. A 2026-12-02 read-only
+physical-line scan using the repository scanner's workspace roots and
+exclusions counted 5,719 first-party Rust files; 41 are at or above 800 lines,
+including twelve under `pool_cpu`, and none exceed 1,000 (the largest is
+`pipeline.rs` at 992 lines). The current review set is listed in the inventory.
+The pre-push Clippy size report found zero functions over 100 lines, but it ran
+before source review closed and must be repeated at the final gate. The current source pass moved Merge preparation into
 its operation helper and split the architecture-policy and conversion-contract
 dispatch functions; the Composite family entry is 979 lines. These source
 changes do not yet have their focused parity and benchmark evidence. Retained

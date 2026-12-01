@@ -1,15 +1,13 @@
 # CPU refactor source and evidence inventory
 
-2026-11-30 size review (`scripts/check_rust_file_sizes.py`): 40 maintained Rust
-files are at least 800 lines (12 under `pool_cpu`); none exceeds 1,000. The
-largest is `pipeline_ops.rs` at 998. This defines the review set only. The
-same day's Clippy size report found zero functions over 100 lines before
-source review closed; rerun at final gates. Rows remain pending unless updated
-below.
+2026-12-02 size scan (exact roots/exclusions): 5,719 Rust files; 41 at least
+800 lines (12 in `pool_cpu`), none over 1,000. Largest: `pipeline.rs`, 992
+lines. This is the source-review set, not parity evidence. Clippy predates
+these edits; repeat at final gates.
 
 | Maintained source | Lines | Review |
 | --- | ---: | --- |
-| `pillow-rs/src/image/pipeline_ops.rs` | 998 | Lazy pipeline construction, mode/size planning, context and cache lifecycle reviewed 2026-11-30; parity and fault-order evidence remain pending |
+| `pillow-rs/src/image/pipeline_ops.rs` | 922 | Lazy pipeline construction, mode/size planning, context and cache lifecycle reviewed 2026-11-30; prefix-preservation classifier moved into `pipeline_ops/mode.rs` 2026-12-02; parity and fault-order evidence remain pending |
 | `pillow-rs/src/compute/registry/support/request/guards/core.rs` | 991 | CPU strategy guard predicates reviewed 2026-11-30; admission and parity receipts remain pending |
 | `pillow-rs/src/compute/registry/support/request/facts.rs` | 986 | Typed strategy request facts and builders reviewed 2026-11-30; admission/parity evidence remains pending |
 | `pillow-rs/src/pipeline.rs` | 992 | All 87 operation descriptors and their `OperationId`/registry-key mappings reviewed 2026-11-30; preparation and behavior evidence remain pending |
@@ -30,6 +28,7 @@ below.
 | `pillow-rs/src/ops/transform/public.rs` | 889 | reviewed |
 | `pillow-rs/src/font/mod.rs` | 877 | reviewed |
 | `pillow-rs/src/image/construction.rs` | 873 | constructors/layouts/lazy decode reviewed 12/1; raw parity/size pending |
+| `pillow-rs/src/image/construction/frombytes/layout.rs` | 823 | RawDecoderPlan mode/rawmode layouts and sample transforms reviewed 2026-12-02; complete pair/fault parity remains pending |
 | `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 885 | dispatch maps reviewed 2026-12-01; GetExtrema/GetExtremaBytes reducers reviewed 2026-12-02; remaining Analysis owner passes are recorded below; parity receipts and size pending |
 | `pillow-rs-py/src/draw.rs` | 869 | reviewed |
 | `pillow-rs/src/image/metadata.rs` | 865 | Mode/size reviewed 12/1; parity pending |

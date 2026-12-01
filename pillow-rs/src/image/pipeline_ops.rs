@@ -11,6 +11,7 @@ use super::{Image, PaletteData};
 mod dimensions;
 pub(super) use dimensions::known_pipeline_op_dimensions;
 mod mode;
+use mode::op_preserves_mode;
 #[cfg(feature = "gpu")]
 pub(crate) use mode::known_pipeline_op_mode;
 pub(crate) use mode::known_pipeline_op_mode_with_expansion;
@@ -313,94 +314,6 @@ impl PipelineOps {
     pub(crate) fn preserves_palette(&self) -> bool {
         self.preserves_palette
     }
-}
-
-/// Whether an operation variant may reuse a mode-preserving pipeline prefix.
-///
-/// This variant-level hint only governs prefix reuse. Exact output identity is
-/// planned from the operation's support contract; this hint must not hide a
-/// mode-specific rejection or unresolved output.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-fn op_preserves_mode(op: &PipelineOp) -> bool {
-    matches!(
-        op,
-        PipelineOp::Resize { .. }
-            | PipelineOp::ResizeBoxed { .. }
-            | PipelineOp::Crop { .. }
-            | PipelineOp::Rotate { .. }
-            | PipelineOp::Transpose { .. }
-            | PipelineOp::Thumbnail { .. }
-            | PipelineOp::Reduce { .. }
-            | PipelineOp::Filter3x3 { .. }
-            | PipelineOp::Filter5x5 { .. }
-            | PipelineOp::GaussianBlur { .. }
-            | PipelineOp::BoxBlur { .. }
-            | PipelineOp::BoxBlurXY { .. }
-            | PipelineOp::MedianFilter { .. }
-            | PipelineOp::MaxFilter { .. }
-            | PipelineOp::MinFilter { .. }
-            | PipelineOp::RankFilter { .. }
-            | PipelineOp::Autocontrast { .. }
-            | PipelineOp::Invert
-            | PipelineOp::Flip
-            | PipelineOp::Mirror
-            | PipelineOp::Posterize { .. }
-            | PipelineOp::Solarize { .. }
-            | PipelineOp::Contain { .. }
-            | PipelineOp::Cover { .. }
-            | PipelineOp::Fit { .. }
-            | PipelineOp::Pad { .. }
-            | PipelineOp::PadTyped { .. }
-            | PipelineOp::PadPositioned { .. }
-            | PipelineOp::Scale { .. }
-            | PipelineOp::Expand { .. }
-            | PipelineOp::ExpandTyped { .. }
-            | PipelineOp::Transform { .. }
-            | PipelineOp::CropBorder { .. }
-            | PipelineOp::Add { .. }
-            | PipelineOp::Subtract { .. }
-            | PipelineOp::Multiply { .. }
-            | PipelineOp::Screen { .. }
-            | PipelineOp::Darker { .. }
-            | PipelineOp::Lighter { .. }
-            | PipelineOp::Difference { .. }
-            | PipelineOp::Overlay { .. }
-            | PipelineOp::HardLight { .. }
-            | PipelineOp::SoftLight { .. }
-            | PipelineOp::AddModulo { .. }
-            | PipelineOp::SubtractModulo { .. }
-            | PipelineOp::LogicalAnd { .. }
-            | PipelineOp::LogicalOr { .. }
-            | PipelineOp::LogicalXor { .. }
-            | PipelineOp::Offset { .. }
-            | PipelineOp::Duplicate
-            | PipelineOp::InvertChops
-            | PipelineOp::Brightness { .. }
-            | PipelineOp::Contrast { .. }
-            | PipelineOp::ColorSaturation { .. }
-            | PipelineOp::Sharpness { .. }
-            | PipelineOp::EffectSpread { .. }
-            | PipelineOp::Paste { .. }
-            | PipelineOp::AlphaComposite { .. }
-            | PipelineOp::BlendModule { .. }
-            | PipelineOp::CompositeModule { .. }
-            | PipelineOp::DrawLine { .. }
-            | PipelineOp::DrawRectangle { .. }
-            | PipelineOp::DrawRoundedRect { .. }
-            | PipelineOp::DrawEllipse { .. }
-            | PipelineOp::DrawCircle { .. }
-            | PipelineOp::DrawPolygon { .. }
-            | PipelineOp::DrawArc { .. }
-            | PipelineOp::DrawChord { .. }
-            | PipelineOp::DrawPieslice { .. }
-            | PipelineOp::DrawPoint { .. }
-            | PipelineOp::PutPixel { .. }
-            // Public putdata records the current mode when queued. The
-            // metadata planner checks that invariant before taking its
-            // preservation fast path and resolves other payloads by contract.
-            | PipelineOp::PutData { .. }
-            | PipelineOp::Eval { .. }
-    )
 }
 
 /// Provides borrowed slice access to the flattened operation sequence.
