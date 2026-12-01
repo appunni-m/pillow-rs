@@ -1623,7 +1623,7 @@ class Image:
             )
         )
 
-    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-ce27789f012649d996559f0dd88e5919; benchmark=pending
     def getbbox(self, *, alpha_only: bool = True):
         """Bounding box of non-zero regions."""
         # Pillow loads before coercing the native alpha_only argument.

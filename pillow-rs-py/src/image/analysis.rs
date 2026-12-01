@@ -91,7 +91,7 @@ impl PyImage {
         .map_err(map_error)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-ce27789f012649d996559f0dd88e5919; benchmark=pending
     #[pyo3(signature = (alpha_only=None, execution_context=None))]
     fn getbbox(
         &self,

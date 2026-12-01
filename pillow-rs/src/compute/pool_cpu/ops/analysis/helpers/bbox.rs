@@ -230,7 +230,7 @@ pub(crate) fn rgb8(image: &RgbImage) -> BBox {
     Some((bbox_left, coordinate(top), bbox_right, bbox_bottom))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=passed@2026-11-30; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-ce27789f012649d996559f0dd88e5919; benchmark=pending
 // LAB's public byte carrier biases neutral chroma to 128; Pillow GetBBox treats
 // those neutral chroma values as zero in its internal storage representation.
 pub(crate) fn lab8(image: &RgbImage) -> BBox {

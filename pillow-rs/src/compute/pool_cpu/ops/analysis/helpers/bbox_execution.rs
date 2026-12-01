@@ -24,7 +24,7 @@ impl PreparedGetBBox<'_> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=passed@2026-11-30; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-ce27789f012649d996559f0dd88e5919; benchmark=pending
     pub(crate) fn execute(self) -> Result<BBox, PilError> {
         if self.image.mode() != self.mode {
             return Err(PilError::InternalError(
@@ -144,7 +144,7 @@ fn execute_alpha_getbbox(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-ce27789f012649d996559f0dd88e5919; benchmark=pending
 /// Selects GetBBox from the injected CPU context before any scan is performed.
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,

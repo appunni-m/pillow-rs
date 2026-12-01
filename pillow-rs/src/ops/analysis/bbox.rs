@@ -22,7 +22,7 @@ impl Image {
     }
 
     /// Returns a bounding box using a route captured by the Pillow wrapper.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-ce27789f012649d996559f0dd88e5919; benchmark=pending
     #[doc(hidden)]
     pub fn getbbox_with_execution_context(
         &self,

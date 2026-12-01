@@ -29,6 +29,7 @@ RECIPE_MODULES = (
     "gpu_batch_inputs.py",
     "mode_size_matrix.py",
     "pipeline_contract.py",
+    "projection_inputs.py",
     "quantize_inputs.py",
     "target_output_contracts.py",
 )
