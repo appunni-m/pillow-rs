@@ -11,10 +11,10 @@ use super::{Image, PaletteData};
 mod dimensions;
 pub(super) use dimensions::known_pipeline_op_dimensions;
 mod mode;
-use mode::op_preserves_mode;
 #[cfg(feature = "gpu")]
 pub(crate) use mode::known_pipeline_op_mode;
 pub(crate) use mode::known_pipeline_op_mode_with_expansion;
+use mode::op_preserves_mode;
 
 /// Persistent operation list used by lazy image nodes.
 ///
