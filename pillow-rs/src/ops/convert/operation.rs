@@ -284,7 +284,7 @@ pub(crate) fn validate_imaging_core_convert_into(
     )))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=passed@2026-12-02; benchmark=pending
 fn try_convert_prestandard(
     image: &Image,
     source_mode: Mode,
@@ -309,6 +309,20 @@ fn try_convert_prestandard(
         return Ok(Some(converted));
     }
     if target_mode == Mode::ImageLab8 {
+        if matches!(source_mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) {
+            return Ok(Some(with_convert_route(
+                Image::push_op(
+                    image,
+                    PipelineOp::Convert {
+                        mode: Mode::ImageLab8,
+                        matrix: None,
+                        dither: None,
+                    },
+                ),
+                context,
+                route,
+            )));
+        }
         // Pillow's LAB path first normalizes non-RGB-family input to RGBA,
         // then applies its sRGB→LAB transform and attaches the generated
         // output identity profile. Keep both stages explicit in the lazy

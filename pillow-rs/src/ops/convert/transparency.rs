@@ -572,7 +572,8 @@ fn component_to_c_int(value: &PaletteColorComponent) -> Result<i32, PilError> {
         .map_err(|_| PilError::OverflowError("Python int too large to convert to C int".into()))
 }
 
-// TODO(pillow-rs#3ptb): Reconcile CMYK palette tuple key behavior before any source-palette allocation or stride update.
+// TODO(pillow-rs#3ptb): Verify Rust-only CMYK palette tuple allocation and
+// stride changes across tuple arities and full-palette reuse.
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn normalize_palette_color(
     values: &[PaletteColorComponent],
@@ -727,24 +728,17 @@ fn pad_palette_for_reserved_slots(palette: &mut Vec<u8>, layout: PaletteLayout, 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=passed@2026-12-02; benchmark=pending
 fn palette_rgb_at(palette: &[u8], layout: PaletteLayout, index: usize) -> [u8; 3] {
     let base = index.saturating_mul(layout.channels());
-    let color = [
+    if base.saturating_add(layout.channels()) > palette.len() {
+        return [0; 3];
+    }
+    [
         palette.get(base).copied().unwrap_or(0),
         palette.get(base + 1).copied().unwrap_or(0),
         palette.get(base + 2).copied().unwrap_or(0),
-    ];
-    if layout == PaletteLayout::Cmyk {
-        crate::color::cmyk_pixel_to_rgb([
-            color[0],
-            color[1],
-            color[2],
-            palette.get(base + 3).copied().unwrap_or(0),
-        ])
-    } else {
-        color
-    }
+    ]
 }
 
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending

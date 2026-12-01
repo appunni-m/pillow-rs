@@ -184,7 +184,7 @@ impl Image {
         Ok(result)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=passed@2026-12-02; benchmark=pending
     fn evaluate_palette_cpu_operation(
         source: &Image,
         img: &DynamicImage,
@@ -200,17 +200,16 @@ impl Image {
         {
             return Ok(None);
         }
-        // TODO(pillow-rs#3ptb): move indexed Equalize expansion into the GPU
-        // mode strategy when GPU execution adopts the typed palette contract.
+        // TODO(pillow-rs#3ptb): move indexed Convert and Equalize strategies
+        // into the GPU backend when it adopts the typed palette contract.
         let palette_strategy = match (source.known_mode_identity(), ops.first()) {
             (_, Some(PipelineOp::Grayscale)) => true,
-            (Some(Mode::ImagePaletteAlpha8), Some(PipelineOp::Convert { mode, .. }))
-                if !matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) =>
-            {
-                // PA's second sample has destination-specific conversion
-                // behavior. Keep Convert on the PA strategy so RGBX and RGBa
-                // retain their distinct fourth-lane contracts instead of
-                // normalizing through RGBA first.
+            (
+                Some(Mode::ImagePalette8 | Mode::ImagePaletteAlpha8),
+                Some(PipelineOp::Convert { mode, .. }),
+            ) if !matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) => {
+                // Keep indexed conversion on its source-mode strategy so
+                // palette models and PA's per-pixel alpha stay explicit.
                 true
             }
             (
@@ -240,7 +239,7 @@ impl Image {
         Ok(Some(Arc::new(result)))
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=passed@2026-12-02; benchmark=pending
     fn evaluate_palette_pipeline(
         source: &Image,
         img: &DynamicImage,

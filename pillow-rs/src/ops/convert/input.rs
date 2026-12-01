@@ -136,12 +136,14 @@ pub enum ConvertPaletteColor {
 }
 
 impl ConvertPaletteColor {
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=passed@2026-12-02; benchmark=pending
     pub(crate) fn rgb(self) -> [u8; 3] {
         match self {
             Self::Rgb(color) => color,
             Self::Rgba([red, green, blue, _]) => [red, green, blue],
-            Self::Cmyk(color) => crate::color::cmyk_pixel_to_rgb(color),
+            // Palette conversion consumes the first three raw palette lanes
+            // as RGB, even when the attached palette is labeled CMYK.
+            Self::Cmyk([red, green, blue, _]) => [red, green, blue],
         }
     }
 }

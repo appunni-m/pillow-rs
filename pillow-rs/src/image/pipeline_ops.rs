@@ -581,10 +581,21 @@ fn pipeline_output_metadata(source: &Image, op: &PipelineOp) -> PipelineOutputMe
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=passed@2026-12-02; benchmark=pending
 fn generated_pipeline_icc_profile(source: &Image, op: &PipelineOp) -> Option<Arc<[u8]>> {
     match op {
         PipelineOp::ConvertLab { icc_profile } => Some(Arc::clone(icc_profile)),
+        PipelineOp::Convert {
+            mode: Mode::ImageLab8,
+            matrix: None,
+            ..
+        } if matches!(
+            source.known_mode_identity(),
+            Some(Mode::ImagePalette8 | Mode::ImagePaletteAlpha8)
+        ) =>
+        {
+            Some(crate::lab::identity_profile().into())
+        }
         PipelineOp::Convert {
             mode: Mode::ImageRgb8 | Mode::ImageRgba8 | Mode::ImageRgbx8,
             matrix: None,

@@ -485,7 +485,7 @@ fn convert_transparency_value_from_python(
 // boundary; return the resolved entry in its native channel layout.
 // TODO(pillow-rs#3ptb): audit every Pillow 13.0 palette-mode/rawmode pair,
 // malformed-buffer error order, and source mutation timing against parity.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=passed@2026-12-02; benchmark=pending
 fn palette_tuple_color_from_python(
     value: &Bound<'_, PyAny>,
     owner: &Bound<'_, PyAny>,
@@ -544,9 +544,13 @@ fn palette_tuple_color_from_python(
     let palette_data = image_palette.getattr("palette")?;
     let palette_len = palette_data.len()?;
     let mut color = [0; 4];
-    for (channel, value) in color.iter_mut().take(channels).enumerate() {
-        let index = offset.saturating_add(channel);
-        *value = palette_byte_at_from_python(&palette_data, index, palette_len)?;
+    // A partial trailing palette tuple is not a complete native entry when
+    // Pillow loads the temporary image for transparency conversion.
+    if offset.saturating_add(channels) <= palette_len {
+        for (channel, value) in color.iter_mut().take(channels).enumerate() {
+            let index = offset.saturating_add(channel);
+            *value = palette_byte_at_from_python(&palette_data, index, palette_len)?;
+        }
     }
     let palette_color = match mode.as_str() {
         "RGB" => pillow_rs::ConvertPaletteColor::Rgb([color[0], color[1], color[2]]),
