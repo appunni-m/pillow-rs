@@ -36,7 +36,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::bbox::declare_getbbox_owner!(
 );
 
 // NO_PILLOW_SUPPORT: native-width multiband extrema are a core extension.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema::declare_getextrema_owner!(
     ImageLumaA16,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::LumaA16Image,
@@ -61,7 +61,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_o
     crate::compute::pool_cpu::ops::analysis::luma_a16::default::stat_impl::execute,
 );
 // NO_PILLOW_SUPPORT: the Rust/JS byte-valued extrema API exposes a compatibility projection.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_owner!(
     ImageLumaA16,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::LumaA16Image,
@@ -102,14 +102,14 @@ crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_get
 );
 // NO_PILLOW_SUPPORT: Rust/JS exposes byte-valued extrema for this typed mode.
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_support!(
     ImageLumaA16,
     core_only,
 );
 // NO_PILLOW_SUPPORT: native-width multiband GetExtrema extends Pillow.
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_execution::declare_getextrema_support!(
     ImageLumaA16,
     core_only,

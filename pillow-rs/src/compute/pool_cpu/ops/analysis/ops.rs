@@ -139,7 +139,7 @@ pub(crate) static GET_PIXEL_RGBA_SUPPORT: OperationSupport = OperationSupport::n
     classify_get_pixel_rgba_mode,
 );
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn classify_get_extrema_bytes_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::GET_EXTREMA_BYTES_SUPPORT,
@@ -353,7 +353,7 @@ pub(crate) static SPLIT_SUPPORT: OperationSupport = OperationSupport::routed(
     &[OperationId::ExtractBand],
 );
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn classify_get_extrema_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::GET_EXTREMA_SUPPORT,

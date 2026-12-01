@@ -71,12 +71,18 @@ transforms, and hidden-lane extraction are now source-reviewed. The focused
 Rust-only `frombytes` expected-output slice passed 687/687 on CPU/Default with
 strict result validation. The full Pillow-comparison mode/rawmode output/fault
 matrix and function/file size proof remain pending.
-Remaining Analysis per-mode reducers and direct caller paths are still under
-source review. The 25-mode analysis family dispatcher is now source-reviewed
-for exact owner mappings, Histogram/Entropy/Stat child declarations,
-Split/GetChannel/GetData routes, and prepared GetProjection selection; reducer
-algorithms, public outputs/faults, terminal receipts, and size proof remain
-open. Filter's
+GetExtrema and GetExtremaBytes reducers, exact-mode declarations, public
+entries, Python formatting route, empty-image results, and I32 AVX-512F path
+were source-reviewed on 2026-12-02. Their public outputs/faults, terminal
+receipts, architecture fallback evidence, and size proof remain open. Other
+Analysis per-mode reducers and direct caller paths have source passes recorded
+in the inventory for GetPixel, Histogram/Entropy, GetColors/Stat, GetBBox,
+GetProjection, GetData, Split, and GetChannel. Together these passes close the
+Analysis source-review crosswalk; output/fault parity, terminal receipts,
+architecture fallback evidence, and size proof remain open. The 25-mode
+Analysis family dispatcher is source-reviewed for exact owner mappings,
+Histogram/Entropy/Stat child declarations, Split/GetChannel/GetData routes,
+and prepared GetProjection selection. Filter's
 per-mode Default/vector ownership, architecture guards, blur/rank contracts,
 and direct/eager caller crosswalks are source-reviewed in the inventory;
 `ops/param_filters.rs` now has a function-level pass covering its lazy blur and
@@ -10666,3 +10672,33 @@ facade, not a managed frozen-corpus receipt. The manifest currently omits LAB
 from both `Image.new` and `GetProjection`; freeze those mode cases and verify
 them across declared CPU architectures before claiming matrix coverage. No
 benchmark was run.
+
+
+2026-12-02 Analysis GetExtrema reducer follow-up (`pillow-rs#3ptb`): reviewed
+all 25 mode declarations and byte-valued reducer leaves, the shared native
+typed reducers, public Rust and Python callers, and the Pillow formatter.
+The 21 generic typed owners operate on native byte/u16/f32 carriers; `I` has
+its signed scalar reducer plus an x86 AVX-512F strategy for one or more full
+64-byte blocks and a scalar tail. The AVX-512F declaration requires the target
+architecture and feature, and its guard checks exact native storage and at
+least one vector block; ineligible requests retain serial Default. Nonempty
+`I;16L`, `I;16B`, and `I;16N` remain explicit Pillow-compatible rejections,
+while empty single-band images return `None` before that rejection.
+
+The Rust/JS `Image::getextrema()` byte API is separate from Pillow's typed
+`Image.getextrema()`. Its mode-owned byte paths retain the prior Rust
+projection where applicable: `I;16*` clips to 0–255; other u16 lanes use the
+existing rounded u16-to-u8 projection; LA16's first two RGBA projection lanes
+both report luma; and RGB32F includes the opaque alpha lane. `ImageI32` and
+`ImageF32` byte results expose their four raw carrier-byte lanes as explicit
+core-only extensions, not Pillow parity claims. The Python facade calls
+`load()` before the typed Rust formatter, which maps empty single-band images
+to `None` and empty multiband images to a tuple of `None` values.
+
+Refreshed source-review markers on the audited mode declarations, reducer
+helpers/leaves, I32 specialization, and public wrappers. No algorithm or
+behavior changed. Output/fault parity, requested-architecture fallback
+receipts, AVX-512F hardware receipts, and latency remain pending. No build,
+formatter, checkstyle, lint, test, parity, benchmark, or coverage ran. The
+local corpus lock, compressed fixture, database contents, and crash dumps were
+not staged or included in this source-only review.

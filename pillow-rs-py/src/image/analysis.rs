@@ -23,7 +23,7 @@ fn imaging_core_mask(mask: Option<&Bound<'_, PyAny>>) -> PyResult<Option<pillow_
 
 #[pymethods]
 impl PyImage {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn getextrema(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         self.getextrema_formatted(None, py)
     }
@@ -108,7 +108,7 @@ impl PyImage {
     }
 
     /// Return extrema formatted as PIL expects.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     #[pyo3(signature = (execution_context=None))]
     fn getextrema_formatted(
         &self,

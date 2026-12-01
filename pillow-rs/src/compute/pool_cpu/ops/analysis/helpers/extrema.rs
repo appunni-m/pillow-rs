@@ -4,7 +4,7 @@ use crate::image::FormattedExtrema;
 use crate::raster::{ImageBuffer, Pixel};
 
 /// Reduce native byte channels without inspecting a mode tag or changing pixels.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn bytes<P>(image: &ImageBuffer<P, Vec<u8>>) -> FormattedExtrema
 where
     P: Pixel<Subpixel = u8>,
@@ -24,7 +24,7 @@ where
 }
 
 /// Reduce native u16 channels for exact CoreOnly multiband modes.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn u16_bands<P>(image: &ImageBuffer<P, Vec<u16>>) -> FormattedExtrema
 where
     P: Pixel<Subpixel = u16>,
@@ -48,7 +48,7 @@ where
 ///
 /// Initialize from the first sample and keep Pillow C's ordered comparisons;
 /// using `f32::min` would change the result when the first sample is NaN.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn f32_bands<P>(image: &ImageBuffer<P, Vec<f32>>) -> FormattedExtrema
 where
     P: Pixel<Subpixel = f32>,
@@ -80,7 +80,7 @@ where
 }
 
 /// Reduce Pillow's scalar `I` carrier using signed native samples.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn i32_scalar(image: &crate::raster::RgbaImage) -> FormattedExtrema {
     let (minimum, maximum) = image
         .as_raw()
@@ -100,7 +100,7 @@ pub(crate) fn i32_scalar(image: &crate::raster::RgbaImage) -> FormattedExtrema {
 ///
 /// Preserve `ImagingGetExtrema`'s first-sample initialization and ordered
 /// comparisons so NaN samples have the same behavior as Pillow.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn f32_scalar(image: &crate::raster::RgbaImage) -> FormattedExtrema {
     let mut samples = image
         .as_raw()
@@ -121,7 +121,7 @@ pub(crate) fn f32_scalar(image: &crate::raster::RgbaImage) -> FormattedExtrema {
 }
 
 /// Reduce native unsigned 16-bit single-band samples.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn u16_scalar(
     image: &crate::compute::pool_cpu::ops::analysis::helpers::get_data::Luma16Image,
 ) -> FormattedExtrema {
@@ -140,10 +140,10 @@ pub(crate) fn u16_scalar(
 }
 
 /// Generate the exact-mode architecture dispatcher for GetExtrema.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 macro_rules! declare_getextrema_owner {
     ($mode:ident, $image_ty:ty, $implementation:path $(,)?) => {
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
         pub(crate) fn execute_getextrema(
             image: &$image_ty,
             selection: crate::compute::registry::support::StrategySelection,

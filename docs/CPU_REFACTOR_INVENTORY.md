@@ -30,7 +30,7 @@ below.
 | `pillow-rs/src/ops/transform/public.rs` | 889 | reviewed |
 | `pillow-rs/src/font/mod.rs` | 877 | reviewed |
 | `pillow-rs/src/image/construction.rs` | 873 | constructors/layouts/lazy decode reviewed 12/1; raw parity/size pending |
-| `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 885 | dispatch maps reviewed 2026-12-01; per-mode reducers, receipts, and size pending |
+| `pillow-rs/src/compute/pool_cpu/ops/analysis/ops.rs` | 885 | dispatch maps reviewed 2026-12-01; GetExtrema/GetExtremaBytes reducers reviewed 2026-12-02; remaining Analysis owner passes are recorded below; parity receipts and size pending |
 | `pillow-rs-py/src/draw.rs` | 869 | reviewed |
 | `pillow-rs/src/image/metadata.rs` | 865 | Mode/size reviewed 12/1; parity pending |
 | `pillow-rs/src/ops/imageops/geometry.rs` | 857 | reviewed |

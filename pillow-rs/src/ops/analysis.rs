@@ -150,7 +150,7 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] when materialization fails.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub fn getextrema(&self) -> Result<Vec<(u8, u8)>, PilError> {
         let mode = self.mode_identity()?;
         OperationId::GetExtremaBytes
