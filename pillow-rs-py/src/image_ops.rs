@@ -16,18 +16,18 @@ mod pad;
 pub(super) mod point;
 mod size_route;
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn imageops_mode_equals(py: Python<'_>, mode: &Bound<'_, PyAny>, expected: &str) -> PyResult<bool> {
     mode.rich_compare(PyString::new(py, expected), CompareOp::Eq)?
         .is_truthy()
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn imageops_mode_is_luma_or_rgb(py: Python<'_>, mode: &Bound<'_, PyAny>) -> PyResult<bool> {
     PyTuple::new(py, ["L", "RGB"])?.contains(mode)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn imageops_unsupported_mode_error(py: Python<'_>, mode: &Bound<'_, PyAny>) -> PyResult<PyErr> {
     // Pillow's f-string uses the empty format spec, which can differ from str().
     let message = PyString::new(py, "not supported for mode {}")
@@ -36,7 +36,7 @@ fn imageops_unsupported_mode_error(py: Python<'_>, mode: &Bound<'_, PyAny>) -> P
     Ok(pyo3::exceptions::PyOSError::new_err(message))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn imageops_global_or_builtin<'py>(py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyAny>> {
     let namespace = py.import("pillow_rs.imageops")?.dict();
     if let Some(value) = namespace.get_item(name)? {

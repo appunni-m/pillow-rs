@@ -14,14 +14,14 @@ pub(crate) enum PreparedCropBorder<'a> {
 }
 
 impl PreparedCropBorder<'_> {
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         match self {
             Self::Crop(_, selection) | Self::Empty(_, _, selection) => selection,
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self {
             Self::Crop(crop, _) => crop.execute(),
@@ -33,7 +33,7 @@ impl PreparedCropBorder<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::imageops) fn prepare_crop_border<'a>(
     image: &'a DynamicImage,
     border: u32,

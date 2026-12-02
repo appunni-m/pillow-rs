@@ -5,7 +5,7 @@
 /// `ImageBuffer::from_raw` accepts a backing slice longer than its dimensions.
 /// Architecture kernels operate on the checked pixel prefix, so the serial
 /// leaf must leave any retained suffix unchanged as well.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn invert_bytes(
     source: &[u8],
     width: u32,

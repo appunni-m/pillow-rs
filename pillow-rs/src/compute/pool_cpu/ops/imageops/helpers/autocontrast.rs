@@ -19,6 +19,7 @@ pub(crate) enum PreparedAutocontrast<'a> {
 }
 
 impl PreparedAutocontrast<'_> {
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         match self {
             Self::Luma(prepared) => prepared.selection(),
@@ -27,7 +28,7 @@ impl PreparedAutocontrast<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let mut output = match self {
             Self::Luma(prepared) => prepared.execute()?,
@@ -39,7 +40,7 @@ impl PreparedAutocontrast<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,
     options: &AutocontrastOptions,

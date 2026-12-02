@@ -23,7 +23,7 @@ fn scope_for_wrapper_mode(mode: Mode) -> SupportScope {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn imageops_lut_mode_support(mode: Mode) -> Option<ModeSupport> {
     match mode {
         Mode::ImageLuma8 | Mode::ImageRgb8 => {
@@ -77,7 +77,7 @@ fn imageops_lut_mode_support(mode: Mode) -> Option<ModeSupport> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn imageops_lut_wrapper_rejection(mode: Mode) -> Option<(&'static str, RejectionKind)> {
     match mode {
         Mode::ImagePalette8 => Some((
@@ -111,7 +111,7 @@ fn imageops_lut_wrapper_rejection(mode: Mode) -> Option<(&'static str, Rejection
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn classify_imageops_lut_route(mode: Mode) -> OperationModeRoute {
     let support_scope = scope_for_wrapper_mode(mode);
     let (support, operations, scope, outcome) =
@@ -172,7 +172,7 @@ fn classify_imageops_lut_route(mode: Mode) -> OperationModeRoute {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn classify_imageops_palette_lut_route(
     mode: Mode,
     operation: OperationId,
@@ -188,7 +188,7 @@ fn classify_imageops_palette_lut_route(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn classify_imageops_invert_route(mode: Mode) -> OperationModeRoute {
     if let Some(route) = classify_imageops_palette_lut_route(mode, OperationId::ImageOpsInvert) {
         return route;
@@ -213,15 +213,15 @@ pub(crate) fn classify_imageops_invert_route(mode: Mode) -> OperationModeRoute {
         Mode::ImageI16L => Some(("not supported for mode I;16L", RejectionKind::OsError)),
         Mode::ImageI16B => Some(("not supported for mode I;16B", RejectionKind::OsError)),
         Mode::ImageI16N => Some(("not supported for mode I;16N", RejectionKind::OsError)),
-        Mode::One
-        | Mode::ImageLuma8
-        | Mode::ImagePalette8
-        | Mode::ImageRgb8
-        | Mode::ImageLumaA16
+        Mode::ImageLumaA16
         | Mode::ImageRgb16
         | Mode::ImageRgba16
         | Mode::ImageRgb32F
-        | Mode::ImageRgba32F => None,
+        | Mode::ImageRgba32F => Some((
+            "ImageOps.invert is not implemented for this internal mode",
+            RejectionKind::NotImplementedError,
+        )),
+        Mode::One | Mode::ImageLuma8 | Mode::ImagePalette8 | Mode::ImageRgb8 => None,
     };
     let scope = match (wrapper_rejection, child_support) {
         (Some(_), _) if mode.is_pillow_mode() => SupportScope::Pillow,
@@ -267,13 +267,13 @@ pub(crate) fn classify_imageops_invert_route(mode: Mode) -> OperationModeRoute {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn classify_imageops_posterize_route(mode: Mode) -> OperationModeRoute {
     classify_imageops_palette_lut_route(mode, OperationId::ImageOpsPosterize)
         .unwrap_or_else(|| classify_imageops_lut_route(mode))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn classify_imageops_solarize_route(mode: Mode) -> OperationModeRoute {
     classify_imageops_palette_lut_route(mode, OperationId::ImageOpsSolarize)
         .unwrap_or_else(|| classify_imageops_lut_route(mode))

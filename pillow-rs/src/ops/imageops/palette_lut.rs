@@ -6,7 +6,7 @@ use super::point::ImageOpsLutCallbacks;
 /// Host operations used by Pillow's palette-aware `_lut(..., palette=True)` path.
 #[doc(hidden)]
 pub trait ImageOpsPaletteLutCallbacks: ImageOpsLutCallbacks {
-    /// Public palette mode object used by Pillow's channel expression.
+    /// Palette mode plus any source-order values used by its channel expression.
     type PaletteMode;
     /// Value returned by the public `getpalette(None)` method.
     type PaletteValues;
@@ -23,7 +23,7 @@ pub trait ImageOpsPaletteLutCallbacks: ImageOpsLutCallbacks {
     fn palette_is_none(&mut self, image: &Self::Image) -> Result<bool, Self::Error>;
     /// Return Pillow's bare assertion error for a missing palette.
     fn palette_assertion_error(&mut self) -> Self::Error;
-    /// Read `image.palette.mode` from the copied image.
+    /// Read `image.palette.mode` and evaluate its length before `getpalette`.
     fn palette_mode(&mut self, image: &Self::Image) -> Result<Self::PaletteMode, Self::Error>;
     /// Call `image.getpalette(None)` on the copied image.
     fn palette_values(&mut self, image: &Self::Image) -> Result<Self::PaletteValues, Self::Error>;
@@ -73,7 +73,7 @@ pub trait ImageOpsPaletteLutCallbacks: ImageOpsLutCallbacks {
 
 /// Applies Pillow's `_lut(..., palette=True)` route and its public palette APIs.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub fn imageops_lut_with_palette_callbacks<C: ImageOpsPaletteLutCallbacks>(
     callbacks: &mut C,
     image: &C::Image,
@@ -90,7 +90,7 @@ pub fn imageops_lut_with_palette_callbacks<C: ImageOpsPaletteLutCallbacks>(
     super::point::imageops_lut_non_palette(callbacks, image, lut, operation)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn imageops_palette_lut<C: ImageOpsPaletteLutCallbacks>(
     callbacks: &mut C,
     image: &C::Image,

@@ -11,11 +11,13 @@ use crate::compute::helpers::put_data::clip_u8;
 /// The Python image8 adapter derives its count from the physical bytes object.
 // NO_PILLOW_SUPPORT: the Rust-only unequal-count extension defines missing
 // raw bytes as zero; Pillow's Python image8 path does not expose this input.
+// TODO(pillow-rs#3ptb): freeze direct Rust unequal-count output in the
+// target-only parity lane through a thin binding to the existing Rust API.
 // NO_PILLOW_SUPPORT: Pillow converts scaled bytes to C int before clipping;
 // Rust defines the non-finite and out-of-range cases through clip_u8.
 // TODO(pillow-rs#3ptb): freeze those deterministic Rust-only edge values in
 // the CPU parity extension lane; they have no defined Pillow oracle result.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn write_byte_prefix<const BIG_ENDIAN: bool>(
     samples: &mut [u16],
     width: u32,

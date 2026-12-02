@@ -636,7 +636,7 @@ fn assess_checked_dimensions(
     Ok(None)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn assess_expanded_dimensions(
     contract: InputContract,
     input: StrategyInputs,
@@ -662,7 +662,9 @@ fn assess_expanded_dimensions(
         Some(_) => (),
     }
     let (width, height) = expanded_dimensions(input.width, input.height, border)?;
-    crate::checked_dims::CheckedDims::new(width, height, bytes_per_pixel)?;
+    // Pillow's Image.new accepts zero dimensions and rejects only negatives.
+    // Preserve that empty-output contract during strategy admission.
+    crate::checked_dims::CheckedDims::new_allow_empty(width, height, bytes_per_pixel)?;
     Ok(None)
 }
 
@@ -707,7 +709,7 @@ fn assess_color3dlut_target(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn assess_crop_border(
     contract: InputContract,
     input: StrategyInputs,

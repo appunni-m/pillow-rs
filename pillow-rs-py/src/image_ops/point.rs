@@ -14,6 +14,11 @@ pub(super) struct PythonImageOpsCallbacks<'py> {
     pub(super) py: Python<'py>,
 }
 
+pub(super) struct PythonPaletteMode<'py> {
+    value: Bound<'py, PyAny>,
+    channel_count: Bound<'py, PyAny>,
+}
+
 pub(super) enum ImageOpsCallbackError {
     Core(pillow_rs::PilError),
     Python(PyErr),
@@ -37,25 +42,25 @@ impl<'py> pillow_rs::ImageOpsLutCallbacks for PythonImageOpsCallbacks<'py> {
     type Output = Bound<'py, PyAny>;
     type Error = ImageOpsCallbackError;
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn image_mode_is_palette(&mut self, image: &Self::Image) -> Result<bool, Self::Error> {
         let mode = image.getattr("mode")?;
         imageops_mode_equals(self.py, &mode, "P").map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn image_mode_is_luma_or_rgb(&mut self, image: &Self::Image) -> Result<bool, Self::Error> {
         let mode = image.getattr("mode")?;
         imageops_mode_is_luma_or_rgb(self.py, &mode).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn image_mode_is_rgb(&mut self, image: &Self::Image) -> Result<bool, Self::Error> {
         let mode = image.getattr("mode")?;
         imageops_mode_equals(self.py, &mode, "RGB").map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn unsupported_mode_error(&mut self, image: &Self::Image) -> Result<Self::Error, Self::Error> {
         let mode = image.getattr("mode")?;
         Ok(ImageOpsCallbackError::Python(
@@ -63,7 +68,7 @@ impl<'py> pillow_rs::ImageOpsLutCallbacks for PythonImageOpsCallbacks<'py> {
         ))
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn lut_length(&mut self, lut: &Self::Lut) -> Result<usize, Self::Error> {
         imageops_global_or_builtin(self.py, "len")?
             .call1((lut,))?
@@ -71,20 +76,20 @@ impl<'py> pillow_rs::ImageOpsLutCallbacks for PythonImageOpsCallbacks<'py> {
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn repeat_lut(&mut self, lut: Self::Lut) -> Result<Self::Lut, Self::Error> {
         let doubled = lut.add(&lut)?;
         doubled.add(&lut).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn point(&mut self, image: &Self::Image, lut: Self::Lut) -> Result<Self::Output, Self::Error> {
         image.call_method1("point", (lut,)).map_err(Into::into)
     }
 }
 
 impl<'py> pillow_rs::ImageOpsPaletteLutCallbacks for PythonImageOpsCallbacks<'py> {
-    type PaletteMode = Bound<'py, PyAny>;
+    type PaletteMode = PythonPaletteMode<'py>;
     type PaletteValues = Bound<'py, PyAny>;
     type PaletteIterator = Bound<'py, PyIterator>;
     type PaletteEntry = Bound<'py, PyAny>;
@@ -105,12 +110,14 @@ impl<'py> pillow_rs::ImageOpsPaletteLutCallbacks for PythonImageOpsCallbacks<'py
         ImageOpsCallbackError::Python(PyAssertionError::new_err(""))
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn palette_mode(&mut self, image: &Self::Image) -> Result<Self::PaletteMode, Self::Error> {
-        image
-            .getattr("palette")?
-            .getattr("mode")
-            .map_err(Into::into)
+        let value = image.getattr("palette")?.getattr("mode")?;
+        let channel_count = imageops_global_or_builtin(self.py, "len")?.call1((&value,))?;
+        Ok(PythonPaletteMode {
+            value,
+            channel_count,
+        })
     }
 
     // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
@@ -144,18 +151,19 @@ impl<'py> pillow_rs::ImageOpsPaletteLutCallbacks for PythonImageOpsCallbacks<'py
         values.next().transpose().map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn palette_entry_is_alpha(
         &mut self,
         mode: &Self::PaletteMode,
         index: usize,
     ) -> Result<bool, Self::Error> {
-        let length = imageops_global_or_builtin(self.py, "len")?.call1((mode,))?;
         let palette_index = PyInt::new(self.py, index);
-        let channel_index = palette_index.as_any().rem(length)?;
-        let channel = mode.get_item(channel_index)?;
-        let is_not_alpha = channel.rich_compare("A", CompareOp::Ne)?.is_truthy()?;
-        Ok(!is_not_alpha)
+        let channel_index = palette_index.as_any().rem(mode.channel_count.clone())?;
+        let channel = mode.value.get_item(channel_index)?;
+        channel
+            .rich_compare("A", CompareOp::Eq)?
+            .is_truthy()
+            .map_err(Into::into)
     }
 
     // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
@@ -181,14 +189,14 @@ impl<'py> pillow_rs::ImageOpsPaletteLutCallbacks for PythonImageOpsCallbacks<'py
         builder.append(entry).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn put_palette(
         &mut self,
         image: Self::Image,
         values: Self::PaletteBuilder,
         mode: Self::PaletteMode,
     ) -> Result<Self::Output, Self::Error> {
-        image.call_method1("putpalette", (values, mode))?;
+        image.call_method1("putpalette", (values, mode.value))?;
         Ok(image)
     }
 }
@@ -252,7 +260,7 @@ impl<'py> pillow_rs::ImageOpsLutBuildCallbacks for PythonImageOpsCallbacks<'py> 
 impl<'py> pillow_rs::ImageOpsPosterizeCallbacks for PythonImageOpsCallbacks<'py> {
     type Bits = Bound<'py, PyAny>;
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn validate_bits(&mut self, bits: &Self::Bits) -> Result<(), Self::Error> {
         let lower_bound = PyInt::new(self.py, 1)
             .as_any()
@@ -266,7 +274,7 @@ impl<'py> pillow_rs::ImageOpsPosterizeCallbacks for PythonImageOpsCallbacks<'py>
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn eight_minus_bits(&mut self, bits: &Self::Bits) -> Result<Self::Value, Self::Error> {
         PyInt::new(self.py, 8)
             .as_any()
@@ -274,7 +282,7 @@ impl<'py> pillow_rs::ImageOpsPosterizeCallbacks for PythonImageOpsCallbacks<'py>
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn two_to_power(&mut self, exponent: &Self::Value) -> Result<Self::Value, Self::Error> {
         PyInt::new(self.py, 2)
             .as_any()
@@ -282,17 +290,17 @@ impl<'py> pillow_rs::ImageOpsPosterizeCallbacks for PythonImageOpsCallbacks<'py>
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn subtract_one(&mut self, power: &Self::Value) -> Result<Self::Value, Self::Error> {
         power.sub(1).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn invert_mask(&mut self, value: &Self::Value) -> Result<Self::Value, Self::Error> {
         value.bitnot().map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn and_sample_with_mask(
         &mut self,
         sample: &Self::Value,
@@ -305,7 +313,7 @@ impl<'py> pillow_rs::ImageOpsPosterizeCallbacks for PythonImageOpsCallbacks<'py>
 impl<'py> pillow_rs::ImageOpsSolarizeCallbacks for PythonImageOpsCallbacks<'py> {
     type Threshold = Bound<'py, PyAny>;
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn sample_is_below_threshold(
         &mut self,
         sample: &Self::Value,
@@ -317,7 +325,7 @@ impl<'py> pillow_rs::ImageOpsSolarizeCallbacks for PythonImageOpsCallbacks<'py> 
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn invert_sample(&mut self, sample: &Self::Value) -> Result<Self::Value, Self::Error> {
         PyInt::new(self.py, 255)
             .as_any()
@@ -333,7 +341,7 @@ pub(super) fn map_imageops_callback_error(error: ImageOpsCallbackError) -> PyErr
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[pyfunction]
 fn ops_invert(py: Python<'_>, image: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
     let mut callbacks = PythonImageOpsCallbacks { py };
@@ -342,7 +350,7 @@ fn ops_invert(py: Python<'_>, image: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         .map_err(map_imageops_callback_error)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[pyfunction]
 fn ops_posterize(
     py: Python<'_>,
@@ -355,7 +363,7 @@ fn ops_posterize(
         .map_err(map_imageops_callback_error)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[pyfunction]
 fn ops_solarize(
     py: Python<'_>,

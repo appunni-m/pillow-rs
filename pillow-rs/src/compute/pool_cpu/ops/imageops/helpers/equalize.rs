@@ -15,7 +15,7 @@ pub(crate) enum PreparedEqualize<'a> {
 }
 
 impl PreparedEqualize<'_> {
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         match self {
             Self::Luma(prepared) => prepared.selection(),

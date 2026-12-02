@@ -144,7 +144,7 @@ struct AutocontrastHistogram {
     zero_cutoff_luma_bounds: Option<(u8, u8)>,
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn collect_autocontrast_histogram(
     img: &DynamicImage,
     mask: Option<&std::sync::Arc<crate::image::Image>>,
@@ -155,7 +155,7 @@ fn collect_autocontrast_histogram(
     let tone_luma = preserve_tone && matches!(img, DynamicImage::ImageRgb8(_));
     let channels = if tone_luma { 1 } else { source_channels };
     let (width, height) = (img.width(), img.height());
-    let image_pixels = CheckedDims::new(width, height, 1)?.total_pixels();
+    let image_pixels = CheckedDims::new_allow_empty(width, height, 1)?.total_pixels();
     let mask = mask.map(|mask| mask.materialize_for_ops()).transpose()?;
     // The ImageOps contract admits `1` and `L` masks. Both already use the
     // exact byte plane consumed by Pillow's nonzero mask predicate.

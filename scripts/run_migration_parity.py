@@ -4803,6 +4803,7 @@ def _run_side_subprocess_batch(
     return result["identity"], by_id
 
 
+# VERIFY: source=reviewed@2026-12-02; parity=pass@cpu-default-batch-0001-402e8fe4; benchmark=n/a
 def run_side_subprocess(
     side: str,
     manifest_path: Path,
@@ -4810,6 +4811,7 @@ def run_side_subprocess(
     timeout_seconds: int,
     *,
     attestation: AttestationCollector | None = None,
+    environment: dict[str, str | None] | None = None,
 ) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
     """Run one side while isolating process-global state per public case.
 
@@ -4833,11 +4835,19 @@ def run_side_subprocess(
             manifest_path,
             cases,
             timeout_seconds,
+            environment=environment,
             **({"attestation": attestation} if attestation is not None else {}),
         )
 
-    final_execution = os.environ.get("MIGRATION_PARITY_EXECUTION_OUTPUT")
-    final_shader_coverage = os.environ.get("MIGRATION_GPU_WGSL_COVERAGE_OUTPUT")
+    overrides_from_caller = dict(environment or {})
+    final_execution = overrides_from_caller.get(
+        "MIGRATION_PARITY_EXECUTION_OUTPUT",
+        os.environ.get("MIGRATION_PARITY_EXECUTION_OUTPUT"),
+    )
+    final_shader_coverage = overrides_from_caller.get(
+        "MIGRATION_GPU_WGSL_COVERAGE_OUTPUT",
+        os.environ.get("MIGRATION_GPU_WGSL_COVERAGE_OUTPUT"),
+    )
     execution: dict[str, list[dict[str, Any]]] = {}
     shader_records: list[dict[str, Any]] = []
     shader_reason: str | None = None
@@ -4847,7 +4857,7 @@ def run_side_subprocess(
     with tempfile.TemporaryDirectory(prefix=f"migration-parity-{side}-stateful-") as root:
         root_path = Path(root)
         for batch_index, batch in enumerate(batches):
-            overrides: dict[str, str | None] = {}
+            overrides: dict[str, str | None] = dict(overrides_from_caller)
             child_execution: Path | None = None
             child_shader: Path | None = None
             if final_execution:
@@ -5710,7 +5720,7 @@ def comparison_record(
     return record
 
 
-# VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-02; parity=pass@cpu-default-batch-0001-402e8fe4; benchmark=n/a
 def run_orchestrator(args: argparse.Namespace) -> int:
     attestation_path = getattr(args, "attestation_output", None)
     producer_output = getattr(args, "producer_attestation_output", None)
@@ -5730,13 +5740,9 @@ def run_orchestrator(args: argparse.Namespace) -> int:
     target_timeout = effective_adapter_timeout(args.timeout)
     input_store = os.environ.get("MIGRATION_PARITY_INPUT_STORE", "fixtures")
     if input_store.strip().lower() in {"postgres", "postgresql"}:
-        sidecar_requested = bool(
-            os.environ.get("MIGRATION_PARITY_EXECUTION_OUTPUT")
-            or os.environ.get("MIGRATION_GPU_WGSL_COVERAGE_OUTPUT")
-        )
-        if sidecar_requested:
+        if os.environ.get("MIGRATION_GPU_WGSL_COVERAGE_OUTPUT"):
             raise ValueError(
-                "PostgreSQL streamed parity does not support execution or shader sidecars"
+                "PostgreSQL streamed parity does not support shader coverage sidecars"
             )
         return run_orchestrator_postgres_streamed(
             args,
@@ -6137,7 +6143,7 @@ def parity_batch_size(total: int) -> int:
     return min(value, total)
 
 
-# VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-02; parity=pass@cpu-default-batch-0001-402e8fe4; benchmark=n/a
 def run_orchestrator_batched(
     args: argparse.Namespace,
     manifest_path: Path,
@@ -6213,6 +6219,15 @@ def run_orchestrator_batched(
     first_comparison = True
     status = "infrastructure_failed"
     attestation_kwargs = {"attestation": attestation} if attestation is not None else {}
+    execution_output = os.environ.get("MIGRATION_PARITY_EXECUTION_OUTPUT")
+    execution_temporary = (
+        tempfile.TemporaryDirectory(prefix="migration-parity-execution-")
+        if execution_output
+        else None
+    )
+    execution_root = Path(execution_temporary.name) if execution_temporary else None
+    execution_evidence: dict[str, Any] | None = None
+    execution_batch_index = 0
     try:
         # Keep the small identity object at the end of the stream so its
         # timestamps and final status are accurate even when a later batch
@@ -6229,6 +6244,14 @@ def run_orchestrator_batched(
         else:
             batch_iterator = case_batches
         for batch in batch_iterator:
+            batch_execution_path = None
+            batch_target_environment = None
+            if execution_root is not None:
+                batch_execution_path = execution_root / f"batch-{execution_batch_index:05d}.json"
+                batch_target_environment = {
+                    "MIGRATION_PARITY_EXECUTION_OUTPUT": str(batch_execution_path)
+                }
+                execution_batch_index += 1
             source_cases = [
                 case for case in batch if verification_kind(case) == "parity"
             ]
@@ -6246,7 +6269,12 @@ def run_orchestrator_batched(
                             for case in batch
                         }
                     batch_target_handshake, target_results = run_side_subprocess(
-                        "target", manifest_path, batch, target_timeout, **attestation_kwargs
+                        "target",
+                        manifest_path,
+                        batch,
+                        target_timeout,
+                        environment=batch_target_environment,
+                        **attestation_kwargs,
                     )
                 else:
                     with ThreadPoolExecutor(
@@ -6270,6 +6298,7 @@ def run_orchestrator_batched(
                             manifest_path,
                             batch,
                             target_timeout,
+                            environment=batch_target_environment,
                             **attestation_kwargs,
                         )
                         if source_future is not None:
@@ -6299,6 +6328,23 @@ def run_orchestrator_batched(
                 )
                 del batch, source_cases
                 continue
+            if batch_execution_path is not None:
+                if not batch_execution_path.is_file():
+                    infrastructure_errors.append(
+                        {
+                            "scope": "runner",
+                            "id": batch[0]["case_id"] if batch else None,
+                            "kind": "missing_execution_sidecar",
+                            "message": "target adapter did not write its requested execution sidecar",
+                        }
+                    )
+                else:
+                    batch_evidence = json.loads(
+                        batch_execution_path.read_text(encoding="utf-8")
+                    )
+                    execution_evidence = merge_pipeline_execution_evidence(
+                        execution_evidence, batch_evidence
+                    )
             if batch_target_handshake is None:
                 raise RuntimeError("target adapter returned no identity handshake")
             if not target_handshake_initialized:
@@ -6380,6 +6426,18 @@ def run_orchestrator_batched(
         temporary.close()
         os.replace(temporary_path, output)
         write_summary_sidecar(output, summary)
+        try:
+            if execution_output:
+                if execution_evidence is None:
+                    raise RuntimeError("no target execution sidecars were collected")
+                write_merged_pipeline_execution_evidence(
+                    Path(execution_output),
+                    execution_evidence,
+                    [case["case_id"] for case in summary_cases],
+                )
+        finally:
+            if execution_temporary is not None:
+                execution_temporary.cleanup()
     finalize_parity_attestation(
         attestation,
         output,
@@ -6480,11 +6538,10 @@ def write_gpu_shader_coverage(
             ),
         },
     }
-    path = path.resolve()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_result(path, result)
 
 
+# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=n/a
 def write_pipeline_execution_evidence(
     path: Path,
     cases: list[dict[str, Any]],
@@ -6663,6 +6720,66 @@ def write_pipeline_execution_evidence(
     path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+# VERIFY: source=reviewed@2026-12-02; parity=pass@cpu-default-batch-0001-402e8fe4; benchmark=n/a
+def merge_pipeline_execution_evidence(
+    aggregate: dict[str, Any] | None,
+    batch: dict[str, Any],
+) -> dict[str, Any]:
+    """Combine one bounded execution receipt document into a run aggregate."""
+
+    if batch.get("schema") != "migration-parity/pipeline-execution-evidence@2":
+        raise ValueError("target adapter emitted an unknown execution sidecar schema")
+    if batch.get("status") != "measured":
+        raise ValueError("target adapter emitted an incomplete execution sidecar")
+    if aggregate is None:
+        return batch
+    for key in ("schema", "status", "reason", "identity"):
+        if aggregate.get(key) != batch.get(key):
+            raise ValueError(f"execution sidecar {key} changed between parity batches")
+    for key in ("cases", "errors", "pipeline_case_status"):
+        prior = aggregate[key]
+        current = batch[key]
+        if set(prior).intersection(current):
+            raise ValueError(f"execution sidecar repeated case IDs in {key}")
+        prior.update(current)
+    for key, current in batch["summary"].items():
+        prior = aggregate["summary"][key]
+        if isinstance(current, dict):
+            for label, count in current.items():
+                prior[label] = prior.get(label, 0) + count
+        elif isinstance(current, int):
+            aggregate["summary"][key] = prior + current
+        elif prior != current:
+            raise ValueError(f"execution sidecar summary {key} changed between batches")
+    aggregate["scope"]["selected"] += batch["scope"]["selected"]
+    return aggregate
+
+
+# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=n/a
+def write_merged_pipeline_execution_evidence(
+    path: Path,
+    evidence: dict[str, Any],
+    selected_case_ids: list[str],
+) -> None:
+    """Write the merged per-batch receipt document with a corpus identity."""
+
+    case_ids = sorted(selected_case_ids)
+    expected = set(case_ids)
+    for key in ("cases", "pipeline_case_status"):
+        if set(evidence[key]) != expected:
+            raise ValueError(f"merged execution sidecar has incomplete {key}")
+    if evidence["summary"]["selected"] != len(expected):
+        raise ValueError("merged execution sidecar selected count differs from parity")
+    evidence["scope"] = {
+        "kind": "public-parity-corpus",
+        "selected": len(case_ids),
+        "case_ids_sha256": hashlib.sha256(
+            ("\n".join(case_ids) + "\n").encode()
+        ).hexdigest(),
+    }
+    write_result(path, evidence)
 
 
 def run_resident_case(

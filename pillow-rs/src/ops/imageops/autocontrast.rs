@@ -548,7 +548,7 @@ pub fn autocontrast_result_from_lut_with_callbacks<C: ImageOpsAutocontrastResult
 /// point calls. The Python facade scopes this sequence so its Convert,
 /// Histogram, and Point wrappers receive the same captured CPU route.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub fn autocontrast_with_callbacks<S, L, R>(
     source_callbacks: &mut S,
     lut_callbacks: &mut L,
@@ -577,12 +577,12 @@ where
     autocontrast_result_from_lut_with_callbacks(result_callbacks, lut)
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn mode_identity(image: &Image) -> Result<Mode, PilError> {
     image.mode_identity()
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn validate_autocontrast_mode_after_histogram(
     image: &Image,
     options: &AutocontrastOptions,
@@ -612,13 +612,13 @@ fn validate_autocontrast_mode_after_histogram(
 ///
 /// Returns [`PilError::OsError`] for alpha modes that Pillow does not support,
 /// or another [`PilError`] when mode detection fails.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub fn autocontrast(image: &Image, cutoff: f64) -> Result<Image, PilError> {
     autocontrast_with_options(image, AutocontrastOptions::symmetric(cutoff))
 }
 
 /// Normalizes image contrast using independent cutoffs, ignored bins, and tone-preserving luma statistics.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub fn autocontrast_with_options(
     image: &Image,
     options: AutocontrastOptions,
@@ -634,7 +634,7 @@ pub fn autocontrast_with_options(
 }
 
 /// Normalizes contrast after validating an optional Pillow mask.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub fn autocontrast_with_mask(
     image: &Image,
     cutoff: f64,
@@ -644,7 +644,7 @@ pub fn autocontrast_with_mask(
 }
 
 /// Normalizes image contrast using typed options after validating an optional Pillow mask.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub fn autocontrast_with_options_and_mask(
     image: &Image,
     options: AutocontrastOptions,
@@ -673,7 +673,7 @@ pub fn autocontrast_with_options_and_mask(
 /// Builds the Rust autocontrast LUT from a histogram computed by a host
 /// wrapper before it coerces the operation's cutoff and ignored bins.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub fn autocontrast_lut_from_histogram(
     histogram: &[u32],
     cutoff: (f64, f64),

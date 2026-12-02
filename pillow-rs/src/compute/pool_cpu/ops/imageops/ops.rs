@@ -76,7 +76,7 @@ macro_rules! rejected_imageops_mode_pattern {
     };
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn classify_autocontrast_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::ImageLuma8 => super::luma8::ops::AUTOCONTRAST_SUPPORT,
@@ -317,8 +317,9 @@ pub(crate) use super::helpers::quantize::{
 };
 
 // TODO(pillow-rs#3ptb): verify AutoContrast output and selected/fallback receipts
-// for L/RGB architectures and CoreOnly P, including overlong Rust suffixes.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// for L/RGB architectures and CoreOnly P, including empty images and overlong
+// Rust suffixes.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare_autocontrast_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -378,7 +379,7 @@ pub(in crate::compute::pool_cpu::ops::imageops) const CROP_BORDER_INPUTS: &[Inpu
 
 macro_rules! declare_crop_border_modes {
     ($($mode:ident => $module:ident),+ $(,)?) => {
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
         fn classify_crop_border_mode(mode: Mode) -> ModeSupport {
             match mode {
                 $(Mode::$mode => super::$module::ops::CROP_BORDER_SUPPORT,)+
@@ -415,7 +416,7 @@ declare_crop_border_modes! {
     ImageRgba32F => rgba32f,
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 /// Complete mode contract for equal-border crop, including valid empty output.
 pub(crate) static CROP_BORDER_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::CropBorder,
@@ -423,7 +424,7 @@ pub(crate) static CROP_BORDER_SUPPORT: OperationSupport = OperationSupport::new(
     classify_crop_border_mode,
 );
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare_crop_border_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -539,7 +540,11 @@ pub(crate) static INVERT_SUPPORT: OperationSupport =
 // before child Eval admission. The separate Rust `Invert` operation retains
 // its NO_PILLOW_SUPPORT CoreOnly strategies, including native P index inversion.
 // TODO(pillow-rs#3ptb): freeze wrapper callback faults, Python mode overrides,
-// palette mutation, output parity, and selection/fallback receipts.
+// palette len/index/equality and get/put fault order, output parity, and
+// selection/fallback receipts.
+// TODO(pillow-rs#3ptb): implement exact-mode native Invert strategies for the
+// five internal high-depth modes before removing their declared rejection.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) static IMAGEOPS_INVERT_SUPPORT: OperationSupport = OperationSupport::routed(
     OperationId::ImageOpsInvert,
     &[],
@@ -549,12 +554,13 @@ pub(crate) static IMAGEOPS_INVERT_SUPPORT: OperationSupport = OperationSupport::
 
 // Posterize/Solarize wrapper callback order and L/RGB/P mode admission have
 // source reviews; their output, fault, and selection receipts remain pending.
-// TODO(pillow-rs#3ptb): freeze callback/fault parity, custom mode/point and
-// palette behavior, unsupported-mode formatting faults, and selected/fallback
-// receipts for all three wrappers. Rust-native contracts remain separate.
+// TODO(pillow-rs#3ptb): freeze callback/fault parity, custom mode/point,
+// palette len/index/equality and get/put fault order, unsupported-mode
+// formatting, and selected/fallback receipts for all three wrappers.
+// Rust-native contracts remain separate.
 
 /// Wrapper-visible Posterize route through the shared ImageOps LUT adapter.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) static IMAGEOPS_POSTERIZE_SUPPORT: OperationSupport = OperationSupport::routed(
     OperationId::ImageOpsPosterize,
     &[],
@@ -563,6 +569,7 @@ pub(crate) static IMAGEOPS_POSTERIZE_SUPPORT: OperationSupport = OperationSuppor
 );
 
 /// Wrapper-visible Solarize route through the shared ImageOps LUT adapter.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) static IMAGEOPS_SOLARIZE_SUPPORT: OperationSupport = OperationSupport::routed(
     OperationId::ImageOpsSolarize,
     &[],
@@ -570,7 +577,7 @@ pub(crate) static IMAGEOPS_SOLARIZE_SUPPORT: OperationSupport = OperationSupport
     IMAGEOPS_LUT_CHILDREN,
 );
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn validate_imageops_invert_mode(mode: Mode) -> Result<(), PilError> {
     match IMAGEOPS_INVERT_SUPPORT.route_for_mode(mode) {
         OperationModeRoute::ComposedFallback {
@@ -586,7 +593,7 @@ pub(crate) fn validate_imageops_invert_mode(mode: Mode) -> Result<(), PilError> 
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn classify_posterize_mode(mode: Mode) -> ModeSupport {
     super::helpers::point_support::classify_native_byte_point_mode(
         mode,
@@ -609,14 +616,14 @@ const POSTERIZE_INPUTS: &[InputContract] = &[InputContract::PosterizeBits];
 // TODO(pillow-rs#3ptb): verify Solarize threshold boundaries across L/RGB
 // architectures and fallback, plus native P-index and overlong suffix cases;
 // verify mixed Eval runs retain Eval's exact-byte rejection.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) static POSTERIZE_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::Posterize,
     POSTERIZE_INPUTS,
     classify_posterize_mode,
 );
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn classify_solarize_mode(mode: Mode) -> ModeSupport {
     super::helpers::point_support::classify_native_byte_point_mode(
         mode,

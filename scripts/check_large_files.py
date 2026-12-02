@@ -16,8 +16,8 @@ LIMIT_BYTES = 1 * 1024 * 1024
 # Reviewed exact-path approvals: path -> (maximum bytes, reason).
 APPROVED_FILES: dict[str, tuple[int, str]] = {
     "docs/CPU_REFACTOR_INVENTORY.md": (
-        2_254_111,
-        "CPU refactor source/evidence ledger with the reviewed 2026-11-30 mode-family, batch, Put helper, all-mode Brightness/GetExtrema/GetExtremaBytes, raster identity, lazy pipeline, strategy guard, request-fact, support-contract, registry-selection, all-mode Put strategy, and pre-push WIP static gates; cap at this reviewed size.",
+        2_300_000,
+        "CPU refactor source/evidence ledger with reviewed mode-family and operation crosswalks, parity batches, Put helper, raster identity, lazy pipeline, strategy guards, request facts, support contracts, registry selection, and pre-push verification. Reviewed 2026-12-02 growth; keep capped at 2.3 MB.",
     ),
     "scripts/build_migration_parity_inputs.py": (
         2_535_258,

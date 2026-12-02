@@ -126,7 +126,7 @@ pub fn imageops_lut_with_callbacks<C: ImageOpsLutCallbacks>(
     imageops_lut_non_palette(callbacks, image, lut, operation)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(super) fn imageops_lut_non_palette<C: ImageOpsLutCallbacks>(
     callbacks: &mut C,
     image: &C::Image,
@@ -153,7 +153,7 @@ pub(super) fn imageops_lut_non_palette<C: ImageOpsLutCallbacks>(
 
 /// Runs ImageOps Invert through its public mode, point, and palette paths.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub fn invert_with_callbacks<C: ImageOpsInvertCallbacks>(
     callbacks: &mut C,
     image: C::Image,
@@ -174,7 +174,7 @@ pub fn invert_with_callbacks<C: ImageOpsInvertCallbacks>(
 /// replaced `range` that mutates or raises before result-list allocation or
 /// P-mode admission.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub fn posterize_with_callbacks<C: ImageOpsPosterizeCallbacks>(
     callbacks: &mut C,
     image: C::Image,
@@ -199,7 +199,7 @@ pub fn posterize_with_callbacks<C: ImageOpsPosterizeCallbacks>(
 
 /// Runs ImageOps Solarize's LUT construction and shared wrapper mode route.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub fn solarize_with_callbacks<C: ImageOpsSolarizeCallbacks>(
     callbacks: &mut C,
     image: C::Image,
@@ -219,7 +219,7 @@ pub fn solarize_with_callbacks<C: ImageOpsSolarizeCallbacks>(
     imageops_lut_with_palette_callbacks(callbacks, &image, lut, OperationId::ImageOpsSolarize)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn invert_for_mode(image: &Image, mode: Mode) -> Result<Image, PilError> {
     // The public ImageOps guard differs from the exact-mode prepared Invert
     // child. Keep both contracts visible while preserving lazy child errors.
@@ -232,8 +232,9 @@ fn invert_for_mode(image: &Image, mode: Mode) -> Result<Image, PilError> {
 /// # Errors
 ///
 /// Returns [`PilError::OsError`] for alpha modes that Pillow does not support,
-/// or another [`PilError`] when mode detection fails.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+/// [`PilError::NotImplementedError`] for internal high-depth modes without a
+/// native strategy, or another [`PilError`] when mode detection fails.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub fn invert_ops(image: &Image) -> Result<Image, PilError> {
     let mode = image.mode_identity()?;
     invert_for_mode(image, mode)

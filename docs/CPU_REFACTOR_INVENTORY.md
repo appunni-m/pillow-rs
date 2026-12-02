@@ -1,11 +1,25 @@
 # CPU refactor source and evidence inventory
 
-2026-12-02 size scan (exact roots/exclusions): 5,719 Rust files; 41 at least
+2026-12-02 size scan (exact roots/exclusions): 5,730 Rust files; 41 at least
 800 lines (12 in `pool_cpu`), none over 1,000. Largest: `pipeline.rs`, 992
-lines. This is the source-review set, not parity evidence. Rustfmt and Clippy
-passed on 2026-12-02; Clippy reports the existing warning baseline. The full
-quality command still reports local parity-input recipe drift against the
-checked-in corpus lock, which is excluded from the source checkpoint.
+lines. `make build-parity`, `make fmt clippy`, and `make docs-lint` passed on
+2026-12-02. Clippy reports the existing 18,423-warning baseline and zero
+functions over 100 counted body lines. `make quality` ran on the same source
+and failed only the migration-parity input recipe check: the current recipe
+digest does not match `pillow-rs/tests/fixtures/input-corpus.lock`. All other
+quality checks passed. The corpus lock and compressed input fixtures remain
+local and are excluded from the source push.
+
+2026-12-02 CPU/Default full-corpus batch 0001 passed 10,000/10,000 selected
+cases: 9,950 Pillow comparisons and 50 target expected-output cases, with zero
+failures, not-run cases, or infrastructure errors. The strict parity result
+validator passed. A streaming check of the retained execution receipt matched
+all 10,000 frozen IDs and the CPU/Default selector. This is the first of 18
+Default batches; the remaining Default batches and the other 12 CPU architecture
+selectors remain pending. The raw result was removed after validation; the
+compressed receipt, summary, and ID list are local under ignored `build/` and
+are excluded from the source push. Receipt coverage still reports 160 missing
+pipeline receipts in this batch; parity pass does not close that evidence gap.
 
 | Maintained source | Lines | Review |
 | --- | ---: | --- |
@@ -20,7 +34,7 @@ checked-in corpus lock, which is excluded from the source checkpoint.
 | `pillow-rs/src/raster/dynamic.rs` | 978 | DynamicImage/Mode identity, layout, and hidden-lane source reviewed 2026-11-30; I/F convenience conversion and parity evidence remain pending |
 | `pillow-rs/src/draw/text.rs` | 933 | reviewed |
 | `pillow-rs-js/src/image_io.rs` | 933 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 935 | family routing reviewed 11/30; mode helpers/size pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 941 | family routing reviewed 11/30; Equalize, Colorize, Expand, CropBorder, Autocontrast, and native Invert source crosswalks reviewed; Invert/Posterize/Solarize wrapper routes refreshed 12/02; other mode helper/kernel review and size proof pending |
 | `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 937 | Enhance: Contrast/LAB, typed Brightness, ColorSaturation lanes, Sharpness routes/kernels reviewed; size/runtime pending |
 | `pillow-rs/src/compute/registry/support/request.rs` | 927 | contracts/guards reviewed 11/30; public fault/parity pending |
 | `pillow-rs/src/ops/paste/operations.rs` | 924 | Paste wrapper/input and 25-mode dispatch reviewed 2026-12-01; parity, receipts, and size pending |
@@ -37,7 +51,7 @@ checked-in corpus lock, which is excluded from the source checkpoint.
 | `pillow-rs/src/ops/imageops/geometry.rs` | 857 | reviewed |
 | `pillow-rs/src/compute/pool_cpu/ops/transpose/helpers/strategy.rs` | 855 | reviewed |
 | `pillow-rs-py/src/inputs/ops.rs` | 888 | input adapters reviewed 2026-12-01; public fault/output and receipt parity pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/strategy.rs` | 849 | selection/macros reviewed 11/30; mode kernels/size pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/strategy.rs` | 855 | support/selection and generated Quantize, Expand, and Invert mode dispatch reviewed 12/02; concrete kernel leaves, function-size proof, and runtime evidence remain pending |
 | `pillow-rs/src/ops/convert/input.rs` | 848 | reviewed |
 | `pillow-rs/src/compute/pool_cpu/ops/transform/helpers/scalar.rs` | 833 | reviewed |
 | `pillow-rs/src/ops/convert/transparency.rs` | 831 | reviewed |
@@ -53,8 +67,7 @@ checked-in corpus lock, which is excluded from the source checkpoint.
 
 2026-12-02 focused CPU/Default parity after the current source edits: 1,090 of
 1,090 selected `ImageEnhance.Color`, Autocontrast, Equalize, Posterize, and
-Solarize cases passed, with strict result validation. This verifies existing
-public Pillow-facing cases only. Rust-only overlong-backing outputs,
+Solarize cases passed, with strict result validation. Rust-only overlong-backing outputs,
 ColorSaturation's non-finite L/LA factors, injected-context backend ordering,
 other CPU architecture selectors, and benchmark results remain pending. The
 case list and raw result are local temporary artifacts and are not part of the
@@ -22480,3 +22493,112 @@ confirms the source-level selection boundary; actual wrapper choices, public
 fault order, per-operation fallback receipts, parity, and latency remain
 pending. No build, formatter, checkstyle, lint, test, parity, benchmark, or
 coverage command ran.
+
+2026-12-02 ImageOps CropBorder source crosswalk: the operation dispatcher maps
+all 25 exact modes to their mode-owned contract and preserves output identity.
+Twenty-one modes select Default; four I;16 identities declare SSE2, NEON, and
+Wasm SIMD128 native-u16 copy leaves guarded by exact storage, valid bounds,
+and nonempty output. Width validation precedes height validation before
+geometry subtraction. Empty results stay on the mode-preserving Default crop;
+nonempty results compose the prepared Crop child with the same context. The
+parent and child I;16 guards admit the same architecture cases, so the
+CropBorder receipt describes the kernel architecture used by its child.
+Byte-backed compact modes remap hidden lanes with the crop window; native typed
+samples keep their exact mode. This is source-only; pixel/fault parity,
+selected/fallback receipts, and latency remain pending. No validation ran.
+The active tree was compared with `pool_cpu/legacy/ops/imageops/geometry.rs`
+and the archived SIMD crop adapter; byte copy remains native-row Default and
+I;16 retains vector blocks with a scalar tail.
+
+2026-12-02 ImageOps Autocontrast empty-image source correction: Pillow 13.0
+builds an empty histogram, selects its identity LUT when no nonzero bins exist,
+and returns the mode-preserving `point()` result. The Rust collector previously
+used nonempty `CheckedDims::new` before reaching existing empty-image returns in
+the L, RGB, and P mode leaves. It now uses `CheckedDims::new_allow_empty`;
+the native byte architecture guard excludes zero dimensions, so these inputs
+remain on Default. Empty L/RGB/P output parity and Default fallback receipts
+remain pending. Source-only; no build, formatter, checkstyle, lint, test, parity,
+benchmark, or coverage command ran. Sources: [Pillow 13.0 `ImageOps.autocontrast`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L1918-L2087)
+and [`Image.point`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py).
+
+2026-12-02 PutData I;16 bytes-subclass source correction: the active plan's
+older Pillow 12.2 description is superseded for the pinned Pillow 13.0 oracle.
+Pillow 13 counts `image8` bytes by physical bytes length, ignoring subclass
+`__len__`/`__iter__` for that raw-byte route; non-`image8` modes still use
+sequence length and iteration. The Python adapter uses the same exact-mode
+split and physical byte count. The I;16 missing-byte zero-fill applies only to
+direct Rust calls with an unequal declared count and is not reachable from
+Python's bytes path; add its expected-output case through a thin binding to
+the existing core API. Scaled non-finite/out-of-range casts remain the other
+Rust-only extension contract. Source-only; focused subclass/fault parity and
+receipts remain pending. No validation ran. Sources: [Pillow 13.0.0
+`_putdata_impl`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L1711-L1778)
+and [Pillow 12.2.0 `_putdata`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/_imaging.c#L1496-L1543).
+
+2026-12-02 ImageOps.expand empty-output admission correction: Pillow 13.0's
+`ImageOps.expand` constructs its output through `Image.new`; `_check_size`
+rejects negative dimensions but permits zero. The mode-owned Expand helper and
+public output-size preflight already used `CheckedDims::new_allow_empty`, while
+the shared `ExpandedDimensions` strategy contract incorrectly used the
+nonempty allocator and rejected zero-sized outputs before Default execution.
+Admission now preserves the empty result. The vector guard routes zero-length
+outputs to Default, matching the archived SIMD adapter's nonempty-output
+requirement while preserving positive-border eligibility for the declared
+one/two-channel vector routes on empty sources.
+Sources: [Pillow 13.0 `ImageOps.expand`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L2676-L2715), [`_new_with_fill`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L2391-L2422), and [`Image.new` size validation](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2922-L2980). Source-only correction; zero-sized output parity and architecture receipts remain pending. No validation ran.
+
+2026-12-02 ImageOps Autocontrast source crosswalk: the exhaustive family
+classifier routes L and RGB to Pillow-backed mode owners, P to a declared
+CoreOnly native-index strategy, and every other exact mode to rejection. The
+Python callback path reads the optional preserve-tone conversion, gathers the
+histogram, builds the LUT with host callbacks, then calls `point` on the current
+wrapper. The typed Rust API computes histogram and LUT before unsupported-mode
+errors, while accepted operations remain lazy; materialized preparation selects
+the exact mode/architecture strategy and composes omitted physical output
+lanes. L/RGB/P Default leaves preserve empty images, and zero dimensions are
+ineligible for vector selection. The shared empty-image guard was corrected to
+allow Pillow's zero-sample identity-LUT path. Output/fault parity, architecture
+and fallback receipts, overlong Rust suffix outputs, and latency remain pending.
+No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+Sources: [Pillow 13.0 `ImageOps.autocontrast`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L1918-L2087), [`_lut`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L1863-L1914), and the Rust callback boundary in [autocontrast.rs](/Users/lazytrot/work/pillow-rs/pillow-rs/src/ops/imageops/autocontrast.rs).
+
+2026-12-02 ImageOps palette LUT callback-order correction (`pillow-rs#3ptb`):
+Pillow 13.0 reads `palette.mode`, evaluates `len(palette_mode)` once, then
+calls `getpalette(None)`. Its palette comprehension tests
+`palette_mode[i % channels] == "A"`, transforms non-alpha entries, and calls
+`putpalette` on the copied image. The callback adapter previously recomputed
+`len(mode)` for every entry and implemented equality by invoking `!=` and
+negating its truth value. It now captures the single host result before
+`getpalette`, reuses that same object for modulo, and evaluates `==` directly.
+This preserves host protocol order and avoids repeated length calls. The
+shared path affects the P palette branches of ImageOps Invert, Posterize, and
+Solarize; direct Rust P-index operations remain separate CoreOnly strategies.
+Palette output/fault parity, receipts, and latency remain pending. No
+validation ran. Source: [Pillow 13.0 `ImageOps._lut`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/ImageOps.py#L56-L83).
+
+2026-12-02 ImageOps native Invert leaf crosswalk: One, L, LA, P, PA, RGB,
+RGBA, and CMYK declare Default plus SSE2, NEON, and Wasm SIMD128; x86 builds
+also declare AVX-512F. The other byte modes use exact-mode Default leaves.
+Shared 16-byte vector code applies mode-specific channel masks, while the
+AVX-512F leaf processes 64-byte row blocks and handles the scalar remainder
+with the same mode mask. The 64-byte guard requires nonempty dimensions and at
+least one full vector block in each row. Both vector paths validate the native
+pixel prefix and preserve any backing suffix; Default inverts the same logical
+prefix and retains that suffix. Mode adapters reconstruct the original
+DynamicImage identity, and the point-output owner initializes omitted physical
+lanes. This closes the byte-mode source crosswalk only; high-depth mode owners,
+public output/fault parity, selected/fallback receipts, function-size proof,
+and latency remain pending. No build, formatter, checkstyle, lint, test,
+parity, benchmark, or coverage ran. Source files reviewed: the native Invert
+strategy and support declarations, each byte-mode Default/architecture adapter,
+the shared vector kernel, the AVX-512F kernel, and their two architecture guards.
+
+2026-12-02 ImageOps Invert admission correction: the Rust Image wrapper allowed
+five internal high-depth modes through the ImageOps route because Eval supported
+their identities, but its queued Invert child had no corresponding typed
+strategy and could fail later with an internal shape error. The wrapper route
+now returns a declared `NotImplementedError` for LA16, RGB16, RGBA16, RGB32F,
+and RGBA32F before creating a lazy pipeline. A TODO tracks native exact-mode
+Inversion and sample rules; public Pillow modes retain their prior routes.
+Source-only; no build, formatter, checkstyle, lint, test, parity, benchmark, or
+coverage ran.

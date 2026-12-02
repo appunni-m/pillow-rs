@@ -223,7 +223,7 @@ fn putdata_bulk(
 // Pillow uses raw byte storage for its image8 modes (`1`, `L`, `P`, and `I;16*`).
 // Exact bytes may retain their allocation; subclass bytes are consumed without
 // retaining Python-owned storage.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn putdata_raw_bytes(
     slf: &Bound<'_, PyImage>,
     data: &Bound<'_, PyAny>,
@@ -269,7 +269,7 @@ fn putdata_raw_bytes(
         .map_err(map_error)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn retained_python_bytes(data: &Bound<'_, PyAny>) -> Option<Bytes> {
     data.extract::<Bytes>().ok()
 }
@@ -447,7 +447,7 @@ fn putdata_generic_sequence(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn putdata_formatted(
     slf: &Bound<'_, PyImage>,
     data: &Bound<'_, PyAny>,
@@ -472,9 +472,11 @@ pub(crate) fn putdata_formatted(
             | Mode::ImageI16B
             | Mode::ImageI16N
     );
+    // TODO(pillow-rs#3ptb): freeze bytes-subclass outcomes for the image8
+    // physical-byte path and non-image8 sequence length/iteration path.
     let bytes = data.cast::<PyBytes>().ok();
-    // Pillow uses PyBytes_GET_SIZE for its image8 byte path; other modes use
-    // PySequence_Size and then materialize the iterator.
+    // Pillow 13 uses PyBytes_GET_SIZE for its image8 byte path; other modes
+    // use PySequence_Size and then materialize the iterator.
     let entry_count = match (&bytes, byte_image_mode) {
         (Some(bytes), true) => bytes.as_bytes().len(),
         _ => data.len()?,

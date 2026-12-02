@@ -90,7 +90,7 @@ def equalize(image: Image, mask=None) -> Image:
         return _core.ops_imageops_equalize_with_callbacks(image, mask)
 
 
-# VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 def invert(image: Image) -> Image:
     with _execution_context_scope(image):
         return _core.ops_invert(image)
@@ -106,13 +106,13 @@ def mirror(image: Image) -> Image:
     return image.transpose("FLIP_LEFT_RIGHT")
 
 
-# VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 def posterize(image: Image, bits: int) -> Image:
     with _execution_context_scope(image):
         return _core.ops_posterize(image, bits)
 
 
-# VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 def solarize(image: Image, threshold: int = 128) -> Image:
     with _execution_context_scope(image):
         return _core.ops_solarize(image, threshold)
