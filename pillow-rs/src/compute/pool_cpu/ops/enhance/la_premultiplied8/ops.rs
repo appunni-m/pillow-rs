@@ -64,8 +64,8 @@ const SHARPNESS_INPUTS: &[crate::compute::registry::support::InputContract] = &[
     },
 ];
 // Pillow's lowercase `a` band is filtered and is not restored as uppercase A.
-// TODO(pillow-rs#3ptb): migrate La's target-only expected outputs to Pillow
-// parity and verify callback, fault, and injected-context behavior.
+// TODO(pillow-rs#3ptb): verify La callback, fault, and injected-context behavior
+// through the live Pillow cases promoted by the parity runner.
 // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) const SHARPNESS_SUPPORT: crate::compute::registry::support::ModeSupport =
     crate::compute::registry::support::ModeSupport::cpu(

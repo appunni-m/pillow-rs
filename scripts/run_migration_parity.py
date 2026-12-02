@@ -113,10 +113,12 @@ ORACLE_ID = "pillow"
 ORACLE_VERSION = os.environ.get("MIGRATION_ORACLE_VERSION", "13.0.0")
 ORACLE_NAME = os.environ.get("MIGRATION_ORACLE_NAME", "Pillow")
 # These source-supported Sharpness mode requirements predate live source
-# comparison in the immutable input snapshot.
+# comparison in the immutable input snapshot. Promote them during loading so
+# the immutable input documents do not need to be rewritten.
 _PILLOW_SOURCE_PARITY_OUTPUT_REQUIREMENTS = {
     ("PIL.ImageEnhance.Sharpness", "enhance"): frozenset(
         {
+            "PIL.ImageEnhance.Sharpness.enhance.mode.core-only-la-premultiplied",
             "PIL.ImageEnhance.Sharpness.enhance.mode.core-only-rgb-premultiplied",
             "PIL.ImageEnhance.Sharpness.enhance.mode.core-only-ycbcr",
             "PIL.ImageEnhance.Sharpness.enhance.mode.core-only-hsv",
@@ -4296,7 +4298,7 @@ def load_cases(
     return _promote_source_parity_output_cases(cases), case_inputs, {}
 
 
-# VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=n/a
 def _promote_source_parity_output_cases(
     cases: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:

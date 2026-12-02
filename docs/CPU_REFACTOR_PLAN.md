@@ -36,8 +36,10 @@ ColorSaturation's L/LA/RGB/RGBA/RGBX/CMYK mode-to-leaf source crosswalk is now
 reviewed, and its focused RGBX NEON cases pass. AVX-FMA/AVX-512F execution,
 complete mode parity, architecture receipts, and performance remain pending.
 Sharpness's exact-mode and architecture-owner crosswalk is source-reviewed in
-the inventory; durable Pillow parity for RGBa, YCbCr, and HSV, callback/fault
-order, route receipts, and performance remain pending.
+the inventory; the parity loader now promotes immutable La target-only inputs
+to Pillow comparisons, alongside the existing RGBa/YCbCr/HSV promotions.
+Live La parity, callback/fault order, route receipts, other mode/architecture
+parity, and performance remain pending.
 The ColorSaturation Default leaf now preserves the L/LA identity for factors
 that narrow to non-finite float32 values, matching Pillow's same-image Blend
 copy. Add this edge to frozen Rust parity; output and route receipts remain
@@ -58,9 +60,11 @@ declared One and PA rejections; it now validates the full Sharpness declaration.
 Pillow 13.0 supports `La` Sharpness: its lowercase `a` band is not restored as
 uppercase alpha, and the byte-backed filter/blend route accepts both bands.
 Moved `La` from CoreOnly to CPU Default and made its native leaf filter both
-bands. Migrate its target-only expected outputs into Pillow parity. This
-mode/support pass does not close per-mode kernel or size review. Outputs,
-fault order, route receipts, and latency remain unverified. Sources: [Pillow
+bands. The parity runner now promotes its immutable target-only inputs to live
+Pillow comparisons without rewriting corpus data. Rust output matched Pillow
+13.0 exactly for one 17x19 input; promotion, callback/fault/context behavior,
+route receipts, and latency remain unverified. This mode/support pass does not
+close per-mode kernel or size review. Sources: [Pillow
 13.0 ImageMode.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageMode.py#L37-L58),
 [ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py#L552-L560),
 [Filter.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Filter.c#L1520-L1770),

@@ -9,6 +9,7 @@ use crate::raster::{DynamicImage, ImageBuffer, Mode, Pixel, RgbaImage};
 
 const BUFFER_ERROR: &str = "enhance_sharpness: buffer error";
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn checked_shape(width: u32, height: u32, channels: usize) -> Result<(usize, usize), PilError> {
     let width = width as usize;
     let height = height as usize;
@@ -24,6 +25,7 @@ fn checked_shape(width: u32, height: u32, channels: usize) -> Result<(usize, usi
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn check_channels<const CHANNELS: usize, const ACTIVE: usize>() -> Result<(), PilError> {
     if CHANNELS == 0 || ACTIVE == 0 || ACTIVE > CHANNELS {
         return Err(PilError::InternalError(
@@ -34,7 +36,7 @@ fn check_channels<const CHANNELS: usize, const ACTIVE: usize>() -> Result<(), Pi
 }
 
 /// Applies Pillow Filter's zeroed omitted lanes, then its Sharpness Blend.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn carry_hidden_lanes<P>(
     source: &ImageBuffer<P, Vec<u8>>,
     output: &mut DynamicImage,
@@ -101,7 +103,7 @@ where
     replace_sharpness_lanes(output, Some(lanes))
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn default_sharpness_lanes(
     mode: Mode,
     lane_count: usize,
@@ -160,6 +162,7 @@ fn default_sharpness_lanes(
         .ok_or_else(|| PilError::InternalError("invalid Sharpness lane layout".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn replace_sharpness_lanes(
     output: &mut DynamicImage,
     lanes: Option<HiddenPixelLanes>,
@@ -226,6 +229,7 @@ pub(crate) fn execute_u8<const CHANNELS: usize, const ACTIVE: usize>(
 }
 
 /// Sharpen one typed byte buffer while retaining its concrete pixel type.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_u8_image<P, const CHANNELS: usize, const ACTIVE: usize>(
     source: &ImageBuffer<P, Vec<u8>>,
     factor: f64,
@@ -240,6 +244,7 @@ where
 }
 
 /// Apply the same neighborhood and blend to native unsigned 16-bit samples.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_u16<const CHANNELS: usize, const ACTIVE: usize>(
     source: &[u16],
     width: u32,
@@ -292,6 +297,7 @@ pub(crate) fn execute_u16<const CHANNELS: usize, const ACTIVE: usize>(
 }
 
 /// Sharpen a native unsigned 16-bit buffer while retaining its pixel type.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_u16_image<P, const CHANNELS: usize, const ACTIVE: usize>(
     source: &ImageBuffer<P, Vec<u16>>,
     factor: f64,
@@ -305,7 +311,7 @@ where
         .ok_or_else(|| PilError::ValueError(BUFFER_ERROR.into()))
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 /// Apply the neighborhood blend to native f32 samples without clipping values.
 pub(crate) fn execute_f32<const CHANNELS: usize, const ACTIVE: usize>(
     source: &[f32],
@@ -354,6 +360,7 @@ pub(crate) fn execute_f32<const CHANNELS: usize, const ACTIVE: usize>(
 }
 
 /// Sharpen a native f32 buffer while retaining its pixel type.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_f32_image<P, const CHANNELS: usize, const ACTIVE: usize>(
     source: &ImageBuffer<P, Vec<f32>>,
     factor: f64,
@@ -368,6 +375,7 @@ where
 }
 
 /// Sharpen little-endian signed I samples stored in the existing four-byte carrier.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_i32_carrier_image(
     source: &RgbaImage,
     factor: f64,
@@ -379,6 +387,7 @@ pub(crate) fn execute_i32_carrier_image(
         .ok_or_else(|| PilError::ValueError(BUFFER_ERROR.into()))
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn execute_i32_carrier(
     source: &[u8],
     width: u32,
@@ -425,6 +434,7 @@ fn execute_i32_carrier(
 }
 
 /// Sharpen little-endian F samples without routing through a byte-channel kernel.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_f32_carrier_image(
     source: &RgbaImage,
     factor: f64,
@@ -436,7 +446,7 @@ pub(crate) fn execute_f32_carrier_image(
         .ok_or_else(|| PilError::ValueError(BUFFER_ERROR.into()))
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn execute_f32_carrier(
     source: &[u8],
     width: u32,
@@ -481,6 +491,7 @@ fn execute_f32_carrier(
     Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn read_i32(source: &[u8], sample: usize) -> i32 {
     let start = sample * 4;
     i32::from_le_bytes([
@@ -491,11 +502,13 @@ fn read_i32(source: &[u8], sample: usize) -> i32 {
     ])
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn write_i32(output: &mut [u8], sample: usize, value: i32) {
     let start = sample * 4;
     output[start..start + 4].copy_from_slice(&value.to_le_bytes());
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn read_f32(source: &[u8], sample: usize) -> f32 {
     let start = sample * 4;
     f32::from_le_bytes([
@@ -506,6 +519,7 @@ fn read_f32(source: &[u8], sample: usize) -> f32 {
     ])
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn write_f32(output: &mut [u8], sample: usize, value: f32) {
     let start = sample * 4;
     output[start..start + 4].copy_from_slice(&value.to_le_bytes());
