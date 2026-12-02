@@ -150,7 +150,7 @@ pub(crate) fn contrast_vector_guard(input: StrategyInputs, channels: u8) -> Guar
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn sharpness_vector_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     let factor_bits = match input.request {
         RequestFacts::Sharpness { factor_bits } => factor_bits,
