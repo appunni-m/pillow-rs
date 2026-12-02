@@ -60,10 +60,13 @@ declared One and PA rejections; it now validates the full Sharpness declaration.
 The Contrast native-byte kernel crosswalk now covers L, LA, RGB, RGBA, RGBX,
 and CMYK Default/SSE2/NEON/Wasm owners, plus Default-only YCbCr and HSV. Pillow
 13.0 restores uppercase A from the source before Blend; the native routes keep
-that band unchanged and separately carry omitted physical lanes. The AVX-512F
-LUT/gather path and Rust-only LAB composition remain explicit source/measurement
-TODOs. No parity, selection-receipt, or latency evidence was added by this
-source review.
+that band unchanged and separately carry omitted physical lanes. The LAB
+CoreOnly Contrast composition is now source-traced from its same-context
+LAB→L→RGB→LAB child selections through LAB Blend; it computes the rounded mean
+from logical L bytes and retains the Blend leaf's centered A/B handling. Pillow
+rejects LAB→L, so Rust expected-output and child-selection receipt cases remain
+pending. The AVX-512F LUT/gather path remains a source/measurement TODO. This
+review adds no output parity or latency evidence.
 Pillow 13.0 supports `La` Sharpness: its lowercase `a` band is not restored as
 uppercase alpha, and the byte-backed filter/blend route accepts both bands.
 Moved `La` from CoreOnly to CPU Default and made its native leaf filter both

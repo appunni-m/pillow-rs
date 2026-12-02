@@ -48,7 +48,7 @@ pub(crate) fn execute(
 }
 
 /// Blend the base and input LAB rasters through the portable byte strategy.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_lab_samples(
     base: &RgbImage,
     source: &RgbImage,
@@ -232,7 +232,7 @@ fn blend_bytes(
 }
 
 /// Blend public LAB bytes using Pillow's centered internal A/B channels.
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=pending
 fn blend_lab_bytes<const SOURCE_LAB: bool, const OTHER_LAB: bool>(
     source_bytes: &[u8],
     other_bytes: &[u8],
