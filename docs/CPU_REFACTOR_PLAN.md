@@ -61,11 +61,19 @@ context recursion, histogram/LUT helpers, byte Resize, transpose strategy
 macros, and scalar Transform helpers have source passes. The scalar Transform
 review traced exact F32 affine and generic F32/I interpolation, fill and
 validity behavior, buffer shape checks, fixed-point affine selection, and the
-request contract guarding affine coefficient indexing. Its WASM and x86 `cfg`
-arithmetic branches remain a TODO for the explicit architecture-strategy
-crosswalk; parity receipts and latency are still pending. `use_backend()` after
-an injected architecture context clears that context during pipeline rebuild;
-verify this order and wrapper re-injection receipts in focused route parity.
+request contract guarding affine coefficient indexing. The F32
+declaration-to-dispatch-to-leaf architecture crosswalk is now source-reviewed:
+the owner declares compile-target AArch64, x86, x86_64, and Wasm32 strategies,
+then dispatches each selected identity to its matching leaf, which statically
+binds the arithmetic policy. Perspective, Quad, and Mesh use that policy;
+Affine uses the shared non-generic F32 scalar path. Wasm exceptional-value
+handling and x86 separate multiply/add are explicit in the policy. The x86
+policy differs from the archived non-Wasm `f64_fma_c` helper, which uses
+`mul_add`; exact x86 output parity must resolve this difference. This crosswalk
+does not prove cross-target compilation or runtime selection. x86/Wasm runtime
+parity receipts and latency remain pending. `use_backend()` after an injected
+architecture context clears that context during pipeline rebuild; verify this
+order and wrapper re-injection receipts in focused route parity.
 The PyO3 Draw binding has also been source-reviewed: it loads the image before
 parsing an explicit mode, adapts host inputs, and delegates drawing algorithms
 to core. Its nested text route captures the injected backend/context before

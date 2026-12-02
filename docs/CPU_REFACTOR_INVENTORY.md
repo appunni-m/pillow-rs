@@ -4134,7 +4134,7 @@ Remaining put-family work includes typed wrapper boundaries and complete caller 
 - The archived adapter's admitted byte routes are affine nearest for the 14 native byte identities `1`, L, P, LA, PA, RGB, RGBA, RGBa, RGBX, CMYK, YCbCr, HSV, I, and F; affine bilinear for L, LA, RGB, HSV, YCbCr, RGBA, and CMYK; projective/quad nearest and mesh nearest for those 14 byte identities; and affine nearest/bilinear for all four I;16 identities. Projective/quad bilinear kernels exist in the archive but are not admitted by its support predicate and remain out of scope. No active mode strategy may restore the old image-mode inference or carrier retagging.
 - The archived mesh entry passes admission for nearest native-byte images, but its loop evaluates each sample scalarly and only groups eight pixels for bookkeeping; it has no vector kernel. Keep mesh in each mode's Default strategy rather than advertising it as an architecture specialization.
 - Source review compared Python TransformData classification and public method/error routing with the pre-migration wrapper. Its malformed-input and method-specific error branches remain unchanged; mode selection and fill normalization now use exact `Mode`. Palette fill, P forced-nearest, and PA filtered behavior remain parity cases. Mesh remains Default because the archived implementation only groups scalar samples and has no vector kernel. No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage command has run for this family.
-- Transform architecture source audit (2026-11-02): all 20 accepted mode owners have a Default implementation. Every declared non-Default Architecture has a corresponding exact-mode execute arm and implementation file; the five internal CoreOnly modes remain explicitly rejected at the operation contract. The shared selector preserves same-mode Default fallback with its selection reason. This is source inventory only; architecture execution and fallback receipts remain unverified until the frozen CPU parity matrix.
+- Transform architecture crosswalk (2026-12-02): all 20 accepted modes have Default and declared architecture leaves. F32's owner, dispatch, and AArch64/x86/x86_64/Wasm32 baseline leaves bind arithmetic policies statically; Affine uses shared scalar code while Perspective/Quad/Mesh use the policy. Wasm exceptions are explicit. x86 separate multiply/add differs from archived non-Wasm `mul_add`, so exact x86 parity is open. Runtime receipts and latency remain pending.
 
 ### Draw-family source progress: implementation and source review complete; runtime evidence pending
 
@@ -11430,7 +11430,6 @@ source-reviewed VERIFY markers to the mode metadata, palette classification,
 pipeline cache, and output-planning functions; parity and benchmark remain
 pending. No build, formatter, checkstyle, lint, test, parity, benchmark, or
 coverage command ran.
-
 2026-11-12 encoded header mode source review: `Image::open_bytes_with_formats`
 creates `image_slash_star::EncodedImage`, reads its cached header `raster_mode`
 and `ImageInfo`, then translates the mode into Pillow-owned `raster::Mode`
