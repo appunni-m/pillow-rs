@@ -13,8 +13,10 @@
 //! with the same error. La and RGBa retain their distinct base-conversion
 //! errors. Keep this conversion-first wrapper route so eager error timing and
 //! output behavior remain unchanged. The archived
-//! Contrast LUT path now has mode/architecture owners
-//! for L, LA, RGB, RGBA, RGBX, and CMYK. `Image::enhance_color` also retains
+//! Contrast has native-byte LUT owners for L, LA, RGB, RGBA, RGBX, and CMYK;
+//! YCbCr/HSV use Default, and LAB uses a Rust-only composed route because
+//! Pillow cannot convert LAB to L for `ImageEnhance.Contrast`.
+//! `Image::enhance_color` also retains
 //! conversion/blend routes for modes outside its six native strategies; add
 //! exact-mode strategies only after preserving their conversion, error, and
 //! output contracts. The enhancer wrappers consult the operation support

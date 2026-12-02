@@ -7,7 +7,7 @@ use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{DynamicImage, ImageBuffer, Mode, Pixel};
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &[u8],
     base: &ContrastBase,
@@ -47,7 +47,7 @@ pub(crate) fn execute(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn contrast_lookup(base: &ContrastBase, factor: f64) -> Option<Vec<u8>> {
     let factor = factor as f32;
     if !factor.is_finite() {
@@ -67,7 +67,7 @@ fn contrast_lookup(base: &ContrastBase, factor: f64) -> Option<Vec<u8>> {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn contrast_byte(sample: u8, midpoint: u8, factor: f32) -> u8 {
     factor
         .mul_add(f32::from(sample) - f32::from(midpoint), f32::from(midpoint))
@@ -75,7 +75,7 @@ pub(crate) fn contrast_byte(sample: u8, midpoint: u8, factor: f32) -> u8 {
 }
 
 /// Applies Contrast's native byte formula to compact omitted pixel lanes.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn carry_hidden_lanes(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -140,7 +140,7 @@ pub(crate) fn carry_hidden_lanes(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_vector<P, const CHANNELS: usize>(
     source: &ImageBuffer<P, Vec<u8>>,
     base: &ContrastBase,
@@ -163,7 +163,7 @@ where
     super::contrast_vector::execute::<P, CHANNELS>(source, &lookup)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_image<P>(
     source: &ImageBuffer<P, Vec<u8>>,
     base: &ContrastBase,

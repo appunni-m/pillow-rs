@@ -46,7 +46,7 @@ pub(crate) const fn byte_architectures(
     ]
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 // TODO(pillow-rs#3ptb): evaluate an AVX-512F LUT/gather Contrast kernel and
 // benchmark it before declaring an AVX-512F strategy.
 pub(crate) const fn contrast_architectures(

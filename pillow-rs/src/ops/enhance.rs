@@ -239,14 +239,14 @@ impl Image {
     /// error. Modes rejected by blending can still construct a base image.
     // TODO(pillow-rs#3ptb): verify base pixels, alpha, error order, and context
     // receipts across the frozen CPU mode/architecture matrix.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub fn contrast_degenerate(&self) -> Result<Image, PilError> {
         let (_, context) = self.cpu_arch_execution_route_advisory();
         self.contrast_degenerate_with_execution_context(context)
     }
 
     /// Builds Contrast's retained base under a route captured by its host wrapper.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn contrast_degenerate_with_execution_context(
         &self,
@@ -258,7 +258,7 @@ impl Image {
             .map(|image| image.with_execution_context(context))
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn contrast_degenerate_with_context(
         &self,
         context: crate::compute::ExecutionContext,
@@ -359,9 +359,9 @@ impl Image {
     /// Returns mode or conversion errors for unsupported layouts. Supported
     /// byte modes may defer base construction and execution until materialization.
     // TODO(pillow-rs#3ptb): verify fallback Blend pixels, errors, and context
-    // receipts for every frozen mode and CPU architecture. The base children
-    // and queued Blend graph already receive the captured context.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // receipts for every frozen mode and CPU architecture. The LAB native
+    // strategy is a Rust extension; Pillow rejects LAB while converting to L.
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub fn enhance_contrast(&self, factor: f64) -> Result<Image, PilError> {
         let mode = exact_mode(self)?;
         if has_prepared_mode_strategy(OperationId::Contrast, mode) {
@@ -379,7 +379,7 @@ impl Image {
     /// Adjusts contrast using the architecture captured by the host wrapper.
     // TODO(pillow-rs#3ptb): verify fallback Blend pixels, faults, and route
     // receipts for each frozen CPU mode/architecture case.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn enhance_contrast_with_execution_context(
         &self,

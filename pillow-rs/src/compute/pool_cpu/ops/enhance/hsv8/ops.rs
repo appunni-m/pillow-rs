@@ -83,7 +83,7 @@ const CONTRAST_INPUTS: &[crate::compute::registry::support::InputContract] = &[
 ];
 
 /// Exact-mode support for native Contrast blending.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) const CONTRAST_SUPPORT: crate::compute::registry::support::ModeSupport =
     crate::compute::registry::support::ModeSupport::serial(
         crate::compute::registry::support::OperationId::Contrast,
@@ -99,7 +99,7 @@ pub(crate) type ContrastStrategy<'a> =
     )>;
 
 /// Select the native Contrast strategy for this exact mode.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare_contrast<'a>(
     source: &'a crate::raster::RgbImage,
     facts: crate::compute::registry::support::StrategyInputs,
@@ -129,7 +129,7 @@ pub(crate) fn prepare_contrast<'a>(
 }
 
 /// Execute the strategy selected during preparation without reclassifying mode.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_contrast(
     strategy: ContrastStrategy<'_>,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {

@@ -10876,6 +10876,17 @@ limited to that route. Pillow source: [ImageEnhance.py 13.0.0](https://github.co
 and [Convert.c 13.0.0](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c).
 No validation ran.
 
+2026-12-02 Contrast source review (`pillow-rs#3ptb`): traced the exact-mode
+entry, all 25 mode classifications, nine accepted Rust modes, native-byte
+Default/vector owners, factor and exact-storage guards, hidden physical lanes,
+LAB's four preselected conversion/Blend children, and the thin Python enhancer
+route. Pillow 13.0 fails `ImageEnhance.Contrast` on LAB while converting LAB to
+L; the prepared Rust LAB path is therefore now marked `NO_PILLOW_SUPPORT` and
+reported as a CoreOnly extension. The public Python wrapper retains its
+separate callback/materialization route. Add expected-output and route-receipt
+cases for direct Rust LAB Contrast, then verify all supported modes,
+architectures, faults, and latency in the frozen CPU matrix. No validation ran.
+
 Correction: Pillow 13.0.0's median uses integer floor division
 `self.count[i] // 2`. A temporary mixed-width parity case disproved the first
 source interpretation that treated the threshold as true division. Restored

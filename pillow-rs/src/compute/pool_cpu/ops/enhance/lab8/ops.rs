@@ -34,13 +34,18 @@ const CONTRAST_INPUTS: &[InputContract] = &[InputContract::ExactNativeBytes {
     overflow_reason: "Contrast native dimensions overflowed",
     mismatch_reason: "Contrast source bytes did not match its dimensions",
 }];
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-pub(crate) const CONTRAST_SUPPORT: ModeSupport = ModeSupport::cpu(
+// NO_PILLOW_SUPPORT: Pillow 13.0 ImageEnhance.Contrast rejects LAB while
+// converting the source to L; this native composed route is a Rust extension.
+// TODO(pillow-rs#3ptb): add expected-output and route-receipt cases for this
+// direct Rust LAB strategy, separate from Python ImageEnhance parity.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+pub(crate) const CONTRAST_SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     OperationId::Contrast,
     Mode::ImageLab8,
     OutputModeRule::Preserve,
     CONTRAST_INPUTS,
     &[],
+    "Pillow Contrast cannot convert LAB to L",
 );
 
 /// Prepared LAB Contrast route with every child implementation selected up front.
@@ -53,17 +58,19 @@ pub(crate) struct ContrastStrategy<'a> {
 }
 
 impl ContrastStrategy<'_> {
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn composed_selections(&self) -> &[StrategySelection] {
         &self.children
     }
 }
 
 /// Prepare LAB's archived L-mean, L-to-RGB-to-LAB base, and LAB blend routes.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare_contrast<'a>(
     source: &'a RgbImage,
     facts: StrategyInputs,
@@ -90,6 +97,7 @@ pub(crate) fn prepare_contrast<'a>(
     })
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn lab_contrast_luma(
     source: &RgbImage,
     facts: StrategyInputs,
@@ -113,6 +121,7 @@ fn lab_contrast_luma(
     Ok((gray, selection))
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn luma_contrast_rgb(
     source: &GrayImage,
     context: &ExecutionContext,
@@ -143,6 +152,7 @@ fn luma_contrast_rgb(
     Ok((rgb, selection))
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn rgb_contrast_lab(
     source: &RgbImage,
     context: &ExecutionContext,
@@ -174,6 +184,7 @@ fn rgb_contrast_lab(
     Ok((lab, selection))
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn blend_selection(
     base: &RgbImage,
     factor: f64,
@@ -195,6 +206,7 @@ fn blend_selection(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn rounded_mean(gray: &GrayImage) -> u8 {
     let samples = gray.as_raw();
     if samples.is_empty() {
@@ -204,7 +216,7 @@ fn rounded_mean(gray: &GrayImage) -> u8 {
     (sum as f64 / samples.len() as f64 + 0.5) as u8
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_contrast(strategy: ContrastStrategy<'_>) -> Result<DynamicImage, PilError> {
     if strategy.selection.implementation.architecture != Architecture::Default {
         return Err(PilError::InternalError(

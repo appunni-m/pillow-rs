@@ -4,7 +4,7 @@ use crate::compute::registry::support::StrategySelection;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbImage};
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbImage,
     base: &RgbImage,

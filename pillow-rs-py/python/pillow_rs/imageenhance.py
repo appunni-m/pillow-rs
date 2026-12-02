@@ -140,7 +140,8 @@ class Color(_Enhance):
 class Contrast(_Enhance):
     """Adjust contrast. 1.0 = unchanged, 0.0 = solid gray."""
     # TODO(pillow-rs#3ptb): verify retained-base pixels, callback faults,
-    # metadata, and mode/architecture receipts in the frozen CPU matrix.
+    # metadata, and mode/architecture receipts; keep Pillow's LAB-to-L error
+    # separate from the direct Rust LAB Contrast extension.
     # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     def __init__(self, image: Image):
         super().__init__(image)
