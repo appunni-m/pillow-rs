@@ -177,6 +177,7 @@ fn replace_sharpness_lanes(
 }
 
 /// Apply the archived byte filter and blend without converting the raster mode.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_u8<const CHANNELS: usize, const ACTIVE: usize>(
     source: &[u8],
     width: u32,

@@ -35,11 +35,17 @@ checkpoint.
 ColorSaturation's L/LA/RGB/RGBA/RGBX/CMYK mode-to-leaf source crosswalk is now
 reviewed, and its focused RGBX NEON cases pass. AVX-FMA/AVX-512F execution,
 complete mode parity, architecture receipts, and performance remain pending.
-Sharpness's exact-mode and architecture-owner crosswalk is source-reviewed in
-the inventory; the parity loader now promotes immutable La target-only inputs
-to Pillow comparisons, alongside the existing RGBa/YCbCr/HSV promotions.
-Live La parity, callback/fault order, route receipts, other mode/architecture
-parity, and performance remain pending.
+Sharpness's six Pillow-native byte Default leaves and seven architecture
+owners are now source-traced. The leaves preserve exact mode identity: L uses
+one channel; LA/RGBA leave uppercase A out; RGB processes contiguous triples;
+RGBX includes its X byte; CMYK processes all four channels. The shared vector
+path keeps the rounded 3×3 sample, mode-specific grouping, tails, and exact
+mode-owned output. Its width/height and exact-byte guard keeps small inputs on
+Default; hidden lanes follow the filter's border/interior behavior before the
+Blend step. The parity loader promotes immutable La target-only inputs to
+Pillow comparisons, alongside RGBa/YCbCr/HSV. Live output/fault, callback
+order, route receipts, remaining mode/architecture parity, and performance
+remain pending; this kernel pass adds no runtime evidence.
 The ColorSaturation Default leaf now preserves the L/LA identity for factors
 that narrow to non-finite float32 values, matching Pillow's same-image Blend
 copy. Add this edge to frozen Rust parity; output and route receipts remain

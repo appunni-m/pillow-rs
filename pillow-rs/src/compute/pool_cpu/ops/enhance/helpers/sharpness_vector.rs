@@ -20,6 +20,7 @@ struct NativeSharpnessPlan<'a, const CHANNELS: usize, const ACTIVE: usize> {
 /// Apply the archived fused vector filter and blend to one exact byte layout.
 /// Const parameters are supplied by the owning mode strategy so channel
 /// layout decisions are fixed before the pixel loop is entered.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_image<
     P,
     const CHANNELS: usize,
@@ -76,6 +77,7 @@ where
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn filter_blend<
     const CHANNELS: usize,
     const ACTIVE: usize,
@@ -139,6 +141,7 @@ fn filter_blend<
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn blend_row<const CHANNELS: usize, const ACTIVE: usize>(
     plan: &NativeSharpnessPlan<'_, CHANNELS, ACTIVE>,
     y: usize,
@@ -163,6 +166,7 @@ fn blend_row<const CHANNELS: usize, const ACTIVE: usize>(
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn blend_rgb_row<const CHANNELS: usize, const ACTIVE: usize>(
     plan: &NativeSharpnessPlan<'_, CHANNELS, ACTIVE>,
     y: usize,
@@ -186,6 +190,7 @@ fn blend_rgb_row<const CHANNELS: usize, const ACTIVE: usize>(
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn blend_grouped_pixels_row<const CHANNELS: usize, const ACTIVE: usize>(
     plan: &NativeSharpnessPlan<'_, CHANNELS, ACTIVE>,
     y: usize,
@@ -221,6 +226,7 @@ fn blend_grouped_pixels_row<const CHANNELS: usize, const ACTIVE: usize>(
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn blend_channels_row<const CHANNELS: usize, const ACTIVE: usize>(
     plan: &NativeSharpnessPlan<'_, CHANNELS, ACTIVE>,
     y: usize,
@@ -291,6 +297,7 @@ fn blend_channels_row<const CHANNELS: usize, const ACTIVE: usize>(
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn filter_channel_vector(
     raw: &[u8],
     width: usize,
@@ -337,6 +344,7 @@ fn filter_channel_vector(
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn filter_pixel_block_integer(
     raw: &[u8],
     width: usize,
@@ -381,6 +389,7 @@ fn filter_pixel_block_integer(
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn filter_channel_block_integer(
     raw: &[u8],
     width: usize,
@@ -423,6 +432,7 @@ fn filter_channel_block_integer(
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn filter_luma_block_integer(raw: &[u8], width: usize, y: usize, x_start: usize) -> Option<f32x8> {
     // A contiguous 16-byte window supplies eight L samples and their taps by
     // shuffle, avoiding nine gathers for the one-channel strategy.
@@ -461,6 +471,7 @@ fn filter_luma_block_integer(raw: &[u8], width: usize, y: usize, x_start: usize)
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn filter_rgb_byte_block(
     raw: &[u8],
     width: usize,
@@ -501,6 +512,7 @@ fn filter_rgb_byte_block(
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn load_byte_block(raw: &[u8], start: usize, active_bytes: usize) -> f32x8 {
     f32x8::from(std::array::from_fn(|lane| {
         if lane < active_bytes {
@@ -512,11 +524,13 @@ fn load_byte_block(raw: &[u8], start: usize, active_bytes: usize) -> f32x8 {
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn blend_value(original: u8, smooth: u8, alpha: f32) -> u8 {
     blend_result(alpha.mul_add(f32::from(original) - f32::from(smooth), f32::from(smooth)))
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn blend_lanes(original: f32x8, smooth: f32x8, alpha: f32) -> f32x8 {
     // Match Image.blend's single-rounding FMA while using vector lanes where
     // the compiled architecture exposes packed FMA.
@@ -544,6 +558,7 @@ fn blend_lanes(original: f32x8, smooth: f32x8, alpha: f32) -> f32x8 {
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn blend_integer_block(original: [u8; 8], smooth: [u8; 8], alpha: f32) -> [u8; 8] {
     // Common binary factors have exact integer forms on byte inputs; retain
     // their clamp and truncation behavior without float blend lanes.
@@ -578,6 +593,7 @@ fn blend_integer_block(original: [u8; 8], smooth: [u8; 8], alpha: f32) -> [u8; 8
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn blend_result(value: f32) -> u8 {
     if value <= 0.0 {
         0
