@@ -475,10 +475,11 @@ pub(crate) fn putpixel_coordinates_from_python(xy: &Bound<'_, PyAny>) -> PyResul
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
-pub(crate) fn pixel_access_coordinates_from_python(xy: &Bound<'_, PyAny>) -> PyResult<(i32, i32)> {
-    // Pillow's PixelAccess accepts tuples only; its C-long coordinates narrow
-    // to C int, and float coordinates truncate toward zero.
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+pub(crate) fn imaging_core_coordinates_from_python(xy: &Bound<'_, PyAny>) -> PyResult<(i32, i32)> {
+    // Pillow's shared ImagingCore `_getxy` parser accepts tuples only. It uses
+    // `__int__` for non-int/non-float coordinates and narrows C-long values to
+    // C int after parsing.
     let tuple = xy
         .cast::<PyTuple>()
         .map_err(|_| PyTypeError::new_err("argument must be sequence of length 2"))?;
@@ -488,19 +489,20 @@ pub(crate) fn pixel_access_coordinates_from_python(xy: &Bound<'_, PyAny>) -> PyR
         ));
     }
     Ok((
-        pixel_access_coordinate(&tuple.get_item(0)?)?,
-        pixel_access_coordinate(&tuple.get_item(1)?)?,
+        imaging_core_coordinate_from_python(&tuple.get_item(0)?)?,
+        imaging_core_coordinate_from_python(&tuple.get_item(1)?)?,
     ))
 }
 
-fn pixel_access_coordinate(value: &Bound<'_, PyAny>) -> PyResult<i32> {
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+fn imaging_core_coordinate_from_python(value: &Bound<'_, PyAny>) -> PyResult<i32> {
     if value.is_instance_of::<PyInt>() {
         return value
             .extract::<std::os::raw::c_long>()
             .map(|coordinate| coordinate as i32);
     }
     if value.is_instance_of::<PyFloat>() {
-        return value.extract::<f64>().map(pixel_access_float_coordinate);
+        return value.extract::<f64>().map(imaging_core_float_coordinate);
     }
     let integer = value
         .call_method0("__int__")
@@ -513,12 +515,13 @@ fn pixel_access_coordinate(value: &Bound<'_, PyAny>) -> PyResult<i32> {
         .map(|coordinate| coordinate as i32)
 }
 
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 /// Gives float coordinates outside Pillow's C-int cast range stable Rust
 /// semantics: in-range values truncate toward zero, overflow saturates, and
 /// NaN maps to zero. Pillow's C cast has no portable result for those inputs.
 // TODO(pillow-rs#3ptb): compare NaN, infinity, and out-of-range float
 // coordinates with the pinned Pillow oracle before treating these as parity.
-fn pixel_access_float_coordinate(coordinate: f64) -> i32 {
+fn imaging_core_float_coordinate(coordinate: f64) -> i32 {
     if coordinate.is_nan() {
         return 0;
     }

@@ -3,7 +3,7 @@ use crate::error::PilError;
 use crate::image::FormattedPixelValue;
 use crate::raster::RgbImage;
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 /// Reads one pixel from this exact mode's native carrier.
 pub(crate) fn execute(image: &RgbImage, x: u32, y: u32) -> Result<FormattedPixelValue, PilError> {
     let FormattedPixelValue::Components(mut components) =

@@ -66,7 +66,7 @@ pub(super) const HISTOGRAM_INPUTS: &[InputContract] = &[
     },
 ];
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn classify_get_pixel_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::GET_PIXEL_SUPPORT,
@@ -502,7 +502,7 @@ pub(crate) static GET_DATA_BAND_INTO_SUPPORT: OperationSupport = OperationSuppor
 );
 
 /// Selects the exact-mode, serial formatted pixel reader.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn select_get_pixel(
     mode: Mode,
     context: &ExecutionContext,
@@ -520,7 +520,7 @@ pub(crate) fn select_get_pixel_rgba(
 }
 
 /// Executes Pillow-shaped GetPixel after its declared exact-mode selection.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn execute_get_pixel(
     image: &DynamicImage,
     x: u32,
@@ -599,7 +599,7 @@ pub(crate) fn execute_get_pixel(
 }
 
 /// Executes the allocation-free RGB binding path under the GetPixel declaration.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn execute_get_pixel_rgb(
     image: &DynamicImage,
     x: u32,

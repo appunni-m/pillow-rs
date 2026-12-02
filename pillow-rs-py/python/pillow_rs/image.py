@@ -1484,7 +1484,7 @@ class Image:
             self.load()
             return self._rust_image.__arrow_c_array__()
 
-    # VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     def getpixel(self, xy: Tuple[int, int]):
         """Get pixel value at (x, y). Mode dispatch done in Rust."""
         # Pillow loads before converting the coordinate iterable to a tuple.
@@ -2690,7 +2690,7 @@ class PixelAccess:
         self._image = rust_image
         self._execution_context = execution_context
 
-    # VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     def __getitem__(self, xy):
         # PixelAccess uses the low-level core path, not public getpixel logic.
         return self._image.pixel_access_getpixel(xy, self._execution_context)
@@ -2702,7 +2702,7 @@ class PixelAccess:
         self._image.pixel_access_putpixel(xy, value, self._execution_context)
         self._image.load(self._execution_context)
 
-    # VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     def __delitem__(self, xy):
         self._image.pixel_access_delete(xy)
 

@@ -22773,3 +22773,48 @@ palette/dither expected outputs, fault order and receipts, CoreOnly expected
 outputs, P/PA palette-alpha cases, callback/fault order, and latency remain
 pending. No build, formatter, checkstyle, lint, test, parity, benchmark, or
 coverage ran.
+
+2026-12-03 GetPixel/PixelAccess coordinate-route correction (`pillow-rs#3ptb`):
+Pillow 13.0 `Image.getpixel` loads before `tuple(xy)`, then ImagingCore and
+stored PixelAccess share `_getxy`: exact tuple length two, x-before-y parsing,
+`PyLong`/`PyFloat` handling, `__int__` for other objects, and C-long-to-C-int
+narrowing. Wrong tuple length raises TypeError (`argument must be sequence of
+length 2`). The Rust Python adapter previously used the shared PyArg-style C-int
+parser for public GetPixel and returned ValueError for this length mismatch.
+Public GetPixel now passes its post-load tuple through the same adapter already
+used by stored PixelAccess; PixelAccess read/write/delete call sites retain that
+single parser. Read and delete bindings now parse before borrowing the current
+PyImage and clone it only afterward, so a reentrant `__int__` callback can
+change the image before bounds checks and reads. Pillow's PixelAccess retains
+the ImagingCore captured at PixelAccess construction; the Rust wrapper currently
+looks up current `PyImage.inner` after callbacks, so core-replacement behavior
+is unresolved and added to the parity TODO. Negative-index normalization
+remains after coordinate callbacks and before bounds checks. The deterministic Rust handling of NaN/infinite and
+out-of-range float casts is retained as a marked extension because the C cast
+has no portable result for those values. Formatted output, callback/fault order,
+coordinate boundary parity, and selected/fallback receipts remain pending.
+Source: [Pillow 13.0 Image.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1614-L1627) and
+[Pillow 13.0 `_imaging.c`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L1303-L1370).
+The initial source-only checkpoint had no runtime validation. The focused
+CPU/Default selection then passed 23/23 GetPixel cases against Pillow 13.0.0
+using PostgreSQL snapshot
+`402e8fe4679eea37e7cf39ee2e1c84cf8f58ea9769d70c1714a354354041de8c`.
+The fixed case-ID list SHA-256 is
+`3cee4f8f0a103d656c2cc75f25ace65ade5afd5ba8b1ebbb6213a584b71f33f4`; the
+ignored local report is `build/migration-parity/getpixel-cpu-representative.json`
+(SHA-256 `77328ca04b538b652d35ee2c4641ee4f2cbbfa601e309e6aef8f6c97e3973452`).
+The selection covers default, mode, nuanced, and bounds outcomes, but not the
+full size matrix or malformed-coordinate/custom-`__int__` fault contracts.
+
+The 25 exact-mode declarations and Default owners were also traced against
+Pillow 13.0's typed `getpixel` result construction: One/L/P produce a scalar
+byte; LA/La/PA two bytes; RGB/YCbCr/LAB/HSV three bytes; RGBA/RGBa/RGBX/CMYK
+four bytes; I and I;16 aliases an integer scalar; and F a Python float. The five
+CoreOnly identities return native LA16/RGB16/RGBA16 u16 tuples or RGB32F/RGBA32F
+f32 tuples. Every mode owner validates its exact GetPixel Default selection
+before reading its native carrier; LAB reverses the internal chroma bias in its
+mode leaf. No vector architecture strategy is declared for a one-pixel read.
+The 23-case receipt does not cover CoreOnly expected outputs, the full size
+matrix, malformed-coordinate/custom-`__int__` fault order, reentrant
+PixelAccess core replacement, or architecture receipt behavior; these remain
+pending.

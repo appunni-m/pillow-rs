@@ -76,7 +76,7 @@ impl Image {
     /// loaded `RGB` image backed by three-byte RGB pixels. Callers can then
     /// preserve deferred decoding and pipeline execution on their ordinary
     /// materialization path. Coordinates are checked before reading a pixel.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     #[doc(hidden)]
     #[inline]
     pub fn getpixel_rgb_if_loaded(&self, x: u32, y: u32) -> Result<Option<[u8; 3]>, PilError> {
@@ -84,7 +84,7 @@ impl Image {
     }
 
     /// Reads an already-loaded native RGB pixel with a wrapper-captured route.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getpixel_rgb_if_loaded_with_context(
         &self,
@@ -98,7 +98,7 @@ impl Image {
     }
 
     /// Reads an already-loaded native RGB pixel with a captured backend/architecture route.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getpixel_rgb_if_loaded_with_execution_route(
         &self,
@@ -143,13 +143,13 @@ impl Image {
     /// Returns one pixel with Pillow's mode-specific scalar or tuple shape.
     // TODO(pillow-rs#3ptb): verify mode outputs, input faults, and exact
     // architecture/fallback receipts for GetPixel and stored PixelAccess.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub fn getpixel_formatted(&self, x: u32, y: u32) -> Result<FormattedPixelValue, PilError> {
         self.getpixel_formatted_with_context(x, y, None)
     }
 
     /// Returns one pixel using a route captured by a host wrapper.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getpixel_formatted_with_context(
         &self,
@@ -163,7 +163,7 @@ impl Image {
     }
 
     /// Returns one pixel using a captured backend/architecture route.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getpixel_formatted_with_execution_route(
         &self,

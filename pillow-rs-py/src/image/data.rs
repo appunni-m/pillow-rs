@@ -101,7 +101,7 @@ fn prepare_palette_putpixel<'py>(
 // and invalid coordinate error order after the CPU source gate.
 // Pillow ImagingCore adds each negative coordinate to its matching dimension
 // before applying the common bounds check for getpixel and putpixel.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn image_coordinates_in_bounds(
     image: &pillow_rs::Image,
     (x, y): (i32, i32),
@@ -262,7 +262,7 @@ fn putpixel_imaging_core_at(
     putpixel_value_with_route(&mut image.inner, x, y, value, route).map_err(map_error)
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn getpixel_at(
     image: pillow_rs::Image,
     coordinates: (i32, i32),
@@ -499,7 +499,7 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     #[pyo3(signature = (xy, execution_context=None))]
     fn getpixel_formatted(
         slf: Py<Self>,
@@ -511,24 +511,17 @@ impl PyImage {
         // therefore must happen after releasing the image borrow.
         let route = route_from_context(execution_context, py);
         load_pyimage(&slf, route, py)?;
-        let coordinates = py
+        let tuple = py
             .import("builtins")?
             .getattr("tuple")?
             .call1((xy,))?
             .cast_into::<PyTuple>()?;
-        if coordinates.len() != 2 {
-            return Err(PyValueError::new_err(format!(
-                "expected tuple of length 2, but got tuple of length {}",
-                coordinates.len()
-            )));
-        }
-        // Match Pillow's C-int range and error while allowing __index__ hooks
-        // to run in tuple order before acquiring an image borrow.
-        let x = c_int_from_python(&coordinates.get_item(0)?)?;
-        let y = c_int_from_python(&coordinates.get_item(1)?)?;
+        // ImagingCore and stored PixelAccess use the same tuple-only `_getxy`
+        // conversion, including ordered `__int__` calls and its TypeError.
+        let coordinates = imaging_core_coordinates_from_python(tuple.as_any())?;
         let image = slf.bind(py).borrow().inner.clone();
         let execution_route = route.map(|route| (route.requested_backend, route.context));
-        getpixel_at(image, (x, y), execution_route, py)
+        getpixel_at(image, coordinates, execution_route, py)
     }
 
     fn getpixel(slf: Py<Self>, xy: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<Py<PyAny>> {
@@ -536,22 +529,25 @@ impl PyImage {
     }
 
     /// Read through a stored PixelAccess view with Pillow's tuple parser.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): compare reentrant __int__ callbacks that replace
+    // the current image core; Pillow's PixelAccess retains its captured core.
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     #[pyo3(signature = (xy, execution_context=None))]
     fn pixel_access_getpixel(
-        &self,
+        slf: Py<Self>,
         xy: &Bound<'_, PyAny>,
         execution_context: Option<pyo3::PyRef<'_, super::PyExecutionContext>>,
         py: Python<'_>,
     ) -> PyResult<Py<PyAny>> {
-        let coordinates = pixel_access_coordinates_from_python(xy)?;
+        let coordinates = imaging_core_coordinates_from_python(xy)?;
         let route = route_from_context(execution_context, py);
         let execution_route = route.map(|route| (route.requested_backend, route.context));
-        getpixel_at(self.inner.clone(), coordinates, execution_route, py)
+        let image = slf.bind(py).borrow().inner.clone();
+        getpixel_at(image, coordinates, execution_route, py)
     }
 
     /// Write through a stored PixelAccess view without public palette lookup.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     #[pyo3(signature = (xy, value, execution_context=None))]
     fn pixel_access_putpixel(
         slf: Py<Self>,
@@ -560,16 +556,17 @@ impl PyImage {
         execution_context: Option<pyo3::PyRef<'_, super::PyExecutionContext>>,
         py: Python<'_>,
     ) -> PyResult<()> {
-        let coordinates = pixel_access_coordinates_from_python(xy)?;
+        let coordinates = imaging_core_coordinates_from_python(xy)?;
         let route = route_from_context(execution_context, py);
         putpixel_imaging_core_at(slf, coordinates, value, route, py)
     }
 
     /// Validate a deletion key; Pillow's PixelAccess deletion is otherwise a no-op.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
-    fn pixel_access_delete(&self, xy: &Bound<'_, PyAny>) -> PyResult<()> {
-        let coordinates = pixel_access_coordinates_from_python(xy)?;
-        image_coordinates_in_bounds(&self.inner, coordinates)?;
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    fn pixel_access_delete(slf: Py<Self>, xy: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<()> {
+        let coordinates = imaging_core_coordinates_from_python(xy)?;
+        let image = slf.bind(py).borrow().inner.clone();
+        image_coordinates_in_bounds(&image, coordinates)?;
         Ok(())
     }
 
