@@ -3,6 +3,7 @@
 // NO_PILLOW_SUPPORT: native Sharpness execution extends Pillow for this mode.
 use crate::error::PilError;
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &crate::raster::ImageBuffer<crate::raster::Luma<u16>, Vec<u16>>,
     factor: f64,

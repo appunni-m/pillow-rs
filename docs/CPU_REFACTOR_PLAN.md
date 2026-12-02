@@ -45,7 +45,14 @@ Default; hidden lanes follow the filter's border/interior behavior before the
 Blend step. The parity loader promotes immutable La target-only inputs to
 Pillow comparisons, alongside RGBa/YCbCr/HSV. Live output/fault, callback
 order, route receipts, remaining mode/architecture parity, and performance
-remain pending; this kernel pass adds no runtime evidence.
+remain pending; this kernel pass adds no runtime evidence. CoreOnly Sharpness
+Default leaves are also source-traced: LAB uses its native three-byte path;
+I;16 variants use typed u16; LA16/RGBA16 preserve alpha, while RGB16 processes
+all channels; I32 and F32 use little-endian scalar carriers; RGB32F/RGBA32F
+use typed f32, with RGBA alpha preserved. These routes preserve exact Mode and
+declare Default only. TODO: freeze their native expected-output and non-finite
+factor contracts; I32 currently keeps the f64 factor while u16/f32 paths
+narrow it to f32. Fault and selection receipts remain pending.
 The ColorSaturation Default leaf now preserves the L/LA identity for factors
 that narrow to non-finite float32 values, matching Pillow's same-image Blend
 copy. Add this edge to frozen Rust parity; output and route receipts remain
