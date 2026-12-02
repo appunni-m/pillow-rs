@@ -20,7 +20,7 @@ impl super::super::helpers::RadiusSevenHorizontalKernel for NeonKernel {
     const HAS_OPTIMIZED_MIDDLE_BLOCK: bool = true;
     const BLOCK_PIXELS: usize = 8;
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
     fn blur_middle_block(
         _kernel: &super::super::helpers::SupportedKernel<Self>,
         block: super::super::helpers::MiddleBlock<Self>,
@@ -43,6 +43,7 @@ impl super::super::helpers::RadiusSevenHorizontalKernel for NeonKernel {
 }
 
 #[allow(unsafe_code)]
+// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
 fn blur_horizontal_middle_block(
     source: &[u8],
     destination: &mut [u8],
@@ -110,6 +111,7 @@ fn blur_horizontal_middle_block(
 
 #[allow(unsafe_code)]
 #[inline(always)]
+// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
 fn process_horizontal_channel(
     leaving: uint8x8_t,
     entering: uint8x8_t,
@@ -162,6 +164,7 @@ fn process_horizontal_channel(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
 pub(super) fn blur_vertical_rows(
     source: &[u8],
     destination: &mut [u8],
@@ -210,6 +213,7 @@ pub(super) fn blur_vertical_rows(
 }
 
 #[allow(unsafe_code)]
+// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
 fn blur_vector_column_block(
     source: &[u8],
     destination: &mut [u8],
@@ -274,6 +278,7 @@ fn blur_vector_column_block(
 }
 
 #[allow(unsafe_code)]
+// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
 fn initial_column_sums(
     source: &[u8],
     row_stride: usize,
@@ -307,6 +312,7 @@ fn initial_column_sums(
 }
 
 #[allow(unsafe_code)]
+// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
 fn advance_column_sums(
     source: &[u8],
     row_stride: usize,
@@ -336,6 +342,7 @@ fn advance_column_sums(
 
 #[inline(always)]
 #[allow(unsafe_code)]
+// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
 fn apply_channel(
     sum: uint16x8_t,
     far_left: uint8x8_t,
@@ -371,6 +378,7 @@ fn apply_channel(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn blur_scalar_columns(
     source: &[u8],
     destination: &mut [u8],
@@ -405,6 +413,7 @@ fn blur_scalar_columns(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn blur_scalar_column_rows(
     source: &[u8],
     destination: &mut [u8],

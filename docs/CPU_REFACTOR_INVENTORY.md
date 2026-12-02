@@ -18,11 +18,22 @@ CPU architecture selectors (24/24): a valid supplied-palette Quantize case and
 RGBA GaussianBlur with radius 8. The Apple arm64 host selected NEON for the
 GaussianBlur route; x86 selectors recorded unavailable-hardware fallback.
 That 3x3 blur input checks architecture admission and scalar edge behavior but
-cannot enter a complete radius-seven SIMD block. Full-block AVX2, AVX-512F, and
-NEON execution, the direct Rust Quantize convenience route, the complete CPU
-parity corpus, and CPU benchmarks remain pending. Coverage was not run. All
-result artifacts remain under ignored `build/` and are excluded from the source
-push.
+cannot enter a complete radius-seven SIMD block.
+
+The frozen material RGBA GaussianBlur radius-7.5 case then passed under the
+default context and all 12 CPU architecture selectors (13/13, zero failures,
+not-run cases, or infrastructure errors). On native Apple arm64, NEON was
+selected, recorded the `neon-rgba-row-major-vertical` path, and processed
+589,824 vector blocks; its parity run is
+`migration-parity-2728234e33cb4fbaa45db56d2aad50ec`. The default run also
+passed (`migration-parity-f25fbd87a14944b6899f33fb4184e95b`). The AArch64
+selector fell back for a missing specialization; x86 selectors fell back for
+unavailable hardware. This closes the native NEON full-block output path, not
+its performance. The 1024-pixel width does not exercise the NEON vertical
+scalar-column tail; native x86 AVX2/AVX-512F execution, direct Rust Quantize,
+the complete CPU corpus, and CPU benchmarks remain pending. Coverage was not
+run. Results and receipts remain under ignored `build/` and are excluded from
+the source push.
 
 The public `ExecutionContext::new` boundary stores the compatibility
 `Backend::Simd` alias as CPU and retains the supplied Architecture. This aligns

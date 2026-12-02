@@ -8,9 +8,10 @@ typed architecture; its direct Rust route receipt remains a parity TODO. The
 2026-12-03 focused checkpoint passed the parity cases and selectors listed in
 the inventory. Static quality checks passed except the parity-input recipe
 lock audit, which detects local corpus edits excluded from the source push.
-The specialized radius-seven middle block and direct Rust supplied-palette
-Quantize route still need their own parity evidence; the complete CPU corpus
-and benchmark remain pending. The
+RGBA GaussianBlur's radius-seven NEON full-block path now matches Pillow on a
+material image; native x86 AVX2/AVX-512F execution, the NEON vertical scalar
+tail, direct Rust supplied-palette Quantize, the complete CPU corpus, and the
+benchmark remain pending. The
 latest source passes traced Merge and CompositeModule
 support through their public adapters, exact-mode owners, architecture guards,
 and kernel leaves, and reviewed ImageOps, Put, Enhance, Analysis, and Filter
