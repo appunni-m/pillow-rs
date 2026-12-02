@@ -15,7 +15,7 @@ pub(crate) enum PreparedEqualize<'a> {
 }
 
 impl PreparedEqualize<'_> {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         match self {
             Self::Luma(prepared) => prepared.selection(),
@@ -24,7 +24,7 @@ impl PreparedEqualize<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let mut output = match self {
             Self::Luma(prepared) => prepared.execute()?,
@@ -36,7 +36,7 @@ impl PreparedEqualize<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn equalize_lut(
     image: &DynamicImage,
     channels: usize,
@@ -46,7 +46,7 @@ fn equalize_lut(
         .ok_or_else(|| PilError::ValueError("images do not match".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: OperationInputs<'a>,
     mask: Option<&Arc<Image>>,

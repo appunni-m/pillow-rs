@@ -6,7 +6,11 @@ remains incomplete. The public `ExecutionContext::new` boundary now normalizes
 the compatibility `Backend::Simd` alias to CPU while preserving the supplied
 typed architecture; its direct Rust route receipt remains a parity TODO. The
 2026-12-03 focused checkpoint passed the parity cases and selectors listed in
-the inventory. Static quality checks passed except the parity-input recipe
+the inventory. A focused direct lazy ImageOps check also matched Pillow 13.0.0
+for 104/104 L/RGB Equalize and zero-cutoff AutoContrast cases across the byte
+thresholds and all 12 non-default architecture selectors; native x86/Wasm
+kernel execution, frozen-corpus integration, and benchmarks remain open.
+Static quality checks passed except the parity-input recipe
 lock audit, which detects local corpus edits excluded from the source push.
 RGBA GaussianBlur's radius-seven NEON full-block path now matches Pillow on a
 material image; native x86 AVX2/AVX-512F execution, the NEON vertical scalar
@@ -21,10 +25,13 @@ source review now covers its L/RGB/P mode routing, P-to-RGB transition, mask
 and palette contracts, histogram/LUT path, and Default/SSE2/NEON/Wasm
 execution. Direct Rust L/RGB Equalize now reads and transforms only logical
 pixels while preserving extra backing bytes; P output remains an RGB expansion.
-The target-only overlong-storage contract, public output parity, receipts, and
-latency remain pending. Shared Histogram uses the logical pixel prefix for
-Equalize counts and masks; its output/fault parity and portable vector-tail
-receipts remain pending.
+Direct lazy L/RGB output and cutoff receipts now match Pillow 13.0.0 for the
+focused 4,096/4,097-byte L and 4,095/4,098-byte RGB checks under all 12
+non-default architecture selectors. The exact cases are not yet part of the
+versioned corpus; P palette routing, overlong storage, the remaining mode
+matrix, and latency remain pending. Shared Histogram uses the logical pixel
+prefix for Equalize counts and masks; its output/fault parity and portable
+vector-tail receipts remain pending.
 ImageOps mode-helper source review covers Colorize: Python and the public Rust
 entry admit exact L; Python builds its LUT through host callbacks, then
 composes public Convert and Point. The archived lower-level helper accepted
@@ -61,9 +68,15 @@ current wrapper's `point`; the typed Rust API keeps accepted routes lazy and
 computes histogram/LUT before rejecting unsupported modes. Prepared execution
 selects from the injected architecture and initializes omitted output lanes.
 The shared collector admits empty dimensions, matching Pillow's zero-sample
-identity-LUT path; empty inputs stay on Default. Mode output, callback/fault
-ordering, architecture/fallback receipts, and latency remain pending CPU
-parity and benchmark gates.
+identity-LUT path; empty inputs stay on Default. A focused direct lazy check
+matched Pillow 13.0.0 for L/RGB Equalize and zero-cutoff AutoContrast across
+the 4,096/4,097-byte L and 4,095/4,098-byte RGB boundaries under all 12
+non-default CPU architecture selectors. On the Apple arm64 host, NEON selected
+its vector kernels above the Equalize cutoff and fell back to Default below;
+x86/Wasm selectors recorded unavailable-hardware fallback. The run does not
+cover callback order, masks, nonzero cutoff, preserve-tone, empty images, or
+native x86/Wasm execution. The focused artifact and frozen-corpus gap are in
+the inventory; full parity and latency remain pending.
 ImageOps palette LUT callback order was rechecked against Pillow 13.0 for
 Invert, Posterize, and Solarize. The shared adapter now evaluates
 `len(palette_mode)` once after reading the mode and before `getpalette(None)`,

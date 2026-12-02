@@ -48,7 +48,7 @@ static EQUALIZE_ARCHITECTURES: [ImplementationSupport; 3] =
             minimum_bytes: super::super::helpers::histogram::EQUALIZE_VECTOR_MINIMUM_BYTES,
         },
     );
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 pub(crate) const EQUALIZE_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Equalize,
     Mode::ImageRgb8,
@@ -79,7 +79,7 @@ impl<'a> PreparedEqualize<'a> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => super::default::equalize_impl::execute(self.input, &self.lut),
@@ -117,7 +117,7 @@ impl<'a> PreparedAutocontrast<'a> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => {

@@ -288,6 +288,29 @@ impl PyImage {
         Ok(PyImage { inner })
     }
 
+    // VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=n/a
+    #[cfg(feature = "test-api")]
+    fn _migration_direct_equalize(slf: Py<Self>, py: Python<'_>) -> PyResult<PyImage> {
+        let inner = slf.bind(py).borrow().inner.clone();
+        let inner = py
+            .detach(move || {
+                pillow_rs::imageops_equalize_with_mask(&inner, pillow_rs::ImageOpsMask::None)
+            })
+            .map_err(map_error)?;
+        Ok(PyImage { inner })
+    }
+
+    // VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=n/a
+    #[cfg(feature = "test-api")]
+    fn _migration_direct_autocontrast(slf: Py<Self>, py: Python<'_>) -> PyResult<PyImage> {
+        let inner = slf.bind(py).borrow().inner.clone();
+        let options = pillow_rs::AutocontrastOptions::symmetric(0.0);
+        let inner = py
+            .detach(move || pillow_rs::imageops_autocontrast_with_options(&inner, options))
+            .map_err(map_error)?;
+        Ok(PyImage { inner })
+    }
+
     #[pyo3(signature = (box_coords, has_mask, position_size_available, known_length=None))]
     fn _paste_prepare_box(
         slf: Py<Self>,

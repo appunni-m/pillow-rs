@@ -20,6 +20,22 @@ GaussianBlur route; x86 selectors recorded unavailable-hardware fallback.
 That 3x3 blur input checks architecture admission and scalar edge behavior but
 cannot enter a complete radius-seven SIMD block.
 
+2026-12-03 direct lazy ImageOps boundary check: 104/104 Equalize and
+AutoContrast output comparisons matched live Pillow 13.0.0. The run used the
+test-api-only direct Rust entry points so it exercised the lazy Equalize and
+Autocontrast pipeline strategies rather than the Python callback routes.
+Inputs covered L 4,096/4,097 bytes and RGB 4,095/4,098 bytes, with both
+single-row and 2D shapes; each ran under Default and all 12 non-default CPU
+architecture selectors. The Apple arm64 host selected NEON: Equalize correctly
+fell back to Default with IneligibleRequest below 4,097 bytes and selected
+vector kernels above the threshold; zero-cutoff AutoContrast selected its
+Default scalar or NEON vector path as requested. x86 and Wasm selectors were
+unavailable on this host and correctly fell back to Default. The local summary
+is build/migration-parity/cpu-refactor/direct-imageops-boundaries-current-develop-20261203.json.
+This is a focused direct-call check, not a frozen-corpus run; adding these exact
+cases to the versioned parity corpus and testing native x86/Wasm kernels remain
+open. No benchmark or coverage ran.
+
 The frozen material RGBA GaussianBlur radius-7.5 case then passed under the
 default context and all 12 CPU architecture selectors (13/13, zero failures,
 not-run cases, or infrastructure errors). On native Apple arm64, NEON was
