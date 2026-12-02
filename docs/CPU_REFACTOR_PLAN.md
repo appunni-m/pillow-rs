@@ -67,6 +67,14 @@ from logical L bytes and retains the Blend leaf's centered A/B handling. Pillow
 rejects LAB→L, so Rust expected-output and child-selection receipt cases remain
 pending. The AVX-512F LUT/gather path remains a source/measurement TODO. This
 review adds no output parity or latency evidence.
+High-depth Brightness leaves are also source-traced as native typed operations:
+I;16 identities scale u16 samples, LA16/RGBA16 preserve alpha, RGB16 scales
+all channels, I32 and F32 use exact little-endian scalar carriers, and RGB32F/
+RGBA32F multiply native f32 samples while preserving RGBA alpha. These routes
+are CoreOnly where Pillow's byte Blend cannot represent the sample contract;
+their expected outputs, faults, and route receipts remain pending. Sources:
+[Pillow 13.0 Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c#L410-L423)
+and [ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py#L531-L539).
 Pillow 13.0 supports `La` Sharpness: its lowercase `a` band is not restored as
 uppercase alpha, and the byte-backed filter/blend route accepts both bands.
 Moved `La` from CoreOnly to CPU Default and made its native leaf filter both
