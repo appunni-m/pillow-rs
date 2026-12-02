@@ -362,7 +362,7 @@ fn blur_parameters(radius: f32) -> (usize, u32, u32) {
 /// PIL-style box blur with fractional radius support.
 /// Uses sliding-window accumulator with fixed-point (24-bit) arithmetic.
 /// Matches PIL order: ALL horizontal passes first, then ALL vertical passes.
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 fn pil_box_blur(
     raw: &[u8],
     width: u32,
@@ -389,7 +389,7 @@ fn pil_box_blur(
 /// Pillow's `ImagingBoxBlur` applies every horizontal pass with `xradius`,
 /// then every vertical pass with `yradius`. Keeping the fixed-point weights
 /// separate is required for `BoxBlur((xradius, yradius))`.
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 fn pil_box_blur_xy(
     raw: &[u8],
     width: u32,
@@ -412,7 +412,7 @@ fn pil_box_blur_xy(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 fn pil_box_blur_xy_impl(
     raw: &[u8],
     w_u32: u32,
@@ -503,7 +503,7 @@ fn pil_box_blur_xy_impl(
 // ── Rank filter ──
 
 /// Execute Gaussian blur over native interleaved byte samples.
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 pub(crate) fn execute_gaussian_blur_native_bytes(
     raw: &[u8],
     width: u32,
@@ -583,7 +583,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute_native_byte_blur<const 
     vector::execute::<CHANNELS>(image, mode, request, selection, context)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn validate_native_byte_blur_selection(
     selection: &crate::compute::registry::support::StrategySelection,
     mode: crate::raster::Mode,

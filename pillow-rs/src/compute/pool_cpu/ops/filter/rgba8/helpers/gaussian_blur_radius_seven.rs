@@ -51,7 +51,7 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) struct MiddleBlock<
 
 impl<K: RadiusSevenHorizontalKernel> MiddleBlock<K> {
     /// Returns the first pixel in the checked interior span.
-    // VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
     pub(in crate::compute::pool_cpu::ops::filter::rgba8) const fn output_start(&self) -> usize {
         self.output_start
     }
@@ -137,7 +137,7 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn execute_radius_seven<
 }
 
 /// Confirms the injected context permits this architecture-specific blur leaf.
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn require_kernel_architecture<
     K: RadiusSevenHorizontalKernel,
 >(
@@ -240,7 +240,7 @@ struct HorizontalBlurContext {
 }
 
 /// Blur RGBA rows with each strategy's fixed-point vector block width.
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn blur_horizontal_rows<
     K: RadiusSevenHorizontalKernel,
 >(
@@ -271,7 +271,7 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn blur_horizontal_rows<
     vector_blocks
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 fn blur_horizontal_line<K: RadiusSevenHorizontalKernel>(
     kernel: &SupportedKernel<K>,
     source: &[u8],
@@ -357,7 +357,7 @@ fn blur_horizontal_line<K: RadiusSevenHorizontalKernel>(
     vector_blocks
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 fn initial_horizontal_sums(
     source: &[u8],
     width: usize,
@@ -379,7 +379,7 @@ fn initial_horizontal_sums(
     sums
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 #[inline(always)]
 fn blur_horizontal_region<K: RadiusSevenHorizontalKernel>(
     kernel: &SupportedKernel<K>,
@@ -440,7 +440,7 @@ fn blur_horizontal_region<K: RadiusSevenHorizontalKernel>(
     vector_blocks
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 #[inline(always)]
 fn blur_horizontal_block(
     source: &[u8],
@@ -499,7 +499,7 @@ fn horizontal_sample_indices(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 #[inline(always)]
 fn store_horizontal_block(
     destination: &mut [u8],

@@ -130,7 +130,7 @@ super::super::helpers::native_filter3x3_arch_leaf!(ImageRgba8, RgbaImage, 4);
 super::super::helpers::native_filter5x5_architectures!(MODE, 4);
 super::super::helpers::native_filter5x5_arch_leaf!(ImageRgba8, RgbaImage, 4);
 
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId) -> ModeSupport {
     match operation {
         OperationId::Filter3x3 => {
@@ -190,7 +190,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId)
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_architecture_blur(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
@@ -244,7 +244,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute_architecture_blur(
     super::super::helpers::execute_native_byte_blur::<4>(image, MODE, request, selection, context)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
@@ -313,7 +313,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute(
     super::default::execute(image, request)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 fn execute_gaussian_blur(
     image: &DynamicImage,
     sigma: f32,

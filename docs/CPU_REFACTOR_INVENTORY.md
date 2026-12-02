@@ -35,6 +35,25 @@ the complete CPU corpus, and CPU benchmarks remain pending. Coverage was not
 run. Results and receipts remain under ignored `build/` and are excluded from
 the source push.
 
+The `radius-seven-fullblock-20261203` bundle contains the complete selector
+receipts for this case. Each run compared one frozen case and passed 1/1:
+
+| Requested selector | Selected route | Run ID |
+| --- | --- | --- |
+| Default | Default | `migration-parity-f25fbd87a14944b6899f33fb4184e95b` |
+| `aarch64` | Default (`missing_specialization`) | `migration-parity-78f73e4061304773ae525aeed7a495de` |
+| `avx` | Default (`unavailable_hardware`) | `migration-parity-2918245239314210903c221f016aa8da` |
+| `avx2` | Default (`unavailable_hardware`) | `migration-parity-41a2a08a1512439da5fedb0964718edf` |
+| `avx2_fma` | Default (`unavailable_hardware`) | `migration-parity-bd3ad7d46d1e451289ac285491f9dc0a` |
+| `avx512f` | Default (`unavailable_hardware`) | `migration-parity-fdc56b30865944a2a5e129d3629f4f5e` |
+| `avx_fma` | Default (`unavailable_hardware`) | `migration-parity-f82eba4ba0214107922eb8e7de52801e` |
+| `neon` | Native NEON, `neon-rgba-row-major-vertical` (589,824 vector blocks) | `migration-parity-2728234e33cb4fbaa45db56d2aad50ec` |
+| `sse2` | Default (`unavailable_hardware`) | `migration-parity-6623734a7e244f00b684e3e84a8576df` |
+| `sse3` | Default (`unavailable_hardware`) | `migration-parity-8d22fa0d24a946a998895d4b83785b43` |
+| `ssse3` | Default (`unavailable_hardware`) | `migration-parity-97fa38801b6d48cbb51ef738051539ec` |
+| `wasm_simd128` | Default (`unavailable_hardware`) | `migration-parity-1ab80980cea442cf91d04129373896c1` |
+| `x86_64` | Default (`unavailable_hardware`) | `migration-parity-525722c096734d71882fa077cd5a37f6` |
+
 The public `ExecutionContext::new` boundary stores the compatibility
 `Backend::Simd` alias as CPU and retains the supplied Architecture. This aligns
 direct Rust context injection with the routed SIMD compatibility boundary;

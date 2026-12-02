@@ -7,7 +7,7 @@ use crate::raster::{DynamicImage, RgbaImage};
 
 use super::gaussian_blur_radius_seven::{NeonKernel, blur_vertical_rows};
 
-// VERIFY: source=reviewed@2026-12-03; parity=passed@2026-12-03; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn execute_gaussian_blur_radius_seven(
     image: &DynamicImage,
     sigma: f32,
