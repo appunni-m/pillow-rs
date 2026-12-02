@@ -1,3 +1,4 @@
+use super::arithmetic::Arithmetic;
 use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 
@@ -369,8 +370,9 @@ fn transform_affine_f32_into_impl<const TRACK_VALIDITY: bool>(
 /// each source pixel is one f32 word, horizontal rows use f32 coefficient
 /// arithmetic promoted to f64, and the final value is stored as f32.
 #[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-pub(super) fn sample_transform_f32(
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+pub(super) fn sample_transform_f32<A: Arithmetic>(
+    arithmetic: &A,
     source: &[u8],
     src_w: u32,
     src_h: u32,
@@ -406,24 +408,35 @@ pub(super) fn sample_transform_f32(
             let right_top = at(floor_x + 1, floor_y);
             let left_bottom = at(floor_x, floor_y + 1);
             let right_bottom = at(floor_x + 1, floor_y + 1);
-            let top_delta = f64_from_f32_c(f32_sub_c(right_top, left_top));
-            let bottom_delta = f64_from_f32_c(f32_sub_c(right_bottom, left_bottom));
-            let top = f64_fma_c(top_delta, dx, f64_from_f32_c(left_top));
-            let bottom = f64_fma_c(bottom_delta, dx, f64_from_f32_c(left_bottom));
-            f32_from_f64_c(f64_fma_c(f64_sub_c(bottom, top), dy, top))
+            let top_delta = arithmetic.f64_from_f32(arithmetic.f32_sub(right_top, left_top));
+            let bottom_delta =
+                arithmetic.f64_from_f32(arithmetic.f32_sub(right_bottom, left_bottom));
+            let top = arithmetic.f64_mul_add(top_delta, dx, arithmetic.f64_from_f32(left_top));
+            let bottom =
+                arithmetic.f64_mul_add(bottom_delta, dx, arithmetic.f64_from_f32(left_bottom));
+            arithmetic.f32_from_f64(arithmetic.f64_mul_add(
+                arithmetic.f64_sub(bottom, top),
+                dy,
+                top,
+            ))
         }
         ResampleFilter::Bicubic => {
-            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
             #[inline]
-            fn horizontal(samples: [f32; 4], distance: f64) -> f64 {
+            fn horizontal<A: Arithmetic>(arithmetic: &A, samples: [f32; 4], distance: f64) -> f64 {
                 let [v1, v2, v3, v4] = samples;
-                let p1 = f64_from_f32_c(v2);
-                let p2 = f64_from_f32_c(f32_sub_c(v3, v1));
-                let p3 = f64_from_f32_c(f32_sub_c(f32_fma_c(f32_sub_c(v1, v2), 2.0, v3), v4));
-                let p4 = f64_from_f32_c(f32_add_c(f32_sub_c(f32_sub_c(v2, v1), v3), v4));
-                let inner = f64_fma_c(distance, p4, p3);
-                let middle = f64_fma_c(distance, inner, p2);
-                f64_fma_c(distance, middle, p1)
+                let p1 = arithmetic.f64_from_f32(v2);
+                let p2 = arithmetic.f64_from_f32(arithmetic.f32_sub(v3, v1));
+                let p3 = arithmetic.f64_from_f32(arithmetic.f32_sub(
+                    arithmetic.f32_mul_add(arithmetic.f32_sub(v1, v2), 2.0, v3),
+                    v4,
+                ));
+                let p4 = arithmetic.f64_from_f32(
+                    arithmetic.f32_add(arithmetic.f32_sub(arithmetic.f32_sub(v2, v1), v3), v4),
+                );
+                let inner = arithmetic.f64_mul_add(distance, p4, p3);
+                let middle = arithmetic.f64_mul_add(distance, inner, p2);
+                arithmetic.f64_mul_add(distance, middle, p1)
             }
 
             let base_x = floor_x - 1;
@@ -431,7 +444,8 @@ pub(super) fn sample_transform_f32(
             let mut rows = [0.0f64; 4];
             for (row, output) in rows.iter_mut().enumerate() {
                 let y = base_y + row as i64;
-                *output = horizontal(
+                *output = horizontal::<A>(
+                    arithmetic,
                     [
                         at(base_x, y),
                         at(base_x + 1, y),
@@ -445,12 +459,18 @@ pub(super) fn sample_transform_f32(
             let p1 = v2;
             // LLVM lowers `-v1 + v3` as `v3 - v1`; retaining that operand
             // order matters when both rows contain distinct NaN payloads.
-            let p2 = f64_sub_c(v3, v1);
-            let p3 = f64_sub_c(f64_fma_c(f64_sub_c(v1, v2), 2.0, v3), v4);
-            let p4 = f64_add_c(f64_sub_c(f64_add_c(f64_neg_c(v1), v2), v3), v4);
-            let inner = f64_fma_c(dy, p4, p3);
-            let middle = f64_fma_c(dy, inner, p2);
-            f32_from_f64_c(f64_fma_c(dy, middle, p1))
+            let p2 = arithmetic.f64_sub(v3, v1);
+            let p3 = arithmetic.f64_sub(
+                arithmetic.f64_mul_add(arithmetic.f64_sub(v1, v2), 2.0, v3),
+                v4,
+            );
+            let p4 = arithmetic.f64_add(
+                arithmetic.f64_sub(arithmetic.f64_add(arithmetic.f64_neg(v1), v2), v3),
+                v4,
+            );
+            let inner = arithmetic.f64_mul_add(dy, p4, p3);
+            let middle = arithmetic.f64_mul_add(dy, inner, p2);
+            arithmetic.f32_from_f64(arithmetic.f64_mul_add(dy, middle, p1))
         }
         // The public transform parser accepts only nearest, bilinear, and
         // bicubic. Keep an internal fallback deterministic if a direct Rust
@@ -507,8 +527,9 @@ fn sample_transform_i32(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-fn sample_transform_scalar32<const IS_FLOAT: bool>(
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+fn sample_transform_scalar32<const IS_FLOAT: bool, A: Arithmetic>(
+    arithmetic: &A,
     source: &[u8],
     src_w: u32,
     src_h: u32,
@@ -535,7 +556,7 @@ fn sample_transform_scalar32<const IS_FLOAT: bool>(
             .expect("native sample width");
     }
     if IS_FLOAT {
-        sample_transform_f32(source, src_w, src_h, sx, sy, filter).to_le_bytes()
+        sample_transform_f32::<A>(arithmetic, source, src_w, src_h, sx, sy, filter).to_le_bytes()
     } else {
         sample_transform_i32(source, src_w, src_h, sx, sy, filter).to_le_bytes()
     }
@@ -547,251 +568,6 @@ fn sample_transform_scalar32<const IS_FLOAT: bool>(
 /// grouping emitted for `perspective_transform`/`quad_transform` in
 /// `src/libImaging/Geometry.c`; only then does the filter apply its 0.5
 /// source-coordinate shift and edge clipping.
-#[inline]
-#[cfg(target_arch = "wasm32")]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-fn quiet_f32_nan(value: f32) -> f32 {
-    f32::from_bits(value.to_bits() | (1 << 22))
-}
-
-#[inline]
-#[cfg(target_arch = "wasm32")]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-fn canonical_f32_nan() -> f32 {
-    f32::from_bits(0x7fc0_0000)
-}
-
-#[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-pub(super) fn f32_sub_c(left: f32, right: f32) -> f32 {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        left - right
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        if left.is_nan() {
-            return quiet_f32_nan(left);
-        }
-        if right.is_nan() {
-            return quiet_f32_nan(right);
-        }
-        if left.is_infinite()
-            && right.is_infinite()
-            && left.is_sign_positive() != right.is_sign_positive()
-        {
-            return canonical_f32_nan();
-        }
-        left - right
-    }
-}
-
-#[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-pub(super) fn f32_add_c(left: f32, right: f32) -> f32 {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        left + right
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        if left.is_nan() {
-            return quiet_f32_nan(left);
-        }
-        if right.is_nan() {
-            return quiet_f32_nan(right);
-        }
-        if left.is_infinite()
-            && right.is_infinite()
-            && left.is_sign_positive() != right.is_sign_positive()
-        {
-            return canonical_f32_nan();
-        }
-        left + right
-    }
-}
-
-#[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-pub(super) fn f32_fma_c(left: f32, right: f32, addend: f32) -> f32 {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        left.mul_add(right, addend)
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        if addend.is_nan() {
-            return quiet_f32_nan(addend);
-        }
-        if left.is_nan() {
-            return quiet_f32_nan(left);
-        }
-        if right.is_nan() {
-            return quiet_f32_nan(right);
-        }
-        if (left == 0.0 && right.is_infinite()) || (left.is_infinite() && right == 0.0) {
-            return canonical_f32_nan();
-        }
-        if left.is_infinite()
-            && right.is_finite()
-            && addend.is_infinite()
-            && (left.is_sign_positive() == right.is_sign_positive()) != addend.is_sign_positive()
-        {
-            return canonical_f32_nan();
-        }
-        left.mul_add(right, addend)
-    }
-}
-
-#[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-pub(super) fn f64_from_f32_c(value: f32) -> f64 {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        f64::from(value)
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        if !value.is_nan() {
-            return f64::from(value);
-        }
-        let bits = value.to_bits();
-        let payload = u64::from((bits & 0x007f_ffff) | (1 << 22)) << 29;
-        let sign = u64::from(bits & 0x8000_0000) << 32;
-        f64::from_bits(sign | 0x7ff0_0000_0000_0000 | payload)
-    }
-}
-
-#[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-pub(super) fn f32_from_f64_c(value: f64) -> f32 {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        value as f32
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        if !value.is_nan() {
-            return value as f32;
-        }
-        let bits = value.to_bits();
-        let payload = ((bits & 0x000f_ffff_ffff_ffff) >> 29) as u32 | (1 << 22);
-        let sign = ((bits >> 32) as u32) & 0x8000_0000;
-        f32::from_bits(sign | 0x7f80_0000 | payload)
-    }
-}
-
-#[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-pub(super) fn f64_neg_c(value: f64) -> f64 {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        -value
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        if value.is_nan() {
-            // Rust's optimized ARM/WASM lowering keeps the NaN sign through
-            // the unary negation used by the bicubic vertical coefficients.
-            // Preserve that payload/sign instead of applying a raw bitwise
-            // sign flip, which would make WASM differ from the C oracle.
-            value
-        } else {
-            -value
-        }
-    }
-}
-
-#[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-pub(super) fn f64_sub_c(left: f64, right: f64) -> f64 {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        left - right
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        if left.is_nan() {
-            return left;
-        }
-        if right.is_nan() {
-            return right;
-        }
-        if left.is_infinite()
-            && right.is_infinite()
-            && left.is_sign_positive() != right.is_sign_positive()
-        {
-            return f64::from_bits(0x7ff8_0000_0000_0000);
-        }
-        left - right
-    }
-}
-
-#[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-pub(super) fn f64_add_c(left: f64, right: f64) -> f64 {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        left + right
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        if left.is_nan() {
-            return left;
-        }
-        if right.is_nan() {
-            return right;
-        }
-        if left.is_infinite()
-            && right.is_infinite()
-            && left.is_sign_positive() != right.is_sign_positive()
-        {
-            return f64::from_bits(0x7ff8_0000_0000_0000);
-        }
-        left + right
-    }
-}
-
-#[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-// TODO(pillow-rs#3ptb): Represent target-specific scalar arithmetic as explicit architecture strategies; these cfg branches can change interpolation results by target.
-pub(super) fn f64_fma_c(left: f64, right: f64, addend: f64) -> f64 {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        left * right + addend
-    }
-    #[cfg(all(
-        not(target_arch = "wasm32"),
-        not(any(target_arch = "x86", target_arch = "x86_64"))
-    ))]
-    {
-        left.mul_add(right, addend)
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        if addend.is_nan() {
-            return addend;
-        }
-        if left.is_nan() {
-            return left;
-        }
-        if right.is_nan() {
-            return right;
-        }
-        if (left == 0.0 && right.is_infinite()) || (left.is_infinite() && right == 0.0) {
-            return f64::from_bits(0x7ff8_0000_0000_0000);
-        }
-        let product = left * right;
-        if product.is_infinite()
-            && addend.is_infinite()
-            && product.is_sign_positive() != addend.is_sign_positive()
-        {
-            return f64::from_bits(0x7ff8_0000_0000_0000);
-        }
-        left.mul_add(right, addend)
-    }
-}
-
 #[path = "scalar/projective.rs"]
 mod projective;
 pub(in crate::compute::pool_cpu::ops::transform) use projective::{

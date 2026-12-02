@@ -284,11 +284,11 @@ binary. Never execute AVX, AVX2, AVX-512F, SSSE3, or another optional instructio
 without its required capability guarantee.
 
 `Architecture::Default` requests the ordinary serial policy. An operation
-may declare a target-baseline strategy such as `Aarch64` or `X86_64`; when the
-target permits it, that exact strategy can preserve build-target behavior
-while the requested policy remains Default. Record both requested policy and
-selected implementation. SSE3 and SSSE3 are different instruction sets and
-must not share a misleading label.
+may declare a target-baseline strategy such as `Aarch64`, `X86`, `X86_64`, or
+`Wasm32`; when the target permits it, that exact strategy can preserve
+build-target behavior while the requested policy remains Default. Record both
+requested policy and selected implementation. SSE3 and SSSE3 are different
+instruction sets and must not share a misleading label.
 An implementation requiring additional capabilities, such as FMA, must declare
 them precisely. Do not assume a higher-numbered architecture can call every
 lower-level kernel without checking the actual requirements centrally.

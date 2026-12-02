@@ -14,6 +14,10 @@ pub enum Architecture {
     Aarch64,
     /// x86_64 baseline implementation without optional instruction requirements.
     X86_64,
+    /// 32-bit x86 baseline implementation without optional instruction requirements.
+    X86,
+    /// WebAssembly baseline implementation without SIMD128 requirements.
+    Wasm32,
     /// AArch64 NEON implementation.
     Neon,
     /// x86 SSE2 implementation.
@@ -41,20 +45,22 @@ impl Architecture {
     ///
     /// Portable builds detect host capabilities at this boundary. Leaf
     /// implementations receive the resulting value and never probe again.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     #[must_use]
     pub fn detected_host() -> Self {
         CpuCapabilities::host().preferred()
     }
 
     /// Returns the directory name for the architecture-specific implementation.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     #[must_use]
     pub const fn folder(self) -> &'static str {
         match self {
             Self::Default => "default",
             Self::Aarch64 => "aarch64",
             Self::X86_64 => "x86_64",
+            Self::X86 => "x86",
+            Self::Wasm32 => "wasm32",
             Self::Neon => "neon",
             Self::Sse2 => "sse2",
             Self::Sse3 => "sse3",
@@ -67,13 +73,15 @@ impl Architecture {
     }
 
     /// Returns a stable diagnostic name for the selected CPU architecture.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Default => "default",
             Self::Aarch64 => "aarch64",
             Self::X86_64 => "x86_64",
+            Self::X86 => "x86",
+            Self::Wasm32 => "wasm32",
             Self::Neon => "neon",
             Self::Sse2 => "sse2",
             Self::Sse3 => "sse3",
@@ -127,6 +135,7 @@ struct CpuCapabilities {
     avx512f: bool,
     fma: bool,
     wasm_simd128: bool,
+    wasm32: bool,
 }
 
 impl CpuCapabilities {
@@ -140,6 +149,7 @@ impl CpuCapabilities {
         avx512f: false,
         fma: false,
         wasm_simd128: false,
+        wasm32: false,
     };
 
     // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
@@ -148,12 +158,14 @@ impl CpuCapabilities {
         *HOST.get_or_init(Self::detect)
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     const fn supports(self, architecture: Architecture) -> bool {
         match architecture {
             Architecture::Default => true,
             Architecture::Aarch64 => cfg!(target_arch = "aarch64"),
             Architecture::X86_64 => cfg!(target_arch = "x86_64"),
+            Architecture::X86 => cfg!(target_arch = "x86"),
+            Architecture::Wasm32 => cfg!(target_arch = "wasm32"),
             Architecture::Neon => self.neon,
             Architecture::Sse2 => self.sse2,
             Architecture::Sse3 => self.sse3,
@@ -167,7 +179,7 @@ impl CpuCapabilities {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn preferred(self) -> Architecture {
         if self.avx512f {
             Architecture::Avx512F
@@ -193,12 +205,14 @@ impl CpuCapabilities {
             Architecture::Neon
         } else if self.wasm_simd128 {
             Architecture::WasmSimd128
+        } else if self.wasm32 {
+            Architecture::Wasm32
         } else {
             Architecture::Default
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn detect() -> Self {
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         {
@@ -224,6 +238,7 @@ impl CpuCapabilities {
         {
             Self {
                 wasm_simd128: cfg!(target_feature = "simd128"),
+                wasm32: true,
                 ..Self::PORTABLE
             }
         }
@@ -357,7 +372,7 @@ impl ExecutionContext {
     ///
     /// Required instruction sets are checked independently after this policy
     /// relation; AVX2 alone does not establish SSSE3 or FMA availability.
-    // VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     #[must_use]
     pub const fn permits_architecture(self, implementation: Architecture) -> bool {
         match self.architecture {
@@ -365,6 +380,8 @@ impl ExecutionContext {
                 Architecture::Default => true,
                 Architecture::Aarch64 => cfg!(target_arch = "aarch64"),
                 Architecture::X86_64 => cfg!(target_arch = "x86_64"),
+                Architecture::X86 => cfg!(target_arch = "x86"),
+                Architecture::Wasm32 => cfg!(target_arch = "wasm32"),
                 _ => false,
             },
             Architecture::Aarch64 => {
@@ -376,6 +393,9 @@ impl ExecutionContext {
             Architecture::X86_64 => {
                 matches!(implementation, Architecture::Default | Architecture::X86_64)
             }
+            Architecture::X86 => {
+                matches!(implementation, Architecture::Default | Architecture::X86)
+            }
             Architecture::Neon => {
                 matches!(
                     implementation,
@@ -384,8 +404,11 @@ impl ExecutionContext {
             }
             Architecture::WasmSimd128 => matches!(
                 implementation,
-                Architecture::Default | Architecture::WasmSimd128
+                Architecture::Default | Architecture::Wasm32 | Architecture::WasmSimd128
             ),
+            Architecture::Wasm32 => {
+                matches!(implementation, Architecture::Default | Architecture::Wasm32)
+            }
             Architecture::Sse2
             | Architecture::Sse3
             | Architecture::Ssse3
@@ -405,20 +428,25 @@ impl ExecutionContext {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 const fn permits_x86_architecture(policy: Architecture, implementation: Architecture) -> bool {
     match policy {
         Architecture::Sse2 => matches!(
             implementation,
-            Architecture::Default | Architecture::X86_64 | Architecture::Sse2
+            Architecture::Default | Architecture::X86 | Architecture::X86_64 | Architecture::Sse2
         ),
         Architecture::Sse3 => matches!(
             implementation,
-            Architecture::Default | Architecture::X86_64 | Architecture::Sse2 | Architecture::Sse3
+            Architecture::Default
+                | Architecture::X86
+                | Architecture::X86_64
+                | Architecture::Sse2
+                | Architecture::Sse3
         ),
         Architecture::Ssse3 => matches!(
             implementation,
             Architecture::Default
+                | Architecture::X86
                 | Architecture::X86_64
                 | Architecture::Sse2
                 | Architecture::Sse3
@@ -427,6 +455,7 @@ const fn permits_x86_architecture(policy: Architecture, implementation: Architec
         Architecture::Avx => matches!(
             implementation,
             Architecture::Default
+                | Architecture::X86
                 | Architecture::X86_64
                 | Architecture::Sse2
                 | Architecture::Sse3
@@ -436,6 +465,7 @@ const fn permits_x86_architecture(policy: Architecture, implementation: Architec
         Architecture::AvxFma => matches!(
             implementation,
             Architecture::Default
+                | Architecture::X86
                 | Architecture::X86_64
                 | Architecture::Sse2
                 | Architecture::Sse3
@@ -446,6 +476,7 @@ const fn permits_x86_architecture(policy: Architecture, implementation: Architec
         Architecture::Avx2 => matches!(
             implementation,
             Architecture::Default
+                | Architecture::X86
                 | Architecture::X86_64
                 | Architecture::Sse2
                 | Architecture::Sse3
@@ -456,6 +487,7 @@ const fn permits_x86_architecture(policy: Architecture, implementation: Architec
         Architecture::Avx2Fma => matches!(
             implementation,
             Architecture::Default
+                | Architecture::X86
                 | Architecture::X86_64
                 | Architecture::Sse2
                 | Architecture::Sse3
@@ -468,6 +500,7 @@ const fn permits_x86_architecture(policy: Architecture, implementation: Architec
         Architecture::Avx512F => matches!(
             implementation,
             Architecture::Default
+                | Architecture::X86
                 | Architecture::X86_64
                 | Architecture::Sse2
                 | Architecture::Sse3
@@ -481,7 +514,9 @@ const fn permits_x86_architecture(policy: Architecture, implementation: Architec
         Architecture::Default
         | Architecture::Aarch64
         | Architecture::X86_64
+        | Architecture::X86
         | Architecture::Neon
-        | Architecture::WasmSimd128 => false,
+        | Architecture::WasmSimd128
+        | Architecture::Wasm32 => false,
     }
 }

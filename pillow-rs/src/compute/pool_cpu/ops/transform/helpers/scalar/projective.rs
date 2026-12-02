@@ -1,8 +1,11 @@
-use super::super::projective::geometry_madd;
-use super::{PilError, ResampleFilter, sample_transform_scalar32};
+use super::{Arithmetic, PilError, ResampleFilter, sample_transform_scalar32};
+
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar32<
     const IS_FLOAT: bool,
+    A: Arithmetic,
 >(
+    arithmetic: A,
     source: &[u8],
     source_dimensions: (u32, u32),
     dst_w: u32,
@@ -29,7 +32,8 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar3
     for pixel in output.chunks_exact_mut(4) {
         pixel.copy_from_slice(&fill_word);
     }
-    transform_projective_scalar32_into::<IS_FLOAT>(
+    transform_projective_scalar32_into::<IS_FLOAT, A>(
+        arithmetic,
         source,
         source_dimensions,
         dst_w,
@@ -44,10 +48,12 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar3
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar32_into<
     const IS_FLOAT: bool,
+    A: Arithmetic,
 >(
+    arithmetic: A,
     source: &[u8],
     source_dimensions: (u32, u32),
     dst_w: u32,
@@ -59,7 +65,8 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar3
     quad: bool,
     output: &mut [u8],
 ) -> Result<(), PilError> {
-    transform_projective_scalar32_into_impl::<IS_FLOAT, false>(
+    transform_projective_scalar32_into_impl::<IS_FLOAT, false, A>(
+        arithmetic,
         source,
         source_dimensions,
         dst_w,
@@ -74,10 +81,12 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar3
     )
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar32_into_with_validity<
     const IS_FLOAT: bool,
+    A: Arithmetic,
 >(
+    arithmetic: A,
     source: &[u8],
     source_dimensions: (u32, u32),
     dst_w: u32,
@@ -90,7 +99,8 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar3
     output: &mut [u8],
     validity: &mut [u8],
 ) -> Result<(), PilError> {
-    transform_projective_scalar32_into_impl::<IS_FLOAT, true>(
+    transform_projective_scalar32_into_impl::<IS_FLOAT, true, A>(
+        arithmetic,
         source,
         source_dimensions,
         dst_w,
@@ -105,8 +115,13 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar3
     )
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
-fn transform_projective_scalar32_into_impl<const IS_FLOAT: bool, const TRACK_VALIDITY: bool>(
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+fn transform_projective_scalar32_into_impl<
+    const IS_FLOAT: bool,
+    const TRACK_VALIDITY: bool,
+    A: Arithmetic,
+>(
+    arithmetic: A,
     source: &[u8],
     source_dimensions: (u32, u32),
     dst_w: u32,
@@ -158,17 +173,19 @@ fn transform_projective_scalar32_into_impl<const IS_FLOAT: bool, const TRACK_VAL
         let xin = dx + 0.5;
         let yin = dy + 0.5;
         let (sx, sy) = if quad {
-            let sx_linear = geometry_madd(data[1], xin, data[0]);
-            let sx_linear = geometry_madd(data[2], yin, sx_linear);
-            let sx = geometry_madd(data[3] * xin, yin, sx_linear);
-            let sy_linear = geometry_madd(data[5], xin, data[4]);
-            let sy_linear = geometry_madd(data[6], yin, sy_linear);
-            let sy = geometry_madd(data[7] * xin, yin, sy_linear);
+            let sx_linear = arithmetic.geometry_madd(data[1], xin, data[0]);
+            let sx_linear = arithmetic.geometry_madd(data[2], yin, sx_linear);
+            let sx = arithmetic.geometry_madd(data[3] * xin, yin, sx_linear);
+            let sy_linear = arithmetic.geometry_madd(data[5], xin, data[4]);
+            let sy_linear = arithmetic.geometry_madd(data[6], yin, sy_linear);
+            let sy = arithmetic.geometry_madd(data[7] * xin, yin, sy_linear);
             (sx, sy)
         } else {
-            let denominator = geometry_madd(data[6], xin, data[7] * yin) + 1.0;
-            let sx = (geometry_madd(data[0], xin, data[1] * yin) + data[2]) / denominator;
-            let sy = (geometry_madd(data[3], xin, data[4] * yin) + data[5]) / denominator;
+            let denominator = arithmetic.geometry_madd(data[6], xin, data[7] * yin) + 1.0;
+            let sx =
+                (arithmetic.geometry_madd(data[0], xin, data[1] * yin) + data[2]) / denominator;
+            let sy =
+                (arithmetic.geometry_madd(data[3], xin, data[4] * yin) + data[5]) / denominator;
             (sx, sy)
         };
         (sx.is_finite() && sy.is_finite()).then_some((sx, sy))
@@ -185,9 +202,17 @@ fn transform_projective_scalar32_into_impl<const IS_FLOAT: bool, const TRACK_VAL
             }
             if let Some((sx, sy)) = coordinate {
                 let start = output_index * 4;
-                output[start..start + 4].copy_from_slice(&sample_transform_scalar32::<IS_FLOAT>(
-                    source, src_w, src_h, sx, sy, filter,
-                ));
+                output[start..start + 4].copy_from_slice(
+                    &sample_transform_scalar32::<IS_FLOAT, A>(
+                        &arithmetic,
+                        source,
+                        src_w,
+                        src_h,
+                        sx,
+                        sy,
+                        filter,
+                    ),
+                );
             }
         }
     }
@@ -197,9 +222,12 @@ fn transform_projective_scalar32_into_impl<const IS_FLOAT: bool, const TRACK_VAL
 
 /// Apply Pillow's typed 32-bit filters to a piecewise quadrilateral mesh.
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32_record<
     const IS_FLOAT: bool,
+    A: Arithmetic,
 >(
+    arithmetic: A,
     source: &[u8],
     source_width: u32,
     source_height: u32,
@@ -241,7 +269,8 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32_reco
         (y1_s - y0_s) * inverse_height,
         (y2_s - y1_s - y3_s + y0_s) * inverse_width * inverse_height,
     ];
-    apply_mesh_scalar32_record_with_coefficients::<IS_FLOAT>(
+    apply_mesh_scalar32_record_with_coefficients::<IS_FLOAT, A>(
+        arithmetic,
         source,
         source_width,
         source_height,
@@ -257,9 +286,12 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32_reco
     );
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32_record_with_coefficients<
     const IS_FLOAT: bool,
+    A: Arithmetic,
 >(
+    arithmetic: A,
     source: &[u8],
     source_width: u32,
     source_height: u32,
@@ -273,7 +305,8 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32_reco
     fill_is_none: bool,
     filter: &ResampleFilter,
 ) {
-    apply_mesh_scalar32_record_with_coefficients::<IS_FLOAT>(
+    apply_mesh_scalar32_record_with_coefficients::<IS_FLOAT, A>(
+        arithmetic,
         source,
         source_width,
         source_height,
@@ -289,9 +322,10 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32_reco
     );
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[inline]
-fn apply_mesh_scalar32_record_with_coefficients<const IS_FLOAT: bool>(
+fn apply_mesh_scalar32_record_with_coefficients<const IS_FLOAT: bool, A: Arithmetic>(
+    arithmetic: A,
     source: &[u8],
     source_width: u32,
     source_height: u32,
@@ -316,18 +350,18 @@ fn apply_mesh_scalar32_record_with_coefficients<const IS_FLOAT: bool>(
         let local_y = (destination_y - y0) as f64 + 0.5;
         for destination_x in x0..x1 {
             let local_x = (destination_x - x0) as f64 + 0.5;
-            let sx_linear = geometry_madd(
+            let sx_linear = arithmetic.geometry_madd(
                 coefficients[2],
                 local_y,
-                geometry_madd(coefficients[1], local_x, coefficients[0]),
+                arithmetic.geometry_madd(coefficients[1], local_x, coefficients[0]),
             );
-            let sx = geometry_madd(coefficients[3] * local_x, local_y, sx_linear);
-            let sy_linear = geometry_madd(
+            let sx = arithmetic.geometry_madd(coefficients[3] * local_x, local_y, sx_linear);
+            let sy_linear = arithmetic.geometry_madd(
                 coefficients[6],
                 local_y,
-                geometry_madd(coefficients[5], local_x, coefficients[4]),
+                arithmetic.geometry_madd(coefficients[5], local_x, coefficients[4]),
             );
-            let sy = geometry_madd(coefficients[7] * local_x, local_y, sy_linear);
+            let sy = arithmetic.geometry_madd(coefficients[7] * local_x, local_y, sy_linear);
             let output_index =
                 destination_y as usize * destination_width as usize + destination_x as usize;
             if !sx.is_finite()
@@ -346,7 +380,8 @@ fn apply_mesh_scalar32_record_with_coefficients<const IS_FLOAT: bool>(
                 continue;
             }
             output[output_index * 4..output_index * 4 + 4].copy_from_slice(
-                &sample_transform_scalar32::<IS_FLOAT>(
+                &sample_transform_scalar32::<IS_FLOAT, A>(
+                    &arithmetic,
                     source,
                     source_width,
                     source_height,
@@ -359,9 +394,12 @@ fn apply_mesh_scalar32_record_with_coefficients<const IS_FLOAT: bool>(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32<
     const IS_FLOAT: bool,
+    A: Arithmetic,
 >(
+    arithmetic: A,
     source: &[u8],
     source_dimensions: (u32, u32),
     dst_w: u32,
@@ -404,7 +442,8 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32<
     let sh_f = f64::from(src_h);
 
     for mesh in mesh_data.chunks_exact(12) {
-        transform_mesh_scalar32_record::<IS_FLOAT>(
+        transform_mesh_scalar32_record::<IS_FLOAT, A>(
+            arithmetic,
             source,
             src_w,
             src_h,

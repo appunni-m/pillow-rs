@@ -6,20 +6,25 @@
 //! order behavior, P forced nearest versus filtered L, PA bicubic filtering,
 //! concrete architecture selection/unavailability, mode declaration fallback,
 //! and alpha/padding behavior. `fill.rs` handles palette index/color
-//! normalization and errors. Keep mesh on Default: its archived adapter
-//! groups scalar samples but has no vector kernel.
-//! The scalar F32 transform helpers preserve compile-target floating-point
-//! exception and NaN-payload behavior (notably on Wasm); they are shared by
-//! Default and SIMD routes and do not select an operation architecture.
+//! normalization and errors. Mesh has no vector kernel; F32 selects the
+//! target-baseline arithmetic policy, while other modes use Default.
+//! F32 filtered projective and mesh sampling binds a compile-time arithmetic
+//! policy from the selected AArch64, x86, x86_64, Wasm32, or portable strategy.
+//! Wasm NaN payload handling and x86 separate multiply-add therefore belong
+//! to explicit strategy implementations instead of compile-target branches in
+//! the shared pixel loop.
 //! TODO(pillow-rs#3ptb): verify every mode/method/filter and architecture,
 //! including unavailable-architecture and Default fallback receipts; compare
 //! public LA/RGBA recursive premultiplied-mode routing, including output and
 //! callback/error order; and verify public empty-mesh P/PA palette and pixel
 //! retention with non-default source palettes using the dedicated cases that
 //! observe output bytes and palette data.
-//! TODO(pillow-rs#3ptb): confirm the Wasm scalar floating-point compatibility
-//! helpers match the pinned oracle for NaNs and exceptional arithmetic before
-//! treating those compile-target semantics as closed.
+//! TODO(pillow-rs#3ptb): verify the Wasm32 arithmetic strategy against the
+//! pinned oracle for NaNs and exceptional arithmetic, including selected and
+//! unavailable SIMD fallback receipts.
+//! TODO(pillow-rs#3ptb): add a valid frozen F32 Transform benchmark workload;
+//! the current mode-size benchmark fixture fails with missing transform data
+//! and cannot measure this strategy.
 //! `super::helpers::hidden_lanes` composes omitted physical bytes after the selected
 //! mode/architecture kernel. Nearest sampling follows that architecture's
 //! sampler; filtered LA/La/PA repeats the resulting first band into physical
@@ -272,7 +277,7 @@ impl PreparedTransform<'_> {
         super::helpers::hidden_lanes::finish(source, output, request, &selection)
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn apply_mesh_record(
         &self,
         output: &mut DynamicImage,
@@ -292,7 +297,16 @@ impl PreparedTransform<'_> {
                 "Transform MESH record mode or request mismatch".into(),
             ));
         }
-        if selection.implementation.architecture != Architecture::Default {
+        let architecture = selection.implementation.architecture;
+        let f32_baseline = self.mode == Mode::ImageF32
+            && matches!(
+                architecture,
+                Architecture::Aarch64
+                    | Architecture::X86
+                    | Architecture::X86_64
+                    | Architecture::Wasm32
+            );
+        if architecture != Architecture::Default && !f32_baseline {
             return Err(PilError::InternalError(
                 "Transform MESH selected an unavailable architecture kernel".into(),
             ));
@@ -328,7 +342,8 @@ impl PreparedTransform<'_> {
                 box_coordinates,
                 coefficients,
             ),
-            Mode::ImageF32 => super::f32::default::transform_impl::apply_mesh_record(
+            Mode::ImageF32 => super::f32::ops::apply_mesh_record(
+                architecture,
                 input,
                 output,
                 request,

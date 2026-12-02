@@ -1,11 +1,14 @@
 //! Default Transform implementation for exact mode ImageI32.
 
-use crate::compute::pool_cpu::ops::transform::helpers::{byte, scalar};
+use crate::compute::pool_cpu::ops::transform::helpers::{
+    arithmetic::CompiledTargetArithmetic, byte, scalar,
+};
 use crate::compute::pool_cpu::ops::transform::ops::TransformRequest;
 use crate::error::PilError;
 use crate::pipeline::{ResampleFilter, TransformMethod};
 use crate::raster::{DynamicImage, RgbaImage};
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &DynamicImage,
     request: TransformRequest<'_>,
@@ -24,7 +27,8 @@ pub(crate) fn execute(
                 let mut projective_data = request.data.to_vec();
                 projective_data.extend([0.0, 0.0]);
                 // Preserve the legacy ImageI32 route's fill default contract.
-                scalar::transform_projective_scalar32::<false>(
+                scalar::transform_projective_scalar32::<false, CompiledTargetArithmetic>(
+                    CompiledTargetArithmetic::default(),
                     source.as_raw(),
                     dimensions,
                     request.width,
@@ -37,7 +41,8 @@ pub(crate) fn execute(
                 )?
             }
             TransformMethod::Perspective | TransformMethod::Quad => {
-                scalar::transform_projective_scalar32::<false>(
+                scalar::transform_projective_scalar32::<false, CompiledTargetArithmetic>(
+                    CompiledTargetArithmetic::default(),
                     source.as_raw(),
                     dimensions,
                     request.width,
@@ -49,16 +54,19 @@ pub(crate) fn execute(
                     matches!(request.method, TransformMethod::Quad),
                 )?
             }
-            TransformMethod::Mesh => scalar::transform_mesh_scalar32::<false>(
-                source.as_raw(),
-                dimensions,
-                request.width,
-                request.height,
-                request.data,
-                request.fill,
-                request.fill_is_none,
-                &request.filter,
-            )?,
+            TransformMethod::Mesh => {
+                scalar::transform_mesh_scalar32::<false, CompiledTargetArithmetic>(
+                    CompiledTargetArithmetic::default(),
+                    source.as_raw(),
+                    dimensions,
+                    request.width,
+                    request.height,
+                    request.data,
+                    request.fill,
+                    request.fill_is_none,
+                    &request.filter,
+                )?
+            }
         }
     };
     let output = RgbaImage::from_raw(request.width, request.height, bytes).ok_or_else(|| {
@@ -67,6 +75,7 @@ pub(crate) fn execute(
     Ok(DynamicImage::ImageI32(output))
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_into(
     input: &DynamicImage,
     request: TransformRequest<'_>,
@@ -97,7 +106,8 @@ pub(crate) fn execute_into(
         TransformMethod::Affine => {
             let mut projective_data = request.data.to_vec();
             projective_data.extend([0.0, 0.0]);
-            scalar::transform_projective_scalar32_into::<false>(
+            scalar::transform_projective_scalar32_into::<false, CompiledTargetArithmetic>(
+                CompiledTargetArithmetic::default(),
                 source.as_raw(),
                 source.dimensions(),
                 request.width,
@@ -111,7 +121,8 @@ pub(crate) fn execute_into(
             )
         }
         TransformMethod::Perspective | TransformMethod::Quad => {
-            scalar::transform_projective_scalar32_into::<false>(
+            scalar::transform_projective_scalar32_into::<false, CompiledTargetArithmetic>(
+                CompiledTargetArithmetic::default(),
                 source.as_raw(),
                 source.dimensions(),
                 request.width,
@@ -128,7 +139,7 @@ pub(crate) fn execute_into(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_into_with_validity(
     input: &DynamicImage,
     request: TransformRequest<'_>,
@@ -161,7 +172,11 @@ pub(crate) fn execute_into_with_validity(
         TransformMethod::Affine => {
             let mut projective_data = request.data.to_vec();
             projective_data.extend([0.0, 0.0]);
-            scalar::transform_projective_scalar32_into_with_validity::<false>(
+            scalar::transform_projective_scalar32_into_with_validity::<
+                false,
+                CompiledTargetArithmetic,
+            >(
+                CompiledTargetArithmetic::default(),
                 source.as_raw(),
                 source.dimensions(),
                 request.width,
@@ -176,7 +191,11 @@ pub(crate) fn execute_into_with_validity(
             )
         }
         TransformMethod::Perspective | TransformMethod::Quad => {
-            scalar::transform_projective_scalar32_into_with_validity::<false>(
+            scalar::transform_projective_scalar32_into_with_validity::<
+                false,
+                CompiledTargetArithmetic,
+            >(
+                CompiledTargetArithmetic::default(),
                 source.as_raw(),
                 source.dimensions(),
                 request.width,
@@ -194,6 +213,7 @@ pub(crate) fn execute_into_with_validity(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn apply_mesh_record(
     input: &DynamicImage,
     output: &mut DynamicImage,
@@ -209,7 +229,8 @@ pub(crate) fn apply_mesh_record(
     let output = output.as_bytes_mut().ok_or_else(|| {
         PilError::InternalError("Transform I MESH output storage mismatch".into())
     })?;
-    scalar::transform_mesh_scalar32_record_with_coefficients::<false>(
+    scalar::transform_mesh_scalar32_record_with_coefficients::<false, CompiledTargetArithmetic>(
+        CompiledTargetArithmetic::default(),
         source.as_raw(),
         source.width(),
         source.height(),

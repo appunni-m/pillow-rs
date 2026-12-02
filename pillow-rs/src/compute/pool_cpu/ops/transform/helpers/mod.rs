@@ -3,6 +3,7 @@
 pub(crate) mod affine;
 pub(crate) mod alpha;
 pub(crate) mod architecture_support;
+pub(crate) mod arithmetic;
 pub(crate) mod byte;
 pub(crate) mod byte_mode;
 pub(crate) mod byte_nearest;
