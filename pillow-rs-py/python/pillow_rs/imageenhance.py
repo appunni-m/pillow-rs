@@ -183,8 +183,8 @@ class Sharpness(_Enhance):
     """Adjust sharpness. 1.0 = unchanged, <1.0 = blur, >1.0 = sharpen."""
     # TODO(pillow-rs#3ptb): verify retained filter/alpha snapshots, source
     # mutation, Blend faults, and mode/architecture receipts in CPU parity;
-    # migrate RGBa/YCbCr/HSV from target-only records to Pillow comparisons.
-    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    # migrate La/RGBa/YCbCr/HSV from target-only records to Pillow comparisons.
+    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     def __init__(self, image: Image):
         super().__init__(image)
         with _execution_context_scope(image):
@@ -202,7 +202,7 @@ class Sharpness(_Enhance):
             if image.mode != "LAB" and "A" in image.getbands():
                 self.degenerate.putalpha(image.getchannel("A"))
 
-    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     def _apply(self, factor):
         if _uses_core_only_strategy(self.image, "sharpness"):
             execution_context = self.image._current_execution_context()

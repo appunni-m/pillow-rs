@@ -452,13 +452,12 @@ impl Image {
     /// # Errors
     ///
     /// Returns the declared rejection for a mode unsupported by Rust Sharpness.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): freeze unsupported-mode preflight faults and
+    // verify their order with pending image materialization.
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub fn preflight_enhance_sharpness(&self) -> Result<(), PilError> {
         let mode = exact_mode(self)?;
-        if mode == Mode::ImagePalette8 {
-            mode_support(OperationId::Sharpness, mode).validate_mode()?;
-        }
-        Ok(())
+        mode_support(OperationId::Sharpness, mode).validate_mode()
     }
 
     /// Adjusts sharpness by `factor`.

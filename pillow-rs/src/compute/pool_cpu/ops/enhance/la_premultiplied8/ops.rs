@@ -63,15 +63,17 @@ const SHARPNESS_INPUTS: &[crate::compute::registry::support::InputContract] = &[
         mismatch_reason: "Sharpness source bytes did not match its dimensions",
     },
 ];
-// NO_PILLOW_SUPPORT: this exact-mode Sharpness route is a native core extension.
+// Pillow's lowercase `a` band is filtered and is not restored as uppercase A.
+// TODO(pillow-rs#3ptb): migrate La's target-only expected outputs to Pillow
+// parity and verify callback, fault, and injected-context behavior.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) const SHARPNESS_SUPPORT: crate::compute::registry::support::ModeSupport =
-    crate::compute::registry::support::ModeSupport::cpu_core_only(
+    crate::compute::registry::support::ModeSupport::cpu(
         crate::compute::registry::support::OperationId::Sharpness,
         crate::raster::Mode::ImageLaPremultiplied8,
         crate::compute::registry::support::OutputModeRule::Preserve,
         SHARPNESS_INPUTS,
         &[],
-        "native Sharpness extension has no Pillow parity contract",
     );
 
 pub(crate) type SharpnessStrategy<'a> =
