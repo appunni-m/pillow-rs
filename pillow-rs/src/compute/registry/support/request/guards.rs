@@ -36,7 +36,7 @@ pub(super) use mutation::{
     effect_spread_bytes_guard, exact_native_rows_guard, expand_vector_guard,
     extract_band_bytes_guard, native_byte_avx512_invert_guard, native_byte_avx512_pointwise_guard,
     native_byte_prefix_guard, native_crop_border_bytes_guard, native_crop_bytes_guard,
-    native_mirror_rows_guard, native_pointwise_bytes_guard,
+    native_mirror_rows_guard, native_pointwise_bytes_at_least_guard, native_pointwise_bytes_guard,
     native_pointwise_bytes_including_empty_guard, native_transpose_bytes_guard,
     native_typed_avx512_invert_guard, pixel_span_guard, pixel_write_run_guard,
     put_alpha_bytes_guard, put_data_native_guard, reduce_avx512_byte_2x2_guard,

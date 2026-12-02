@@ -3,16 +3,16 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage};
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn autocontrast(input: &GrayImage, lut: &[u8]) -> Result<DynamicImage, PilError> {
-    crate::compute::pool_cpu::ops::imageops::helpers::histogram::apply_luma_architecture(
-        input, lut, false,
+    crate::compute::pool_cpu::ops::imageops::helpers::histogram::apply_luma_autocontrast_architecture(
+        input, lut,
     )
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn equalize(input: &GrayImage, lut: &[u8]) -> Result<DynamicImage, PilError> {
-    crate::compute::pool_cpu::ops::imageops::helpers::histogram::apply_luma_architecture(
-        input, lut, true,
+    crate::compute::pool_cpu::ops::imageops::helpers::histogram::apply_luma_equalize_architecture(
+        input, lut,
     )
 }

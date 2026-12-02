@@ -2,7 +2,7 @@ pub(crate) type Input = crate::raster::GrayImage;
 use crate::compute::Architecture;
 use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_native_mode;
 use crate::compute::registry::support::{
-    ImplementationSupport, InputContract, ModeSupport, OperationId, OutputModeRule,
+    ImplementationSupport, InputContract, ModeSupport, OperationId, OutputModeRule, StrategyGuard,
     StrategySelection,
 };
 use crate::error::PilError;
@@ -40,11 +40,15 @@ const EQUALIZE_INPUTS: &[InputContract] = &[
     InputContract::ImageOpsLumaMask,
 ];
 static EQUALIZE_ARCHITECTURES: [ImplementationSupport; 3] =
-    super::super::helpers::strategy::native_byte_point_architectures(
+    super::super::helpers::strategy::cpu_architectures_for(
         OperationId::Equalize,
         Mode::ImageLuma8,
-        1,
+        StrategyGuard::NativePointwiseBytesAtLeast {
+            channels: 1,
+            minimum_bytes: super::super::helpers::histogram::EQUALIZE_VECTOR_MINIMUM_BYTES,
+        },
     );
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) const EQUALIZE_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Equalize,
     Mode::ImageLuma8,
@@ -61,7 +65,7 @@ pub(crate) struct PreparedEqualize<'a> {
 }
 
 impl<'a> PreparedEqualize<'a> {
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn new(input: &'a GrayImage, lut: Vec<u8>, selection: StrategySelection) -> Self {
         Self {
             input,
@@ -75,7 +79,7 @@ impl<'a> PreparedEqualize<'a> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => super::default::equalize_impl::execute(self.input, &self.lut),

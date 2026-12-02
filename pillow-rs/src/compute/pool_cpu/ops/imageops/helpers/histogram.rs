@@ -1,11 +1,26 @@
 use crate::checked_dims::CheckedDims;
+use crate::compute::Architecture;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage, RgbImage};
 use wide::u8x16;
 
-/// Reduce a native L byte slice to its extrema using portable vector lanes.
-/// AutoContrast at cutoff zero needs only these two bins, not a full histogram.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+/// Minimum native byte length admitted to the L/RGB Equalize vector strategy.
+pub(crate) const EQUALIZE_VECTOR_MINIMUM_BYTES: usize = 4097;
+
+/// Reduce L samples to their extrema for the serial preflight strategy.
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+fn scalar_luma_minmax(raw: &[u8]) -> Option<(u8, u8)> {
+    let (&first, rest) = raw.split_first()?;
+    Some(
+        rest.iter()
+            .fold((first, first), |(minimum, maximum), &sample| {
+                (minimum.min(sample), maximum.max(sample))
+            }),
+    )
+}
+
+/// Reduce a native L byte slice to its extrema using the selected vector strategy.
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn native_luma_minmax(raw: &[u8]) -> Option<(u8, u8)> {
     if raw.is_empty() {
         return None;
@@ -27,7 +42,7 @@ fn native_luma_minmax(raw: &[u8]) -> Option<(u8, u8)> {
     Some((minimum, maximum))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn native_luma_lut_tables(lut: &[u8]) -> Option<[u8x16; 16]> {
     if lut.len() != 256 {
         return None;
@@ -43,7 +58,7 @@ pub(crate) fn native_luma_lut_tables(lut: &[u8]) -> Option<[u8x16; 16]> {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn native_luma_lut_chunk(input: u8x16, tables: &[u8x16; 16]) -> u8x16 {
     let low = input & u8x16::splat(0x0f);
     let high: u8x16 = input >> 4u32;
@@ -61,7 +76,7 @@ fn native_luma_lut_chunk(input: u8x16, tables: &[u8x16; 16]) -> u8x16 {
     bit3.select(level3[0], level3[1])
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn apply_native_luma_lut_row(
     source: &[u8],
     destination: &mut [u8],
@@ -82,17 +97,63 @@ pub(crate) fn apply_native_luma_lut_row(
 /// callers can apply the resulting byte LUT with a backend-specific data
 /// kernel. Keeping this control plane shared prevents the CPU and SIMD paths
 /// from drifting on cutoff rounding, masked selection, or identity channels.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+#[derive(Clone, Copy)]
+enum AutocontrastMinMaxStrategy {
+    Scalar,
+    NativeVector,
+}
+
+// TODO(pillow-rs#3ftb): GPU batch Autocontrast still uses this contextless
+// host-preflight entrypoint; thread its injected CPU architecture when the GPU
+// backend work resumes.
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn autocontrast_lut(
     img: &DynamicImage,
     options: &crate::pipeline::AutocontrastOptions,
     mask: Option<&std::sync::Arc<crate::image::Image>>,
 ) -> Result<Vec<u8>, PilError> {
+    autocontrast_lut_with_minmax_strategy(
+        img,
+        options,
+        mask,
+        AutocontrastMinMaxStrategy::NativeVector,
+    )
+}
+
+/// Build the LUT using the extrema implementation selected for the CPU call.
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+pub(crate) fn autocontrast_lut_for_architecture(
+    img: &DynamicImage,
+    options: &crate::pipeline::AutocontrastOptions,
+    mask: Option<&std::sync::Arc<crate::image::Image>>,
+    architecture: Architecture,
+) -> Result<Vec<u8>, PilError> {
+    let minmax_strategy = match architecture {
+        Architecture::Sse2 | Architecture::Neon | Architecture::WasmSimd128 => {
+            AutocontrastMinMaxStrategy::NativeVector
+        }
+        Architecture::Default => AutocontrastMinMaxStrategy::Scalar,
+        _ => AutocontrastMinMaxStrategy::Scalar,
+    };
+    autocontrast_lut_with_minmax_strategy(img, options, mask, minmax_strategy)
+}
+
+fn autocontrast_lut_with_minmax_strategy(
+    img: &DynamicImage,
+    options: &crate::pipeline::AutocontrastOptions,
+    mask: Option<&std::sync::Arc<crate::image::Image>>,
+    minmax_strategy: AutocontrastMinMaxStrategy,
+) -> Result<Vec<u8>, PilError> {
     let no_ignored_bins = options.ignore.as_ref().map_or(true, Vec::is_empty);
     let zero_cutoff_luma =
         options.cutoff == (0.0, 0.0) && no_ignored_bins && !options.preserve_tone;
-    let histogram =
-        collect_autocontrast_histogram(img, mask, options.preserve_tone, zero_cutoff_luma)?;
+    let histogram = collect_autocontrast_histogram(
+        img,
+        mask,
+        options.preserve_tone,
+        zero_cutoff_luma,
+        minmax_strategy,
+    )?;
     let ignored = normalize_ignored_bins(&options.ignore)?;
     let lut = build_autocontrast_lut(&histogram, options.cutoff, &ignored)?;
     if options.preserve_tone && matches!(img, DynamicImage::ImageRgb8(_)) {
@@ -144,12 +205,13 @@ struct AutocontrastHistogram {
     zero_cutoff_luma_bounds: Option<(u8, u8)>,
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn collect_autocontrast_histogram(
     img: &DynamicImage,
     mask: Option<&std::sync::Arc<crate::image::Image>>,
     preserve_tone: bool,
     zero_cutoff_luma: bool,
+    minmax_strategy: AutocontrastMinMaxStrategy,
 ) -> Result<AutocontrastHistogram, PilError> {
     let source_channels = img.mode().band_count();
     let tone_luma = preserve_tone && matches!(img, DynamicImage::ImageRgb8(_));
@@ -174,7 +236,10 @@ fn collect_autocontrast_histogram(
         && matches!((img, channels), (DynamicImage::ImageLuma8(_), 1))
         && expected_len == Some(raw.len())
     {
-        native_luma_minmax(raw)
+        match minmax_strategy {
+            AutocontrastMinMaxStrategy::NativeVector => native_luma_minmax(raw),
+            AutocontrastMinMaxStrategy::Scalar => scalar_luma_minmax(raw),
+        }
     } else {
         None
     };
@@ -609,7 +674,7 @@ pub(crate) fn lut_is_identity(lut: &[u8], channels: usize) -> bool {
 
 /// Applies native L/RGB lookup tables using the archived portable-vector path.
 /// Partial L blocks and RGB pixel groups are padded without exposing padding.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn apply_native_lut(
     source: &[u8],
     width: usize,
@@ -715,96 +780,92 @@ pub(crate) fn apply_native_rgb_lut_in_place(
     Some((blocks, 0))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-pub(crate) fn apply_luma_architecture(
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+pub(crate) fn apply_luma_autocontrast_architecture(
     input: &GrayImage,
     lut: &[u8],
-    equalize: bool,
 ) -> Result<DynamicImage, PilError> {
     let (width, height) = input.dimensions();
     let raw = input.as_raw();
-    let source = if equalize {
-        logical_byte_prefix(raw, width, height, 1)
-            .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?
-    } else {
-        raw
-    };
     if width == 0 || height == 0 {
         crate::compute::record_pipeline_operation_path("native-copy");
         return Ok(DynamicImage::ImageLuma8(input.clone()));
     }
-    if equalize && lut_is_identity(lut, 1) {
+    let (output, blocks, tail) = apply_native_lut(raw, width as usize, height as usize, 1, lut)
+        .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?;
+    crate::compute::record_pipeline_operation_vector_blocks(blocks);
+    crate::compute::record_pipeline_operation_scalar_tail(tail);
+    crate::compute::record_pipeline_operation_path("vector");
+    crate::image_utils::raw_bytes_to_image(width, height, output, 1)
+}
+
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+pub(crate) fn apply_luma_equalize_architecture(
+    input: &GrayImage,
+    lut: &[u8],
+) -> Result<DynamicImage, PilError> {
+    let (width, height) = input.dimensions();
+    let raw = input.as_raw();
+    let source = logical_byte_prefix(raw, width, height, 1)
+        .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?;
+    if width == 0 || height == 0 || lut_is_identity(lut, 1) {
         crate::compute::record_pipeline_operation_path("native-copy");
         return Ok(DynamicImage::ImageLuma8(input.clone()));
-    }
-    if equalize && source.len() <= 4096 {
-        let mut output: Vec<_> = source
-            .iter()
-            .map(|&sample| lut[usize::from(sample)])
-            .collect();
-        output.extend_from_slice(&raw[source.len()..]);
-        crate::compute::record_pipeline_operation_scalar_tail(source.len() as u64);
-        crate::compute::record_pipeline_operation_path("scalar-lut");
-        let output = GrayImage::from_raw(width, height, output)
-            .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?;
-        return Ok(DynamicImage::ImageLuma8(output));
     }
     let (mut output, blocks, tail) =
         apply_native_lut(source, width as usize, height as usize, 1, lut)
             .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?;
-    if equalize {
-        output.extend_from_slice(&raw[source.len()..]);
-    }
+    output.extend_from_slice(&raw[source.len()..]);
     crate::compute::record_pipeline_operation_vector_blocks(blocks);
     crate::compute::record_pipeline_operation_scalar_tail(tail);
     crate::compute::record_pipeline_operation_path("vector");
-    if equalize {
-        let output = GrayImage::from_raw(width, height, output)
-            .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?;
-        Ok(DynamicImage::ImageLuma8(output))
-    } else {
-        crate::image_utils::raw_bytes_to_image(width, height, output, 1)
-    }
+    let output = GrayImage::from_raw(width, height, output)
+        .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?;
+    Ok(DynamicImage::ImageLuma8(output))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-pub(crate) fn apply_rgb_architecture(
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+pub(crate) fn apply_rgb_autocontrast_architecture(
     input: &RgbImage,
     lut: &[u8],
-    equalize: bool,
 ) -> Result<DynamicImage, PilError> {
     let (width, height) = input.dimensions();
     let raw = input.as_raw();
-    let source = if equalize {
-        logical_byte_prefix(raw, width, height, 3)
-            .ok_or_else(|| PilError::InternalError("histogram RGB buffer shape mismatch".into()))?
-    } else {
-        raw
-    };
     if width == 0 || height == 0 {
         crate::compute::record_pipeline_operation_path("native-copy");
         return Ok(DynamicImage::ImageRgb8(input.clone()));
     }
-    if equalize && lut_is_identity(lut, 3) {
+    let (output, blocks, tail) = apply_native_lut(raw, width as usize, height as usize, 3, lut)
+        .ok_or_else(|| PilError::InternalError("histogram RGB buffer shape mismatch".into()))?;
+    crate::compute::record_pipeline_operation_vector_blocks(blocks);
+    crate::compute::record_pipeline_operation_scalar_tail(tail);
+    crate::compute::record_pipeline_operation_path("vector");
+    crate::image_utils::raw_bytes_to_image(width, height, output, 3)
+}
+
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+pub(crate) fn apply_rgb_equalize_architecture(
+    input: &RgbImage,
+    lut: &[u8],
+) -> Result<DynamicImage, PilError> {
+    let (width, height) = input.dimensions();
+    let raw = input.as_raw();
+    let source = logical_byte_prefix(raw, width, height, 3)
+        .ok_or_else(|| PilError::InternalError("histogram RGB buffer shape mismatch".into()))?;
+    if width == 0 || height == 0 || lut_is_identity(lut, 3) {
         crate::compute::record_pipeline_operation_path("native-copy");
         return Ok(DynamicImage::ImageRgb8(input.clone()));
     }
     let (mut output, blocks, tail) =
         apply_native_lut(source, width as usize, height as usize, 3, lut)
             .ok_or_else(|| PilError::InternalError("histogram RGB buffer shape mismatch".into()))?;
-    if equalize {
-        output.extend_from_slice(&raw[source.len()..]);
-    }
+    output.extend_from_slice(&raw[source.len()..]);
     crate::compute::record_pipeline_operation_vector_blocks(blocks);
     crate::compute::record_pipeline_operation_scalar_tail(tail);
     crate::compute::record_pipeline_operation_path("vector");
-    if equalize {
-        let output = RgbImage::from_raw(width, height, output)
-            .ok_or_else(|| PilError::InternalError("histogram RGB buffer shape mismatch".into()))?;
-        Ok(DynamicImage::ImageRgb8(output))
-    } else {
-        crate::image_utils::raw_bytes_to_image(width, height, output, 3)
-    }
+    let output = RgbImage::from_raw(width, height, output)
+        .ok_or_else(|| PilError::InternalError("histogram RGB buffer shape mismatch".into()))?;
+    Ok(DynamicImage::ImageRgb8(output))
 }
 
 /// Applies a selected RGB kernel to an owned palette-expanded result buffer.

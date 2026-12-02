@@ -2515,6 +2515,11 @@ exact modes L and RGB with preserved output identity and P with a fixed RGB
 output; the other 22 exact modes reject. L/RGB use the one-/three-band
 histogram and LUT path, with Default plus declared SSE2, NEON, and Wasm SIMD128
 application strategies. Empty or non-exact L/RGB storage routes to Default.
+L/RGB buffers up to 4,096 bytes also use Default; architecture admission
+requires at least 4,097 bytes, matching the prior small-buffer scalar cutoff.
+Because exact RGB storage is three-byte aligned, its first eligible size is
+4,098 bytes. Selected L/RGB architecture leaves therefore always execute the
+native vector LUT kernel.
 Histogram and mask selection use only logical pixels; same-mode L/RGB Default
 and architecture paths preserve extra backing bytes unchanged. P expands
 palette indices to RGB, computes the RGB histogram using the same validated
@@ -11154,3 +11159,36 @@ the full indexed parity corpus before measuring a selected workload subset;
 track the incremental-load follow-up in `pillow-rs#bhwe`. Existing
 list-identity/cache-order, partial-band fault, callback, Contrast, and separate
 one-shot reducer checks remain TODOs. No unit tests were added.
+
+2026-12-03 ImageOps Equalize architecture-selection correction
+(`pillow-rs#3ptb`): source review found that L/RGB Equalize declared SSE2, NEON,
+and Wasm SIMD128 support for every nonempty exact-size buffer, while their
+shared architecture helper ran a scalar LUT loop for buffers up to 4,096 bytes.
+The L/RGB support declarations now admit the architecture strategy only at
+4,097 bytes or more, so smaller requests select same-mode Default; a matching
+vector architecture request records `IneligibleRequest`. L and RGB AutoContrast and
+Equalize now have separate
+operation-specific architecture entrypoints; their native LUT kernel remains
+shared without a runtime `equalize` flag. The selected L/RGB vector paths use
+`wide::u8x16`, whose pinned implementation maps to SSE2, NEON, or Wasm v128
+according to the compiled target features. Source inspection confirms the
+threshold, prepared dispatch, logical-prefix handling, suffix preservation,
+identity copy, and palette-expanded P path agree with their declarations.
+This does not establish emitted instructions, runtime receipts, output parity,
+fault order, or latency. The frozen CPU matrix must cover L sizes 4,096/4,097
+and RGB sizes 4,095/4,098, plus all declared selectors. No build, formatter, checkstyle, lint,
+test, parity, benchmark, or coverage command ran.
+
+2026-12-03 ImageOps Autocontrast architecture preflight correction
+(`pillow-rs#3ptb`): the Default L output leaf and zero-cutoff extrema preflight
+could both reach `wide::u8x16` despite Default selection. The output leaf is now
+scalar. Autocontrast already selects its mode/architecture strategy before
+building the LUT, so preparation now passes that selected architecture into
+the shared histogram helper: Default uses scalar extrema, while SSE2, NEON,
+and Wasm SIMD128 use the vector extrema shortcut and the matching architecture
+leaf for LUT application. The GPU batch host-preflight entry remains
+contextless and retains its prior vector shortcut; `pillow-rs#3ftb` tracks
+passing the injected CPU architecture in the later GPU phase. The histogram and LUT
+values are intended to remain identical; output and selection receipts remain
+pending the frozen CPU parity matrix. No build, formatter, checkstyle, lint,
+test, parity, benchmark, or coverage command ran.

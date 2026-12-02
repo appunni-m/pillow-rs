@@ -40,7 +40,7 @@ impl PreparedAutocontrast<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,
     options: &AutocontrastOptions,
@@ -56,7 +56,12 @@ pub(crate) fn prepare<'a>(
         PaletteKnowledge::Unknown,
         ctx,
     )?;
-    let lut = super::histogram::autocontrast_lut(image, options, mask)?;
+    let lut = super::histogram::autocontrast_lut_for_architecture(
+        image,
+        options,
+        mask,
+        selection.implementation.architecture,
+    )?;
     match image {
         DynamicImage::ImageLuma8(input) => Ok(PreparedAutocontrast::Luma(
             super::super::luma8::ops::PreparedAutocontrast::new(input, lut, selection),

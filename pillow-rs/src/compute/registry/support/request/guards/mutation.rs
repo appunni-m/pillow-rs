@@ -482,6 +482,23 @@ pub(crate) fn native_pointwise_bytes_guard(input: StrategyInputs, channels: u8) 
     exact_native_rows_guard(input, channels)
 }
 
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+pub(crate) fn native_pointwise_bytes_at_least_guard(
+    input: StrategyInputs,
+    channels: u8,
+    minimum_bytes: usize,
+) -> GuardAssessment {
+    match native_pointwise_bytes_guard(input, channels) {
+        GuardAssessment::Satisfied
+            if input.byte_len.is_some_and(|length| length >= minimum_bytes) =>
+        {
+            GuardAssessment::Satisfied
+        }
+        GuardAssessment::Satisfied => GuardAssessment::Ineligible,
+        other => other,
+    }
+}
+
 // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn native_byte_avx512_pointwise_guard(
     input: StrategyInputs,

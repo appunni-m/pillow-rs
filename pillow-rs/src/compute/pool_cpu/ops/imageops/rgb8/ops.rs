@@ -2,7 +2,7 @@ pub(crate) type Input = crate::raster::RgbImage;
 use crate::compute::Architecture;
 use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_native_mode;
 use crate::compute::registry::support::{
-    ImplementationSupport, InputContract, ModeSupport, OperationId, OutputModeRule,
+    ImplementationSupport, InputContract, ModeSupport, OperationId, OutputModeRule, StrategyGuard,
     StrategySelection,
 };
 use crate::error::PilError;
@@ -40,11 +40,15 @@ const EQUALIZE_INPUTS: &[InputContract] = &[
     InputContract::ImageOpsLumaMask,
 ];
 static EQUALIZE_ARCHITECTURES: [ImplementationSupport; 3] =
-    super::super::helpers::strategy::native_byte_point_architectures(
+    super::super::helpers::strategy::cpu_architectures_for(
         OperationId::Equalize,
         Mode::ImageRgb8,
-        3,
+        StrategyGuard::NativePointwiseBytesAtLeast {
+            channels: 3,
+            minimum_bytes: super::super::helpers::histogram::EQUALIZE_VECTOR_MINIMUM_BYTES,
+        },
     );
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) const EQUALIZE_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Equalize,
     Mode::ImageRgb8,

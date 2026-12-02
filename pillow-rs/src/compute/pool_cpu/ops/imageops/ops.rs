@@ -113,6 +113,9 @@ fn classify_equalize_mode(mode: Mode) -> ModeSupport {
 // Future Rust-only support must add a native exact-mode strategy and declare
 // `NO_PILLOW_SUPPORT` when it has no Pillow wrapper route.
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): verify L/RGB Equalize output and strategy receipts at
+// the 4,096/4,097-byte L and 4,095/4,098-byte RGB cutoff boundaries for every
+// declared CPU architecture.
 pub(crate) static EQUALIZE_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::Equalize,
     EQUALIZE_INPUTS,
@@ -318,7 +321,8 @@ pub(crate) use super::helpers::quantize::{
 
 // TODO(pillow-rs#3ptb): verify AutoContrast output and selected/fallback receipts
 // for L/RGB architectures and CoreOnly P, including empty images and overlong
-// Rust suffixes.
+// Rust suffixes; include the zero-cutoff L extrema preflight for Default and
+// each declared vector architecture.
 // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare_autocontrast_pipeline<'a>(
     input: OperationInputs<'a>,

@@ -779,6 +779,13 @@ pub enum StrategyGuard {
         /// Physical number of byte channels in this particular implementation.
         channels: u8,
     },
+    /// Exact native byte rows whose buffer reaches the strategy's minimum size.
+    NativePointwiseBytesAtLeast {
+        /// Physical number of byte channels in this particular implementation.
+        channels: u8,
+        /// Minimum complete native buffer length admitted to this strategy.
+        minimum_bytes: usize,
+    },
     /// Exact native pointwise bytes, including empty images.
     NativePointwiseBytesIncludingEmpty {
         /// Physical number of byte channels in this particular implementation.

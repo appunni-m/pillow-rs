@@ -160,7 +160,7 @@ pipeline receipts in this batch; parity pass does not close that evidence gap.
 | Maintained source | Lines | Review |
 | --- | ---: | --- |
 | `pillow-rs/src/image/pipeline_ops.rs` | 922 | Lazy pipeline construction, mode/size planning, context and cache lifecycle reviewed 2026-11-30; prefix-preservation classifier moved into `pipeline_ops/mode.rs` 2026-12-02; parity and fault-order evidence remain pending |
-| `pillow-rs/src/compute/registry/support/request/guards/core.rs` | 991 | CPU strategy guard predicates reviewed 2026-11-30; admission and parity receipts remain pending |
+| `pillow-rs/src/compute/registry/support/request/guards/core.rs` | 993 | CPU strategy guard predicates reviewed 2026-11-30; admission and parity receipts remain pending |
 | `pillow-rs/src/compute/registry/support/request/facts.rs` | 986 | Typed strategy request facts and builders reviewed 2026-11-30; admission/parity evidence remains pending |
 | `pillow-rs/src/pipeline.rs` | 992 | All 87 operation descriptors and their `OperationId`/registry-key mappings reviewed 2026-11-30; preparation and behavior evidence remain pending |
 | `pillow-rs/src/compute/pool_cpu/ops/composite/ops.rs` | 979 | Composite-family source reviewed 2026-11-30; function-size and parity remain pending |
@@ -172,7 +172,7 @@ pipeline receipts in this batch; parity pass does not close that evidence gap.
 | `pillow-rs-js/src/image_io.rs` | 933 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 944 | family routing reviewed 11/30; Equalize, Colorize, Expand, CropBorder, Autocontrast, and native Invert source crosswalks reviewed; Invert/Posterize/Solarize wrapper routes and Posterize/Solarize L/P/RGB owner dispatch refreshed 12/02; remaining mode helpers/kernels and size proof pending |
 | `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 937 | Enhance: Contrast/LAB, typed Brightness, ColorSaturation lanes, Sharpness routes/kernels reviewed; size/runtime pending |
-| `pillow-rs/src/compute/registry/support/request.rs` | 927 | contracts/guards reviewed 11/30; public fault/parity pending |
+| `pillow-rs/src/compute/registry/support/request.rs` | 934 | contracts/guards reviewed 11/30; `NativePointwiseBytesAtLeast` added for Equalize's 4,097-byte architecture threshold; public fault/parity pending |
 | `pillow-rs/src/ops/paste/operations.rs` | 924 | Paste wrapper/input and 25-mode dispatch reviewed 2026-12-01; parity, receipts, and size pending |
 | `pillow-rs/src/compute/pool_cpu/batch_execution.rs` | 905 | Serial batch orchestration source reviewed 2026-11-30; function-size and runtime evidence remain pending |
 | `pillow-rs/src/compute/pool_cpu/ops/filter/ops.rs` | 899 | Exact 25-mode support, ModeFilter/UnsharpMask routing, and prepared dispatch reviewed 2026-12-02; detailed per-mode kernel crosswalks are recorded below, including the refreshed RGBA radius-seven proof path; function-size proof and runtime evidence remain pending |
@@ -195,7 +195,7 @@ pipeline receipts in this batch; parity pass does not close that evidence gap.
 | `pillow-rs/src/image/backend.rs` | 825 | CPU route review 12/1; GPU later |
 | `pillow-rs/src/font/public_api.rs` | 824 | reviewed |
 | `pillow-rs/src/ops/param_filters.rs` | 845 | public filter entries traced 2026-12-01; prepared-LUT validity and route receipts remain TODO |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/histogram.rs` | 818 | reviewed |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/histogram.rs` | 920 | Autocontrast Default/vector preflight and application strategy boundaries source-reviewed 2026-12-03; output parity and benchmark pending |
 | `pillow-rs/src/compute/pool_gpu/operation_admission.rs` | 812 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/resize/helpers/byte_samples.rs` | 806 | reviewed |
 | `pillow-rs-py/src/font.rs` | 804 | pending |
@@ -750,6 +750,14 @@ scalar arithmetic. The guard keeps narrow, boxed,
 vertical-first, non-finite, and ineligible coefficient requests on fallback.
 Seven/eight/nine-output boundaries and a material workload are declared.
 Source review only; target build, parity, route receipts, and latency remain
+pending.
+
+2026-12-03 ImageOps Autocontrast architecture source review (`pillow-rs#3ptb`):
+Default L now uses scalar extrema preflight and scalar LUT application; declared
+SSE2, NEON, and Wasm SIMD128 strategies retain vector extrema and LUT paths.
+Architecture selection is passed into CPU preparation before histogram work.
+L/RGB Equalize architecture guards now share the existing 4,097-byte kernel
+cutoff. These source changes remain uncompiled and parity/benchmark evidence is
 pending.
 
 2026-11-25 AVX-512F I32 Thumbnail source pass (`pillow-rs#fvsp`): the existing
@@ -5939,7 +5947,7 @@ The baseline has 262 Rust files with 2100 explicit references to one of the ten 
 ### Registry request-support source progress: incomplete and unvalidated
 
 - Split semantic `InputContract` assessment into `registry/support/request/contracts.rs` and materialized `StrategyGuard` checks into `registry/support/request/guards.rs`. The parent module now delegates to these focused helpers and stays below the 1,000-line file limit. Error classes, messages, unresolved-input results, and exact byte-layout conditions were carried over during source review.
-- Split the oversized materialized guard implementation into `guards/core.rs` and `guards/mutation.rs`, leaving `guards.rs` as a small export module. The 39 guard declarations retain their existing names and are all re-exported through the path consumed by `StrategyGuard::assess`; each maintained file is below 1,000 lines. This is source-only and uncompiled.
+- Split the oversized materialized guard implementation into `guards/core.rs` and `guards/mutation.rs`, leaving `guards.rs` as a small export module. The current modules expose 64 `*_guard` predicates through the path consumed by `StrategyGuard::assess`; each maintained file is below 1,000 lines. `NativePointwiseBytesAtLeast` is now included for operation-specific vector admission. This is source-only and uncompiled.
 - Pipeline strategy-receipt audit (2026-11-02): the standard CPU batch opens an operation receipt before preparation, and `PreparedOperation::execute` sends its full `StrategySelection` to `record_pipeline_operation_selection` before running the selected leaf. That recorder stores both the selected Architecture and each unique `FallbackReason`; PyO3 and JavaScript telemetry adapters expose the reason names. The inspected fused and owned-special batch routes also call the same recorder. The earlier note that the normal batch path dropped strategy fallback reasons was stale and is corrected here. Remaining direct/eager/terminal composition paths are tracked separately; frozen parity must still exercise MissingSpecialization, UnavailableBuild, UnavailableHardware, and IneligibleRequest receipts. No runtime evidence collected.
 - The support source review is not complete for the repository as a whole; remaining functions and files still need the planned size review after the implementation migration. No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage command has run.
 

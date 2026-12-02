@@ -4,7 +4,7 @@ use super::{GuardAssessment, StrategyGuard, StrategyInputs, guards};
 use crate::raster::Mode;
 
 impl StrategyGuard {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(in crate::compute::registry::support) fn assess(
         self,
         input: StrategyInputs,
@@ -75,6 +75,7 @@ impl StrategyGuard {
             | Self::NativeTypedAvx512Invert { .. }
             | Self::NativeMirrorRows { .. }
             | Self::NativePointwiseBytes { .. }
+            | Self::NativePointwiseBytesAtLeast { .. }
             | Self::NativePointwiseBytesIncludingEmpty { .. }
             | Self::NativeByteAvx512Pointwise { .. }
             | Self::NativeCropBytes { .. }
@@ -288,7 +289,7 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn assess_native(self, input: StrategyInputs) -> GuardAssessment {
         match self {
             Self::ReduceNativeByteVector { channels } => {
@@ -315,6 +316,10 @@ impl StrategyGuard {
             Self::NativePointwiseBytes { channels } => {
                 guards::native_pointwise_bytes_guard(input, channels)
             }
+            Self::NativePointwiseBytesAtLeast {
+                channels,
+                minimum_bytes,
+            } => guards::native_pointwise_bytes_at_least_guard(input, channels, minimum_bytes),
             Self::NativeByteAvx512Pointwise { channels } => {
                 guards::native_byte_avx512_pointwise_guard(input, channels)
             }

@@ -3,16 +3,16 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbImage};
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn autocontrast(input: &RgbImage, lut: &[u8]) -> Result<DynamicImage, PilError> {
-    crate::compute::pool_cpu::ops::imageops::helpers::histogram::apply_rgb_architecture(
-        input, lut, false,
+    crate::compute::pool_cpu::ops::imageops::helpers::histogram::apply_rgb_autocontrast_architecture(
+        input, lut,
     )
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn equalize(input: &RgbImage, lut: &[u8]) -> Result<DynamicImage, PilError> {
-    crate::compute::pool_cpu::ops::imageops::helpers::histogram::apply_rgb_architecture(
-        input, lut, true,
+    crate::compute::pool_cpu::ops::imageops::helpers::histogram::apply_rgb_equalize_architecture(
+        input, lut,
     )
 }
