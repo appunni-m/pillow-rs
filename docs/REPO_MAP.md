@@ -7918,6 +7918,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |   `-- putpixel_pipeline.rs
 |   |   |   |-- projection.rs
 |   |   |   |-- statistics/
+|   |   |   |   |-- integer.rs
 |   |   |   |   `-- result.rs
 |   |   |   `-- statistics.rs
 |   |   |-- image.rs
