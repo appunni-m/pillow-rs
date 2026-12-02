@@ -34,12 +34,12 @@ mod putpixel;
 pub use palette_components::PaletteColorComponent;
 
 impl Image {
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     /// Returns one pixel as an RGBA tuple.
     ///
     /// # Errors
     ///
     /// Returns [`PilError::IndexError`] when coordinates are outside the image.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
     pub fn getpixel(&self, x: u32, y: u32) -> Result<(u8, u8, u8, u8), PilError> {
         let mut operation_receipts = PipelineOperationTelemetryCapture::begin();
         let img = self.materialized_shared()?;

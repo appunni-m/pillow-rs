@@ -54,6 +54,38 @@ receipts for this case. Each run compared one frozen case and passed 1/1:
 | `wasm_simd128` | Default (`unavailable_hardware`) | `migration-parity-1ab80980cea442cf91d04129373896c1` |
 | `x86_64` | Default (`unavailable_hardware`) | `migration-parity-525722c096734d71882fa077cd5a37f6` |
 
+2026-12-03 GetBBox verification bundle `getbbox-default-3013-cpu-arch-guards-20261203`:
+CPU/Default passed the full frozen GetBBox selection, 3,013/3,013 (2,433 Pillow
+comparisons, 580 CoreOnly expected outputs, zero failures/not-run/infrastructure
+errors). The 3,013-case ID file SHA256 is
+`3b3ce3f5354bf3c052bd83371cf8142e42a0f6bff71678d14383b7f559e420ca`. Each of
+12 non-default CPU selectors passed its 25-case guard file (20 Pillow modes and
+five CoreOnly modes; SHA256
+`9657bd731704a2b953d4a2211db6cec598ab0b4a5b861b0e713f956cc4735727`):
+`aarch64`, `x86_64`, `neon`, `wasm_simd128`, `sse2`, `sse3`, `ssse3`, `avx`,
+`avx2`, `avx_fma`, `avx2_fma`, and `avx512f`. Every guard completed on CPU with
+same-mode Default selected after `MissingSpecialization`; no GetBBox architecture
+kernel is declared. Results and receipts are local under
+`build/migration-parity/getbbox-cpu-default-test-api-current-develop-20261203*`
+and `build/migration-parity/cpu-architecture/getbbox-current-develop-postgres-20261203/`.
+This closes public output and fallback selection evidence for the frozen
+selection, not public fault-contract cases or latency. The first Default
+invocation lacked the test-api architecture-selection build and produced only
+an infrastructure result; it was excluded and rerun on the correct build.
+
+2026-12-03 GetPixelRgba source crosswalk: the fixed RGBA8 Rust/JavaScript
+extension is explicitly CoreOnly for all 25 exact Mode identities and selects
+its declared serial Default strategy from the injected context. The public Rust
+entry materializes first, validates coordinates next, then selects and executes;
+the executor validates the operation, mode, backend, and Default strategy
+before a single-pixel read. `DynamicImage::get_pixel` dispatches by its exact
+variant and performs only a typed `Pixel::to_rgba` plus `FromColor<Rgba<u8>>`
+conversion for that pixel; no converted image or intermediate raster is built.
+Native u16/f32 carriers use the declared primitive conversion, while I/F
+four-byte Pillow identities retain their existing raw Rgba<u8> carrier. Output
+for every CoreOnly mode and actual selected/fallback receipts remain pending.
+No behavior changed and no validation ran.
+
 The public `ExecutionContext::new` boundary stores the compatibility
 `Backend::Simd` alias as CPU and retains the supplied Architecture. This aligns
 direct Rust context injection with the routed SIMD compatibility boundary;

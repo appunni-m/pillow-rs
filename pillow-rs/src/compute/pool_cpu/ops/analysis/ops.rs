@@ -101,7 +101,7 @@ fn classify_get_pixel_mode(mode: Mode) -> ModeSupport {
 pub(crate) static GET_PIXEL_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::GetPixel, NO_INPUTS, classify_get_pixel_mode);
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn classify_get_pixel_rgba_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::GET_PIXEL_RGBA_SUPPORT,
@@ -511,7 +511,7 @@ pub(crate) fn select_get_pixel(
 }
 
 /// Selects the exact-mode, serial RGBA8 convenience reader.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn select_get_pixel_rgba(
     mode: Mode,
     context: &ExecutionContext,
@@ -615,7 +615,7 @@ pub(crate) fn execute_get_pixel_rgb(
 }
 
 /// Executes the Rust/JavaScript fixed-RGBA8 pixel accessor.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn execute_get_pixel_rgba(
     image: &DynamicImage,
     x: u32,
@@ -667,7 +667,7 @@ pub(crate) use get_data_execution::{
     get_data_scalar_samples, supports_get_data_band_into, supports_get_data_band_terminal,
 };
 
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-ce27789f012649d996559f0dd88e5919; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
 fn classify_get_bbox_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::get_bbox_mode_support(),
@@ -699,8 +699,8 @@ fn classify_get_bbox_mode(mode: Mode) -> ModeSupport {
 }
 
 /// Exhaustive GetBBox support aggregated from exact-mode owners.
-/// TODO(pillow-rs#3ptb): verify GetBBox outputs, public fault order, and 25-mode
-/// Default/fallback receipts, CoreOnly expected outputs, and CPU latency.
+/// Default parity passed 3,013 cases; all 12 non-default CPU selectors passed
+/// 25-mode fallback guards. Public fault contracts and CPU latency remain open.
 pub(crate) static GET_BBOX_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::GetBBox, &[], classify_get_bbox_mode);
 

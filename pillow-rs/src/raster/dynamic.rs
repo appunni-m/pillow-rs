@@ -770,7 +770,7 @@ impl<O, S> IntoColor<O> for S
 where
     O: Pixel + FromColor<S>,
 {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn to_color(&self) -> O {
         // All raster layouts have one to four channels. Initialize exactly
         // that layout before the conversion fills every output channel.
@@ -793,7 +793,7 @@ impl GenericImageView for DynamicImage {
         dynamic_map!(*self, ref p, p.dimensions())
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn get_pixel(&self, x: u32, y: u32) -> Rgba<u8> {
         dynamic_map!(*self, ref p, p.get_pixel(x, y).to_rgba().to_color())
     }

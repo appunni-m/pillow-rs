@@ -37,6 +37,7 @@ impl<T: Primitive + Enlargeable> Pixel for Rgb<T> {
     fn to_rgb(&self) -> Rgb<T> {
         *self
     }
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn to_rgba(&self) -> Rgba<T> {
         let mut pix = Rgba([T::DEFAULT_MIN_VALUE; 4]);
         pix.copy_from_color(self);
@@ -144,6 +145,7 @@ impl<T: Primitive + Enlargeable> Pixel for Rgba<T> {
         pix.copy_from_color(self);
         pix
     }
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn to_rgba(&self) -> Rgba<T> {
         *self
     }

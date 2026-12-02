@@ -186,11 +186,18 @@ close per-mode kernel or size review. Sources: [Pillow
 [ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py#L552-L560),
 [Filter.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Filter.c#L1520-L1770),
 and [Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c#L402-L425).
-GetPixelRgba's 25-mode CoreOnly/Default support and projection route are now
-source-reviewed; target-only output and fallback receipts remain pending.
+GetPixelRgba's 25-mode CoreOnly/Default support and projection route are
+source-reviewed. The Rust/JavaScript extension validates and selects after
+materialization and coordinate checks, then converts one pixel through its
+exact DynamicImage carrier and the typed Pixel-to-RGBA conversion; it does not
+build a converted raster. Target-only output and selected/fallback receipts
+remain pending.
 GetBBox's 25-mode support, alpha-only carrier selection, exact-mode owners,
-empty-image path, and Python/Rust execution route are now source-reviewed;
-output/fault parity, fallback receipts, and CPU latency remain pending.
+empty-image path, and Python/Rust execution route are source-reviewed. Current
+CPU/Default parity passed 3,013/3,013 cases (2,433 Pillow comparisons and 580
+CoreOnly expected outputs). All 12 non-default CPU architecture selectors
+passed the 25-mode guard matrix and recorded same-mode Default fallback for
+each mode. Public fault-contract cases and CPU latency remain pending.
 Stat's 25-mode declarations and owners, same-context Histogram child, typed
 results, and Contrast caller are source-reviewed. The Python `ImageStat.Stat`
 wrapper now exposes `h` and `bands`, preserves direct list identity, and lazily

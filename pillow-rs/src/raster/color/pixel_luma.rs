@@ -44,6 +44,7 @@ impl<T: Primitive> Pixel for Luma<T> {
         pix.copy_from_color(self);
         pix
     }
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn to_rgba(&self) -> Rgba<T> {
         let mut pix = Rgba([T::DEFAULT_MIN_VALUE; 4]);
         pix.copy_from_color(self);
@@ -148,6 +149,7 @@ impl<T: Primitive> Pixel for LumaA<T> {
         pix.copy_from_color(self);
         pix
     }
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn to_rgba(&self) -> Rgba<T> {
         let mut pix = Rgba([T::DEFAULT_MIN_VALUE; 4]);
         pix.copy_from_color(self);
