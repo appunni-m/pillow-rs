@@ -33,7 +33,7 @@ pub(crate) fn initialize_point_output_lanes(output: &mut DynamicImage) -> Result
 }
 
 /// Composes compact physical lanes for ImageOps.expand's copied and fill areas.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn compose_expand_lanes<P: Pixel<Subpixel = u8>>(
     mode: Mode,
     source: &ImageBuffer<P, Vec<u8>>,
@@ -112,13 +112,14 @@ pub(crate) fn compose_expand_lanes<P: Pixel<Subpixel = u8>>(
     replace_lanes(output, Some(lanes))
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn pixel_count(width: u32, height: u32) -> Result<usize, PilError> {
     (width as usize)
         .checked_mul(height as usize)
         .ok_or_else(|| PilError::DimensionError("ImageOps pixel count overflow".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn expand_fill_lanes(mode: Mode, fill: (u8, u8, u8, u8)) -> Result<[u8; 2], PilError> {
     match mode {
         Mode::ImageLumaA8 | Mode::ImageLaPremultiplied8 | Mode::ImagePaletteAlpha8 => {
@@ -131,6 +132,7 @@ fn expand_fill_lanes(mode: Mode, fill: (u8, u8, u8, u8)) -> Result<[u8; 2], PilE
     }
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn constant_lanes(
     lane_count: usize,
     pixel_count: usize,
@@ -141,6 +143,7 @@ fn constant_lanes(
         .ok_or_else(|| PilError::InternalError("invalid constant Expand lanes".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn source_overlaps_output(
     source_width: u32,
     source_height: u32,
@@ -156,6 +159,7 @@ fn source_overlaps_output(
     left < right && top < bottom
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn uniform_source_lanes<P: Pixel<Subpixel = u8>>(
     source: &ImageBuffer<P, Vec<u8>>,
     lane_count: usize,
@@ -179,7 +183,7 @@ fn uniform_source_lanes<P: Pixel<Subpixel = u8>>(
     (lane_count == 1).then_some([u8::MAX, 0])
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn append_source_lanes<P: Pixel<Subpixel = u8>>(
     source: &ImageBuffer<P, Vec<u8>>,
     index: usize,
@@ -206,6 +210,7 @@ fn append_source_lanes<P: Pixel<Subpixel = u8>>(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn replace_lanes(
     output: &mut DynamicImage,
     lanes: Option<HiddenPixelLanes>,

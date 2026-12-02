@@ -125,7 +125,7 @@ pub(crate) static EXPAND_SUPPORT: OperationSupport =
 
 macro_rules! declare_expand_mode_contract {
     ($($mode:ident => $module:ident),+ $(,)?) => {
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
         fn classify_expand_mode(mode: Mode) -> ModeSupport {
             match mode {
                 $(Mode::$mode => super::$module::expand::SUPPORT,)+
@@ -352,7 +352,7 @@ pub(crate) fn prepare_equalize_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_equalize)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare_expand_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

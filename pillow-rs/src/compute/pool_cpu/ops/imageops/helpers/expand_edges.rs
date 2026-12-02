@@ -13,12 +13,14 @@ use crate::raster::{DynamicImage, Mode};
 
 const NO_INPUTS: &[crate::compute::registry::support::InputContract] = &[];
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn pillow_mode_support(mode: Mode) -> ModeSupport {
     ModeSupport::serial(OperationId::ImagingCoreExpand, mode, NO_INPUTS)
 }
 
 // NO_PILLOW_SUPPORT: edge replication supports these five internal high-depth
 // Mode identities in addition to the Pillow mode set.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn core_only_mode_support(mode: Mode) -> ModeSupport {
     ModeSupport::cpu_core_only(
         OperationId::ImagingCoreExpand,
@@ -30,6 +32,7 @@ fn core_only_mode_support(mode: Mode) -> ModeSupport {
     )
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn classify_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One
@@ -68,16 +71,19 @@ pub(crate) struct PreparedExpandEdges<'a> {
 }
 
 impl PreparedExpandEdges<'_> {
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         validate_selection(&self.selection, self.input.mode())?;
         execute_mode(self.input, self.xmargin, self.ymargin)
     }
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: &'a DynamicImage,
     xmargin: u32,
@@ -99,6 +105,7 @@ pub(crate) fn prepare<'a>(
     })
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn validate_selection(selection: &StrategySelection, mode: Mode) -> Result<(), PilError> {
     let implementation = selection.implementation;
     if implementation.operation == OperationId::ImagingCoreExpand
@@ -124,6 +131,7 @@ macro_rules! execute_modes {
     };
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn execute_mode(
     input: &DynamicImage,
     xmargin: u32,

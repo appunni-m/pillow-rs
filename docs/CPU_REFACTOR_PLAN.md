@@ -25,6 +25,20 @@ route receipts, and latency remain open. Remaining ImageOps mode helpers and
 kernels, Put mode leaves, and Enhance Contrast route tracing are source-
 reviewed; their output parity, fault order, route receipts, architecture
 behavior, and latency remain open.
+2026-12-02 ImageOps Expand source crosswalk: all 25 exact modes map from the
+family support declaration through the `DynamicImage` dispatcher to their own
+mode strategy and same-mode output. Fourteen byte modes use their native
+carrier width; SSE2, NEON, and Wasm SIMD128 are admitted only for exact storage
+and uniform nonnegative margins, with full border fills for one/two-channel
+layouts and zero-margin copies for three/four-channel layouts. Other byte
+requests retain Default. I/F keep their four-byte carriers, I;16 variants use
+native u16 samples, and the five internal high-depth modes use native u16/f32
+Default leaves marked `NO_PILLOW_SUPPORT`. Compact two/three-channel outputs
+compose hidden physical lanes after the pixel kernel. `ImagingCore.expand` is a
+separate serial edge-replication strategy. This is source review only; core-only
+fill outputs, public faults, route/fallback receipts, and latency remain
+pending. No algorithm changed and no validation ran. Pillow source:
+[ImageOps.expand 13.0.0](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L2676-L2715).
 The focused post-edit CPU/Default parity selection passed 1,090/1,090 cases
 across Color and the four changed ImageOps operations; this does not cover the
 Rust-only overlong-storage paths, non-finite ColorSaturation factors, injected
