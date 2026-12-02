@@ -32,10 +32,11 @@
 //! have Pillow Sharpness routes; their CPU Default declarations keep the Python
 //! wrapper on its retained Filter(SMOOTH)-then-Blend path. Thirteen accepted
 //! modes remain exact native extensions marked `NO_PILLOW_SUPPORT` in their
-//! owners. TODO(pillow-rs#3ptb): move RGBa, YCbCr, and HSV from target-only
-//! expected-output records into Pillow parity cases. No standalone SIMD
-//! registration remains active, and compatibility requests enter through CPU
-//! context selection.
+//! owners. The parity loader promotes the existing La, RGBa, YCbCr, and HSV
+//! Sharpness inputs to Pillow comparisons without rewriting the immutable
+//! corpus; those live comparisons and their receipts remain pending. No
+//! standalone SIMD registration remains active, and compatibility requests
+//! enter through CPU context selection.
 //! ImageI32 and ImageF32 Sharpness read and write their exact little-endian
 //! scalar samples in the existing four-byte carrier; these native routes are
 //! core extensions and are not reported as Pillow parity.
