@@ -82,7 +82,7 @@ pub(crate) fn carry_brightness_hidden_lanes(
 }
 
 /// Applies the native Color Saturation blend to retained omitted physical lanes.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn carry_color_saturation_hidden_lanes(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -122,7 +122,7 @@ pub(crate) fn carry_color_saturation_hidden_lanes(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn clone_color_saturation_lanes(
     lanes: Option<&HiddenPixelLanes>,
     lane_count: usize,
@@ -135,7 +135,7 @@ fn clone_color_saturation_lanes(
     Ok(Some(lanes.clone()))
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn color_saturation_rgb_lanes(
     lanes: Option<&HiddenPixelLanes>,
     lane_count: usize,
@@ -165,6 +165,7 @@ fn color_saturation_rgb_lanes(
     Ok(None)
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn constant_color_saturation_rgb_lane(
     lane_count: usize,
     pixel_count: usize,
@@ -172,11 +173,13 @@ fn constant_color_saturation_rgb_lane(
     if pixel_count == 0 {
         return Ok(None);
     }
+    // Pillow's L-to-RGB Color degenerate fills the omitted fourth byte with 255.
     HiddenPixelLanes::constant(lane_count, pixel_count, [255, 0])
         .map(Some)
         .ok_or_else(|| PilError::InternalError("invalid ColorSaturation RGB lanes".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn validate_color_saturation_lanes(
     lanes: &HiddenPixelLanes,
     lane_count: usize,
@@ -191,6 +194,7 @@ fn validate_color_saturation_lanes(
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn blend_byte(base: u8, sample: u8, factor: f32) -> u8 {
     factor
         .mul_add(f32::from(sample) - f32::from(base), f32::from(base))

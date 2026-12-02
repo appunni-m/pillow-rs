@@ -57,6 +57,17 @@ The ColorSaturation Default leaf now preserves the L/LA identity for factors
 that narrow to non-finite float32 values, matching Pillow's same-image Blend
 copy. Add this edge to frozen Rust parity; output and route receipts remain
 pending.
+ColorSaturation hidden-lane source review confirms Pillow's `Color` route uses
+LA as the intermediate for uppercase-alpha modes, and an LA input aliases the
+degenerate image before `Image.blend` copies it. RGB converts through L and
+back; Pillow's L-to-RGB converter initializes the omitted fourth byte to 255,
+and Blend processes the full physical line. The Rust helper carries that lane
+for RGB and retains LA lanes. TODO: freeze RGB hidden-lane behavior for
+non-finite factors when no sidecar was retained; the implicit canonical lane
+may need an explicit blend result. This pass adds no runtime evidence. Sources:
+[Pillow 13.0 ImageEnhance.Color](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py#L474-L487),
+[Convert.c L-to-RGB](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L2412-L2432),
+and [Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c#L402-L470).
 Enhance family support and prepared dispatch were rechecked 2026-12-02: exact
 Mode matches compose Brightness, Contrast, ColorSaturation, and Sharpness with
 mode-owned declarations, carry the injected context, and expose
