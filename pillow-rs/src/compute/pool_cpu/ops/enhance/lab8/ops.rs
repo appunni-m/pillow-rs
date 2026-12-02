@@ -286,6 +286,7 @@ pub(crate) type SharpnessStrategy<'a> =
         f64,
     )>;
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare_sharpness<'a>(
     source: &'a crate::raster::RgbImage,
     facts: crate::compute::registry::support::StrategyInputs,
@@ -305,6 +306,7 @@ pub(crate) fn prepare_sharpness<'a>(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_sharpness(
     strategy: SharpnessStrategy<'_>,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
