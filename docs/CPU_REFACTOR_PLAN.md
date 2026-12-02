@@ -10885,7 +10885,28 @@ L; the prepared Rust LAB path is therefore now marked `NO_PILLOW_SUPPORT` and
 reported as a CoreOnly extension. The public Python wrapper retains its
 separate callback/materialization route. Add expected-output and route-receipt
 cases for direct Rust LAB Contrast, then verify all supported modes,
-architectures, faults, and latency in the frozen CPU matrix. No validation ran.
+architectures, faults, and latency in the frozen CPU matrix. Push-time
+`make fmt clippy docs-lint` passed, and `make build-parity` completed. The
+selected Pillow 13.0 CPU/Default Contrast case passed 1/1 and strict result
+validation (`migration-parity-190fcf67301540798d3ca6a411233519`). That
+Pillow-facing case does not exercise the Rust-only LAB route; no benchmark or
+LAB target-only parity case ran.
+
+2026-12-02 Brightness uppercase-alpha follow-up (`pillow-rs#3ptb`): Pillow
+13.0 `ImageEnhance.Brightness` returns A=0 for LA/RGBA when its factor is NaN,
+positive/negative infinity, or finite f64 that narrows to infinite f32; Rust's
+native path previously retained the source alpha. Default now evaluates the
+same-sample byte blend for preserved A lanes on non-finite f32 factors, and
+Brightness vector admission rejects factors that overflow during narrowing so
+the injected SIMD request reaches Default. The pinned Pillow process and
+direct Rust core binding matched full LA/RGBA byte outputs for seven factors
+in both Default and injected NEON contexts (14/14 each). This is a focused
+process comparison, not a frozen core-method receipt; full mode/architecture
+parity, fallback receipts, and benchmark evidence remain pending. The frozen
+public Pillow-facing CPU/Default Brightness case separately passed 1/1 with
+strict validation (`migration-parity-2441f3b6ead24682a9ecc39dfc1b1b8b`); that
+route does not enter the direct Rust core method. No test fixture or generated
+result file was added.
 
 Correction: Pillow 13.0.0's median uses integer floor division
 `self.count[i] // 2`. A temporary mixed-width parity case disproved the first

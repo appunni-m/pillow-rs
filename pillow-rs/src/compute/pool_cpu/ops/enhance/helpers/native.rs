@@ -209,9 +209,23 @@ pub(crate) fn scale_u8(
         return source.to_vec();
     }
     let mut output = source.to_vec();
-    for pixel in output.chunks_exact_mut(channels) {
-        for sample in &mut pixel[..active_channels] {
-            *sample = blend_u8(0, *sample, alpha);
+    if alpha.is_finite() {
+        for pixel in output.chunks_exact_mut(channels) {
+            for sample in &mut pixel[..active_channels] {
+                *sample = blend_u8(0, *sample, alpha);
+            }
+        }
+    } else {
+        for pixel in output.chunks_exact_mut(channels) {
+            for sample in &mut pixel[..active_channels] {
+                *sample = blend_u8(0, *sample, alpha);
+            }
+            // Pillow Blend evaluates preserved uppercase-A samples too; its
+            // same-sample expression becomes NaN for non-finite alpha and
+            // converts to zero at the byte boundary.
+            for sample in &mut pixel[active_channels..] {
+                *sample = blend_u8(*sample, *sample, alpha);
+            }
         }
     }
     output

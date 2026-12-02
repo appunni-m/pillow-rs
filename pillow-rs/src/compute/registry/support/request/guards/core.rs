@@ -99,7 +99,7 @@ fn reduce_32bit_vector_guard(input: StrategyInputs, lanes: u8) -> GuardAssessmen
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn brightness_vector_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     let factor_bits = match input.request {
         RequestFacts::Brightness { factor_bits } => factor_bits,
@@ -111,7 +111,9 @@ pub(crate) fn brightness_vector_guard(input: StrategyInputs, channels: u8) -> Gu
         .checked_mul(input.height)
         .and_then(|pixels| pixels.checked_mul(u32::from(channels)))
         .and_then(|bytes| usize::try_from(bytes).ok());
-    if !f64::from_bits(factor_bits).is_finite() {
+    let factor = f64::from_bits(factor_bits);
+    // Pillow Blend narrows this value to C float before applying byte lanes.
+    if !factor.is_finite() || !(factor as f32).is_finite() {
         return GuardAssessment::Ineligible;
     }
     match (expected, input.byte_len) {

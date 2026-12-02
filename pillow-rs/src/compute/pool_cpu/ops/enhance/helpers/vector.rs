@@ -53,6 +53,11 @@ pub(crate) fn execute(
         ));
     }
     let alpha = factor as f32;
+    if !alpha.is_finite() {
+        return Err(PilError::InternalError(
+            "Brightness vector factor did not remain finite as float32".into(),
+        ));
+    }
     if alpha == 1.0 {
         crate::compute::record_pipeline_operation_path("native-copy");
         return Ok(source.to_vec());
