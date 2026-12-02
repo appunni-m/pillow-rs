@@ -486,7 +486,7 @@ fn equalize_histogram<const BANKS: usize>(raw: &[u8], channels: usize) -> [[u32;
 /// Histogram construction is scalar reduction/control work. The returned
 /// native-band table is intentionally separate from applying it so SIMD can
 /// keep the complete pixel pass in its vector LUT data plane.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn equalize_lut(
     img: &DynamicImage,
     channels: usize,
@@ -495,7 +495,7 @@ pub(crate) fn equalize_lut(
     equalize_lut_for_bytes(img.as_bytes(), img.width(), img.height(), channels, mask)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn equalize_lut_for_bytes(
     raw: &[u8],
     width: u32,
@@ -506,15 +506,7 @@ pub(crate) fn equalize_lut_for_bytes(
     if !matches!(channels, 1 | 3) {
         return None;
     }
-    let expected_len = (width as usize)
-        .checked_mul(height as usize)?
-        .checked_mul(channels)?;
-    // TODO(pillow-rs#3ptb): settle direct Rust Equalize behavior for an
-    // overlong ImageBuffer backing slice; Pillow-facing images are normalized
-    // to the logical extent before this helper is reached.
-    if raw.len() != expected_len {
-        return None;
-    }
+    let raw = logical_byte_prefix(raw, width, height, channels)?;
 
     let mut histograms = [[0u32; 256]; 3];
     // Masked selection retains its exact nonzero-byte predicate; unmasked
@@ -525,7 +517,8 @@ pub(crate) fn equalize_lut_for_bytes(
         {
             return None;
         }
-        for (pixel, &selected) in raw.chunks_exact(channels).zip(mask.as_bytes()) {
+        let mask_bytes = logical_byte_prefix(mask.as_bytes(), width, height, 1)?;
+        for (pixel, &selected) in raw.chunks_exact(channels).zip(mask_bytes) {
             if selected != 0 {
                 for (histogram, &value) in histograms.iter_mut().zip(pixel) {
                     histogram[usize::from(value)] += 1;
@@ -543,6 +536,20 @@ pub(crate) fn equalize_lut_for_bytes(
         fill_equalize_lut_channel(histogram, table);
     }
     Some(lut)
+}
+
+/// Returns the logical pixel prefix; callers retain any suffix as non-pixel storage.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+pub(crate) fn logical_byte_prefix(
+    raw: &[u8],
+    width: u32,
+    height: u32,
+    channels: usize,
+) -> Option<&[u8]> {
+    let logical_len = (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(channels)?;
+    raw.get(..logical_len)
 }
 
 /// Builds an Equalize LUT from the eager public histogram result.
@@ -708,13 +715,20 @@ pub(crate) fn apply_native_rgb_lut_in_place(
     Some((blocks, 0))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn apply_luma_architecture(
     input: &GrayImage,
     lut: &[u8],
     equalize: bool,
 ) -> Result<DynamicImage, PilError> {
     let (width, height) = input.dimensions();
+    let raw = input.as_raw();
+    let source = if equalize {
+        logical_byte_prefix(raw, width, height, 1)
+            .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?
+    } else {
+        raw
+    };
     if width == 0 || height == 0 {
         crate::compute::record_pipeline_operation_path("native-copy");
         return Ok(DynamicImage::ImageLuma8(input.clone()));
@@ -723,32 +737,50 @@ pub(crate) fn apply_luma_architecture(
         crate::compute::record_pipeline_operation_path("native-copy");
         return Ok(DynamicImage::ImageLuma8(input.clone()));
     }
-    if equalize && input.as_raw().len() <= 4096 {
-        let output = input
-            .as_raw()
+    if equalize && source.len() <= 4096 {
+        let mut output: Vec<_> = source
             .iter()
             .map(|&sample| lut[usize::from(sample)])
             .collect();
-        crate::compute::record_pipeline_operation_scalar_tail(input.as_raw().len() as u64);
+        output.extend_from_slice(&raw[source.len()..]);
+        crate::compute::record_pipeline_operation_scalar_tail(source.len() as u64);
         crate::compute::record_pipeline_operation_path("scalar-lut");
-        return crate::image_utils::raw_bytes_to_image(width, height, output, 1);
-    }
-    let (output, blocks, tail) =
-        apply_native_lut(input.as_raw(), width as usize, height as usize, 1, lut)
+        let output = GrayImage::from_raw(width, height, output)
             .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?;
+        return Ok(DynamicImage::ImageLuma8(output));
+    }
+    let (mut output, blocks, tail) =
+        apply_native_lut(source, width as usize, height as usize, 1, lut)
+            .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?;
+    if equalize {
+        output.extend_from_slice(&raw[source.len()..]);
+    }
     crate::compute::record_pipeline_operation_vector_blocks(blocks);
     crate::compute::record_pipeline_operation_scalar_tail(tail);
     crate::compute::record_pipeline_operation_path("vector");
-    crate::image_utils::raw_bytes_to_image(width, height, output, 1)
+    if equalize {
+        let output = GrayImage::from_raw(width, height, output)
+            .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?;
+        Ok(DynamicImage::ImageLuma8(output))
+    } else {
+        crate::image_utils::raw_bytes_to_image(width, height, output, 1)
+    }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn apply_rgb_architecture(
     input: &RgbImage,
     lut: &[u8],
     equalize: bool,
 ) -> Result<DynamicImage, PilError> {
     let (width, height) = input.dimensions();
+    let raw = input.as_raw();
+    let source = if equalize {
+        logical_byte_prefix(raw, width, height, 3)
+            .ok_or_else(|| PilError::InternalError("histogram RGB buffer shape mismatch".into()))?
+    } else {
+        raw
+    };
     if width == 0 || height == 0 {
         crate::compute::record_pipeline_operation_path("native-copy");
         return Ok(DynamicImage::ImageRgb8(input.clone()));
@@ -757,13 +789,22 @@ pub(crate) fn apply_rgb_architecture(
         crate::compute::record_pipeline_operation_path("native-copy");
         return Ok(DynamicImage::ImageRgb8(input.clone()));
     }
-    let (output, blocks, tail) =
-        apply_native_lut(input.as_raw(), width as usize, height as usize, 3, lut)
+    let (mut output, blocks, tail) =
+        apply_native_lut(source, width as usize, height as usize, 3, lut)
             .ok_or_else(|| PilError::InternalError("histogram RGB buffer shape mismatch".into()))?;
+    if equalize {
+        output.extend_from_slice(&raw[source.len()..]);
+    }
     crate::compute::record_pipeline_operation_vector_blocks(blocks);
     crate::compute::record_pipeline_operation_scalar_tail(tail);
     crate::compute::record_pipeline_operation_path("vector");
-    crate::image_utils::raw_bytes_to_image(width, height, output, 3)
+    if equalize {
+        let output = RgbImage::from_raw(width, height, output)
+            .ok_or_else(|| PilError::InternalError("histogram RGB buffer shape mismatch".into()))?;
+        Ok(DynamicImage::ImageRgb8(output))
+    } else {
+        crate::image_utils::raw_bytes_to_image(width, height, output, 3)
+    }
 }
 
 /// Applies a selected RGB kernel to an owned palette-expanded result buffer.

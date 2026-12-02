@@ -3,11 +3,20 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbImage};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute(input: &RgbImage, bits: u8) -> Result<DynamicImage, PilError> {
     let mask = !((1u8 << (8 - bits)) - 1);
-    let bytes = input.as_raw().iter().map(|&sample| sample & mask).collect();
-    let output = RgbImage::from_raw(input.width(), input.height(), bytes)
-        .ok_or_else(|| PilError::InternalError("posterize RGB buffer mismatch".into()))?;
+    let pixel_bytes =
+        crate::checked_dims::CheckedDims::new_allow_empty(input.width(), input.height(), 3)?
+            .total_bytes();
+    let mut output = input.clone();
+    if output.as_raw().len() < pixel_bytes {
+        return Err(PilError::InternalError(
+            "posterize RGB buffer shorter than image dimensions".into(),
+        ));
+    }
+    for sample in &mut output.as_mut()[..pixel_bytes] {
+        *sample &= mask;
+    }
     Ok(DynamicImage::ImageRgb8(output))
 }

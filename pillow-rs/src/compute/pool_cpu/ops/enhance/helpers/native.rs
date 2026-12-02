@@ -10,14 +10,14 @@ use crate::raster::buffer::HiddenPixelLanes;
 /// The factor has already crossed Pillow's C `float` boundary.
 /// This preserves the boundary case `10 * 0.09999999999999999 -> 1`.
 #[inline]
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn blend_u8(base: u8, sample: u8, alpha: f32) -> u8 {
     let value = f32::from(base) + alpha * (f32::from(sample) - f32::from(base));
     value.clamp(0.0, 255.0) as u8
 }
 
 /// Applies Pillow Brightness's zero-image Blend rule to omitted physical lanes.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn carry_brightness_hidden_lanes(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -197,7 +197,7 @@ fn blend_byte(base: u8, sample: u8, factor: f32) -> u8 {
         .clamp(0.0, 255.0) as u8
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn scale_u8(
     source: &[u8],
     channels: usize,
@@ -217,7 +217,7 @@ pub(crate) fn scale_u8(
     output
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn scale_u16(samples: &mut [u16], channels: usize, active_channels: usize, factor: f64) {
     for pixel in samples.chunks_exact_mut(channels) {
         for sample in &mut pixel[..active_channels] {
@@ -226,7 +226,7 @@ pub(crate) fn scale_u16(samples: &mut [u16], channels: usize, active_channels: u
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn scale_f32(samples: &mut [f32], channels: usize, active_channels: usize, factor: f64) {
     let factor = factor as f32;
     for pixel in samples.chunks_exact_mut(channels) {
@@ -236,7 +236,7 @@ pub(crate) fn scale_f32(samples: &mut [f32], channels: usize, active_channels: u
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn scale_i32_carrier(source: &[u8], factor: f64) -> Vec<u8> {
     let mut output = Vec::with_capacity(source.len());
     for sample in source.chunks_exact(4) {
@@ -248,7 +248,7 @@ pub(crate) fn scale_i32_carrier(source: &[u8], factor: f64) -> Vec<u8> {
     output
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn scale_f32_carrier(source: &[u8], factor: f64) -> Vec<u8> {
     let factor = factor as f32;
     let mut output = Vec::with_capacity(source.len());

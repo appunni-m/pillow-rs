@@ -4,7 +4,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage};
 
 // NO_PILLOW_SUPPORT: this transforms P indices directly and retains P identity.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute(input: &GrayImage, lut: &[u8]) -> Result<DynamicImage, PilError> {
     let (width, height) = input.dimensions();
     if lut.len() != 256 {
@@ -18,14 +18,17 @@ pub(crate) fn execute(input: &GrayImage, lut: &[u8]) -> Result<DynamicImage, Pil
         crate::compute::record_pipeline_operation_path("native-copy");
         return Ok(DynamicImage::ImagePalette8(input.clone()));
     }
-    let output = input
-        .as_raw()
-        .iter()
-        .map(|&sample| lut[usize::from(sample)])
-        .collect();
-    crate::compute::record_pipeline_operation_scalar_tail(input.as_raw().len() as u64);
+    let pixel_bytes = crate::checked_dims::CheckedDims::new(width, height, 1)?.total_bytes();
+    let mut output = input.clone();
+    if output.as_raw().len() < pixel_bytes {
+        return Err(PilError::InternalError(
+            "P Autocontrast buffer shorter than image dimensions".into(),
+        ));
+    }
+    for sample in &mut output.as_mut()[..pixel_bytes] {
+        *sample = lut[usize::from(*sample)];
+    }
+    crate::compute::record_pipeline_operation_scalar_tail(pixel_bytes as u64);
     crate::compute::record_pipeline_operation_path("scalar-lut");
-    let output = GrayImage::from_raw(width, height, output)
-        .ok_or_else(|| PilError::InternalError("P Autocontrast buffer mismatch".into()))?;
     Ok(DynamicImage::ImagePalette8(output))
 }

@@ -6,7 +6,7 @@ use crate::error::PilError;
 use crate::raster::{ImageBuffer, Pixel};
 use wide::u8x16;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_image<P>(
     source: &ImageBuffer<P, Vec<u8>>,
     channels: u8,
@@ -31,7 +31,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &[u8],
     width: u32,
@@ -90,7 +90,7 @@ pub(crate) fn execute(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn active_masks(channels: usize, active_channels: usize) -> ([u8; 16], [u8; 16]) {
     let active = std::array::from_fn(|index| {
         if index % channels < active_channels {
@@ -106,7 +106,7 @@ fn active_masks(channels: usize, active_channels: usize) -> ([u8; 16], [u8; 16])
 /// Applies flat 16-byte blocks with the mode strategy's repeated channel mask.
 /// Partial-channel layouts are LA (2-byte pixels) and RGBA (4-byte pixels),
 /// whose strides divide a vector block; three-byte modes activate every lane.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn apply<F>(source: &[u8], output: &mut [u8], active: u8x16, inactive: u8x16, transform: F)
 where
     F: Fn(u8x16) -> u8x16,
@@ -126,7 +126,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn lut_tables(alpha: f32) -> [u8x16; 16] {
     std::array::from_fn(|table| {
         u8x16::new(std::array::from_fn(|lane| {
@@ -136,7 +136,7 @@ fn lut_tables(alpha: f32) -> [u8x16; 16] {
     })
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[inline]
 fn lut_chunk(input: u8x16, tables: &[u8x16; 16]) -> u8x16 {
     let low = input & u8x16::splat(0x0f);

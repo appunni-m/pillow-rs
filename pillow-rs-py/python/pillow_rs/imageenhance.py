@@ -2,7 +2,7 @@
 from .image import Image, _BASE_IMAGE_COLOR_METHODS, _execution_context_scope
 
 
-# VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 def _uses_core_only_strategy(image: Image, operation: str) -> bool:
     return type(image) is Image and image._rust_image._has_core_only_enhancement_strategy(operation)
 
@@ -49,7 +49,7 @@ class Brightness(_Enhance):
     """Adjust brightness. 1.0 = unchanged, 0.0 = black."""
     # TODO(pillow-rs#3ptb): verify constructor base/alpha snapshots, Blend
     # outputs, faults, and mode/architecture receipts in the frozen CPU matrix.
-    # VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     def __init__(self, image: Image):
         super().__init__(image)
         with _execution_context_scope(image):
@@ -64,7 +64,7 @@ class Brightness(_Enhance):
             if "A" in image.getbands():
                 self.degenerate.putalpha(image.getchannel("A"))
 
-    # VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     def _apply(self, factor):
         if _uses_core_only_strategy(self.image, "brightness"):
             execution_context = self.image._current_execution_context()

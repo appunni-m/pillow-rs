@@ -166,7 +166,7 @@ impl Image {
         image.with_execution_context(context)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn lock_backend_recursive(&mut self, b: crate::compute::Backend) {
         let Image::Pipeline {
             source,
@@ -186,6 +186,7 @@ impl Image {
         } else {
             Default::default()
         };
+        let execution_context = ops.execution_context();
         for op in &mut flattened_ops {
             Self::lock_op_backend_recursive(op, b);
         }
@@ -194,6 +195,11 @@ impl Image {
         let source_info_suppressed = ops.source_info_suppressed();
         let mut rebuilt_ops = PipelineOps::from_vec_with_origins(flattened_ops, operation_origins)
             .with_palette_preservation(preserves_palette);
+        // Keep the injected CPU architecture available to CPU-owned work if
+        // this backend pin later selects a GPU route with CPU fallbacks.
+        if let Some(context) = execution_context {
+            rebuilt_ops = rebuilt_ops.with_execution_context(context);
+        }
         if source_format_suppressed {
             rebuilt_ops.suppress_source_format();
         }

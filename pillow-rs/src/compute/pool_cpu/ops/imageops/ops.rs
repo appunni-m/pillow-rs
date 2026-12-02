@@ -316,8 +316,8 @@ pub(crate) use super::helpers::quantize::{
     validate_pillow_rgba_method,
 };
 
-// TODO(pillow-rs#3ptb): verify current AutoContrast outputs and selected / fallback receipts
-// for L and RGB architectures, plus the explicitly CoreOnly P index strategy.
+// TODO(pillow-rs#3ptb): verify AutoContrast output and selected/fallback receipts
+// for L/RGB architectures and CoreOnly P, including overlong Rust suffixes.
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn prepare_autocontrast_pipeline<'a>(
     input: OperationInputs<'a>,
@@ -603,10 +603,10 @@ const POSTERIZE_INPUTS: &[InputContract] = &[InputContract::PosterizeBits];
 // All other exact Modes are rejected; the former convenience conversion
 // fallback is intentionally retired. Any later Rust-only extension needs its
 // own native exact-mode strategy and `NO_PILLOW_SUPPORT` declaration.
-// TODO(pillow-rs#fvsp): generate and run the direct Rust Posterize
-// target-output cases and verify L/P/RGB architecture selection and fallback.
+// TODO(pillow-rs#fvsp): verify direct Rust Posterize outputs and L/P/RGB
+// architecture selection/fallback, including overlong backing suffixes.
 // TODO(pillow-rs#3ptb): verify Solarize threshold boundaries across L/RGB
-// architectures and fallback, plus its native P-index contract.
+// architectures and fallback, plus native P-index and overlong suffix cases.
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) static POSTERIZE_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::Posterize,

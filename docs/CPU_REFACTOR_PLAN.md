@@ -9,10 +9,12 @@ family-entry support and preparation routing. CompositeModule source tracing is 
 parity, fault, fallback, and latency evidence remains open. ImageOps Equalize
 source review now covers its L/RGB/P mode routing, P-to-RGB transition, mask
 and palette contracts, histogram/LUT path, and Default/SSE2/NEON/Wasm
-execution. Its direct Rust overlong-backing contract remains an explicit TODO;
-output parity, receipts, and latency are pending. Shared Histogram source review
-now covers cutoff arithmetic, equalize count reduction, masked selection, and
-the portable vector LUT tails; the direct Rust overlong-backing TODO remains.
+execution. Direct Rust L/RGB Equalize now reads and transforms only logical
+pixels while preserving extra backing bytes; P output remains an RGB expansion.
+The target-only overlong-storage contract, public output parity, receipts, and
+latency remain pending. Shared Histogram uses the logical pixel prefix for
+Equalize counts and masks; its output/fault parity and portable vector-tail
+receipts remain pending.
 ImageOps mode-helper source
 review now covers Colorize: Python and the public Rust entry admit exact L;
 Python builds its LUT through host callbacks, then composes public Convert and
@@ -23,17 +25,33 @@ route receipts, and latency remain open. Remaining ImageOps mode helpers and
 kernels, Put mode leaves, and Enhance Contrast route tracing are source-
 reviewed; their output parity, fault order, route receipts, architecture
 behavior, and latency remain open.
+The focused post-edit CPU/Default parity selection passed 1,090/1,090 cases
+across Color and the four changed ImageOps operations; this does not cover the
+Rust-only overlong-storage paths, non-finite ColorSaturation factors, injected
+backend-context ordering, other architecture selectors, or benchmarks. The
+current corpus recipe differs from its checked-in lock, so the full quality
+gate reports that data-only mismatch; corpus files remain outside the source
+checkpoint.
 ColorSaturation route tracing is now source-reviewed; its focused RGBX NEON
 cases pass, while AVX-FMA route validation and broader mode coverage remain
 pending. Sharpness's exact-mode and architecture-owner crosswalk is
 source-reviewed in the inventory; durable Pillow parity for RGBa, YCbCr, and
 HSV, callback/fault order, route receipts, and performance remain pending.
+The ColorSaturation Default leaf now preserves the L/LA identity for factors
+that narrow to non-finite float32 values, matching Pillow's same-image Blend
+copy. Add this edge to frozen Rust parity; output and route receipts remain
+pending.
 Enhance family support and prepared dispatch were rechecked 2026-12-02: exact
 Mode matches compose Brightness, Contrast, ColorSaturation, and Sharpness with
 mode-owned declarations, carry the injected context, and expose
 ColorSaturation's wrapper composition. Per-mode kernel leaves and the final
-size proof remain open; outputs, faults, route receipts, and latency remain
-unverified.
+ColorSaturation Default/architecture, Contrast Default/vector, and Brightness
+mode/kernel leaves now have source crosswalks. Brightness maps all 22 accepted
+modes and its One/P/PA rejections; seven byte modes declare SSE2/NEON/Wasm
+routes, while the remaining owners use Default. Source review also identified
+non-finite Brightness factors on uppercase-alpha modes as a pending output
+case. Remaining Enhance source and size review is still open. Outputs, faults,
+route receipts, and latency remain unverified.
 GetPixelRgba's 25-mode CoreOnly/Default support and projection route are now
 source-reviewed; target-only output and fallback receipts remain pending.
 GetBBox's 25-mode support, alpha-only carrier selection, exact-mode owners,
@@ -72,8 +90,11 @@ policy differs from the archived non-Wasm `f64_fma_c` helper, which uses
 `mul_add`; exact x86 output parity must resolve this difference. This crosswalk
 does not prove cross-target compilation or runtime selection. x86/Wasm runtime
 parity receipts and latency remain pending. `use_backend()` after an injected
-architecture context clears that context during pipeline rebuild; verify this
-order and wrapper re-injection receipts in focused route parity.
+architecture context previously cleared it during pipeline rebuild. The
+recursive rebuild now retains the injected `PipelineOps` context, which keeps
+its CPU architecture available for GPU-route CPU fallbacks; wrapper
+re-injection remains safe. Focused backend-order, selected/fallback receipt,
+and terminal output/fault parity remain pending.
 The PyO3 Draw binding has also been source-reviewed: it loads the image before
 parsing an explicit mode, adapts host inputs, and delegates drawing algorithms
 to core. Its nested text route captures the injected backend/context before
@@ -389,7 +410,11 @@ work. Any future Rust-only extension must add a native exact-mode strategy and
 and latency still need parity evidence.
 Solarize's per-leaf review now covers the Pillow LUT callback ordering,
 palette alpha handling, exact L/P/RGB strategies, threshold arithmetic, and
-Default/vector paths. Its direct Rust mode contract matches Posterize's:
+Default/vector paths. Default L/RGB/P Autocontrast, Posterize, and Solarize now
+mutate only logical pixels and preserve overlong backing suffix bytes;
+architecture leaves require exact storage and otherwise fall back to Default.
+Add target-only direct-Rust suffix cases (`pillow-rs#fvsp` Posterize,
+`pillow-rs#3ptb` Autocontrast/Solarize). Their direct Rust mode contracts match:
 native L/RGB and core-only P indices are supported; all other exact modes are
 explicitly rejected. The legacy RGB-conversion fallback is retired. Output,
 rejection order, receipt, and latency evidence remains pending.
@@ -2310,19 +2335,24 @@ faults, subclass Convert results, output/fault parity, exact child
 receipts, native architecture execution, and latency remain unverified. See
 [Pillow 12.2.0 ImageOps.colorize](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L1992-L2105).
 
-ImageOps Equalize source pass (2026-12-01): the operation classifier admits
+ImageOps Equalize source pass (2026-12-01; overlong-storage follow-up
+2026-12-02): the operation classifier admits
 exact modes L and RGB with preserved output identity and P with a fixed RGB
 output; the other 22 exact modes reject. L/RGB use the one-/three-band
 histogram and LUT path, with Default plus declared SSE2, NEON, and Wasm SIMD128
-application strategies. P expands palette indices to RGB, computes the RGB
-histogram using the same validated L/1 mask, and applies its LUT to the owned
-RGB buffer through the selected data strategy. The Python callback route
-preserves Pillow's P conversion, public histogram call, host LUT operations,
-post-LUT mode checks, and public `point` call order. Strategy guards route
-empty or non-exact L/RGB storage to Default; the current helper rejects
-overlong direct Rust storage before execution. That Rust-only behavior remains
-TODO(pillow-rs#3ptb). Output/fault parity, architecture receipts, native
-hardware execution, and per-mode latency are not verified by this source pass.
+application strategies. Empty or non-exact L/RGB storage routes to Default.
+Histogram and mask selection use only logical pixels; same-mode L/RGB Default
+and architecture paths preserve extra backing bytes unchanged. P expands
+palette indices to RGB, computes the RGB histogram using the same validated
+L/1 mask, and applies its LUT to the owned RGB buffer through the selected data
+strategy; P suffix bytes do not transfer to the RGB result. The Python
+callback route preserves Pillow's P conversion, public histogram call, host LUT
+operations, post-LUT mode checks, and public `point` call order.
+TODO(pillow-rs#3ptb): add target-only cases for overlong direct Rust L/RGB
+storage; Pillow-facing inputs trim surplus bytes, so public Pillow parity does
+not cover that Rust-only contract. Output/fault
+parity, architecture receipts, native hardware execution, and per-mode latency
+are not verified by this source pass.
 
 | Family / area | Current state | Next pending work | Exit condition |
 | --- | --- | --- | --- |
@@ -4654,10 +4684,14 @@ remain pending the CPU parity gate. Source-only; no validation ran. Sources:
 [Pillow 12.2 Equalize](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L2408-L2460)
 and [Pillow 12.2 `_lut`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L1735-L1756).
 
-TODO(pillow-rs#3ptb): decide direct Rust Equalize semantics for an overlong
-`ImageBuffer::from_raw` backing slice. The shared LUT helper currently rejects
-bytes beyond the logical image extent; Pillow-facing construction trims
-surplus bytes, so this Rust-only case needs a target-only contract.
+Direct Rust Equalize source correction (2026-12-02): L/RGB histogram and mask
+selection ignore bytes beyond the logical image extent. Same-mode L/RGB output
+transforms logical pixels and retains the original suffix unchanged, matching
+the existing direct Rust Invert convention. P expansion returns a new RGB
+buffer, so P backing suffix bytes do not transfer.
+TODO(pillow-rs#3ptb): add target-only cases for overlong L/RGB storage;
+Pillow-facing inputs trim surplus bytes, so public Pillow parity does not cover
+this Rust-only contract. No validation has run.
 
 ImageOps Colorize composition update (2026-11-04): Python now performs the
 Pillow sequence in the wrapper: assert L mode and point ordering, parse color

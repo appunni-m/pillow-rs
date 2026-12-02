@@ -2,8 +2,10 @@
 
 2026-12-02 size scan (exact roots/exclusions): 5,719 Rust files; 41 at least
 800 lines (12 in `pool_cpu`), none over 1,000. Largest: `pipeline.rs`, 992
-lines. This is the source-review set, not parity evidence. Clippy predates
-these edits; repeat at final gates.
+lines. This is the source-review set, not parity evidence. Rustfmt and Clippy
+passed on 2026-12-02; Clippy reports the existing warning baseline. The full
+quality command still reports local parity-input recipe drift against the
+checked-in corpus lock, which is excluded from the source checkpoint.
 
 | Maintained source | Lines | Review |
 | --- | ---: | --- |
@@ -48,6 +50,15 @@ these edits; repeat at final gates.
 | `pillow-rs/src/compute/pool_cpu/ops/resize/helpers/byte_samples.rs` | 806 | reviewed |
 | `pillow-rs-py/src/font.rs` | 804 | pending |
 | `pillow-rs/src/compute/telemetry.rs` | 834 | CPU receipt source reviewed 2026-12-02; grouped order and handoff parity pending |
+
+2026-12-02 focused CPU/Default parity after the current source edits: 1,090 of
+1,090 selected `ImageEnhance.Color`, Autocontrast, Equalize, Posterize, and
+Solarize cases passed, with strict result validation. This verifies existing
+public Pillow-facing cases only. Rust-only overlong-backing outputs,
+ColorSaturation's non-finite L/LA factors, injected-context backend ordering,
+other CPU architecture selectors, and benchmark results remain pending. The
+case list and raw result are local temporary artifacts and are not part of the
+source checkpoint.
 
 2026-11-30 CompositeModule source pass: traced the Rust wrapper and thin Python
 copy-plus-Paste route, all 25 exact-mode declarations and entries, support
@@ -163,6 +174,76 @@ helpers after execution. This pass covers the family entry only; mode-owned
 support declarations, arithmetic, filter kernels, wrapper callback ordering,
 and fallback evidence remain under source review. No build, formatter,
 checkstyle, lint, test, parity, benchmark, or coverage command ran.
+
+2026-12-02 ColorSaturation L/LA non-finite source correction: Pillow's
+`ImageEnhance.Color` retains the same L/LA image as its degenerate input, and
+`Blend` returns a copy when both input objects are identical before evaluating
+the factor. The Default ColorSaturation leaf now copies exact L/LA storage when
+the factor becomes non-finite after float32 narrowing; otherwise `inf * 0` or
+`NaN * 0` could turn unchanged pixels into zero. Frozen input coverage and
+Default/fallback receipts remain pending. No build, formatter, checkstyle,
+lint, test, parity, benchmark, or coverage command ran. Sources: [Pillow 13.0
+ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py#L474-L487),
+[Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c#L402-L435).
+
+2026-12-02 ColorSaturation mode/kernel crosswalk: the six prepared owners
+(`L`, `LA`, `RGB`, `RGBA`, `RGBX`, and `CMYK`) map to 23 leaves: six Default
+wrappers and 17 architecture wrappers. Each wrapper's carrier width and
+compile-time base selector match its exact mode. L declares AVX-FMA and NEON;
+the other five declare AVX-FMA, NEON, and AVX-512F. Guards require exact native
+storage and finite float32 factors, with the AVX-512F guard also requiring a
+full 16-byte block. Default uses the scalar float32 formula; AVX-FMA/NEON use
+eight-lane execution with a scalar tail; AVX-512F uses sixteen lanes with a
+scalar tail. RGBA factor zero uses the exact grayscale/alpha-preserving leaf.
+The prepared family applies mode-owned hidden-lane updates after execution.
+The L/LA non-finite identity correction is included in Default; vector guards
+send those requests to Default. This closes ColorSaturation mode-to-leaf source
+review only. Exact outputs, requested/fallback receipts, native AVX-512F
+execution, and latency remain pending. No build, formatter, checkstyle, lint,
+test, parity, benchmark, or coverage command ran.
+
+2026-12-02 Contrast mode/kernel crosswalk: the nine prepared owners map to 27
+Default/vector leaves. L, LA, RGB, RGBA, RGBX, and CMYK each declare Default,
+SSE2, NEON, and Wasm SIMD128; YCbCr and HSV are Default-only, while LAB owns
+four prepared child selections for its L mean, L-to-RGB-to-LAB base, and final
+Blend. The six byte-vector owners use the same checked per-mode base and
+float32 LUT helper, with exact output-variant reconstruction; the vector guard
+requires exact nonempty storage and a factor finite after float32 narrowing,
+otherwise strategy assessment falls back to Default. ContrastBase maps each
+supported byte mode's input samples to Pillow's L mean and its mode-specific
+constant base; alpha is excluded from the mean and retained by the mode-owned
+execution, and compact omitted lanes are composed after native execution.
+The LAB route carries the same injected context through all four child
+selections. This closes Contrast's mode-to-leaf source crosswalk only. Public
+outputs, fault order, selected/fallback receipts, callback behavior, and
+latency remain pending. No build, formatter, checkstyle, lint, test, parity,
+benchmark, or coverage command ran.
+
+2026-12-02 Brightness mode/kernel crosswalk: the family declares 22 exact
+mode owners and rejects One, P, and PA. Ten owners match Pillow's byte-mode
+route: L, LA, La, RGB, RGBA, RGBa, RGBX, CMYK, YCbCr, and HSV. LAB plus the
+eleven I/F, I;16-family, and internal high-depth modes are explicit CoreOnly
+extensions. L, LA, RGB, RGBA, CMYK, YCbCr, and HSV each select Default or a
+guarded SSE2/NEON/Wasm SIMD128 strategy; the other fifteen owners use Default.
+The seven vector owners share the native-byte 16-byte nibble-LUT kernel, with
+per-mode active-band masks and a padded tail; L also uses exact shifts for
+float32 factors 0.5, 0.25, and 0.125. Default leaves use the same truncating
+float32 byte blend; high-depth CoreOnly owners operate directly on their u16,
+i32, or f32 carriers, while LAB remains a native 8-bit extension. Uppercase A
+is preserved by Brightness's degenerate-image
+contract, while lowercase premultiplied `a` and RGBX `X` are blended as stored
+bands. The Python adapter keeps Pillow's degenerate construction and public
+Blend route for Pillow modes; it uses the eager typed Rust route only for
+CoreOnly modes. Pillow's source confirms the alpha snapshot and that Blend
+rejects mode `1` and palette storage. TODO(pillow-rs#3ptb): verify outputs and
+faults for all exact modes, selected/default fallback receipts for each
+declared architecture, factor boundaries and non-finite factors (especially
+uppercase-alpha channels), and recorded target outputs for CoreOnly modes.
+This is source review only; parity, receipt, latency, and native-hardware
+evidence remain pending. No build, formatter, checkstyle, lint, test, parity,
+benchmark, or coverage command ran. Sources: [Pillow 13.0
+ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py#L531-L539)
+and [Blend.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Blend.c#L410-L423).
 
 2026-11-30 Analysis family-entry source pass: reviewed exact-mode aggregation
 for GetPixel, GetPixelRGBA, GetExtrema, GetExtremaBytes, Histogram, Entropy,
@@ -392,7 +473,7 @@ four bytes, while batch writes remain Default-only. The shared architecture
 adapters call the same 128-bit byte-copy or masked-store helper after exact
 context selection. This is limited to the F32 Put strategy; the other 24 mode
 owners, callback/error order, parity, route receipts, and latency remain open.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-30 shared PutData helper source pass (`pillow-rs#3ptb`): traced the
 payload-layout/output table, checked native byte-prefix sizing, native versus
@@ -428,7 +509,7 @@ does not inspect payload length. A full replacement therefore selects the
 declared architecture route but takes `to_vec()` before the vector-copy helper.
 TODO: verify selected/path receipts for full replacements and partial prefixes
 across all declared architecture lanes. Public output, metadata, fault order,
-architecture receipts, and latency remain pending. No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+architecture receipts, and latency remain pending. No validation ran.
 
 2026-11-30 PutPixel/PutPixelBatch and typed value-at source pass
 (`pillow-rs#3ptb`): traced all 25 mode support declarations, the exhaustive
@@ -807,7 +888,7 @@ AVX2-target builds because its widened alpha-blend helper compiles to AVX2,
 preventing a misleading SSE2 selection. No support-to-execute mismatch was
 found. Source review only; target-code inspection, output/fault parity,
 selected/fallback receipts, and latency remain pending under `pillow-rs#3ptb`.
-No validation command ran.
+No validation ran.
 
 2026-11-23 Rust size follow-up: a full workspace physical-line scan exposed
 `pillow-rs-py/src/image/operations.rs` at 1,025 lines after recent adapter
@@ -4991,7 +5072,7 @@ and preparation on the same `Color3DLutModeStrategy`. This maps the baseline
 executor to its maintained owner; full operation × mode × architecture output,
 fault, receipt, and performance evidence remains pending. The existing 1/1
 materialized smoke result is older focused evidence, not final gate evidence.
-No validation command ran for this declaration crosswalk.
+No validation ran.
 
 Grayscale declaration disposition (2026-11-08): the baseline
 `op_grayscale` executor is retired as a string-inferred source-mode path.
@@ -5736,7 +5817,7 @@ method codes cover Affine, Perspective, Quad, and per-record Mesh. No
 additional contract/fact pairing gap was found in this slice. This does not
 verify caller validation order, materialized guards, output/fault parity,
 architecture receipts, or latency; broader registry review remains open.
-No validation command ran.
+No validation ran.
 
 2026-11-24 Registry semantic declaration assessment source pass (`pillow-rs#3ptb`):
 reviewed composite, blend, merge, paste, Convert, Chops, secondary-image, Draw,
@@ -5746,7 +5827,7 @@ their declared contract; mismatched request facts remain internal errors and
 operation-owned invalid input retains its declared rejection. No additional
 assessment mismatch was found in this slice. Caller fault order, materialized
 guard implementations, outputs, architecture receipts, and latency remain
-unverified; registry review remains open. No validation command ran.
+unverified; registry review remains open. No validation ran.
 
 2026-11-24 materialized guard source pass (`pillow-rs#3ptb`): reviewed every
 guard and helper in `request/guards/core.rs`, including request-kind handling,
@@ -5755,7 +5836,7 @@ Moved Rotate's request and output-geometry guards into the dedicated
 `request/guards/rotation.rs` module after source-review markers brought
 `core.rs` to 991 lines; the files are now 804 and 190 lines. This pass does not
 close the resize, draw, or mutation guard reviews, nor caller/kernel comparison,
-parity, receipt, or latency verification. No validation command ran.
+parity, receipt, or latency verification. No validation ran.
 
 2026-11-24 CPU strategy selection/context source pass (`pillow-rs#3ptb`):
 reviewed the CPU routing boundary, captured capability table, architecture
@@ -6206,13 +6287,13 @@ guard helpers remain under review.
 
 - ImageOps physical-lane review (2026-11-03): Pillow 12.2 `Point.c` writes only mode-defined bytes for two- and three-band pixels, and `ImagingNew` creates a zero-initialized output. The maintained Invert, Posterize, Solarize, Autocontrast, Equalize, and Colorize prepared owners now record zero in omitted physical lanes after the selected Default/SIMD implementation, including Equalize's identity-LUT path. Expand composes retained source lanes in copied pixels and exact mode-specific Image.new fill lanes across Default and selected SIMD routes. Pixel kernels remain unchanged. Raw-byte follow-on Paste parity is pending. Source-only; no build, formatter, checkstyle, lint, test, parity, or benchmark ran. Sources: [Pillow 12.2 Point.c](https://github.com/python-pillow/Pillow/blob/12.2.0/src/libImaging/Point.c), [Pillow 12.2 Storage.c](https://github.com/python-pillow/Pillow/blob/12.2.0/src/libImaging/Storage.c).
 
-- Convert family orchestration split (2026-11-03): the family `ops.rs` now keeps the typed support contract, exhaustive source-mode classification, and prepared API re-exports. Prepared Convert execution, concrete mode dispatch, palette output handling, child-route selection, and generic pipeline preparation moved to `color/convert/helpers/prepared.rs`; all existing paths remain re-exported. This is a source-only structural change and does not change algorithms or outputs. The generic raster-only cross-mode P/PA prepared result remains explicitly pending because it cannot carry wrapper palette metadata. No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+- Convert family orchestration split (2026-11-03): the family `ops.rs` now keeps the typed support contract, exhaustive source-mode classification, and prepared API re-exports. Prepared Convert execution, concrete mode dispatch, palette output handling, child-route selection, and generic pipeline preparation moved to `color/convert/helpers/prepared.rs`; all existing paths remain re-exported. This is a source-only structural change and does not change algorithms or outputs. The generic raster-only cross-mode P/PA prepared result remains explicitly pending because it cannot carry wrapper palette metadata. No validation ran.
 
 - Resize family orchestration split (2026-11-03): the family `ops.rs` now holds the exact-mode support declaration and its architecture capability table, with prepared Resize execution, nested dispatch, and child preparation moved to `resize/helpers/prepared.rs`. The existing `ops::` API is re-exported unchanged; mode implementations and algorithms are untouched. This is source-only and unvalidated; Resize/ResizeBoxed mode-by-architecture parity and receipts remain pending.
 - PutPixel exact-mode input source (2026-11-03): the public scalar writer APIs now derive mode from the owning Image instead of accepting a second `Mode` value; internal helpers carry the wrapper-resolved identity through exact-mode expansion and strategy selection. The Python binding remains separate and resolves the Pillow wrapper's mode before host coercion. Updated the existing Rust caller to the mode-bearing-image API. Source-only; public fault order and mode × architecture parity remain pending. No formatter, lint, build, unit test, parity, or benchmark ran.
 - Direct GetPixel support declaration (2026-11-03): Pillow-shaped formatted reads, the fixed RGBA8 Rust/JavaScript accessor, and the already-loaded RGB binding shortcut now expose `GetPixel`/`GetPixelRgba` CPU support declarations and exact-mode result shapes. Moved the existing readers from `image/pixel_access/native_pixel.rs` to `analysis/helpers/pixel_access.rs`; public coordinate validation remains in the Image wrapper, and the RGB shortcut preserves `None` for non-RGB/deferred input. This central helper remains a Default-only raster-variant dispatch; mode-local strategy placement is unfinished. Source-only; receipts, fault order, exact outputs, and mode × architecture parity remain pending. No build, format, checkstyle, lint, tests, parity, or benchmark ran.
 - GetPixel exact-mode strategy placement (2026-11-03): all 25 formatted GetPixel results now have mode-owned Default implementations under `analysis/<mode>/default/get_pixel_impl.rs`; each mode `ops.rs` declares its exact result shape and validates the selected Default strategy before calling the native-carrier reader. The family classifier reuses those same mode declarations, and the exhaustive raster-tag dispatcher is orchestration only. Shared sample helpers remain typed to the native carrier; LAB offsets and I/F scalar decoding are separate. The Rust/JavaScript RGBA8 convenience route keeps per-mode CoreOnly support declarations and one shared, allocation-free `DynamicImage` projection. A single-pixel read declares no vector architecture strategy. Output/error/receipt contracts remain pending; this is source-only, with no build, formatter, checkstyle, lint, tests, parity, or benchmark.
-- GetPixel strategy source audit (2026-11-03): checked `Mode::ALL` against the formatted/RGBA family classifiers, each mode's support declarations, Default module exports and implementation file, and the exhaustive `DynamicImage` dispatch; coverage is 25/25. The loaded RGB fast path checks the exact mode before coordinates and then selects the RGB mode's declared Default implementation. Removed its redundant second mode check. This source audit does not verify runtime values, fault ordering, receipts, or mode-by-architecture parity. No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+- GetPixel strategy source audit (2026-11-03): checked `Mode::ALL` against the formatted/RGBA family classifiers, each mode's support declarations, Default module exports and implementation file, and the exhaustive `DynamicImage` dispatch; coverage is 25/25. The loaded RGB fast path checks the exact mode before coordinates and then selects the RGB mode's declared Default implementation. Removed its redundant second mode check. This source audit does not verify runtime values, fault ordering, receipts, or mode-by-architecture parity. No validation ran.
 - Analysis prepared-helper path correction (2026-11-03): four helpers now import support declarations through `analysis::ops` rather than the nonexistent `analysis::helpers::ops` sibling. This addresses a module-resolution error surfaced by the push-time WIP Clippy attempt; no follow-up compilation has run, and the full CPU source review remains open.
 - Draw module-boundary correction (2026-11-03): restricted mode-owned SIMD kernel exports to the SIMD subtree, removed unnecessary parent re-exports of the span writer/admission/layout helpers, and imported clipping and I;16 text routines from their owning Draw helper modules. This addresses module-visibility and unresolved-item diagnostics from the push-time WIP Clippy attempt without changing Draw algorithms. Not compiled; Draw review remains open.
 - Support and compile-diagnostic corrections (2026-11-03): classified unused Blend/Composite native-vector `InputContract` forms as invalid architecture-only declarations, completed exhaustive non-target request arms for pixel span guards, and made ChannelAccess decline Draw-only route guards whose required facts it does not own. Cached the Rotate output row's pixel count before mutable iteration; removed target-specific unused bindings and one unreachable palette-component fallback. These are source changes based on the failed WIP Clippy diagnostics; no recompilation ran and CPU source review is still open.
@@ -6799,7 +6880,7 @@ Reduce sequence and fault-contract source review (2026-11-05): the Python facade
 Image.new color input source-gap correction (2026-11-05): the preceding diagnosis was stale. The active `new_color_input_from_python` classifies the input by exact `Mode`, preserves extraction errors, converts tuple components in Pillow's order, clips byte channels after conversion, and leaves P palette construction at the host boundary. The active fill parser matches Pillow's `getink` scalar and tuple rules (long-long first component, C-int following components, then byte clipping). Remaining work is the recorded custom callback, P palette side-effect, allocation-before-fill fault-order, Pad composition, and output/fault parity review; no parser rewrite is pending. Source-only; no validation ran. Source: [`getink`/`_fill`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/_imaging.c#L3092-L3369).
 
 
-Image.new mode-aware input follow-up (2026-11-05): the Python facade performs Pillow's size checks, normalizes CSS color strings through ImageColor, and builds P RGB(A) palette entries through ImagePalette before core construction. The Rust binding performs ordered signed C-int size parsing and classifies fill scalars/tuples by exact `Mode`; byte channels clamp after their mode-specific integer conversions, and high-depth scalar payloads retain their native low bits. Custom numeric protocols, wide tuple error order, P palette side effects, reentrant size callbacks, exact output/fault results, allocation-before-fill fault order, and Pad composition remain open. These are source-order and parity work, not justification for returning to a generic fill parser. No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran. Sources: [Pillow 12.2 `Image.new`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/Image.py#L2909-L2968), [`getink`/`_fill`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/_imaging.c#L3092-L3369), and [ImageOps.pad](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L2208-L2285).
+Image.new mode-aware input follow-up (2026-11-05): the Python facade performs Pillow's size checks, normalizes CSS color strings through ImageColor, and builds P RGB(A) palette entries through ImagePalette before core construction. The Rust binding performs ordered signed C-int size parsing and classifies fill scalars/tuples by exact `Mode`; byte channels clamp after their mode-specific integer conversions, and high-depth scalar payloads retain their native low bits. Custom numeric protocols, wide tuple error order, P palette side effects, reentrant size callbacks, exact output/fault results, allocation-before-fill fault order, and Pad composition remain open. These are source-order and parity work, not justification for returning to a generic fill parser. No validation ran. Sources: [Pillow 12.2 `Image.new`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/Image.py#L2909-L2968), [`getink`/`_fill`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/_imaging.c#L3092-L3369), and [ImageOps.pad](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L2208-L2285).
 
 
 Convert matrix-to-LAB route (2026-11-05): `ConvertMatrix` now lists LAB as a
@@ -8116,7 +8197,7 @@ matches the corresponding cfg-gated execution arm, and every declared
 architecture has a mode-owned implementation folder. RGBa-to-L's nonempty
 vector route is an added strategy; the archived SIMD Convert adapter rejected
 that pair and its empty input selects same-mode Default. Exact output and
-fallback parity remain pending. No build or validation ran.
+fallback parity remain pending. No validation ran.
 
 Convert CMYK source/build-dispatch review (2026-11-07): the CMYK owner declares
 20 output identities and routes same-mode, RGB-derived colors, binary output,
@@ -8130,7 +8211,7 @@ matching target arms and the architecture folders exist. The shared vector
 helper preserves the archived CMYK channel formula and handles a scalar-sized
 tail; Default uses the same `cmyk_pixel_to_rgb` arithmetic. Output, faults,
 palette metadata, empty-input selection receipts, and CPU parity remain open.
-No build or validation ran.
+No validation ran.
 
 Convert Luma8 source/build-dispatch review (2026-11-07): the exact L source
 contract declares 18 output identities. Its prepared identity path preserves
@@ -8186,7 +8267,7 @@ every nonzero byte to 255 before widening to u16, including the archived
 zero-work vector receipt. All other nonidentity targets remain Default-only;
 P/PA use the palette-aware output boundary. Output/fault/palette metadata,
 empty-input receipts, architecture fallback receipts, and CPU parity remain
-open. No build or validation ran.
+open. No validation ran.
 
 Convert P source/build-dispatch review (2026-11-07): the exact palette-index
 contract declares 14 identities: One, L, LA, P, PA, RGB, RGBX, RGBA, CMYK,
@@ -8209,7 +8290,7 @@ La, and RGBa destinations are not in the Pillow P contract. Source references:
 [Image.convert LAB route](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/Image.py#L1118-L1134),
 and [Pillow P mode base](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageMode.py#L42-L57).
 Palette faults, output bytes, metadata, hidden lanes, empty-input selection
-receipts, and CPU parity remain open. No build or validation ran.
+receipts, and CPU parity remain open. No validation ran.
 
 Convert PA source/build-dispatch review (2026-11-07): the exact palette-index
 and per-pixel-alpha source contract declares 20 output identities: One, L, LA,
@@ -8228,7 +8309,7 @@ metadata, faults, empty-input receipts, and CPU parity remain open. Sources:
 [Pillow P/PA-to-One kernels](https://github.com/python-pillow/Pillow/blob/12.2.0/src/libImaging/Convert.c#L3723-L3748),
 [Pillow mode base table](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageMode.py#L407-L438),
 and [Image.convert base-mode fallback](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/Image.py#L1118-L1151).
-No build or validation ran.
+No validation ran.
 
 
 Convert RGBA source/build-dispatch review (2026-11-07): the exact straight-RGBA contract declares 20 targets: One, L, LA, P, PA, La, I;16 variants, RGB, RGBA, LAB, RGBa, RGBX, CMYK, YCbCr, HSV, I, and F. Same-mode RGBA returns from the prepared identity path before mode execution. The three unreachable SSE2, NEON, and Wasm RGBA-to-RGBA declarations, their vector copy arm, and the Default clone arm were removed; the architecture catalog now has 33 declared entries subject to their availability guards. Its target coverage is RGB under SSE2/SSSE3/NEON/Wasm; L under AVX2/SSSE3/SSE2/NEON/Wasm; nonempty RGBX and RGBa under SSE2/NEON/Wasm; and LA, CMYK, YCbCr, HSV, I, and F under SSE2/NEON/Wasm. One, P/PA palette output, four I;16 targets, and LAB remain Default-only. Prepared palette targets synthesize their output metadata, while direct RGBA-to-LAB reads RGB lanes. Target bytes, alpha/padding lanes, palette metadata, architecture receipts/fallbacks, empty-input behavior, faults, and CPU parity remain open. Source-only; no build or validation ran.
@@ -8394,7 +8475,7 @@ remain on Python's `_split` callback path. This supports safe `PyFont` casting
 and optional-string extraction after route selection. Pillow 12.2 ink
 resolution precedes `_split`, and the Python wrapper synchronizes after errors
 through `finally`. Exact output, fault order, and route receipts remain TODO
-for the frozen CPU parity gate. Source: [ImageDraw.text](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageDraw.py#L3150-L3326). No build or validation ran.
+for the frozen CPU parity gate. Source: [ImageDraw.text](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageDraw.py#L3150-L3326). No validation ran.
 
 
 ImageOps Colorize source correction (2026-11-07): the string-color callback now
@@ -8406,7 +8487,7 @@ wrapper objects; it no longer reads the wrapped DynamicImage mode first. Rust
 continues to own the ordered LUT strategy; the host adapter retains Python
 mode, color, sequence, and arithmetic protocols. Mode override, resolver/fault,
 output parity, and selection receipts remain TODO. Source: [ImageOps._color and
-colorize](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L1726-L1734), [colorize](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L1936-L2105). No build or validation ran.
+colorize](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L1726-L1734), [colorize](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L1936-L2105). No validation ran.
 
 
 ImageOps Equalize source correction (2026-11-07): the P→RGB conversion branch
@@ -8416,7 +8497,7 @@ matching Pillow's initial wrapper check. The binding no longer reads
 output for the P route. The final public `point` call handles the resulting
 image without a new DynamicImage-mode admission check, matching Pillow's
 wrapper flow after histogram callbacks. Output and wrapper-mutation parity
-remain TODO. Source: [ImageOps.equalize](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L2408-L2460). No build or validation ran.
+remain TODO. Source: [ImageOps.equalize](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L2408-L2460). No validation ran.
 
 
 ImageOps wrapper-mode follow-up (2026-11-07): the public Pillow `_lut`
@@ -8428,7 +8509,7 @@ the public wrapper mode and leave Equalize's final mode handling to public
 `point`. Their output, fault, mutation, and receipt parity remains open.
 Colorize's initial mode comparison is corrected. Autocontrast follows public
 mode checks after histogram/LUT callbacks; its updated parity receipts remain
-open. Source: [ImageOps._lut](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L1735-L1756), [ImageOps Invert/Posterize/Solarize](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L2683-L2757). No build or validation ran.
+open. Source: [ImageOps._lut](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L1735-L1756), [ImageOps Invert/Posterize/Solarize](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L2683-L2757). No validation ran.
 
 
 ImageOps Autocontrast public-mode correction (2026-11-07): the final callback now reads the public wrapper `mode` after histogram/LUT callbacks in Pillow `_lut` order. It applies the P NotImplementedError, L/RGB admission, RGB LUT repetition, and public point call from that property rather than pre-reading DynamicImage mode. The focused Autocontrast receipts predate this source correction and are stale for the current diff. Pillow 12.2 source: [ImageOps._lut and autocontrast](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L1735-L1756), [autocontrast](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageOps.py#L1761-L1934). No validation ran.
@@ -8649,7 +8730,7 @@ map to `pool_cpu/legacy/pool_simd`; every baseline file is present and
 byte-identical. The archive was not moved or edited. Five filesystem
 `.DS_Store` entries are outside the baseline source set. This closes only
 baseline content integrity; legacy-use census, baseline declarations, dead
-maintained routes, and size audits remain open. No build or validation ran.
+maintained routes, and size audits remain open. No validation ran.
 
 ImageOps Posterize callback-order correction (2026-11-07): the Rust-owned LUT
 orchestration now obtains the `range(256)` iterator before allocating the
@@ -8665,7 +8746,7 @@ Draw load-trigger source audit (2026-11-07): reviewed every explicit `load()` ca
 Rotate mode and caller source audit (2026-11-07): audited the current exhaustive mode declaration against all 25 per-mode `ops.rs` owners. Each owner has a Default leaf, accepts the injected `ExecutionContext`, selects from its own `SUPPORT` declaration, and returns the exact declared `DynamicImage` variant. Sixteen byte-carried identities declare AVX2, SSE2, NEON, and Wasm SIMD128 strategies with mode-specific channel, forced-nearest, and bilinear guards; all have corresponding kernel files. The four I;16 aliases and five internal high-depth identities are Default-only, so non-Default requests retain same-mode fallback. The operation support lookup and registry entry both point to this prepared family. The Python facade returns an identity copy and routes half-turn/eligible quarter-turn shortcuts through Transpose; ordinary calls prepare then load before attaching affine coefficients, while LA/RGBA non-nearest retains its earlier source-load boundary; subclass overrides preserve public transform/convert dispatch; Rust and JavaScript direct calls queue the typed Rotate operation. This closes the Rotate source and caller review only. The I;16 SIMD TODO remains: the archived raw-byte 16.16 path does not implement the current typed-u16 floating Geometry.c contract. Output/fault, hidden-lane, empty-image, operation × Mode × Architecture, and selection/fallback receipt parity remain pending. No build, formatter, checkstyle, lint, tests, parity, benchmark, or coverage ran.
 
 
-PutAlpha exact-image callback-order correction (2026-11-07): Pillow 12.2 `Image.putalpha` promotes the destination before reading `alpha.mode`, checking the mask mode, or invoking `alpha.load()`. The exact-image Python facade previously promoted only if mask loading failed, so a successful or failing mask callback could observe the pre-promotion mode. It now validates destination support, queues the mode-owned promotion, then reads the mask mode and loads it; the following PutAlphaData operation replaces the provisional alpha. Direct Rust PutAlphaData calls have no intervening Python callback and retain the single native success operation. Callback-observed mode, mutation, error, output, and the added staged-route latency remain unverified. No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran. Source: [Pillow 12.2 `Image.putalpha`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/Image.py#L1890-L1929).
+PutAlpha exact-image callback-order correction (2026-11-07): Pillow 12.2 `Image.putalpha` promotes the destination before reading `alpha.mode`, checking the mask mode, or invoking `alpha.load()`. The exact-image Python facade previously promoted only if mask loading failed, so a successful or failing mask callback could observe the pre-promotion mode. It now validates destination support, queues the mode-owned promotion, then reads the mask mode and loads it; the following PutAlphaData operation replaces the provisional alpha. Direct Rust PutAlphaData calls have no intervening Python callback and retain the single native success operation. Callback-observed mode, mutation, error, output, and the added staged-route latency remain unverified. No validation ran. Source: [Pillow 12.2 `Image.putalpha`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/Image.py#L1890-L1929).
 PutPixel reentrant palette source review (2026-11-07): Pillow's Python method
 resolves P/PA tuple colors through `palette.getcolor` before evaluating
 `self.im.putpixel(...)`; the core handle used for the final write is therefore
@@ -8875,7 +8956,7 @@ per-block sums, and half-up byte output. The active CPU row execution is serial;
 archived Rayon scheduling is not carried into CPU. This is source comparison
 only. Remaining per-mode wrappers, native I/F paths, architecture kernels,
 hidden-lane behavior, callback faults, and mode/architecture receipts are open.
-No build, formatting, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 
 Reduce F32 vector comparison (2026-11-08): the mode-owned eight-lane
@@ -9211,7 +9292,7 @@ slot choice to Rust. Subclasses and Python values with observable comparison
 or iteration behavior retain the compatibility fallback. The core PutPixel
 allocator and this selector now share next-slot and highest-unused helpers.
 Source review only; callback, reentrant mutation, metadata, fault-order,
-fallback, output, and latency parity remain open. No build or validation ran.
+fallback, output, and latency parity remain open. No validation ran.
 
 ImageRgba8 Reduce Default and architecture source comparison (2026-11-08):
 compared the exact-mode owner and shared byte reducers with the archived
@@ -9226,7 +9307,7 @@ the AVX2 guard bounds full-block sums to u32 and the row tail uses the shared
 scalar writer. Output identity remains ImageRgba8. This closes source formula
 comparison for this exact mode and its declared kernels only; wrapper mode
 overrides, other mode reducers, runtime selection/fallback, output parity, and
-latency remain open. No build or validation ran.
+latency remain open. No validation ran.
 
 ImageRgb8 Reduce 2x2 and 3x5 kernel source comparison (2026-11-08): compared
 the active AVX2 and portable-wide architecture wrappers with archived
@@ -9272,7 +9353,7 @@ separate ImageLaPremultiplied8 Default strategy uses `<2, false>`, matching
 the archived `La` mode exclusion and averaging stored premultiplied samples
 as-is. This closes source-formula comparison for LA and distinguishes its
 premultiplied sibling; selection/fallback receipts, output/fault parity, and
-latency remain open. No build or validation ran.
+latency remain open. No validation ran.
 
 Reduce premultiplied and indexed-mode source comparison (2026-11-08): `La` and
 `RGBa` have separate exact-mode owners with Default-only architecture
@@ -9411,8 +9492,7 @@ requests. One/P identity-only admission, exact output identity, and hidden-lane
 copy/zero behavior are included in that source map. This closes Reduce source
 comparison only; output/fault parity, target-only CoreOnly contracts,
 hidden-lane outcomes, architecture receipts, and performance remain pending.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-ran.
+No validation ran.
 
 Reduce One outcome decision (2026-11-08): matching Pillow's observable contract
 means preserving full-image `(1, 1)` identity and boxed `(1, 1)` crop behavior,
@@ -9433,7 +9513,7 @@ CPU sizing and rounding functions while keeping Pad centering in its mode-
 independent frame preparation. The public ImageOps and prepared CPU paths now
 share the same pure dimension calculations. Source review only; geometry
 outputs, error ordering, architecture receipts, and performance remain pending.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 PutAlphaData One-mask source closure (2026-11-08): `MaskStrategy` admits only
 `One` and `L` masks and keeps their identities distinct. Every Default alpha
@@ -9610,8 +9690,7 @@ mode/error parity and receipts remain pending. No validation ran.
   concrete `DynamicImage` becomes the next step's mode authority. This closes
   the central batch-executor source trace only; per-family route review,
   output/fault parity, and actual selection/fallback receipts remain pending.
-  No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-  ran.
+  No validation ran.
 
 - ImageOps wrapper-ownership source review (2026-11-08): reviewed every entry
   in `pillow-rs-py/python/pillow_rs/imageops.py`. Python delegates geometry,
@@ -9647,7 +9726,7 @@ mode/error parity and receipts remain pending. No validation ran.
   normalized inside the typed output loop without allocating a converted L
   raster. This closes the staged PutAlpha wrapper source trace only; callback,
   error-order, metadata, sample, and selection-receipt parity remain open.
-  Source: [Pillow 12.2 `Image.putalpha`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/Image.py#L1880-L1929). No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+  Source: [Pillow 12.2 `Image.putalpha`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/Image.py#L1880-L1929). No validation ran.
 
 - Put/Get and Reduce One source follow-up (2026-11-08): the focused Put/Get
   TODO scan found parity/receipt work, Rust-only extension behavior, and later
@@ -9787,8 +9866,7 @@ mode/error parity and receipts remain pending. No validation ran.
   `pillow-rs/src/image/pipeline_ops.rs` at 995 lines. `pool_cpu/ops/` contains
   4,793 Rust files and 168,911 lines. This checks physical file size only;
   Clippy-counted function bodies and dead-code ownership remain unaudited.
-  No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-  ran.
+  No validation ran.
 
 - Typed Pillow-scope source correction (2026-11-08): source search found
   maintained support/error paths deriving `SupportScope`, conversion-target
@@ -9841,8 +9919,7 @@ mode/error parity and receipts remain pending. No validation ran.
   leaf rejects a mismatched DynamicImage variant. The all-mode Filter3x3
   source crosswalk is now recorded. Exact-mode blur/rank routes and private
   ImagingCore compatibility remain open; caller/context wiring is reviewed.
-  No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-  ran.
+  No validation ran.
 
 - Luma8 Filter5x5 archive crosswalk (2026-11-08): the typed Default leaf keeps
   the baseline's normalized f32 taps, `offset + 0.5`, copied two-pixel border,
@@ -10106,7 +10183,7 @@ Baseline declaration audit update (2026-11-08): the archived CPU `ops/mod.rs` ha
   benchmark, or coverage ran.
 
 
-- Native-byte rank source crosswalk (2026-11-08): the serial Default routes preserve the archived native-sample behavior: bounded uniform identity, separable extrema, the 3x3 order-statistic paths, small-window selection, and byte histograms for larger windows. Exact-mode Default leaves pass their own carrier and channel count without changing Mode. L uses its dedicated exact-mode 3x3 and sliding-window helpers. The declared byte-vector routes use the shared `u8x16` order-statistic kernel with clamped edge gathers, per-channel selection, and writes limited to active tail lanes; their prepared mode strategies preserve the exact output variant and same-mode Default fallback. Pillow scalar-mode support remains separate from CoreOnly native multichannel extensions and explicit rejections. The preserved `pool_simd` adapter has no rank kernel, so this vector rank path is a current architecture strategy rather than a relocation of an archived SIMD implementation. This source comparison found no output-formula or mode-conversion discrepancy; the vector strategy's exact bytes, faults, selection/fallback receipts, and performance still require the frozen CPU parity and benchmark gates. The nonempty-input clamp equivalence and the safe-empty divergence for windows of size 3 or larger remain documented above. No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+- Native-byte rank source crosswalk (2026-11-08): the serial Default routes preserve the archived native-sample behavior: bounded uniform identity, separable extrema, the 3x3 order-statistic paths, small-window selection, and byte histograms for larger windows. Exact-mode Default leaves pass their own carrier and channel count without changing Mode. L uses its dedicated exact-mode 3x3 and sliding-window helpers. The declared byte-vector routes use the shared `u8x16` order-statistic kernel with clamped edge gathers, per-channel selection, and writes limited to active tail lanes; their prepared mode strategies preserve the exact output variant and same-mode Default fallback. Pillow scalar-mode support remains separate from CoreOnly native multichannel extensions and explicit rejections. The preserved `pool_simd` adapter has no rank kernel, so this vector rank path is a current architecture strategy rather than a relocation of an archived SIMD implementation. This source comparison found no output-formula or mode-conversion discrepancy; the vector strategy's exact bytes, faults, selection/fallback receipts, and performance still require the frozen CPU parity and benchmark gates. The nonempty-input clamp equivalence and the safe-empty divergence for windows of size 3 or larger remain documented above. No validation ran.
 
 - CPU mode-string dispatch census (2026-11-08): scanned maintained
   `pool_cpu`, registry, image, and operation Rust sources for string-valued
@@ -10199,8 +10276,7 @@ benchmark, or coverage ran.
   compare Duplicate and Sharpness factor-one full-call latency by supported
   mode against the frozen baseline, and only add an exact-mode architecture
   copy leaf if it improves the public call without changing output or faults.
-  No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-  ran.
+  No validation ran.
 
 CPU boundary and file-size source scan (2026-11-08): the maintained CPU and
 registry sources have no imports from `pool_cpu::legacy`, no Rayon scheduling,
@@ -11451,7 +11527,7 @@ only. Band counts, Pillow physical pixel sizes, compact byte-carrier widths,
 hidden-lane counts/offsets, uppercase-A band indices, and alpha classification
 are separate exact-Mode mappings. Added source-reviewed VERIFY markers to the
 reviewed Mode helpers and `DynamicImage::mode()`; all parity and benchmark
-evidence remains pending. No validation command ran.
+evidence remains pending. No validation ran.
 
 2026-11-12 Point output-mode implementation: Pillow 13.0 documents LUT output
 mode transitions `L/P -> 1` and `I -> L`; its Python wrapper forwards the
@@ -11788,7 +11864,7 @@ markers to these shared functions. Binary Chops raw-byte follow-on Paste
 parity across declared architectures and producer sidecars remains an
 actionable TODO in `ops/chops/helpers/binary.rs`; the per-mode Chops owners,
 support/error order, architecture selection, and full family source review
-remain open. No validation command ran.
+remain open. No validation ran.
 
 Chops dispatch source follow-up (2026-11-13): reviewed the exhaustive 25-mode
 output dispatch and the separately limited in-place dispatch for vector
@@ -11887,7 +11963,7 @@ fused typed entrypoints match their declared mode contracts. Every reviewed
 function now has `source=reviewed@2026-11-13` with parity and benchmark pending.
 This is source evidence only; shared helper outputs and hidden lanes,
 lazy-secondary error ordering, architecture receipts, full parity, and CPU
-latency remain unverified. No validation command ran.
+latency remain unverified. No validation ran.
 
 
 2026-11-13 Chops hidden-lane source review: traced the shared `HiddenPixelLanes`
@@ -11902,7 +11978,7 @@ the output extent before attachment. Added source VERIFY markers to the
 reviewed shared helper and storage functions. This is source review only: raw
 byte follow-on Paste parity across producers and declared architectures remains
 open, as do direct/in-place output receipts, lazy fault order, and benchmarks.
-No validation command ran.
+No validation ran.
 
 
 2026-11-13 Chops source closure: after the mode-owner Default entrypoint and
@@ -11913,7 +11989,7 @@ preparation. Chops source review is complete. Its remaining TODOs are runtime
 contracts: fault-order parity, direct/in-place/fused outputs, selection and
 fallback receipts for declared architectures, raw-byte follow-on Paste parity,
 and latency. This does not close CPU Stage 5; other operation/helper source
-review and the full manual size review remain. No validation command ran.
+review and the full manual size review remain. No validation ran.
 
 
 2026-11-13 maintained CPU scheduling source audit: searched active
@@ -11935,7 +12011,7 @@ Moved `MergeLayout` to `composite/helpers/merge.rs`, `CompositeLayout` to
 `composite/helpers/strategy.rs`; `ops.rs` re-exports the mode layout types to
 keep mode leaf call sites stable. The entrypoint is 960 physical lines. Runtime
 output, mode identity, fault order, hidden-lane results, architecture/fallback
-receipts, parity, and latency remain pending. No validation command ran.
+receipts, parity, and latency remain pending. No validation ran.
 
 
 2026-11-13 batch executor source review: source review and VERIFY markers now
@@ -11957,7 +12033,7 @@ reads, and the loaded RGB fast path. All 19 functions in
 `analysis/helpers/pixel_access.rs` now have source VERIFY markers. The review
 covered native scalar and component shapes, LAB offset decoding, high-depth
 samples, checked scalar carrier reads, and output-byte accounting. Parity,
-selection receipts, and latency remain pending. No validation command ran.
+selection receipts, and latency remain pending. No validation ran.
 
 
 2026-11-13 Histogram helper source review: the 25-mode support table and
@@ -11969,7 +12045,7 @@ The Histogram mask contract now lists its 23 accepted source modes and
 declares I/F mask rejection as `image has wrong mode`; validation preserves
 size, mask identity, and operation-mode error precedence. This is source-only.
 High-depth, I;16, I32, and F32 parity and benchmark evidence remain pending.
-No validation command ran.
+No validation ran.
 
 
 2026-11-13 Hidden-lane storage source review: reviewed the compact hidden-byte
@@ -11979,7 +12055,7 @@ mutation, and fallback consumers. DynamicImage now rejects sidecars whose
 lane count disagrees with Mode before the mode-free buffer validates the pixel
 extent. Canonical fallback and per-pixel lazy materialization in the shared
 byte helper are source-reviewed. Raw-byte output, mutation, and follow-on
-Paste parity remain pending. No validation command ran.
+Paste parity remain pending. No validation ran.
 
 
 2026-11-13 ImageBuffer checked-access source review: `from_raw` permits trailing
@@ -11989,7 +12065,7 @@ while mutating that trailing storage. Read and mutable checked lookups now
 reject either coordinate outside the declared image dimensions before offset
 calculation. Reviewed the buffer's hidden-lane constructors, mutable escapes,
 clone paths, and pixel/row iteration bounds and marked those functions
-source-reviewed. Parity and benchmark remain pending. No validation command ran.
+source-reviewed. Parity and benchmark remain pending. No validation ran.
 
 
 2026-11-13 GetData execution source review: traced support queries, typed
@@ -11998,7 +12074,7 @@ allocated/caller-owned band writes, palette-index views, and native I;16/I/F
 sample access. All 14 functions in `analysis/helpers/get_data_execution.rs`
 now have source VERIFY markers. Output, error-order, exact architecture
 receipt, and latency evidence remain pending. GPU terminal eligibility remains
-a later-GPU TODO. No validation command ran.
+a later-GPU TODO. No validation ran.
 
 
 2026-11-13 DynamicImage mutation source review: exact mode groups route generic
@@ -12009,7 +12085,7 @@ sidecar lanes to the cropped extent. Overlapping `copy_within` computes the
 hidden-lane map from the original payload before logical writes and validates
 its lane count and extent. DynamicImage clone methods retain sidecars through
 ImageBuffer Clone. Added source VERIFY markers to these paths. Parity and
-benchmark remain pending. No validation command ran.
+benchmark remain pending. No validation ran.
 
 
 2026-11-13 GetBBox execution source review: verified context-based exact-mode
@@ -12017,7 +12093,7 @@ selection before scanning, retained prepared mode/architecture data, empty
 image return, and exhaustive DynamicImage dispatch. All three functions in
 `analysis/helpers/bbox_execution.rs` now have source VERIFY markers. Alpha-only
 output, selection/fallback receipts, parity, and latency remain pending.
-No validation command ran.
+No validation ran.
 
 
 2026-11-13 byte GetExtrema execution source review: validated exact-mode
@@ -12025,7 +12101,7 @@ selection and Default-only execution, exhaustive DynamicImage dispatch, the
 generated per-mode operation/mode guard, and its Pillow/CoreOnly support
 declaration. Added source VERIFY markers to all six direct/generated function
 paths. Mode output/error parity, architecture receipts, and latency remain
-pending. No validation command ran.
+pending. No validation ran.
 
 
 
@@ -12035,14 +12111,14 @@ rejected support categories, context-selected Default execution, empty-result
 shapes, and exact-mode dispatch including the I;16L/B/N error. All four
 functions in `analysis/helpers/extrema_execution.rs` now have source VERIFY
 markers. Mode results, fault order, receipts, parity, and latency remain
-pending. No validation command ran.
+pending. No validation ran.
 
 2026-11-13 GetColors and Stat execution source review: traced GetColors'
 Default-only selection and exact-mode dispatch, plus Stat's Pillow/CoreOnly
 support construction, I/F scalar route, same-context Histogram composition,
 and masked formatted-result execution. All five GetColors and ten Stat
 direct/generated functions now have source VERIFY markers. Result/fault order,
-child receipts, parity, and latency remain pending. No validation command ran.
+child receipts, parity, and latency remain pending. No validation ran.
 
 
 2026-11-13 GetColors native counter source review: reviewed byte histogram
@@ -12051,7 +12127,7 @@ shortcut, I/F scalar identity and repeated runs, native u16/f32 keys, and
 result formatting. Added source VERIFY markers to all 15 functions in
 `analysis/helpers/getcolors.rs`, 13 in `image/color_count/pillow_table.rs`, and
 eight in `image/color_count/specialized.rs`. Per-mode outputs/faults and
-latency remain pending. No validation command ran.
+latency remain pending. No validation ran.
 
 2026-11-13 GetColors mode-owner source review: reviewed all 21 active exact-mode
 Default leaves. One, L, and P use the native luma counter; RGB uses its native RGB
@@ -12090,7 +12166,7 @@ LumaA16/RGB16/RGBA16 use native u16 scans, RGB32F uses the native RGB plus
 opaque-alpha result, and RGBA32F uses native f32 scans, all with
 `NO_PILLOW_SUPPORT`. Added source VERIFY markers to all 27 leaf functions.
 Every output, mask/fault, hidden-lane, mode and selection receipt, parity, and
-latency remains pending. No validation command ran.
+latency remains pending. No validation ran.
 
 2026-11-13 GetData mode-owner source review: reviewed all 61 functions in the
 25 exact-mode Default leaves against the prepared executor and native helper
@@ -12112,7 +12188,7 @@ selection they received. These modes have no GetData architecture-specific
 leaf; SIMD terminal eligibility remains the existing deferred ExtractBand
 route, and GPU terminal eligibility remains a later-GPU TODO. Added or
 confirmed source VERIFY markers. Output, band/error order, selection/fallback
-receipts, parity, and latency remain pending. No validation command ran.
+receipts, parity, and latency remain pending. No validation ran.
 
 2026-11-13 GetPixel mode-owner source review: reviewed all 26 functions in the
 25 exact-mode Default leaves. Single-band `1`/L/P modes return native scalar
@@ -12225,7 +12301,7 @@ overridable `self.copy()` path before palette/mode checks; `copy()` calls
 `load()`, which commits a dirty palette. Reentrant custom
 size/box/gap callbacks and overridden mode-property behavior remain under the
 Python facade's TODO; I/O/decode, bounds, and prepared-execution fault order
-still need parity review. No validation command ran.
+still need parity review. No validation ran.
 
 2026-11-13 Color3DLut strategy source review: read the scalar LUT helpers,
 the eight-lane vector kernel, all six exact-mode owners and their Default and
@@ -12249,8 +12325,7 @@ passed its nonempty-box check and could report a spurious one-pixel result.
 `Bounds::finish` now returns `None` for zero width; the existing GetBBox TODO
 now calls out zero-axis inputs. Added source VERIFY markers to all 22 helper
 functions. Zero-width/height output and Default receipt parity remain pending.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-command ran.
+No validation ran.
 
 2026-11-13 byte GetExtrema mode-owner source review: traced all 25 exact-mode
 Default leaves and the native byte/u16/f32 reducers, including logical sample
@@ -12285,7 +12360,7 @@ x/y factors a second time before requesting the plan. The no-reduction result
 still returns the original image and bounds; planned reductions still use the
 same exact-mode Reduce strategies. This source-only cleanup removes duplicate
 geometry work. Parity and latency evidence remain pending, and the shared
-parity/fault-contract standard remains deferred. No validation command ran.
+parity/fault-contract standard remains deferred. No validation ran.
 
 2026-11-13 Draw public-call source-crosswalk review: the static operation graph
 records the ten registry keys (`DrawLine`, `DrawRectangle`, `DrawRoundedRect`,
@@ -12332,8 +12407,7 @@ therefore have different state timing and should not be collapsed without
 public behavior evidence. This review resolves the static graph's remaining
 active source candidates as routed code, not dead-code findings. Existing
 operation-specific TODOs and the frozen parity/receipt gates remain in force.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-command ran.
+No validation ran.
 
 2026-11-13 CPU dispatch-boundary source scan: searched maintained
 `pool_cpu` sources, excluding the inert archive, for Pillow-string parsing or
@@ -12343,7 +12417,7 @@ typed owners are diagnostic labels for shape errors or fixed macro labels, not
 selectors. A second executable-line scan found no CPU strategy construction of
 host architecture/context and no Rayon scheduler API calls. This confirms the
 source boundary only; compiler reachability, all feature/architecture builds,
-and runtime receipts remain for the later gates. No validation command ran.
+and runtime receipts remain for the later gates. No validation ran.
 
 2026-11-13 Rust physical-size source inventory: using the repository's stated
 workspace roots and physical-line counting rule, 29 first-party Rust files are
@@ -12381,7 +12455,7 @@ contraction can change the observed result, so source inspection cannot settle
 x86_64 or Wasm parity. Keep the narrow kernel TODO for those oracle runs after
 Stage 5; do not change arithmetic based on an assumed compiler lowering.
 [Pillow 13.0 Resample.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Resample.c#L3248-L3436).
-No validation command ran.
+No validation ran.
 
 2026-11-13 ImageOps public-boundary source review: traced the Python
 `crop`, `scale`, `contain`, `cover`, `fit`, and `pad` wrappers through the
@@ -12586,7 +12660,7 @@ standard remain deferred until after CPU source closure, as requested. No
 build, formatter, checkstyle, lint, test, parity, benchmark, or coverage command
 ran.
 
-2026-11-15 Resize support exposure: the top-level Resize descriptor links its Reduce and ResizeBoxed child support and now declares the request-conditional Reduce child selected by an actual reducing-gap pre-reduction plan. I;16-family child scope comes from the linked Reduce strategy and remains `CoreOnly`; the runtime descriptor query validates that it selects the declared Reduce child before reduction. The 40 I;16 filtered calls with `reducing_gap` fail in Pillow 13.0 with `ValueError("image has wrong mode")`, while Rust succeeds through its native-u16 Reduce extension. They are Rust-only target outputs, not Pillow parity mismatches. Added a Resize target-output requirement and per-case frozen expectations; case IDs and input bytes remain unchanged. Fixture regeneration and focused target-only execution remain pending. No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage command ran.
+2026-11-15 Resize support exposure: the top-level Resize descriptor links its Reduce and ResizeBoxed child support and now declares the request-conditional Reduce child selected by an actual reducing-gap pre-reduction plan. I;16-family child scope comes from the linked Reduce strategy and remains `CoreOnly`; the runtime descriptor query validates that it selects the declared Reduce child before reduction. The 40 I;16 filtered calls with `reducing_gap` fail in Pillow 13.0 with `ValueError("image has wrong mode")`, while Rust succeeds through its native-u16 Reduce extension. They are Rust-only target outputs, not Pillow parity mismatches. Added a Resize target-output requirement and per-case frozen expectations; case IDs and input bytes remain unchanged. Fixture regeneration and focused target-only execution remain pending. No validation ran.
 
 2026-11-13 reducing-gap factor review: Pillow 13.0 preserves signed results
 from `int(extent / output / gap)` until its reducer parses the C-int factors;
@@ -12679,7 +12753,7 @@ prefix; this is GPU composition code, not architecture selection inside a CPU
 operation, and remains for the later GPU source review. This confirms the
 maintained routing shape by source inspection only; compiler reachability,
 target gating, operation-level strategy receipts, and runtime behavior remain
-unverified. No validation command ran. Shared parity/fault-contract
+unverified. No validation ran. Shared parity/fault-contract
 standardization remains deferred.
 
 2026-11-13 Resize callback-order source review: compared the maintained
@@ -12690,7 +12764,7 @@ and resizes the reducer result. The adapter follows that order, including its
 Python protocol path for custom numeric/box values and wrapper overrides; the
 ordinary pixel and geometry path remains in Rust. This review confirms source
 ordering only. The callback, malformed-input, lazy-source, and error-order
-cases remain pending in CPU parity. No validation command ran. Source:
+cases remain pending in CPU parity. No validation ran. Source:
 [Pillow 13.0 `Image.py` resize and safe-box methods](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2116-L2237).
 
 2026-11-13 Resize safe-box fault-order correction: the built-in Rust
@@ -12722,7 +12796,7 @@ non-callable instance or class override instead of bypassing it through
 `Image.reduce`. The returned image remains the carrier for final Rust resize
 and `_new` construction. Removed the plan's obsolete TODO claiming the
 override was bypassed; callback mutation, unusual reducer results, output, and
-fault-order parity remain pending. No validation command ran. Shared
+fault-order parity remain pending. No validation ran. Shared
 parity/fault-contract standardization remains deferred.
 
 2026-11-13 full-corpus input-storage snapshot: the ignored local artifact
@@ -13003,8 +13077,7 @@ TODO (`pillow-rs#3ptb`): verify zero-axis pixels/mode/palette/metadata and
 method non-coercion; centering, bleed (including huge integers), size and
 overridden-property fault order; all exact-mode CPU architecture and fallback
 receipts; and full-call latency. Source: [Pillow 13.0 ImageOps.fit](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L2717-L2863).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-command ran.
+No validation ran.
 
 2026-11-20 ImageOps Contain/Cover caller crosswalk: Pillow 13.0 reads
 `image.height` first and returns `Image.new(image.mode, (size[0], 0))` for an
@@ -13026,8 +13099,7 @@ public-call latency. Oversized computed Cover axes now fall back to host
 integer arithmetic before the public `Image.resize` boundary; direct Rust
 geometry returns `OverflowError` instead of saturating. Verify exact error
 mapping and order. Sources: [Pillow 13.0 ImageOps.contain](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L2271-L2331) and [ImageOps.cover](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L2333-L2389).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-command ran.
+No validation ran.
 
 2026-11-21 Draw no-ink shape mode correction: direct Rust `Draw::shape` asks
 for a default ink before it queues a polygon. Its CoreOnly high-depth modes
@@ -13139,7 +13211,7 @@ mode owners keep their output `DynamicImage` identity; binary allocation clips
 width and height to the same minima as the archive. Refreshed source-review
 markers for the shared arithmetic and L Default route. Other mode/architecture
 leaves, physical-lane outputs, exact faults, and performance receipts remain
-open. No validation command ran.
+open. No validation ran.
 
 2026-11-21 Chops owned Add/Sub source review: the secondary image's dimensions
 and byte length enter the prepared request facts, and the vector guard rejects
@@ -13210,8 +13282,7 @@ the vector helper consumes only its four-byte sample carrier. Portable
 Default width 16 and AArch64 baseline width 4 remain separate and unchanged.
 TODO (`pillow-rs#3ptb`): run the frozen F32 Resize mode/architecture matrix,
 verify selection and fallback receipts, and benchmark each supported lane.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-command ran.
+No validation ran.
 
 2026-11-21 F32 Resize vector migration source closure: compared the maintained
 ordinary and boxed vector helpers with the inert SIMD archive. Nearest index
@@ -13267,8 +13338,7 @@ facade has no corresponding warning route. TODO (`pillow-rs#3ptb`): preserve
 the warning through Python's warning filters and honor the configured
 threshold. Output and error-order receipts remain pending. Source:
 [Pillow 13.0 Image.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L3278-L3297).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-command ran.
+No validation ran.
 
 2026-11-21 central CPU routing source crosscheck: re-read automatic/explicit
 backend routing, context creation and captured capabilities, architecture
@@ -13281,8 +13351,7 @@ through each prepared operation; eager execution rejects non-CPU contexts and
 passes the same context to its selection closure. This is central-path source
 review only. Remaining direct/eager callers, output/error behavior, selection
 and fallback receipts, and latency are still pending under `pillow-rs#3ptb`.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-command ran.
+No validation ran.
 
 2026-11-21 direct caller context crosswalk, pass 1: PointScalar, PointFloat,
 and PointModeOutput pass the image's routed context to the exact-mode
@@ -13338,7 +13407,7 @@ strategy through mutation/execution. Source TODO remains for failure receipts:
 unprepared failures may be labeled `cpu` without a selected strategy, and
 PutPixel+Thumbnail preparation errors precede per-operation telemetry. Output,
 fault, fallback, and telemetry contracts are still pending frozen CPU parity.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-21 direct caller context crosswalk, pass 3: GetExtrema, GetBBox, and
 Histogram feed their requested backend/architecture context to the exact-mode
@@ -13418,7 +13487,7 @@ eager degenerate-base Convert children and Blend without one shared injected
 Backend/Architecture context. Added actionable TODOs at both core entry points.
 Keep Python ImageEnhance.Color's eager construction and later public Blend as
 separate call boundaries, preserving subclass dispatch and wrapper metadata.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-21 Crop extent-order implementation: the Python boundary now computes
 `abs(right-left)` and `abs(lower-upper)` as built-in integers and applies the
@@ -13545,8 +13614,8 @@ retain an injected `ExecutionContext` in `PipelineOps`; evaluation, uncached
 verification, prefix/suffix execution, and the specialized PutPixel projection
 route pass it through preparation. Context assignment reaches nested source
 pipelines and operation image operands, and resets caches whose pixels could
-have been produced by another architecture. Explicit `use_backend` selection
-rebuilds the graph and drops a previous injected context. The Convert API now
+have been produced by another architecture. Since 2026-12-02, `use_backend`
+rebuilds preserve the injected context for CPU fallbacks. The Convert API now
 passes the injected context through eager matrix/palette/scalar/binary/I;16
 strategies and deferred children; GetChannel supports the same injection for
 its tiny-RGB and queued paths. `color_transparency`, conversion-based
@@ -13558,7 +13627,7 @@ CPU architecture through composed child work, while GPU execution prepares its
 own GPU context. CPU parity, fault order, route receipts, and latency evidence
 remain pending. Nested ImageOps callback composition and AlphaComposite's
 cross-callback context was subsequently implemented; see the latest context
-follow-up below. No validation command ran.
+follow-up below. No validation ran.
 
 2026-11-21 composed ImageOps and AlphaComposite context follow-up: Python now
 holds a lazy `ContextVar` scope for callback-composed operations. Invert,
@@ -13725,7 +13794,7 @@ visited when the all-columns-covered shortcut skips a tail. This closes
 GetProjection support/guard/dispatch source review only; all-mode output,
 fault, selected/fallback receipts, terminal fusion receipts, and latency remain
 TODO under `pillow-rs#3ptb`. The broader cross-family architecture/caller audit
-remains open. No validation command ran.
+remains open. No validation ran.
 
 2026-11-21 Transform PA palette metadata source reconciliation: prepared
 public Transform copies any attached PA palette and palette-alpha values to
@@ -13748,7 +13817,7 @@ result, then core `Image::push_op` retains it through exact L/P preparation.
 Direct unbound Rust calls keep ordinary context inference. Empty-vector receipt
 behavior is source-traced only. Exact output,
 palette, fault-order, selected/fallback receipt parity, and target builds remain
-pending under `pillow-rs#3ptb`. No validation command ran.
+pending under `pillow-rs#3ptb`. No validation ran.
 
 2026-11-21 RGBA8 Transpose x86_64 baseline support/dispatch source review:
 the exact `ImageRgba8` entry is target-gated to x86_64, requires no optional
@@ -13765,7 +13834,7 @@ checks agree; typed RGBA input and checked preparation provide the storage
 precondition. Unsupported methods or shapes remain on portable Default.
 This closes source review only. Output parity, selected/fallback receipts,
 target builds, and public-call latency remain pending under
-`pillow-rs#3ptb`. No validation command ran.
+`pillow-rs#3ptb`. No validation ran.
 
 2026-11-21 Draw LAB Bitmap RGBa-mask source correction: Pillow 13.0 routes
 `ImageDraw.bitmap` through `ImagingDrawBitmap` to `ImagingFill2`; the RGBa mask
@@ -15116,7 +15185,7 @@ independently into `ImagePaletteAlpha8`, matching the native two-band Reduce
 path. This closes only these source comparisons and their declaration-to-leaf
 mapping. Remaining modes, callback/fault
 order, selection/fallback receipts, output parity, and latency remain open.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 Sources: [Pillow 12.2 `Image.reduce`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/Image.py#L2238-L2269)
 and [`Reduce.c`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/libImaging/Reduce.c#L48-L84).
@@ -15637,8 +15706,7 @@ found no additional formula or indexing discrepancy. It does not verify pixel
 outputs or architecture receipts. TODO(`pillow-rs#3ptb`): run the declared
 mask × destination output and fallback matrix, including clipping, compact
 physical lanes, full/partial/empty vector rows, and RGBa alpha edge values.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-command ran. Sources: [Pillow 13.0 `ImagingPaste`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Paste.c#L1997-L2127),
+No validation ran. Sources: [Pillow 13.0 `ImagingPaste`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Paste.c#L1997-L2127),
 [`PREBLEND` and `BLEND`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/ImagingUtils.h#L292-L302).
 
 2026-11-20 lazy mode-identity source re-review: `Bytes` carries the Pillow-owned
@@ -15880,8 +15948,7 @@ lower-level Rust Chops APIs retain their separate lazy contracts. Sources:
 [Pillow 13.0 ImageChops](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageChops.py#L766-L1088),
 [Pillow 13.0 Image.blend and Image.composite](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L3439-L3473),
 [Pillow 13.0 Image.copy](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1248-L1258).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-command ran.
+No validation ran.
 
 2026-11-21 F32 Resize architecture decision confirmation: preserve the
 target-specific Default outputs as distinct selected strategies. Portable
@@ -16434,8 +16501,7 @@ metadata, lazy decode fault order, empty/full/out-of-bounds cases, huge and
 non-finite float boxes, all declared/fallback receipts, and latency against the
 frozen Pillow 13.0 matrix. Source: [Pillow 13.0 Image.crop and Image._crop](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1259-L1301).
 Source: [Pillow 13.0 Image.crop and Image._crop](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1259-L1301).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-command ran.
+No validation ran.
 
 2026-11-21 Crop extent source confirmation: Pillow 13.0's
 `_decompression_bomb_check` computes `max(1, width) * max(1, height)` for
@@ -16463,8 +16529,7 @@ review and all routing/selection/fallback receipts remain pending. Refreshed
 source-review tags on the reviewed router, selector, executor, and context
 helpers. No build, formatter, checkstyle, lint, test, parity, benchmark, or
 coverage command ran.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-command ran.
+No validation ran.
 
 2026-11-20 ImageOps CropBorder caller crosswalk: Pillow's `_border` accepts
 scalars or tuples of length 2/4 and raises the exact ValueError for other tuple
@@ -16482,8 +16547,7 @@ TODO (`pillow-rs#3ptb`): verify malformed border errors and callback order,
 custom overrides, all exact-mode pixels/metadata, empty and invalid dimensions,
 selected/fallback receipts, and public latency. Source: [Pillow 13.0
 ImageOps._border and crop](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L34-L45) and [ImageOps.crop](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L398-L412).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-command ran.
+No validation ran.
 
 2026-11-21 Transform alpha-route source correction: the Python facade
 recursively converts every non-nearest LA/RGBA call to La/RGBa before built-in
@@ -16706,7 +16770,7 @@ remaining signed 26.6 overflow boundary (`length_from_basic_layout_with_flags`
 uses saturating i32 accumulation). References: [Pillow 13.0 `ImageFont.py`
 getlength](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageFont.py#L302-L370)
 and [`_imagingft.c` getlength](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imagingft.c#L465-L510).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-21 ImageText font-mode precedence source correction: Pillow checks
 destination modes `1`, `P`, `I`, and `F` before checking `embedded_color` in
@@ -16920,7 +16984,7 @@ context. The source comment at `Image::color_degenerate` records this reason.
 `Image::enhance_color` still has a separate context TODO for fallback Blend
 composition and its lazy/eager boundary; it is not cleared by this audit.
 Source-only review; output, error-order, and selection receipts remain pending.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-21 enhancer temporary-image context audit: the remaining
 `color_transparency` and `contrast_degenerate` context TODOs are implementation
@@ -17045,8 +17109,8 @@ injected `ExecutionContext`; pipeline materialization, prefix/suffix execution,
 uncached verification, and the PutPixel projection terminal pass it to
 preparation. Injection recursively covers source pipelines and image operands
 inside nested operations, and invalidates materialized/prefix/palette caches.
-`Image::use_backend` continues to replace that context when a caller explicitly
-selects a backend. Convert exposes an internal context-bearing route for eager
+Since 2026-12-02, `Image::use_backend` preserves the injected context across
+backend pins. Convert exposes an internal context-bearing route for eager
 matrix, palette, scalar-to-RGBX, binary, and I;16 execution as well as queued
 children. GetChannel carries the context through direct tiny-RGB execution and
 queued extraction. Contrast and Color fallback construction and Blend now use
@@ -17079,7 +17143,7 @@ retain the `filter(rust_image)` callback signature and receive a cloned
 `PyImage` handle already bound to the captured route. Duck-typed callbacks get
 the same routed handle. Output/fault parity, fallback receipts, and latency
 remain pending. The route-bound clone's callback-visible identity and direct
-input-mutation semantics are an explicit TODO. No validation command ran.
+input-mutation semantics are an explicit TODO. No validation ran.
 
 2026-11-21 ImageEnhance route follow-up: Brightness and Sharpness return lazy
 Rust pipeline images, and the Python result wrapper binds those images to the
@@ -17118,7 +17182,7 @@ keeps one lazy execution-context scope around the generic callback flow; its
 public Convert, Histogram, and Point calls therefore reuse the captured route
 without bypassing user overrides. The remaining TODO is to verify callback
 order and selected/fallback receipts in CPU parity, not to add a second route
-path. No validation command ran.
+path. No validation ran.
 
 2026-11-21 terminal materialization route follow-up: `Image.save` now scopes
 format/path host callbacks and its before-encode `load` on one captured route.
@@ -17690,7 +17754,7 @@ custom dither `__index__` exception behavior remain TODOs under
 architecture receipts, and performance remain pending. Sources: [Pillow 13.0
 Image.convert](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L937-L1128),
 [Pillow 13.0 matrix binding](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L1037-L1089).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-22 Pillow 13.0 Filter host-boundary source follow-up: the public
 `Image.filter` order is source-reviewed through ImageFilter import, load,
@@ -17738,7 +17802,7 @@ and Pillow 13.0 [ImagingCore method table](https://github.com/python-pillow/Pill
 [ModeFilter](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L1525-L1539),
 [getpalettemode](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L1286-L1301),
 and [blur/UnsharpMask bindings](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L2377-L2439).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-22 ImagingCore blur-pass source follow-up: private GaussianBlur and
 BoxBlur now accept optional C-int pass counts, defaulting to 3 and 1. The Rust
@@ -18024,7 +18088,7 @@ and [ImagingConvertTransparent](https://github.com/python-pillow/Pillow/blob/13.
 now cover P-to-alpha palette promotion and L/RGB transparent-alpha conversion;
 matrix transparency metadata is transformed after successful pixel conversion
 and `_new` info copying. Output, metadata, callback/fault order, and
-architecture-receipt parity remain pending. No validation command ran.
+architecture-receipt parity remain pending. No validation ran.
 
 2026-11-22 ImagingCore Paste callback source follow-up: added direct
 `PyImage.paste(source, box, mask=None)` with Pillow's nested four-coordinate
@@ -18161,7 +18225,7 @@ the `putpalette` rawmode argument. `Image.putpalette` now uses this path instead
 of preserving the supplied object's mode and dirty bookkeeping. This corrects
 the preceding note's shorthand “copies an incoming ImagePalette.” The
 function source was re-reviewed; output and callback/fault-order parity remain
-pending. No validation command ran. Source: [Pillow 13.0
+pending. No validation ran. Source: [Pillow 13.0
 `Image.putpalette`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1954-L1996).
 
 2026-11-22 native palette entry-count correction: Pillow's low-level
@@ -18676,8 +18740,7 @@ Convert/statistics callback-order gap at this intermediate checkpoint. The
 following Contrast source follow-through records that gap's resolution.
 Function VERIFY markers record source review; all output, fault, route, and
 latency evidence remains pending.
-No build, formatting, checkstyle, lint, test, parity, benchmark, or coverage
-command ran.
+No validation ran.
 
 2026-11-23 ImageEnhance.Contrast source follow-through (`pillow-rs#5e8f`):
 the Python constructor now follows Pillow 13.0's public order: conditionally
@@ -18714,7 +18777,7 @@ selects from the source image route before the destination context is attached
 to the eventual Paste graph. The implementation decision must carry the
 operation context into source preparation while preserving each public path's
 own callback/load boundary. No behavior changed; output, route, and fault
-receipts remain pending. No validation command ran.
+receipts remain pending. No validation ran.
 
 2026-11-23 direct ImagingCore Paste follow-through (`pillow-rs#5e8f`): the
 binding now captures an image source as supplied and does not apply high-level
@@ -18851,7 +18914,7 @@ preflight and existing materialization boundaries. Source review only;
 output, fault/callback ordering, architecture/fallback receipts, and latency
 remain pending under `pillow-rs#3ptb` and the broader design review
 `pillow-rs#5e8f`.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-23 raster Mode ownership review: the canonical identity macro expands
 the same 25 exact identities into both payload-free `raster::Mode` and
@@ -19030,7 +19093,7 @@ selection should not move across these boundaries without new fault-order
 evidence. Direct ImagingCore Paste retains the supplied source identity and
 uses the same destination-mode support declaration. Source review only;
 outputs, mutation/fault order, architecture fallback receipts, and latency
-remain unverified. No validation command ran. Sources: [Pillow 13.0
+remain unverified. No validation ran. Sources: [Pillow 13.0
 `Image.paste`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1694-L1775),
 [`_paste_impl`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L1561-L1604),
 `pillow-rs/src/compute/pool_cpu/ops/paste/ops.rs`, and
@@ -19081,7 +19144,7 @@ queued. Direct Rust reduction stays in the same exact-mode lazy graph and uses
 the context selected for that graph at materialization. This closes the
 conditional child scope and context source review. Output, fault order,
 fused-child arithmetic, selected/fallback receipts, and latency remain pending
-the frozen CPU evidence. No validation command ran.
+the frozen CPU evidence. No validation ran.
 
 2026-11-23 targeted NEON unsafe source review: checked the RGB Eval LUT and
 affine helpers plus the RGBA, CMYK, L, and LA masked Paste row helpers.
@@ -19117,7 +19180,7 @@ that bypasses preparation. No missing support/prepare/execute branch or
 cross-mode conversion was found. This review does not establish generated
 instructions, target compilation, pixel parity, selection/fallback receipts,
 fault order, or latency. Refreshed VERIFY tags on the reviewed route and shared
-helpers. No validation command ran.
+helpers. No validation ran.
 
 2026-11-23 PointFloat load/fault-order source follow-through (`pillow-rs#3ptb`):
 Pillow's public `Image.point` loads before its mode rejection, LUT length
@@ -19175,7 +19238,7 @@ mode support rejection. Direct float Point checks its fixed F-output LUT
 length before rejecting an F source. The documented L/P-to-One and I-to-L
 strategies and their native kernels are unchanged. Source-only;
 invalid-length/error precedence, outputs, route receipts, and latency remain
-pending. No validation command ran. Sources: [Pillow 13.0 `_point_impl`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L1607-L1683)
+pending. No validation ran. Sources: [Pillow 13.0 `_point_impl`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L1607-L1683)
 and [`Point.c`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Point.c#L959-L1087).
 
 2026-11-23 CPU architecture source crosswalk (`pillow-rs#3ptb`): RGB8,
@@ -19197,14 +19260,14 @@ architecture references. Those shared macro definitions compose mode
 support, target guards, prepared architecture variants, and execution matches.
 Source review only: per-guard target-feature equivalence, compilation
 reachability, output parity, selection/fallback receipts, and latency remain
-pending under the family-wide audit. No validation command ran.
+pending under the family-wide audit. No validation ran.
 
 A separate static cfg implication scan evaluated 66 Convert availability
 predicates across the 15 RGB8/RGBA8/RGBX8 architecture paths. Every
 support-enabled target includes its parent mode module. This only verifies
 module availability against the strategy cfg; instruction-level feature
 safety, compilation reachability, execution, parity, and latency remain open.
-No validation command ran.
+No validation ran.
 
 The same sibling scan found 57 Put architecture folders across 16 modes where
 mode files pass architecture and module identifiers into shared strategy
@@ -19215,7 +19278,7 @@ mode's architecture, module, cfg, and requirements arguments into support
 tables, prepared variants, and execution matches. All 57 folders have
 matching mode architecture identifiers and module tokens. This is a
 structural crosswalk, not the remaining per-operation guard and runtime
-audit. No validation command ran.
+audit. No validation ran.
 
 A source cfg implication scan checked the 57 Put macro folders and 75
 ImageOps-Invert/Transpose folders (24 plus 51). For the modeled x86, x86_64,
@@ -19223,7 +19286,7 @@ aarch64, and wasm32 target-feature combinations, every strategy availability
 cfg implies that its parent module is included. This only checks module
 availability against the strategy cfg; instruction-level target-feature
 requirements, compiler reachability, execution, parity, and latency remain
-open. No validation command ran.
+open. No validation ran.
 
 2026-11-23 I32 Filter AVX/FMA dispatch source trace: `Filter5x5` reaches the
 mode's prepared support declaration, whose selector checks the requested
@@ -19830,7 +19893,7 @@ and [ImagingFillBand](https://github.com/python-pillow/Pillow/blob/13.0.0/src/li
 and [ImagingNew2Dirty](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Storage.c#L707-L723).
 Runtime output/fault order, cross-mode pairs, mutation receipts, fallback
 receipts, target builds, latency, parity, and the CPU size review remain open.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-23 ImageOps Posterize/Solarize source crosswalk (`pillow-rs#3ptb`):
 Pillow validates Posterize's chained `1 <= bits <= 8` before arithmetic or LUT
@@ -19854,7 +19917,7 @@ strategies. No implementation behavior changed. Callback side effects/faults,
 exact outputs, route/fallback receipts, parity, and latency remain pending.
 Source: [Pillow 13.0 ImageOps `_lut`, Posterize, and Solarize](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L1863-L1914)
 and [Posterize/Solarize wrappers](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L2921-L2972).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-23 ImageOps Invert support-table correction: the wrapper route now
 marks Pillow's `La`, `RGBa`, `RGBX`, `YCbCr`, `LAB`, and `HSV` modes as
@@ -19897,7 +19960,7 @@ context adapter. This is source-reviewed only; exact-mode palette, absent/empty
 palette, mutation, output, and route receipts remain in the frozen CPU parity
 matrix. Sources: [Pillow 13.0 `Bands.c`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Bands.c)
 and [`Copy.c`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Copy.c).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 
 2026-11-23 typed Mode API inventory correction: rechecked all maintained
@@ -19920,7 +19983,7 @@ callbacks temporarily install that same route on `PyDraw` and restore the
 previous override afterward. The earlier pending-route row claiming custom
 stroke/fill callbacks lacked the parent context was stale and is corrected.
 Source review only; callback faults, output, and strategy/fallback receipts
-remain in CPU parity. No validation command ran.
+remain in CPU parity. No validation ran.
 
 
 2026-11-23 Convert P-source scalar protocol source correction (`pillow-rs#3ptb`):
@@ -19934,7 +19997,7 @@ part of these scalar contracts. Output and exception parity for int subclasses,
 floats, wide integers, and other objects remains pending the frozen CPU matrix.
 Sources: [Pillow 13.0 `Image.convert`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1080-L1090)
 and [`_imaging.c` `getink`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L558-L594).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 
 2026-11-23 Convert reserved-object callback follow-through (`pillow-rs#3ptb`):
@@ -19952,7 +20015,7 @@ allocator. Source review only; output, exception, mutation, route, and latency
 evidence remains pending the frozen CPU matrix. Sources: [Pillow 13.0
 `Image.convert`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1091-L1112)
 and [`ImagePalette._new_color_index`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImagePalette.py#L123-L151).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 
 2026-11-23 ImagePalette reserved-slot source correction: the earlier 2026-11-02
@@ -19968,7 +20031,7 @@ objects. This affects all Python ImagePalette callers, including Convert's
 post-`_new` P transparency callback. Source reviewed; reserved-index outputs,
 palette mutation, fallback receipts, and latency remain pending frozen CPU
 parity. Source: [Pillow 13.0 `ImagePalette._new_color_index`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImagePalette.py#L123-L151).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 
 2026-11-24 ImageOps exact-mode source crosswalk (`pillow-rs#3ptb`): the
@@ -20058,7 +20121,7 @@ support-to-execution mismatch was found in these files. This is source review,
 not Clippy's function-body size measurement; the exact size and compile gates
 remain pending until the full per-leaf source pass closes. Output, fault order,
 selection/fallback receipts, and latency remain pending the frozen CPU matrix.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-24 Quantize exact-mode source follow-up (`pillow-rs#3ptb`): reviewed
 the 25-variant `quantize_mode_strategy` map, exact `DynamicImage` dispatch,
@@ -20216,7 +20279,7 @@ matches Pillow's equal-band-count input condition, keeps the primary mode, and
 clips to minimum width and height. No source-level mismatch was found in this
 RGB Default Add route. Other Chops operations/modes/architectures, physical
 lane follow-on parity, fault and route receipts, and latency remain pending.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 References: [Pillow 13.0 Imaging.h storage layout](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Imaging.h#L24-L48), [Chops.c row loop and input contract](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Chops.c#L18-L79), and [ImagingChopAdd](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Chops.c#L132-L140).
 
 2026-11-24 ChopsAdd vector source pass (`pillow-rs#3ptb`): traced Add from
@@ -20522,7 +20585,7 @@ CPU/SIMD paths. This found and corrected the LAB chroma rebias described
 above; straight-alpha staging matches Pillow's conversion kernels. The
 Reduce source review is complete. Pixel/fault parity, architecture and
 fallback receipts, cross-target compilation, and latency remain pending.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-24 Resize and mutation guard source crosscheck (`pillow-rs#3ptb`):
 matched the request guards to exact-mode support declarations, native carriers,
@@ -20682,26 +20745,18 @@ CPU parity; existing TODOs cover the unverified callback/mutation cases. No
 build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
 
 2026-11-24 Posterize mode/strategy source review (`pillow-rs#3ptb`): traced
-the public Python wrapper and callback order through the routed ImageOps
-contract, P palette callback route, direct Rust Posterize support matrix,
-injected-context mode selection, exact L/P/RGB owners, and Default plus
-SSE2/NEON/Wasm SIMD128 leaves. L and RGB apply the archived high-bit mask
-directly to native samples; P is explicitly CoreOnly and transforms native
-index bytes, while the Python ImageOps P route transforms palette metadata.
-The vector helper uses the same mask and clips padded tail lanes to the logical
-input length. The prepared output applies the point-operation hidden-lane
-policy. The adjacent point-LUT composer previously admitted `bits == 0`; it
-now fuses only `1..=8`, leaving invalid requests to normal request-contract
-rejection. The archived direct Rust convenience conversion through RGB is
-intentionally retired: the direct Rust contract accepts native L/RGB and a
-`NO_PILLOW_SUPPORT` native-index P extension, and explicitly rejects all other
-modes. This satisfies the conversion-free mode contract without losing a
-Pillow ImageOps route; the Python wrapper separately follows Pillow's L/RGB
-and P palette behavior. No support/dispatch mismatch was found for declared
-modes. Exact output, fault order, P palette retention, selected/fallback
-receipts, architecture reachability, and latency remain pending frozen CPU
-parity. No build, formatter, checkstyle, lint, test, parity, benchmark, or
-coverage ran.
+the Python callback/P palette route, direct Rust support, injected-context
+selection, L/P/RGB owners, and Default/SSE2/NEON/Wasm leaves. L/RGB use the
+archived mask; core-only P transforms indices, while Pillow P rewrites palette
+metadata. Vector tails clip to logical length and execution updates hidden
+lanes. LUT composition admits `1..=8`. Default L/RGB/P Autocontrast,
+Posterize, and Solarize now mutate logical pixels only and preserve overlong
+suffix bytes; vector leaves require exact storage. TODO(pillow-rs#fvsp):
+Posterize suffix cases; TODO(pillow-rs#3ptb): Autocontrast/Solarize suffix
+cases. Only
+native L/RGB and `NO_PILLOW_SUPPORT` P are accepted; other exact modes reject.
+Output/fault, palette, receipt, reachability, and latency evidence remains
+pending CPU parity. No validation ran.
 
 2026-11-24 ImageOps Equalize caller-to-leaf source review (`pillow-rs#3ptb`):
 traced the public wrapper and callback sequence, exact L/RGB/P support and
@@ -20715,15 +20770,13 @@ per-channel equalize step/LUT formula were compared with the archived helper;
 the selected vector leaves apply the same prepared LUT. Prepared output also
 initializes omitted physical lanes, including the identity-LUT case.
 
-The archived direct Rust convenience conversion through RGB is intentionally
-retired: the maintained contract accepts native L/RGB, supports P through its
-declared palette-to-RGB algorithm, and explicitly rejects the remaining exact
-modes. This is the conversion-free contract; no extra mode implementation is
-pending here. No currently declared mode/architecture support-to-kernel
-mismatch was found. Wrapper fault order, exact output, palette behavior,
-fallback/architecture receipts, architecture reachability, and latency remain
-pending frozen CPU parity. No build, formatter, checkstyle, lint, test, parity,
-benchmark, or coverage ran.
+The archived direct Rust RGB conversion is retired: the contract accepts
+native L/RGB, explicit P-to-RGB, and rejects other modes. Overlong L/RGB storage
+uses logical pixels for histogram/mask selection, transforms that prefix, and
+preserves suffix bytes; P-to-RGB drops the P suffix. TODO(pillow-rs#3ptb): add
+target-only cases because Pillow-facing construction trims surplus bytes.
+Output/fault, palette, fallback/architecture, reachability, and latency remain
+pending frozen CPU parity. Source-only; no validation ran.
 
 2026-11-24 Solarize caller-to-leaf source review (`pillow-rs#3ptb`): traced
 the Python facade and PyO3 adapter through the host-preserving threshold
@@ -20749,7 +20802,7 @@ alpha retention, mode matrix, selected/fallback receipts, reachability, and
 latency remain pending frozen CPU parity. Pillow source: [ImageOps.solarize
 (13.0.0)](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L2946-L2972)
 and [_lut](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L1863-L1914).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-24 Rust physical-line size inventory: counted 5,542 first-party `.rs`
 files across `pillow-rs`, `pillow-rs-py`, and `pillow-rs-js`. None exceeds the
@@ -20822,7 +20875,7 @@ mode-conversion fallback was found. No mode or carrier mapping mismatch was
 found in this source pass. Exact mode-output, hidden-lane, and lazy mode-error
 behavior remain pending focused CPU parity; existing codec encoding/decoding
 cases remain in their separate tracked work.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-24 ImageOps Colorize and native Colorize source review
 (`pillow-rs#3ptb`): compared Pillow 13.0's public callback order with the
@@ -20853,7 +20906,7 @@ exact output, architecture/fallback receipts, physical architecture
 reachability, and latency remain pending frozen CPU parity. Pillow source:
 [ImageOps.py 13.0.0](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L1863-L1914)
 and [Colorize](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L2089-L2269).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-24 Colorize architecture reachability source slice (`pillow-rs#3ptb`):
 the L-mode declaration contains exactly SSE2, NEON, and Wasm SIMD128 entries;
@@ -20911,7 +20964,7 @@ now an explicit TODO in the wrapper and remains unverified, alongside exact
 outputs, subclass mutations, and selection/fallback receipts. References:
 [Pillow 13.0 `Image.rotate`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2271-L2375)
 and [`Image.transform`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2679-L2851).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-24 Transpose RGBA AVX2 instruction-route source crosscheck
 (`pillow-rs#3ptb`): the AVX2 module is included only for x86_64, its intrinsic
@@ -20956,7 +21009,7 @@ checked taps, calls the AArch64 horizontal stride-two and vertical contiguous
 kernels only when their block preconditions hold, and uses the same strategy's
 wide fallback for other blocks. No support/module/execute mismatch was found.
 Cross-target compilation, outputs, route receipts, and latency remain pending.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-24 RGB Grayscale AVX2/NEON instruction-route source crosscheck
 (`pillow-rs#3ptb`): the exact ImageRgb8 support macro binds each architecture
@@ -21034,7 +21087,7 @@ The fused executor uses the bound AlphaComposite architecture for both kernels;
 batch receipts retain both selections and label each operation from that shared
 architecture. This establishes the invariant required by the success receipt;
 no receipt mismatch was found. Fused output, fault order, route receipts, and
-latency remain pending the frozen CPU cases. No validation command ran.
+latency remain pending the frozen CPU cases. No validation ran.
 
 2026-11-24 CPU batch and function-size source follow-up: the vector PutPixel
 batch owner opens, records, and finishes one selected receipt per operation on
@@ -21047,7 +21100,7 @@ without changing their call order. The local Clippy-like source scan now places
 those functions below the ceiling, but authoritative Clippy verification is
 still gated until Stage 5 source review closes. Current physical-line scan:
 37 first-party Rust files at or above 800 lines, including nine in `pool_cpu`;
-none exceeds 1,000 (one file is exactly 1,000). No validation command ran.
+none exceeds 1,000 (one file is exactly 1,000). No validation ran.
 
 2026-11-24 CropBorder mode/architecture source crosscheck: its mode aggregator
 is exhaustive over all 25 identities. Non-I;16 modes use Default. The four
@@ -21058,7 +21111,7 @@ result makes the vector guard ineligible and executes the typed Default copy.
 The prepared CropBorder selection is therefore the selection reported for the
 actual Crop kernel or empty copy; no architecture receipt mismatch was found.
 Output, empty/fault order, byte-order parity, receipts, and latency remain
-pending the frozen CPU cases. No validation command ran.
+pending the frozen CPU cases. No validation ran.
 
 ImageOps direct-Rust mode review decision: Equalize supports native L/RGB plus
 its operation-defined P-to-RGB palette route; Posterize and Solarize support
@@ -21076,7 +21129,7 @@ Posterize and Solarize accept native L/RGB plus native-index P extensions; all
 other exact modes reject. The archived direct-Rust RGB conversion is not a
 pending implementation gap. Refreshed source-review markers on the public and
 prepared declarations; output, fault, palette, architecture/fallback receipts,
-and latency remain parity work. No validation command ran.
+and latency remain parity work. No validation ran.
 
 2026-11-24 CPU large-file source review (`pillow-rs#3ptb`): all nine maintained
 first-party Rust files at or above 800 lines in `pool_cpu` have now been read
@@ -21217,7 +21270,7 @@ of maintained `pool_cpu` code found no Rayon scheduling, local
 textual isolation and context construction boundaries only; it does not prove
 compiler reachability, dead-code absence, target compilation, operation
 outputs, receipts, or performance. Stage 5 and all runtime evidence remain
-open. No validation command ran.
+open. No validation ran.
 
 2026-11-24 eager fallback-receipt source follow-through (`pillow-rs#3ptb`):
 prepared eager CPU image-operation and generator receipts previously selected
@@ -21313,8 +21366,7 @@ Pillow `fill` argument requests zero-fill; samples outside the box remain
 untouched. Partial boxes still execute a full-sized output to preserve global
 coordinates; origin-aware ROI kernels remain TODO. Output, fault order,
 fallback receipts, target builds, and latency remain parity/benchmark-pending.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-command ran.
+No validation ran.
 
 2026-11-24 ImagingCore Transform projective fill correction (`pillow-rs#3ptb`):
 the direct ImagingCore boolean `fill=true` contract zeroes the complete
@@ -21370,7 +21422,7 @@ vector floating nearest fallback casts NaN to integer zero and may sample the
 top-left pixel. Pillow's C float-to-integer conversion has no portable NaN
 result, so no strategy was changed without observed output evidence. Freeze
 the NaN input against the pinned oracle for Default and each eligible vector
-route, then align outputs and validity. No validation command ran.
+route, then align outputs and validity. No validation ran.
 
 2026-11-24 DynamicImage source-size correction (`pillow-rs#3ptb`):
 `raster/dynamic.rs` exceeded the 1,000-line limit after masked-region copying
@@ -21392,7 +21444,7 @@ wrapper uses prepared apply/MESH calls. Do not add standalone low-level parity
 or benchmark cases. Public method output/fault/receipt parity remains required
 in its own matrix. PyImage and public Image Arrow C-data methods remain
 unimplemented and tracked as TODOs.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-24 AVX512 source review (`pillow-rs#3ptb`): Cargo.lock pins `wide`
 1.7.1. Its source selects AVX512 register backing for `f64x8`, `i64x8`, and
@@ -21437,7 +21489,7 @@ uses of these `wide` types: 15 use `f64x8`, six use `u32x16`, and two use
 `i64x8`. The earlier counts of 24 files (16/7/3) are superseded. This corrects
 the inventory only; the wide-backed helpers still need to be mapped to their
 declared mode/architecture strategies, and AVX512-enabled build behavior,
-receipts, parity, and latency remain unverified. No validation command ran.
+receipts, parity, and latency remain unverified. No validation ran.
 
 2026-11-24 AVX512 build-scope classification (`pillow-rs#3ptb`): the active
 repository build settings do not enable AVX512. `.cargo/config.toml` sets only
@@ -21540,7 +21592,7 @@ and tiled X86_64 strategies are consistently x86_64-only, while its SSE2 route
 remains available on both x86 widths. No additional support, module, or
 dispatch mismatch was found. This is source review only; cross-target
 compilation, strategy receipts, output/fault parity, and latency remain open.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-24 RGBA Filter x86 availability crosscheck (`pillow-rs#3ptb`): the
 radius-seven AVX2 adapter is correctly gated to x86_64 and its dedicated
@@ -21592,7 +21644,7 @@ image's palette data, covering the prepared fill result's visible pixel and
 palette behavior without adding a direct ImagingCore parity case. The Transform
 source TODO now points to these cases. They have not been generated or run;
 output, metadata/fault ordering, selected/fallback receipts, and latency remain
-pending the frozen CPU gates. No validation command ran.
+pending the frozen CPU gates. No validation ran.
 
 2026-11-25 public ImageDraw text source follow-through (`pillow-rs#brg0`):
 traced the six historical CPU failures through the Python `ImageDraw.text` /
@@ -21625,7 +21677,7 @@ own mutation/output behavior has no separate lane. No source-level
 route/context mismatch was found. Public output, callback/fault order,
 palette/metadata transitions, selected/fallback receipts, and latency remain
 pending the frozen CPU gates.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-25 public Transform strategy-dispatch follow-through
 (`pillow-rs#3ptb`): the public prepared apply route materializes the source,
@@ -21836,7 +21888,7 @@ the `os.fspath` value and text-versus-bytes identity for suffix normalization
 and filename payloads on OS errors; null-path errors are deferred to the file
 boundary. Cross-platform path edge cases, stdout behavior, writer callbacks/
 partial writes, encoder outcomes, route receipts, and latency remain pending.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 Source: [Pillow 13.0 `Image.save`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2376-L2496).
 
 2026-11-25 public Save newly-created destination cleanup correction
@@ -21916,7 +21968,7 @@ same native Default row reducer. Unsupported or ineligible requested
 architectures select Default through the shared support declaration. The
 source review does not refresh prior parity evidence: complete Luma8 mode and
 architecture outputs, fallback receipts, and latency remain to be verified.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-25 public One/P Reduce support review (`pillow-rs#3ptb`): Pillow
 13.0's public `Image.reduce` returns a crop for factor `(1, 1)` and delegates
@@ -21928,7 +21980,7 @@ Factor-one copy/crop behavior and the non-identity fault's output, timing, and
 Python-visible parity remain to be verified in the frozen CPU suite. Source:
 [Pillow 13.0 Image.reduce](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2239-L2270)
 and [ImagingReduce mode rejection](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Reduce.c#L1415-L1423).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-25 ImagePaletteAlpha8 (PA) Reduce source pass (`pillow-rs#3ptb`):
 Pillow's public Image.reduce does not normalize PA before reduction. The Rust
@@ -21940,7 +21992,7 @@ review only; public pixels, palette/transparency metadata, fault order, and
 receipts remain to be verified in the frozen CPU matrix. Sources: [Pillow 13.0
 Image.reduce](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2239-L2270)
 and [PA byte-channel reduction path](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Reduce.c#L47-L84).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-25 straight-alpha LA/RGBA Reduce source pass (`pillow-rs#3ptb`):
 Pillow 13's public `Image.reduce` converts LA to La and RGBA to RGBa, reduces
@@ -21954,7 +22006,7 @@ NEON, and Wasm strategies follow the exact build gates and share the native
 byte request guard. This is source review only; public pixel output, alpha-zero
 rounding, architecture/fallback receipts, and latency remain to be verified
 in the frozen CPU suite. Source: [Pillow 13.0 public Image.reduce](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2255-L2270).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-25 ImageCmyk8 Reduce source pass (`pillow-rs#3ptb`): Pillow's
 public `Image.reduce` delegates CMYK samples without a mode conversion. The
@@ -21966,7 +22018,7 @@ input buffers and factor areas that exceed the lane bound. This is source
 review only; public output parity, fallback receipts, and latency remain to be
 verified in the frozen CPU suite. Sources: [Pillow 13.0 public Image.reduce](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2255-L2270)
 and [four-byte channel reduction](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Reduce.c#L128-L179).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-25 CoreOnly typed Reduce source pass (`pillow-rs#3ptb`):
 LumaA16, RGB16, RGBA16, RGB32F, and RGBA32F each have an exact-mode
@@ -21990,7 +22042,7 @@ carrier, so hidden-lane completion leaves that computed byte intact. This is
 source review only; all four public bytes and exact-mode output remain to be
 verified in the frozen CPU matrix. Sources: [Pillow 13.0 public Image.reduce](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2255-L2270)
 and [four-band reduction](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Reduce.c#L128-L179).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-25 ImageRgb8 Reduce source pass (`pillow-rs#3ptb`): the public
 `Image.reduce` route keeps RGB samples in RGB and returns the same mode. Rust's
@@ -22005,7 +22057,7 @@ Default. This is source review only; the RGB TODO remains for public output,
 fallback receipts, and latency in the frozen CPU gate. Sources: [Pillow 13.0
 public Image.reduce](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2239-L2270)
 and [RGB channel reduction](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Reduce.c#L85-L127).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-25 ImageYCbCr8 Reduce source pass (`pillow-rs#3ptb`): Pillow's
 public reducer keeps YCbCr samples in YCbCr and reduces all three stored bytes
@@ -22017,7 +22069,7 @@ out-of-bound requests. This is source review only; public bytes, edge/tail
 cases, fallback receipts, and latency remain pending the frozen CPU gate.
 Sources: [Pillow 13.0 public Image.reduce](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2239-L2270)
 and [three-band native reduction](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Reduce.c#L85-L127).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-25 ImageLab8 Reduce source pass (`pillow-rs#3ptb`): public
 `Image.reduce` keeps LAB in its original mode, and Pillow's native three-band
@@ -22028,7 +22080,7 @@ non-Default architecture requests retain a same-mode Default selection and
 receipt. Public byte/mode parity, fallback receipts, and latency remain
 pending the frozen CPU gate. Sources: [Pillow 13.0 public Image.reduce](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2263-L2270)
 and [three-band native reduction](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Reduce.c#L85-L127).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-25 premultiplied La/RGBa Reduce source pass (`pillow-rs#3ptb`):
 Pillow's public `Image.reduce` converts only straight `LA` and `RGBA` before
@@ -22040,7 +22092,7 @@ requests retain same-mode Default selections. Public samples/modes, fallback
 receipts, and latency remain pending the frozen CPU gate. Sources: [Pillow 13.0 public Image.reduce](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2263-L2270),
 [two-band reduction](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Reduce.c#L47-L84),
 and [four-band reduction](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Reduce.c#L128-L179).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-25 ImageHsv8 Reduce source pass (`pillow-rs#3ptb`): Pillow's public
 `Image.reduce` leaves HSV in HSV. The Rust exact-mode owner preserves
@@ -22050,7 +22102,7 @@ operation guard retains Default for ineligible architecture requests. The
 public output, edge/tail cases, fallback receipts, and latency remain pending
 the frozen CPU gate. Sources: [Pillow 13.0 public Image.reduce](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2263-L2270)
 and [three-band native reduction](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Reduce.c#L85-L127).
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-25 Reduce exact-mode source review closure (`pillow-rs#3ptb`): all
 25 maintained mode owners now have an exact-mode source pass covering their
@@ -22131,8 +22183,7 @@ truthy even when its table is empty. Python overrides of palette truthiness or
 `copy()`, dirty palette realization, and resulting metadata remain explicit
 public-wrapper TODOs. Metadata/output parity for fill forms, empty/nonempty
 MESH, and palette callbacks remains pending in the frozen public CPU matrix.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage
-ran. Source:
+No validation ran. Source:
 [Pillow 13.0 public Image.transform](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2679-L2763)
 and [Image.new](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2939-L2980).
 
@@ -22403,7 +22454,7 @@ materialized facts only; the selected `ModeSupport` and injected
 constructed by the typed transform request from `TransformMethod`, without
 Pillow strings or scattered policy flags. Source review only; support
 admission order, public faults, receipts, parity, and performance remain open.
-No build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+No validation ran.
 
 2026-11-30 operation support-contract source review: traced the exhaustive
 `InputContract` and `StrategyGuard` declarations through contract validation,

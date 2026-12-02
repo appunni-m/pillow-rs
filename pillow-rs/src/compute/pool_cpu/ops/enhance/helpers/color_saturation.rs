@@ -16,7 +16,9 @@ pub(crate) const BASE_RGB: u8 = 1;
 pub(crate) const BASE_RGBX: u8 = 2;
 pub(crate) const BASE_CMYK: u8 = 3;
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): freeze L/LA cases for NaN and finite f64 factors that
+// narrow to non-finite f32, including requested-vector fallback receipts.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute<P, const CHANNELS: u8, const BASE: u8>(
     source: &ImageBuffer<P, Vec<u8>>,
     factor: f64,
@@ -32,6 +34,13 @@ where
         ));
     }
 
+    let factor = factor as f32;
+    if BASE == BASE_LUMA && !factor.is_finite() {
+        // Pillow keeps the same L/LA image as both Blend inputs, so Blend
+        // returns a copy before evaluating NaN or infinite factors.
+        return Ok(source.clone());
+    }
+
     let mut output = vec![0; source_bytes.len()];
     if CHANNELS == 4 && BASE == BASE_RGB && factor == 0.0 {
         for (input, result) in source_bytes.chunks_exact(4).zip(output.chunks_exact_mut(4)) {
@@ -40,7 +49,6 @@ where
             result[3] = input[3];
         }
     } else {
-        let factor = factor as f32;
         for (input, result) in source_bytes
             .chunks_exact(usize::from(CHANNELS))
             .zip(output.chunks_exact_mut(usize::from(CHANNELS)))

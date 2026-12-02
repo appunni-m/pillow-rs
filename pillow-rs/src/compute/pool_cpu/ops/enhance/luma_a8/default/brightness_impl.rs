@@ -2,7 +2,7 @@ use crate::compute::pool_cpu::ops::enhance::helpers::native;
 use crate::error::PilError;
 use crate::raster::GrayAlphaImage;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &GrayAlphaImage, factor: f64) -> Result<GrayAlphaImage, PilError> {
     if factor == 1.0 {
         return Ok(source.clone());

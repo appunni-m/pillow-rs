@@ -5,20 +5,21 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute(input: &GrayImage, threshold: u8) -> Result<DynamicImage, PilError> {
-    let bytes = input
-        .as_raw()
-        .iter()
-        .map(|&sample| {
-            if sample >= threshold {
-                u8::MAX - sample
-            } else {
-                sample
-            }
-        })
-        .collect();
-    let output = GrayImage::from_raw(input.width(), input.height(), bytes)
-        .ok_or_else(|| PilError::InternalError("solarize P buffer mismatch".into()))?;
+    let pixel_bytes =
+        crate::checked_dims::CheckedDims::new_allow_empty(input.width(), input.height(), 1)?
+            .total_bytes();
+    let mut output = input.clone();
+    if output.as_raw().len() < pixel_bytes {
+        return Err(PilError::InternalError(
+            "solarize P buffer shorter than image dimensions".into(),
+        ));
+    }
+    for sample in &mut output.as_mut()[..pixel_bytes] {
+        if *sample >= threshold {
+            *sample = u8::MAX - *sample;
+        }
+    }
     Ok(DynamicImage::ImagePalette8(output))
 }
