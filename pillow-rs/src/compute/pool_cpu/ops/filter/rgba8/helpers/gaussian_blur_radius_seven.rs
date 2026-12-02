@@ -2,12 +2,11 @@
 
 #[cfg(target_arch = "x86_64")]
 use crate::checked_dims::CheckedDims;
-#[cfg(target_arch = "x86_64")]
-use crate::compute::Architecture;
-use crate::compute::ExecutionContext;
+use crate::compute::{Architecture, Backend, ExecutionContext};
 use crate::error::PilError;
 use crate::pipeline::TransposeMethod;
 use crate::raster::{DynamicImage, RgbaImage};
+use core::marker::PhantomData;
 use wide::u32x8;
 
 const CHANNELS: usize = 4;
@@ -16,21 +15,49 @@ const RADIUS: usize = 7;
 const BOX_BLUR_BIAS: u32 = crate::compute::pool_cpu::ops::filter::helpers::BOX_BLUR_BIAS;
 
 /// Architecture-specific middle-block hook, monomorphized at the mode leaf.
-pub(in crate::compute::pool_cpu::ops::filter::rgba8) trait RadiusSevenHorizontalKernel {
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::filter::rgba8) trait RadiusSevenHorizontalKernel:
+    Sized
+{
+    const ARCHITECTURE: Architecture;
     const HAS_OPTIMIZED_MIDDLE_BLOCK: bool;
     const BLOCK_PIXELS: usize;
 
     fn blur_middle_block(
+        kernel: &SupportedKernel<Self>,
+        block: MiddleBlock<Self>,
         source: &[u8],
         destination: &mut [u8],
         accumulator: &mut [u32; 4],
         whole_weight: u32,
         fractional_weight: u32,
-        output_start: usize,
     );
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+/// Proof that the injected host context supports one concrete kernel type.
+pub(in crate::compute::pool_cpu::ops::filter::rgba8) struct SupportedKernel<
+    K: RadiusSevenHorizontalKernel,
+> {
+    _kernel: PhantomData<fn() -> K>,
+}
+
+/// Proof that the shared row loop selected a complete block for kernel `K`.
+pub(in crate::compute::pool_cpu::ops::filter::rgba8) struct MiddleBlock<
+    K: RadiusSevenHorizontalKernel,
+> {
+    output_start: usize,
+    _kernel: PhantomData<fn() -> K>,
+}
+
+impl<K: RadiusSevenHorizontalKernel> MiddleBlock<K> {
+    /// Returns the first pixel in the checked interior span.
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    pub(in crate::compute::pool_cpu::ops::filter::rgba8) const fn output_start(&self) -> usize {
+        self.output_start
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[cfg(target_arch = "x86_64")]
 pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn execute_radius_seven<
     K: RadiusSevenHorizontalKernel,
@@ -40,6 +67,7 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn execute_radius_seven<
     context: &ExecutionContext,
     execution_path: &'static str,
 ) -> Result<DynamicImage, PilError> {
+    let kernel = require_kernel_architecture::<K>(context)?;
     let DynamicImage::ImageRgba8(input) = image else {
         return Err(PilError::InternalError(
             "RGBA GaussianBlur radius-seven strategy received a mismatched raster".into(),
@@ -69,6 +97,7 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn execute_radius_seven<
     }
 
     let (mut work, mut scratch) = blur_passes::<K>(
+        &kernel,
         input.as_raw().to_vec(),
         dimensions.alloc_buffer(),
         dimensions.width as usize,
@@ -86,6 +115,7 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn execute_radius_seven<
     let transposed_dims = CheckedDims::new(input.height(), input.width(), CHANNELS as u8)?;
     debug_assert_eq!(scratch.len(), transposed_dims.total_bytes());
     (work, scratch) = blur_passes::<K>(
+        &kernel,
         work,
         scratch,
         transposed_dims.width as usize,
@@ -106,9 +136,30 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn execute_radius_seven<
     Ok(DynamicImage::ImageRgba8(output))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+/// Confirms the injected context permits this architecture-specific blur leaf.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn require_kernel_architecture<
+    K: RadiusSevenHorizontalKernel,
+>(
+    context: &ExecutionContext,
+) -> Result<SupportedKernel<K>, PilError> {
+    if context.backend() != Backend::Cpu
+        || !context.permits_architecture(K::ARCHITECTURE)
+        || !context.supports_architecture(K::ARCHITECTURE)
+    {
+        return Err(PilError::InternalError(
+            "RGBA radius-seven blur context cannot execute its selected architecture".into(),
+        ));
+    }
+    Ok(SupportedKernel {
+        _kernel: PhantomData,
+    })
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[cfg(target_arch = "x86_64")]
 fn blur_passes<K: RadiusSevenHorizontalKernel>(
+    kernel: &SupportedKernel<K>,
     mut work: Vec<u8>,
     mut scratch: Vec<u8>,
     width: usize,
@@ -119,6 +170,7 @@ fn blur_passes<K: RadiusSevenHorizontalKernel>(
     crate::compute::record_pipeline_operation_path("vector");
     for _ in 0..3 {
         let blocks = blur_horizontal_rows::<K>(
+            kernel,
             &work,
             &mut scratch,
             width,
@@ -133,6 +185,7 @@ fn blur_passes<K: RadiusSevenHorizontalKernel>(
 }
 
 /// Transpose RGBA storage through the architecture strategy selected by context.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn transpose_rgba_in_place(
     work: &mut Vec<u8>,
     _scratch: &mut Vec<u8>,
@@ -187,9 +240,11 @@ struct HorizontalBlurContext {
 }
 
 /// Blur RGBA rows with each strategy's fixed-point vector block width.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn blur_horizontal_rows<
     K: RadiusSevenHorizontalKernel,
 >(
+    kernel: &SupportedKernel<K>,
     source: &[u8],
     destination: &mut [u8],
     width: usize,
@@ -205,6 +260,7 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn blur_horizontal_rows<
     for row in 0..height {
         let row_start = row * row_stride;
         vector_blocks = vector_blocks.saturating_add(blur_horizontal_line::<K>(
+            kernel,
             &source[row_start..row_start + row_stride],
             &mut destination[row_start..row_start + row_stride],
             width,
@@ -215,7 +271,9 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn blur_horizontal_rows<
     vector_blocks
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn blur_horizontal_line<K: RadiusSevenHorizontalKernel>(
+    kernel: &SupportedKernel<K>,
     source: &[u8],
     destination: &mut [u8],
     width: usize,
@@ -235,6 +293,7 @@ fn blur_horizontal_line<K: RadiusSevenHorizontalKernel>(
     let mut vector_blocks = 0;
     if edge_a <= edge_b {
         vector_blocks += blur_horizontal_region::<K>(
+            kernel,
             source,
             destination,
             &mut accumulator,
@@ -244,6 +303,7 @@ fn blur_horizontal_line<K: RadiusSevenHorizontalKernel>(
             BlurRegion::Leading,
         );
         vector_blocks += blur_horizontal_region::<K>(
+            kernel,
             source,
             destination,
             &mut accumulator,
@@ -253,6 +313,7 @@ fn blur_horizontal_line<K: RadiusSevenHorizontalKernel>(
             BlurRegion::Middle,
         );
         vector_blocks += blur_horizontal_region::<K>(
+            kernel,
             source,
             destination,
             &mut accumulator,
@@ -263,6 +324,7 @@ fn blur_horizontal_line<K: RadiusSevenHorizontalKernel>(
         );
     } else {
         vector_blocks += blur_horizontal_region::<K>(
+            kernel,
             source,
             destination,
             &mut accumulator,
@@ -272,6 +334,7 @@ fn blur_horizontal_line<K: RadiusSevenHorizontalKernel>(
             BlurRegion::Leading,
         );
         vector_blocks += blur_horizontal_region::<K>(
+            kernel,
             source,
             destination,
             &mut accumulator,
@@ -281,6 +344,7 @@ fn blur_horizontal_line<K: RadiusSevenHorizontalKernel>(
             BlurRegion::Clamped,
         );
         vector_blocks += blur_horizontal_region::<K>(
+            kernel,
             source,
             destination,
             &mut accumulator,
@@ -314,9 +378,10 @@ fn initial_horizontal_sums(
     sums
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[inline(always)]
 fn blur_horizontal_region<K: RadiusSevenHorizontalKernel>(
+    kernel: &SupportedKernel<K>,
     source: &[u8],
     destination: &mut [u8],
     accumulator: &mut [u32; CHANNELS],
@@ -335,13 +400,19 @@ fn blur_horizontal_region<K: RadiusSevenHorizontalKernel>(
             && output > RADIUS
             && output + K::BLOCK_PIXELS + RADIUS < context.width;
         if optimized_middle {
+            // The predicate above proves the complete K-sized block and its
+            // radius-seven source neighborhood fit inside this row.
             K::blur_middle_block(
+                kernel,
+                MiddleBlock::<K> {
+                    output_start: output,
+                    _kernel: PhantomData,
+                },
                 source,
                 destination,
                 accumulator,
                 context.whole_weight,
                 context.fractional_weight,
-                output,
             );
             vector_blocks += 1;
         } else {

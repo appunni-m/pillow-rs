@@ -2,7 +2,16 @@
 
 Status: active. The current source and evidence ledger is in
 [CPU refactor inventory](CPU_REFACTOR_INVENTORY.md). Stage 5 source review
-remains incomplete. The latest source passes traced Merge and CompositeModule
+remains incomplete. The public `ExecutionContext::new` boundary now normalizes
+the compatibility `Backend::Simd` alias to CPU while preserving the supplied
+typed architecture; its direct Rust route receipt remains a parity TODO. The
+2026-12-03 focused checkpoint passed the parity cases and selectors listed in
+the inventory. Static quality checks passed except the parity-input recipe
+lock audit, which detects local corpus edits excluded from the source push.
+The specialized radius-seven middle block and direct Rust supplied-palette
+Quantize route still need their own parity evidence; the complete CPU corpus
+and benchmark remain pending. The
+latest source passes traced Merge and CompositeModule
 support through their public adapters, exact-mode owners, architecture guards,
 and kernel leaves, and reviewed ImageOps, Put, Enhance, Analysis, and Filter
 family-entry support and preparation routing. CompositeModule source tracing is complete; its public
@@ -20,6 +29,10 @@ entry admit exact L; Python builds its LUT through host callbacks, then
 composes public Convert and Point. The archived lower-level helper accepted
 non-L DynamicImage inputs by materializing `to_luma8()`, but that private
 fallback is not a public mode contract and is intentionally not restored.
+The concrete L Default/SSE2/NEON/Wasm SIMD128 leaves and their shared LUT
+builder/packing paths have now been source-reviewed; compiler-emitted ISA,
+public output/fault parity, actual selection/fallback receipts, and latency
+remain open.
 Expand and CropBorder now have exact-mode crosswalks; the shared ImageOps
 strategy module's generated Quantize, Expand, and Invert support/dispatch is
 also source-reviewed. ImageOps native Invert now has a source crosswalk from
@@ -33,6 +46,12 @@ ImageOps operations and manual size proof remain open, as recorded in the
 inventory. Put mode leaves and Enhance Contrast route tracing have source
 crosswalks; their output parity, fault order, route receipts, architecture
 behavior, and latency remain open.
+Posterize and Solarize now have exact L/P/RGB owner crosswalks. Posterize's
+AVX-512F leaf requires exact storage with at least one full 64-byte block;
+Solarize declares SSE2, NEON, and Wasm SIMD128 routes over the shared byte
+transform. Empty and noncanonical inputs retain Default behavior. The Rust P
+index strategies remain separate from Python's palette-entry LUT route; output,
+fault, route-receipt, and latency evidence is still pending.
 Autocontrast's source crosswalk now traces all exact modes through support,
 callbacks, histogram/LUT preparation, mode-owned Default, and L/RGB/P kernel
 dispatch. L/RGB follow Pillow's public route; P remains an explicit CoreOnly
@@ -467,7 +486,7 @@ decide the implementation.
 | Reduce | F32, I32, RGBA, RGBa, RGBX, CMYK | Implemented for complete 16-output 2x2 rows; these six selected mode paths passed parity under QEMU fallback. Other modes retain declared lower routes. |
 | Resize | F32, I32, RGBA, RGBa, RGBX, CMYK | Nearest is implemented for unboxed requests. Selected F32 filtered and F32/I32/RGBA/RGBa/RGBX/CMYK nearest cases passed under QEMU fallback. F32 filtered Resize preserves the separate-product prefix and FMA remainder, with Default handling requests that fail the guard. Native-byte filtered Resize remains a benchmark-gated candidate because AVX-512F has no byte gather and mode-specific deinterleave plus source staging may cost more than it saves. |
 | Transpose family | RGBA, RGBa, RGBX, CMYK, I, F; Rotate90, Rotate270, Transpose, Transverse | Implemented with guarded raw-dword gathers. The targeted six-mode block, tail, and fallback slice passed under QEMU fallback. Arbitrary-angle Rotate remains separate; native AVX-512F execution remains unverified. |
-| Filter | F32/I32 Min, Max, Median, Rank; I32 Filter3x3/5x5; RGBA radius-seven GaussianBlur | The selected F32/I32 rank and I32 Filter3x3/5x5 block/fallback cases passed under QEMU fallback. Native-byte extrema/rank use byte-vector min/max, comparisons, and output stores; a direct AVX-512F path is not identified. Any promote-and-compact candidate needs full-call evidence on AVX-512F hardware before admission; AVX-512BW is outside the F-only profile. RGBA radius-seven GaussianBlur remains pending its focused parity slice, native route proof, and latency. |
+| Filter | F32/I32 Min, Max, Median, Rank; I32 Filter3x3/5x5; RGBA radius-seven GaussianBlur | The selected F32/I32 rank and I32 Filter3x3/5x5 block/fallback cases passed under QEMU fallback. Native-byte extrema/rank use byte-vector min/max, comparisons, and output stores; a direct AVX-512F path is not identified. Any promote-and-compact candidate needs full-call evidence on AVX-512F hardware before admission; AVX-512BW is outside the F-only profile. RGBA radius-seven GaussianBlur's support, guard, prepared dispatch, context check, and kernel bounds are source-reviewed; focused parity, native AVX-512F execution, and latency remain pending. |
 | Analysis | I32 GetExtrema | Implemented with signed 16-lane dword min/max, a full-block guard, and scalar tails; below-block, exact-block, and tail cases passed under QEMU fallback. F32 keeps ordered Default comparisons to preserve NaN and signed-zero outcomes; byte extrema need AVX-512BW byte lanes. I32 GetBBox retains its early-exit row scan because a dword mask path has no source-level win across sparse and dense images. |
 | Composite Blend | L, LA, La, RGB, RGBA, RGBa, RGBX, CMYK, HSV, YCbCr | Implemented with 64-byte dword blocks, four byte-lane FMA passes, and scalar tails. |
 | Chops binary operations and Offset | Native byte modes; I;16 aliases | Existing byte arithmetic and offset paths operate on 16-byte/16-word vectors, with byte shuffles, byte/word comparisons, or nibble LUTs. An F-only dword implementation would widen and compact the same 16-byte source block; LUT operations would also need gathers. No current source shows a wider full-call path or measured gain. Keep a mode/operation-specific dword candidate closed unless native AVX-512F full-call evidence supports the added packing cost. |
@@ -556,6 +575,12 @@ guards, exact-L support declaration, injected-context selection checks, and
 matching execution arms; shared `wide` code is not evidence of a particular
 emitted ISA sequence. The remaining cross-family source sweep and compiler-
 backed reachability audit are still open.
+Quantize's 25-mode declaration, exact `DynamicImage` owner mapping, Default
+selection, native sample readers, and P output construction are source-checked.
+The direct Rust `Image::quantize` convenience route now forwards supplied
+palette and dither inputs to the existing palette mapper and validates source
+modes through the shared Quantize declaration. Its target-only expected-output,
+fault-order, and receipt contract remains a TODO.
 The cross-family sweep found one unguarded shared Paste NEON module containing
 AArch64 intrinsics; its module declaration now uses the same `aarch64` plus
 `neon` gate as its only callers. Filter I32's AVX/FMA instruction route now
@@ -574,9 +599,13 @@ RGB Grayscale's AVX2/NEON support requirements, target gates, and exact-mode
 prepared execution arms also reconcile.
 YCbCr Grayscale's x86 SSSE3/SSE2 split and AArch64 NEON module gates also
 match their support entries and prepared execution routes.
-RGBA GaussianBlur's AVX2/NEON radius-seven entries are limited to their
-compiled kernel targets; its separate native-byte entries route other cases,
-including 32-bit x86 AVX2, to the shared portable-wide fallback.
+RGBA GaussianBlur's AVX2/AVX-512F/NEON radius-seven entries reconcile with
+their compiled targets, exact radius-seven guards, injected architecture
+checks, and specialized kernel leaves; other cases, including 32-bit x86 AVX2,
+route to the shared portable-wide fallback. AVX-512F unsafe calls receive a
+type-bound host-capability token and a complete interior-block proof from the
+shared loop. Pixel parity, architecture receipts, native x86 execution, and
+latency remain pending.
 LA Filter3x3's AArch64+NEON entry reaches its native two-channel binomial
 kernel only for the exact coefficient, scale, offset, and width route; other
 requests remain on the mode-owned generic vector path.

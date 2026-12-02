@@ -343,12 +343,19 @@ impl ExecutionContext {
     ///
     /// Strategy admission checks [`Self::supports_architecture`] before optional
     /// instructions execute. An unavailable requested architecture is retained
-    /// so the prepared plan can explain its explicit Default fallback.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    /// so the prepared plan can explain its explicit Default fallback. The
+    /// compatibility `Backend::Simd` alias is stored as `Backend::Cpu`; the
+    /// explicitly supplied architecture remains unchanged.
+    // TODO(pillow-rs#3ptb): add a Rust-only parity route that constructs this
+    // context directly and verifies the selected/fallback architecture receipt.
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     #[must_use]
     pub fn new(backend: Backend, architecture: Architecture) -> Self {
         Self {
-            backend,
+            backend: match backend {
+                Backend::Simd => Backend::Cpu,
+                backend => backend,
+            },
             architecture,
             capabilities: CpuCapabilities::host(),
         }

@@ -241,7 +241,7 @@ pub(super) struct QuantizeModeStrategy {
 }
 
 /// Binds each exact mode's support declaration to its concrete source strategy.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(super) fn quantize_mode_strategy(mode: Mode) -> QuantizeModeStrategy {
     let (source, scope, default_method) = match mode {
         Mode::ImageLuma8 => (QuantizeSource::Luma, QuantizeSupportScope::Pillow, 0),
@@ -300,7 +300,7 @@ pub(super) fn quantize_mode_strategy(mode: Mode) -> QuantizeModeStrategy {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn classify_quantize_mode(mode: Mode) -> ModeSupport {
     quantize_mode_strategy(mode).support
 }
@@ -313,7 +313,7 @@ pub(crate) static QUANTIZE_SUPPORT: OperationSupport = OperationSupport::new(
 
 pub(crate) use super::helpers::quantize::{
     default_method, execute_with_palette, prepare as prepare_quantize, validate_kmeans_count,
-    validate_pillow_rgba_method,
+    validate_palette_source_mode, validate_pillow_rgba_method,
 };
 
 // TODO(pillow-rs#3ptb): verify AutoContrast output and selected/fallback receipts
@@ -638,13 +638,13 @@ fn classify_solarize_mode(mode: Mode) -> ModeSupport {
 // All other exact Modes are rejected; the former convenience conversion
 // fallback is intentionally retired. Any later Rust-only extension needs its
 // own native exact-mode strategy and `NO_PILLOW_SUPPORT` declaration.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) static SOLARIZE_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::Solarize, &[], classify_solarize_mode);
 
 macro_rules! declare_colorize_modes {
     ($($mode:ident),+ $(,)?) => {
-        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
         fn classify_colorize_mode(mode: Mode) -> ModeSupport {
             match mode {
                 Mode::ImageLuma8 => super::luma8::ops::COLORIZE_SUPPORT,
@@ -654,7 +654,7 @@ macro_rules! declare_colorize_modes {
     };
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn rejected_colorize_mode(mode: Mode) -> ModeSupport {
     ModeSupport::Rejected {
         mode,
@@ -693,7 +693,7 @@ declare_colorize_modes! {
 /// Public Colorize accepts exact `L` input and always outputs `RGB`.
 // The archive's non-L `to_luma8` path was private implementation behavior;
 // retain the public exact-L contract and avoid inserting an implicit L raster.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) static COLORIZE_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::Colorize, &[], classify_colorize_mode)
         .with_rejected_output(OutputModeRule::Fixed(Mode::ImageRgb8));
@@ -701,7 +701,7 @@ pub(crate) static COLORIZE_SUPPORT: OperationSupport =
 /// Public ImageOps wrapper contract: L converts to RGB before the shared LUT.
 // TODO(pillow-rs#3ptb): freeze subclass `convert()` results that return P or
 // unsupported modes, including the post-conversion error and selection receipt.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) static IMAGEOPS_COLORIZE_SUPPORT: OperationSupport = OperationSupport::routed(
     OperationId::ImageOpsColorize,
     &[],
@@ -712,7 +712,7 @@ pub(crate) static IMAGEOPS_COLORIZE_SUPPORT: OperationSupport = OperationSupport
 /// Support for Colorize's `_lut` stage after public Convert returns.
 // TODO(pillow-rs#3ptb): verify mode overrides, output metadata, and selected
 // or fallback Eval receipts after public Convert and Point callbacks.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) static IMAGEOPS_COLORIZE_LUT_SUPPORT: OperationSupport = OperationSupport::routed(
     OperationId::ImageOpsColorizeLut,
     &[],
@@ -720,7 +720,7 @@ pub(crate) static IMAGEOPS_COLORIZE_LUT_SUPPORT: OperationSupport = OperationSup
     IMAGEOPS_COLORIZE_LUT_CHILDREN,
 );
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn prepare_colorize<'a>(
     image: &'a DynamicImage,
     black: &(u8, u8, u8),
@@ -742,7 +742,7 @@ fn prepare_colorize<'a>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare_colorize_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -846,7 +846,7 @@ fn mode_selection(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn prepare_posterize<'a>(
     image: &'a DynamicImage,
     bits: u8,
@@ -874,7 +874,7 @@ fn prepare_posterize<'a>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn prepare_solarize<'a>(
     image: &'a DynamicImage,
     threshold: u8,
@@ -897,7 +897,7 @@ fn prepare_solarize<'a>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare_posterize_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -910,7 +910,7 @@ pub(crate) fn prepare_posterize_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_posterize)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare_solarize_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

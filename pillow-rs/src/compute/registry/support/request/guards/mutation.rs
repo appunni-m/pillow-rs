@@ -482,7 +482,7 @@ pub(crate) fn native_pointwise_bytes_guard(input: StrategyInputs, channels: u8) 
     exact_native_rows_guard(input, channels)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn native_byte_avx512_pointwise_guard(
     input: StrategyInputs,
     channels: u8,

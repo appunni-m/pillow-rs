@@ -21,18 +21,23 @@ const PREFIX_INDEX_8: [i32; BLOCK_PIXELS] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3,
 pub(super) struct Avx512FKernel;
 
 impl super::super::helpers::RadiusSevenHorizontalKernel for Avx512FKernel {
+    const ARCHITECTURE: crate::compute::Architecture = crate::compute::Architecture::Avx512F;
     const HAS_OPTIMIZED_MIDDLE_BLOCK: bool = true;
     const BLOCK_PIXELS: usize = 16;
 
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn blur_middle_block(
+        _kernel: &super::super::helpers::SupportedKernel<Self>,
+        block: super::super::helpers::MiddleBlock<Self>,
         source: &[u8],
         destination: &mut [u8],
         accumulator: &mut [u32; CHANNELS],
         whole_weight: u32,
         fractional_weight: u32,
-        output_start: usize,
     ) {
-        // SAFETY: dispatch selects this kernel only after the captured host's AVX-512F check.
+        let output_start = block.output_start();
+        // SAFETY: the type-bound `SupportedKernel` proof confirms AVX-512F;
+        // `MiddleBlock` proves the full 16-pixel interior span is in-row.
         unsafe {
             blur_middle_block(
                 source,
@@ -46,7 +51,15 @@ impl super::super::helpers::RadiusSevenHorizontalKernel for Avx512FKernel {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+/// # Safety
+/// The current CPU must support AVX-512F. `source` and `destination` must be
+/// equally sized, non-overlapping RGBA row slices, and `output_start` must
+/// identify a complete 16-pixel middle block satisfying
+/// `output_start > RADIUS` and
+/// `output_start + BLOCK_PIXELS + RADIUS < source.len() / CHANNELS`.
+/// `fractional_weight` must be nonzero and `accumulator` must contain the
+/// running channel sums for the pixels immediately before the block.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 #[inline]
 unsafe fn blur_middle_block(
@@ -136,6 +149,9 @@ struct PrefixControls {
 }
 
 impl PrefixControls {
+    /// # Safety
+    /// The current CPU must support AVX-512F.
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     #[target_feature(enable = "avx512f")]
     #[inline]
     unsafe fn load() -> Self {
@@ -151,7 +167,11 @@ impl PrefixControls {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+/// # Safety
+/// The current CPU must support AVX-512F. The vector values must contain the
+/// channel samples and prefix accumulator expected by the RGBA radius-seven
+/// recurrence.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 #[inline]
 unsafe fn process_channel<const SHIFT: i32>(
@@ -191,6 +211,10 @@ unsafe fn process_channel<const SHIFT: i32>(
     }
 }
 
+/// # Safety
+/// The current CPU must support AVX-512F, and `SHIFT` must be one of
+/// `0`, `8`, `16`, or `24` for the four RGBA byte channels.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 #[inline]
 unsafe fn channel<const SHIFT: i32>(pixels: __m512i, mask: __m512i) -> __m512i {
@@ -207,7 +231,10 @@ unsafe fn channel<const SHIFT: i32>(pixels: __m512i, mask: __m512i) -> __m512i {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+/// # Safety
+/// The current CPU must support AVX-512F. `values` and `controls` must use the
+/// sixteen-lane prefix layout expected by the RGBA radius-seven recurrence.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 #[inline]
 unsafe fn prefix_sum(values: __m512i, controls: PrefixControls) -> __m512i {

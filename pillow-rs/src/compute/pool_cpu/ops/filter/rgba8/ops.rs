@@ -21,9 +21,11 @@ static MIN_FILTER_ARCHITECTURES: [crate::compute::registry::support::Implementat
         MODE,
         crate::compute::registry::support::StrategyGuard::FilterNativeByteExtrema { channels: 4 },
     );
-// TODO(pillow-rs#3ptb): freeze RGBA radius-seven GaussianBlur output and
-// selected/fallback receipts for Default, AVX2, and NEON, including the
-// 32-bit x86 AVX2 generic fallback after this guard-specific dispatch fix.
+// TODO(pillow-rs#3ptb): add a >=32x32 RGBA radius-seven parity case that enters
+// a full middle block, then verify NEON and AVX2/AVX-512F on capable hosts. The
+// current radius-eight 3x3 case verifies NEON admission and x86 fallbacks but
+// cannot enter the middle block. The 32-bit x86 AVX2 generic fallback also
+// remains unverified after this guard-specific dispatch fix.
 static GAUSSIAN_BLUR_ARCHITECTURES: [ImplementationSupport; 8] = [
     ImplementationSupport::cpu(
         OperationId::GaussianBlur,
@@ -127,7 +129,7 @@ super::super::helpers::native_filter3x3_arch_leaf!(ImageRgba8, RgbaImage, 4);
 super::super::helpers::native_filter5x5_architectures!(MODE, 4);
 super::super::helpers::native_filter5x5_arch_leaf!(ImageRgba8, RgbaImage, 4);
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId) -> ModeSupport {
     match operation {
         OperationId::Filter3x3 => {
@@ -187,7 +189,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId)
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_architecture_blur(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
@@ -310,7 +312,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute(
     super::default::execute(image, request)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn execute_gaussian_blur(
     image: &DynamicImage,
     sigma: f32,

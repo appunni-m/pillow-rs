@@ -96,7 +96,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pass@migration-parity-52143c418a264d9a92d1cb92f3583735; benchmark=pending
     fn quantize_with_visible_mode_route_context(
         &self,
         colors: Option<i32>,
@@ -131,11 +131,7 @@ impl Image {
                             "bad mode for palette image".to_owned(),
                         ));
                     }
-                    if !palette_image.has_attached_palette()
-                        || palette_image
-                            .palette()
-                            .is_none_or(|palette| palette.is_empty())
-                    {
+                    if !palette_image.has_nonempty_palette() {
                         return Err(PilError::ValueError("empty palette".to_owned()));
                     }
                     Some(palette_image.as_ref())
@@ -154,11 +150,9 @@ impl Image {
                     ));
                 }
             };
-            if !matches!(admission_mode, Mode::ImageRgb8 | Mode::ImageLuma8) {
-                return Err(PilError::ValueError(
-                    "only RGB or L mode images can be quantized to a palette".to_owned(),
-                ));
-            }
+            crate::compute::pool_cpu::ops::imageops::ops::validate_palette_source_mode(
+                admission_mode,
+            )?;
             return self.quantize_to_palette(
                 palette_image,
                 colors as u32,
@@ -196,7 +190,7 @@ impl Image {
     /// Pillow's `Image.quantize(palette=...)` preserves the reference palette
     /// and uses its entries as destination colors; an absent table uses the
     /// source-mode L or WEB palette instead.
-    // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-8c3385ccbd7043bcbc13eebfa0daf52f; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pass@migration-parity-52143c418a264d9a92d1cb92f3583735; benchmark=pending
     fn quantize_to_palette(
         &self,
         palette_image: Option<&Image>,
@@ -268,35 +262,37 @@ impl Image {
     ///
     /// Returns [`PilError::ValueError`] when `colors` is outside 1..=256, or
     /// another [`PilError`] when materialization fails.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): add direct Rust expected-output coverage for the
+    // supplied-palette/dither route and its mode/fault ordering.
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub fn quantize(
         &self,
         colors: u32,
         kmeans: u32,
-        _palette: Option<&Image>,
-        _dither: bool,
+        palette: Option<&Image>,
+        dither: bool,
         method: u32,
     ) -> Result<Image, PilError> {
-        self.quantize_with_execution_context(colors, kmeans, _palette, _dither, method, None)
+        self.quantize_with_execution_context(colors, kmeans, palette, dither, method, None)
     }
 
     /// Reduces colors using a route captured by the Pillow wrapper.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn quantize_with_execution_context(
         &self,
         colors: u32,
         kmeans: u32,
-        _palette: Option<&Image>,
-        _dither: bool,
+        palette: Option<&Image>,
+        dither: bool,
         method: u32,
         execution_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<Image, PilError> {
         self.quantize_with_route_context(
             colors,
             kmeans,
-            _palette,
-            _dither,
+            palette,
+            dither,
             method,
             execution_context,
             None,
@@ -304,7 +300,7 @@ impl Image {
     }
 
     /// Quantizes under an explicitly injected backend and architecture route.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub(crate) fn quantize_with_execution_route(
         &self,
@@ -326,17 +322,45 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn quantize_with_route_context(
         &self,
         colors: u32,
         kmeans: u32,
-        _palette: Option<&Image>,
-        _dither: bool,
+        palette: Option<&Image>,
+        dither: bool,
         method: u32,
         execution_context: Option<crate::compute::ExecutionContext>,
         route: Option<crate::compute::CpuExecutionRoute>,
     ) -> Result<Image, PilError> {
+        if let Some(palette_image) = palette {
+            let source_mode = self.mode_identity()?;
+            crate::compute::pool_cpu::ops::imageops::ops::validate_pillow_rgba_method(
+                source_mode,
+                method,
+            )?;
+            if palette_image.mode_identity()? != Mode::ImagePalette8 {
+                return Err(PilError::ValueError(
+                    "bad mode for palette image".to_owned(),
+                ));
+            }
+            if !palette_image.has_nonempty_palette() {
+                return Err(PilError::ValueError("empty palette".to_owned()));
+            }
+            crate::compute::pool_cpu::ops::imageops::ops::validate_palette_source_mode(
+                source_mode,
+            )?;
+            return self.quantize_to_palette(
+                Some(palette_image),
+                colors,
+                method,
+                dither,
+                Some(source_mode),
+                execution_context,
+                route,
+            );
+        }
+
         let routed_image = route.map_or_else(
             || {
                 execution_context.map_or_else(
@@ -370,7 +394,7 @@ impl Image {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn with_quantize_receipt(
     mut operation_receipts: PipelineOperationTelemetryCapture,
     requested_backend: Option<crate::compute::Backend>,

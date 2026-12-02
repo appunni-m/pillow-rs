@@ -93,7 +93,7 @@ pub trait ImageOpsColorizeCallbacks: crate::ops::imageops::ImageOpsLutCallbacks 
 // TODO(pillow-rs#3ptb): freeze wrapper `__ne__`/truthiness and failure-only
 // `str(mode)`, `isinstance`/resolver, color-index/arithmetic, Convert/Point
 // faults, subclass Convert mode overrides, and final output/selection receipts.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[doc(hidden)]
 pub fn colorize_with_callbacks<C: ImageOpsColorizeCallbacks>(
     callbacks: &mut C,

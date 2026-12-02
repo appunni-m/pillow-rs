@@ -9,7 +9,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn posterize(source: &[u8], bits: u8) -> Result<Vec<u8>, PilError> {
     if !(1..=8).contains(&bits) {
         return Err(PilError::ValueError(
@@ -20,8 +20,12 @@ pub(crate) fn posterize(source: &[u8], bits: u8) -> Result<Vec<u8>, PilError> {
     let vector_bytes = source.len() / 64 * 64;
     let mut output = vec![0; source.len()];
     for offset in (0..vector_bytes).step_by(64) {
-        // SAFETY: the Posterize guard admits complete 64-byte blocks and this
-        // module is compiled only for x86 targets with an AVX-512F leaf.
+        // SAFETY: the exact-mode strategy reaches this leaf only after its
+        // injected context confirms AVX-512F. Its request guard requires exact
+        // logical storage and at least 64 bytes. Here `offset + 64 <=
+        // vector_bytes <= source.len()`, and `output` has the same length;
+        // they are separate allocations, so the 64-byte read and write do not
+        // alias. The unaligned intrinsics impose no alignment requirement.
         unsafe {
             posterize_block(
                 source.as_ptr().add(offset),
@@ -42,10 +46,14 @@ pub(crate) fn posterize(source: &[u8], bits: u8) -> Result<Vec<u8>, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+/// # Safety
+/// The caller must provide valid, non-overlapping 64-byte readable and
+/// writable blocks and execute only when the current CPU supports AVX-512F.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn posterize_block(source: *const u8, output_ptr: *mut u8, mask: u8) {
-    // SAFETY: callers provide one complete 64-byte source and destination block.
+    // SAFETY: the unsafe caller contract guarantees both complete blocks and
+    // AVX-512F support for this target-feature function.
     unsafe {
         let input = arch::_mm512_loadu_si512(source.cast());
         let mask = arch::_mm512_set1_epi32(i32::from_ne_bytes([mask; 4]));

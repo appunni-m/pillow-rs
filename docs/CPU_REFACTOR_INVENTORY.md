@@ -2,13 +2,87 @@
 
 2026-12-02 size scan (exact roots/exclusions): 5,730 Rust files; 41 at least
 800 lines (12 in `pool_cpu`), none over 1,000. Largest: `pipeline.rs`, 992
-lines. `make build-parity`, `make fmt clippy`, and `make docs-lint` passed on
-2026-12-02. Clippy reports the existing 18,423-warning baseline and zero
-functions over 100 counted body lines. `make quality` ran on the same source
-and failed only the migration-parity input recipe check: the current recipe
-digest does not match `pillow-rs/tests/fixtures/input-corpus.lock`. All other
-quality checks passed. The corpus lock and compressed input fixtures remain
-local and are excluded from the source push.
+lines. On 2026-12-03, `make build-parity` and
+`make build-parity-cpu-architecture` passed. `make quality` passed formatting,
+Clippy, function/file limits, docs, repository map, API boundaries, and other
+static checks; it reported only that the local parity-input recipe digest does
+not match `pillow-rs/tests/fixtures/input-corpus.lock`. Clippy reports the
+existing 18,423-warning baseline and zero functions over 100 counted body
+lines. The corpus lock and compressed input fixtures remain local and are
+excluded from the source push.
+
+2026-12-03 focused parity checkpoint: eight supplied-palette Quantize cases
+passed on CPU/Default, covering valid palettes, dither selection, empty
+palettes, and mode rejection. Two cases then passed for each of the 12 declared
+CPU architecture selectors (24/24): a valid supplied-palette Quantize case and
+RGBA GaussianBlur with radius 8. The Apple arm64 host selected NEON for the
+GaussianBlur route; x86 selectors recorded unavailable-hardware fallback.
+That 3x3 blur input checks architecture admission and scalar edge behavior but
+cannot enter a complete radius-seven SIMD block. Full-block AVX2, AVX-512F, and
+NEON execution, the direct Rust Quantize convenience route, the complete CPU
+parity corpus, and CPU benchmarks remain pending. Coverage was not run. All
+result artifacts remain under ignored `build/` and are excluded from the source
+push.
+
+The public `ExecutionContext::new` boundary stores the compatibility
+`Backend::Simd` alias as CPU and retains the supplied Architecture. This aligns
+direct Rust context injection with the routed SIMD compatibility boundary;
+explicit-constructor selection/fallback receipt parity remains pending.
+
+2026-12-02 source audit: the active Rust tree has no `pool_cpu::legacy`
+imports/module paths. Active `pool_cpu` code has no Rayon imports or scheduling;
+the remaining mentions are comments assigning future scheduling to Parallel
+CPU. ImageOps Posterize's AVX-512F path admits exact-size storage of at least
+64 bytes, uses full 64-byte masked blocks, and applies the same mask to its
+scalar tail; short, empty, or overlong storage stays on the serial Default
+route. Its unsafe load/store proof traces runtime feature admission, complete
+slice-bounded blocks, disjoint allocations, and unaligned intrinsic access.
+Architecture selection receipts and output parity remain pending.
+
+The RGBA radius-seven GaussianBlur AVX-512F call path is now source-traced
+through its exact-mode support declaration, radius-seven guard, prepared
+selection, context-checked architecture adapter, and 16-pixel kernel leaf.
+Shared dispatch issues a type-bound capability only when the injected CPU
+context permits and supports the kernel architecture; the shared row loop
+constructs a private block proof only for a complete in-bounds interior span.
+Unsafe target-feature calls stay in the AVX2/AVX-512F leaves. This changes
+dispatch and safety boundaries without changing blur arithmetic. Exact output,
+selected/fallback receipts, native AVX-512F execution, and latency remain
+pending; no build or parity command ran for this source pass.
+
+2026-12-02 Filter family-entry follow-up: reviewed all 25 source-mode cases,
+the separate 14-mode ModeFilter route, the P-only ImagingCore palette-rank
+entry, and UnsharpMask's nested GaussianBlur and blend selections. The six
+mode owners with architecture blur declarations (L, LA, RGB, RGBA, RGBa, and
+RGBX) match the six exact-mode branches in prepared blur dispatch; other blur
+routes are explicitly serial or rejected. Ordinary P filtering remains
+rejected while its distinct palette operations stay available. Existing
+per-mode kernel/source crosswalks remain recorded in the detailed Filter
+entries below. This follow-up rechecked the family-entry map; function-size
+proof, output/fault parity, architecture receipts, and latency remain pending.
+
+2026-12-02 ImageOps Posterize leaf follow-up: traced the exact L, P, and RGB
+support declarations through their prepared mode owners and Default/SSE2/NEON/
+Wasm SIMD128 leaves. The AVX-512F route is limited to exact native storage of
+at least 64 bytes; complete 64-byte blocks use the vector leaf and the tail is
+scalar. Empty, short, or overlong buffers stay on Default. P remains a
+Rust-only native-index operation (`NO_PILLOW_SUPPORT`); the Python wrapper's P
+route transforms palette entries separately. This closes the three Posterize
+mode-owner and AVX-512F source crosswalk only; public output/fault parity,
+route receipts, and latency remain pending.
+
+2026-12-02 ImageOps Solarize owner follow-up: the direct Rust operation has
+exact L, P, and RGB mode owners. Default mutates only the logical pixel prefix
+and preserves any backing suffix; the SSE2, NEON, and Wasm SIMD128 routes use
+the shared byte transform only when dimensions and storage are exact and
+nonempty. For dimension-valid input, empty or storage-mismatched requests stay
+on Default. The shared vector tail is padded then truncated, and its unsigned
+`value >= threshold` rule matches the Default leaf. Direct P transforms native
+indices under `NO_PILLOW_SUPPORT`;
+the Python ImageOps P route instead applies the generated LUT to palette
+entries. No AVX-512F Solarize route is declared. This closes the source
+crosswalk for Solarize's three native mode owners and shared vector helper;
+wrapper fault order, output parity, receipts, and latency remain pending.
 
 2026-12-02 CPU/Default full-corpus batch 0001 passed 10,000/10,000 selected
 cases: 9,950 Pillow comparisons and 50 target expected-output cases, with zero
@@ -34,12 +108,12 @@ pipeline receipts in this batch; parity pass does not close that evidence gap.
 | `pillow-rs/src/raster/dynamic.rs` | 978 | DynamicImage/Mode identity, layout, and hidden-lane source reviewed 2026-11-30; I/F convenience conversion and parity evidence remain pending |
 | `pillow-rs/src/draw/text.rs` | 933 | reviewed |
 | `pillow-rs-js/src/image_io.rs` | 933 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 941 | family routing reviewed 11/30; Equalize, Colorize, Expand, CropBorder, Autocontrast, and native Invert source crosswalks reviewed; Invert/Posterize/Solarize wrapper routes refreshed 12/02; other mode helper/kernel review and size proof pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 944 | family routing reviewed 11/30; Equalize, Colorize, Expand, CropBorder, Autocontrast, and native Invert source crosswalks reviewed; Invert/Posterize/Solarize wrapper routes and Posterize/Solarize L/P/RGB owner dispatch refreshed 12/02; remaining mode helpers/kernels and size proof pending |
 | `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 937 | Enhance: Contrast/LAB, typed Brightness, ColorSaturation lanes, Sharpness routes/kernels reviewed; size/runtime pending |
 | `pillow-rs/src/compute/registry/support/request.rs` | 927 | contracts/guards reviewed 11/30; public fault/parity pending |
 | `pillow-rs/src/ops/paste/operations.rs` | 924 | Paste wrapper/input and 25-mode dispatch reviewed 2026-12-01; parity, receipts, and size pending |
 | `pillow-rs/src/compute/pool_cpu/batch_execution.rs` | 905 | Serial batch orchestration source reviewed 2026-11-30; function-size and runtime evidence remain pending |
-| `pillow-rs/src/compute/pool_cpu/ops/filter/ops.rs` | 899 | Family support and prepared dispatch reviewed 2026-11-30; mode owners and function-size proof remain pending |
+| `pillow-rs/src/compute/pool_cpu/ops/filter/ops.rs` | 899 | Exact 25-mode support, ModeFilter/UnsharpMask routing, and prepared dispatch reviewed 2026-12-02; detailed per-mode kernel crosswalks are recorded below, including the refreshed RGBA radius-seven proof path; function-size proof and runtime evidence remain pending |
 | `pillow-rs/src/draw/mod.rs` | 897 | reviewed |
 | `pillow-rs/src/ops/transform/public.rs` | 889 | reviewed |
 | `pillow-rs/src/font/mod.rs` | 877 | reviewed |
@@ -51,7 +125,7 @@ pipeline receipts in this batch; parity pass does not close that evidence gap.
 | `pillow-rs/src/ops/imageops/geometry.rs` | 857 | reviewed |
 | `pillow-rs/src/compute/pool_cpu/ops/transpose/helpers/strategy.rs` | 855 | reviewed |
 | `pillow-rs-py/src/inputs/ops.rs` | 888 | input adapters reviewed 2026-12-01; public fault/output and receipt parity pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/strategy.rs` | 855 | support/selection and generated Quantize, Expand, and Invert mode dispatch reviewed 12/02; concrete kernel leaves, function-size proof, and runtime evidence remain pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/strategy.rs` | 855 | support/selection, Posterize AVX-512F declaration, and generated Quantize, Expand, and Invert mode dispatch reviewed 12/02; other concrete kernel leaves, function-size proof, and runtime evidence remain pending |
 | `pillow-rs/src/ops/convert/input.rs` | 848 | reviewed |
 | `pillow-rs/src/compute/pool_cpu/ops/transform/helpers/scalar.rs` | 833 | reviewed |
 | `pillow-rs/src/ops/convert/transparency.rs` | 831 | reviewed |
@@ -22601,4 +22675,39 @@ now returns a declared `NotImplementedError` for LA16, RGB16, RGBA16, RGB32F,
 and RGBA32F before creating a lazy pipeline. A TODO tracks native exact-mode
 Inversion and sample rules; public Pillow modes retain their prior routes.
 Source-only; no build, formatter, checkstyle, lint, test, parity, benchmark, or
+coverage ran.
+
+2026-12-02 ImageOps Colorize leaf crosswalk (`pillow-rs#3ptb`): exact-L mode
+support feeds the Default/SSE2/NEON/Wasm SIMD128 declaration and the matching
+prepared execution arms. The Default adapter builds three RGB bytes per
+sample; architecture adapters share the nibble-LUT `wide::u8x16` kernel, with
+the small-image packing path and large-image chunk path both clipping output
+to the logical sample count. LUT interpolation uses floor division and clamps
+channel values; SIMD admission requires nonempty dimensions and exact native
+L storage. Pillow's ImageOps wrapper remains separate: it validates L, runs
+host callbacks to construct its LUT, then uses public Convert and Point; the
+direct Rust strategy accepts exact L and emits RGB. Shared vector source does
+not establish the compiler-emitted ISA or executed architecture. Callback and
+output parity, selection/fallback receipts, native architecture reachability,
+and latency remain pending. No build, formatter, checkstyle, lint, test,
+parity, benchmark, or coverage ran.
+
+2026-12-02 Quantize route re-audit (`pillow-rs#3ptb`): the 25-mode
+`QuantizeSource` table matches the prepared Default selection and exhaustive
+exact-variant dispatch. The 21 CoreOnly variants route through their own
+`<mode>/ops.rs` Default implementation; native scalar/interleaved sample
+readers do not create a converted `DynamicImage` or staging RGB raster. P and
+PA remain separate: P indexes attached RGB colors and drops palette alpha for
+the Pillow route, while PA resolves palette color and combined alpha in its
+CoreOnly reader. The Python `Image.quantize` wrapper uses the callback-aware
+typed route. A separate public Rust `Image::quantize` convenience route now
+forwards supplied palette and dither inputs to the existing exact-mode palette
+mapper, validating palette identity and accepted source modes before execution.
+The source-mode check reads the same Quantize input declaration used by support
+assessment. Palette nonempty validation uses the existing borrowed metadata
+predicate instead of cloning the palette bytes. No pixel quantizer was
+duplicated or changed. Direct-Rust
+palette/dither expected outputs, fault order and receipts, CoreOnly expected
+outputs, P/PA palette-alpha cases, callback/fault order, and latency remain
+pending. No build, formatter, checkstyle, lint, test, parity, benchmark, or
 coverage ran.

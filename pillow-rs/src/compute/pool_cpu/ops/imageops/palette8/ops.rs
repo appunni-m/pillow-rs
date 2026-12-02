@@ -90,7 +90,7 @@ pub(crate) const AUTOCONTRAST_SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
 // for native P indices, then verify palette retention, architecture selection,
 // fallback, and the material workload. The Python ImageOps wrapper has a
 // separate palette-entry path and retains Pillow parity.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) const POSTERIZE_SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     OperationId::Posterize,
     Mode::ImagePalette8,
@@ -106,7 +106,7 @@ pub(crate) const POSTERIZE_SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
 // P index output, palette retention, and Default/SSE2/NEON/Wasm SIMD128
 // selection and fallback. The Python ImageOps wrapper uses a separate palette
 // transformation path and retains Pillow parity.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) const SOLARIZE_SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     OperationId::Solarize,
     Mode::ImagePalette8,
@@ -231,7 +231,7 @@ pub(crate) struct PreparedPosterize<'a> {
 }
 
 impl<'a> PreparedPosterize<'a> {
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn new(input: &'a GrayImage, bits: u8, selection: StrategySelection) -> Self {
         Self {
             input,
@@ -240,12 +240,12 @@ impl<'a> PreparedPosterize<'a> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => super::default::posterize_impl::execute(self.input, self.bits),
@@ -271,6 +271,7 @@ pub(crate) struct PreparedSolarize<'a> {
 }
 
 impl<'a> PreparedSolarize<'a> {
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn new(input: &'a GrayImage, threshold: u8, selection: StrategySelection) -> Self {
         Self {
             input,
@@ -279,12 +280,12 @@ impl<'a> PreparedSolarize<'a> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => {

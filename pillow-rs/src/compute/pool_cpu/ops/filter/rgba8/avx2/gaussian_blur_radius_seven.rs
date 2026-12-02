@@ -17,21 +17,24 @@ const BOX_BLUR_BIAS: u32 = crate::compute::pool_cpu::ops::filter::helpers::BOX_B
 pub(super) struct Avx2Kernel;
 
 impl super::super::helpers::RadiusSevenHorizontalKernel for Avx2Kernel {
+    const ARCHITECTURE: crate::compute::Architecture = crate::compute::Architecture::Avx2;
     const HAS_OPTIMIZED_MIDDLE_BLOCK: bool = true;
     const BLOCK_PIXELS: usize = 8;
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn blur_middle_block(
+        _kernel: &super::super::helpers::SupportedKernel<Self>,
+        block: super::super::helpers::MiddleBlock<Self>,
         source: &[u8],
         destination: &mut [u8],
         accumulator: &mut [u32; CHANNELS],
         whole_weight: u32,
         fractional_weight: u32,
-        output_start: usize,
     ) {
+        let output_start = block.output_start();
         // SAFETY: execution selects this kernel only after its compiled and
-        // captured-host capability guards select AVX2. Its direct kernel test
-        // checks the host feature before reaching this call.
+        // captured-host capability guards produce the type-bound AVX2 proof.
+        // The `MiddleBlock` proof guarantees a complete interior eight-pixel block.
         unsafe {
             blur_middle_block(
                 source,

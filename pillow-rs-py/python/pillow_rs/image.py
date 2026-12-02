@@ -1558,7 +1558,7 @@ class Image:
                 colors, method, kmeans, palette, dither
             )
 
-    # VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     def _quantize_with_execution_context(
         self, colors: int, method, kmeans: int, palette, dither: int
     ):

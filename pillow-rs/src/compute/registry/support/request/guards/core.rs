@@ -533,7 +533,7 @@ pub(crate) fn filter_native_byte_blur_guard(
     checked_native_bytes_guard(input, channels)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn filter_rgba_gaussian_blur_radius_seven_guard(
     input: StrategyInputs,
 ) -> GuardAssessment {
@@ -560,7 +560,7 @@ pub(crate) fn filter_rgba_gaussian_blur_radius_seven_guard(
     checked_native_bytes_guard(input, 4)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn filter_rgba_gaussian_blur_radius_seven_avx512f_guard(
     input: StrategyInputs,
 ) -> GuardAssessment {
