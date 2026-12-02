@@ -6716,6 +6716,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- transform_impl.rs
 |   |   |   |       |   |-- f32/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- avx/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
@@ -6727,6 +6730,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- helpers/
 |   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- scalar_transform.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- neon/
@@ -6736,13 +6740,23 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
-|   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |   |-- wasm32/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   |-- wasm_simd128/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   |-- x86/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   `-- x86_64/
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- transform_impl.rs
 |   |   |   |       |   |-- helpers/
 |   |   |   |       |   |   |-- affine.rs
 |   |   |   |       |   |   |-- alpha.rs
 |   |   |   |       |   |   |-- architecture_support.rs
+|   |   |   |       |   |   |-- arithmetic.rs
 |   |   |   |       |   |   |-- byte.rs
 |   |   |   |       |   |   |-- byte_mode.rs
 |   |   |   |       |   |   |-- byte_nearest.rs

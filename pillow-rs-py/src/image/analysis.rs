@@ -23,13 +23,16 @@ fn imaging_core_mask(mask: Option<&Bound<'_, PyAny>>) -> PyResult<Option<pillow_
 
 enum ParsedStatHistogram {
     Integer(Vec<u64>),
+    BigInteger(Vec<pillow_rs::StatInteger>),
     Float(Vec<f64>),
 }
 
 impl ParsedStatHistogram {
+    // VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
     fn as_core(&self) -> pillow_rs::StatHistogram<'_> {
         match self {
             Self::Integer(values) => pillow_rs::StatHistogram::Integer(values),
+            Self::BigInteger(values) => pillow_rs::StatHistogram::BigInteger(values),
             Self::Float(values) => pillow_rs::StatHistogram::Float(values),
         }
     }
@@ -37,69 +40,101 @@ impl ParsedStatHistogram {
 
 enum ParsedStatSeries {
     Integer(Vec<i64>),
+    BigInteger(Vec<pillow_rs::StatInteger>),
     Float(Vec<f64>),
 }
 
 impl ParsedStatSeries {
-    // VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
     fn as_core(&self) -> pillow_rs::StatSeries<'_> {
         match self {
             Self::Integer(values) => pillow_rs::StatSeries::Integer(values),
+            Self::BigInteger(values) => pillow_rs::StatSeries::BigInteger(values),
             Self::Float(values) => pillow_rs::StatSeries::Float(values),
         }
     }
 }
 
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
 fn stat_histogram_from_python(data: &Bound<'_, PyAny>) -> PyResult<ParsedStatHistogram> {
     if let Ok(values) = data.cast::<PyList>() {
         let mut integer_counts = Vec::with_capacity(values.len());
-        let mut all_nonnegative_integers = true;
+        let mut all_builtin_integers = true;
+        let mut all_nonnegative_u64 = true;
         for value in values.iter() {
-            if !value.is_instance_of::<PyInt>() {
-                all_nonnegative_integers = false;
+            if !is_builtin_stat_integer(&value) {
+                all_builtin_integers = false;
                 break;
             }
             match value.extract::<u64>() {
                 Ok(count) => integer_counts.push(count),
-                Err(_) => {
-                    all_nonnegative_integers = false;
-                    break;
-                }
+                Err(_) => all_nonnegative_u64 = false,
             }
         }
-        if all_nonnegative_integers {
-            return Ok(ParsedStatHistogram::Integer(integer_counts));
+        if all_builtin_integers {
+            if all_nonnegative_u64 {
+                return Ok(ParsedStatHistogram::Integer(integer_counts));
+            }
+            let integers = values
+                .iter()
+                .map(|value| stat_integer_from_python(&value))
+                .collect::<PyResult<_>>()?;
+            return Ok(ParsedStatHistogram::BigInteger(integers));
         }
     }
     Ok(ParsedStatHistogram::Float(data.extract::<Vec<f64>>()?))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
 fn stat_series_from_python(data: &Bound<'_, PyAny>) -> PyResult<ParsedStatSeries> {
     if let Ok(values) = data.cast::<PyList>() {
         let mut integers = Vec::with_capacity(values.len());
-        let mut all_integers = true;
+        let mut all_builtin_integers = true;
+        let mut all_i64 = true;
         for value in values.iter() {
-            if !value.is_instance_of::<PyInt>() {
-                all_integers = false;
+            if !is_builtin_stat_integer(&value) {
+                all_builtin_integers = false;
                 break;
             }
             match value.extract::<i64>() {
                 Ok(value) => integers.push(value),
-                Err(_) => {
-                    all_integers = false;
-                    break;
-                }
+                Err(_) => all_i64 = false,
             }
         }
-        if all_integers {
-            return Ok(ParsedStatSeries::Integer(integers));
+        if all_builtin_integers {
+            if all_i64 {
+                return Ok(ParsedStatSeries::Integer(integers));
+            }
+            let integers = values
+                .iter()
+                .map(|value| stat_integer_from_python(&value))
+                .collect::<PyResult<_>>()?;
+            return Ok(ParsedStatSeries::BigInteger(integers));
         }
     }
     Ok(ParsedStatSeries::Float(data.extract::<Vec<f64>>()?))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
+fn is_builtin_stat_integer(value: &Bound<'_, PyAny>) -> bool {
+    value.is_exact_instance_of::<PyInt>() || value.is_exact_instance_of::<pyo3::types::PyBool>()
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
+fn stat_integer_from_python(value: &Bound<'_, PyAny>) -> PyResult<pillow_rs::StatInteger> {
+    let value = if value.is_exact_instance_of::<pyo3::types::PyBool>() {
+        format!("{:x}", value.extract::<u8>()?)
+    } else {
+        value
+            .call_method1("__format__", ("x",))?
+            .extract::<String>()?
+    };
+    pillow_rs::StatInteger::from_hex(&value).ok_or_else(|| {
+        pyo3::exceptions::PyValueError::new_err("invalid ImageStat integer representation")
+    })
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
 fn stat_series_dependency<'a>(
     values: Option<&'a ParsedStatSeries>,
     property: &str,
@@ -113,7 +148,7 @@ fn stat_series_dependency<'a>(
         .map(ParsedStatSeries::as_core)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-edc333a877734f8fbd4e453124375a71; benchmark=pending
 fn stat_float_dependency<'a>(values: Option<&'a [f64]>, property: &str) -> PyResult<&'a [f64]> {
     values.ok_or_else(|| {
         pyo3::exceptions::PyRuntimeError::new_err(format!(
@@ -447,11 +482,16 @@ impl PyImage {
 }
 
 #[pyfunction]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn stat_from_histogram(data: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
     match stat_histogram_from_python(data)? {
         ParsedStatHistogram::Integer(integer_counts) => {
             let result = pillow_rs::stat_from_integer_histogram(&integer_counts);
+            stat_result_to_python(&result)
+        }
+        ParsedStatHistogram::BigInteger(integer_counts) => {
+            let result =
+                pillow_rs::stat_from_big_integer_histogram(&integer_counts).map_err(map_error)?;
             stat_result_to_python(&result)
         }
         ParsedStatHistogram::Float(data) => {
@@ -463,7 +503,7 @@ fn stat_from_histogram(data: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
 
 #[pyfunction]
 #[pyo3(signature = (data, bands, property, count=None, sum=None, sum2=None, variance=None))]
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
 fn stat_histogram_property(
     data: &Bound<'_, PyAny>,
     bands: &Bound<'_, PyAny>,

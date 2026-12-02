@@ -9,9 +9,10 @@ from .image import Image, _execution_context_scope
 class Stat:
     """Calculate image statistics from an image or a precomputed histogram."""
 
-    # TODO(pillow-rs#3ptb): verify list identity, mutation/cache ordering,
-    # partial-band faults, and Contrast's lazy `mean` route in frozen parity.
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # TODO(pillow-rs#3ptb): parity-check integer boundaries, subclass callbacks,
+    # list identity/mutation/cache order, partial-band faults, and Contrast's
+    # lazy `mean` route.
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat.stat.standard
     def __init__(self, image_or_list, mask=None):
         if isinstance(image_or_list, Image):
             with _execution_context_scope(image_or_list):
@@ -22,22 +23,22 @@ class Stat:
             raise TypeError("first argument must be image or list")
         self.bands = list(range(len(self.h) // 256))
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=fail@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.count.standard
     @cached_property
     def count(self):
         return _core.stat_histogram_property(self.h, self.bands, "count")
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.sum.standard
     @cached_property
     def sum(self):
         return _core.stat_histogram_property(self.h, self.bands, "sum")
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.sum2.standard
     @cached_property
     def sum2(self):
         return _core.stat_histogram_property(self.h, self.bands, "sum2")
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.mean.standard
     @cached_property
     def mean(self):
         count = self.count
@@ -46,14 +47,14 @@ class Stat:
             self.h, self.bands, "mean", sum=sum_values, count=count
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=fail@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.median.standard
     @cached_property
     def median(self):
         return _core.stat_histogram_property(
             self.h, self.bands, "median", count=self.count
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.rms.standard
     @cached_property
     def rms(self):
         count = self.count
@@ -62,7 +63,7 @@ class Stat:
             self.h, self.bands, "rms", sum2=sum2, count=count
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=fail@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.var.standard
     @cached_property
     def var(self):
         count = self.count
@@ -81,14 +82,14 @@ class Stat:
             count=count,
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.stddev.standard
     @cached_property
     def stddev(self):
         return _core.stat_histogram_property(
             self.h, self.bands, "stddev", variance=self.var
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1c13c76ca74; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=fail@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.extrema.standard
     @cached_property
     def extrema(self):
         return _core.stat_histogram_property(self.h, self.bands, "extrema")

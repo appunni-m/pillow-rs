@@ -115,6 +115,7 @@ impl Image {
     /// this method owns the slot-selection algorithm for the base Image path.
     #[doc(hidden)]
     #[must_use]
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub fn palette_allocation_index_from_histogram(
         entries: usize,
         reserved: &[u32],
@@ -126,6 +127,7 @@ impl Image {
         Self::highest_unused_palette_index(reserved, histogram.len(), |index| histogram[index] != 0)
     }
 
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn next_palette_index(entries: usize, reserved: &[u32]) -> Option<usize> {
         let mut next = entries;
         while next < 256 && Self::palette_index_is_reserved(next, reserved) {
@@ -134,6 +136,7 @@ impl Image {
         (next < 256).then_some(next)
     }
 
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn highest_unused_palette_index(
         reserved: &[u32],
         histogram_len: usize,
@@ -144,6 +147,7 @@ impl Image {
             .find(|&index| !is_used(index) && !Self::palette_index_is_reserved(index, reserved))
     }
 
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn palette_index_is_reserved(index: usize, reserved: &[u32]) -> bool {
         u32::try_from(index).is_ok_and(|index| reserved.contains(&index))
     }

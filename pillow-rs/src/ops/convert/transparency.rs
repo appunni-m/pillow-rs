@@ -159,7 +159,7 @@ impl Image {
 
     /// Resolves a native palette tuple through the source P palette and maps
     /// the selected entry to the RGB key used by Convert.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn rgb_from_palette_tuple(
         &self,
         values: &[PaletteColorComponent],
@@ -192,7 +192,7 @@ impl Image {
 
     /// Selects a source palette index, using image pixels only when the palette
     /// has no appendable slot.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     fn allocate_source_palette_index(
         &self,
         palette: &[u8],
@@ -572,9 +572,10 @@ fn component_to_c_int(value: &PaletteColorComponent) -> Result<i32, PilError> {
         .map_err(|_| PilError::OverflowError("Python int too large to convert to C int".into()))
 }
 
-// TODO(pillow-rs#3ptb): Verify Rust-only CMYK palette tuple allocation and
-// stride changes across tuple arities and full-palette reuse.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// Pillow 13 normalizes tuple lengths only for RGB and RGBA palettes. CMYK
+// passes the tuple to `bytes(color)`, so its byte length may differ from the
+// four-byte palette stride; keep that behavior in the native Rust route too.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn normalize_palette_color(
     values: &[PaletteColorComponent],
     layout: PaletteLayout,
@@ -593,7 +594,7 @@ fn normalize_palette_color(
     Ok(color)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn palette_in_layout(rgb: &[u8], alpha: &[u8], data: &PaletteData) -> Vec<u8> {
     match data {
         PaletteData::Rgb => rgb.to_vec(),
@@ -612,13 +613,14 @@ fn palette_in_layout(rgb: &[u8], alpha: &[u8], data: &PaletteData) -> Vec<u8> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn palette_color_index(
     palette: &[u8],
     layout: PaletteLayout,
     color: &[PaletteColorComponent],
 ) -> Option<usize> {
     let channels = layout.channels();
+    // Pillow's palette color map also exposes a final partial tuple.
     palette
         .chunks(channels)
         .enumerate()
@@ -644,7 +646,7 @@ fn component_equals_byte(component: &PaletteColorComponent, value: u8) -> bool {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn palette_color_bytes(color: &[PaletteColorComponent]) -> Result<Vec<u8>, PilError> {
     color
         .iter()
@@ -700,7 +702,9 @@ fn map_palette_transparency_error(error: PilError) -> PilError {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// Pillow replaces the selected mode-width slice with `bytes(color)` verbatim.
+// A different CMYK tuple length can shift later bytes when replacing a slot.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn update_palette_bytes(
     mut palette: Vec<u8>,
     layout: PaletteLayout,
@@ -718,7 +722,7 @@ fn update_palette_bytes(
     palette
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn pad_palette_for_reserved_slots(palette: &mut Vec<u8>, layout: PaletteLayout, reserved: &[u32]) {
     let channels = layout.channels();
     let mut entries = palette.len() / channels;
@@ -778,7 +782,7 @@ fn palette_reserved_indices(
         .collect()
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn palette_histogram(samples: Vec<u8>) -> Vec<u64> {
     let mut histogram = vec![0_u64; 256];
     for sample in samples {

@@ -10678,7 +10678,6 @@ architecture/fallback receipts, and latency remain pending. No build, formatter,
 checkstyle, lint, test, parity, benchmark, or coverage ran. Source reference:
 [Pillow 13.0.0 ImagePalette.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImagePalette.py).
 
-
 2026-12-02 LAB `Image.new` tuple fill follow-up (`pillow-rs#3ptb`): a focused
 public differential against Pillow 13.0.0 found that three- and four-component
 LAB tuple fills must subtract 128 from a/b before storing the Rust raster's
@@ -10752,3 +10751,85 @@ its compact summary, frozen ID list, prior failure IDs, and pass intersection
 remain in the ignored `build/migration-parity/image-stat/` directory. The
 floating `StatSeries` branch and `ImageStat.Stat(list)` edge contracts remain
 unverified; benchmark evidence is also pending.
+
+2026-12-02 Convert CMYK tuple follow-up: corrected the preceding source-review
+finding after tracing Pillow 13.0.0 `ImagePalette.getcolor`. Pillow only
+normalizes RGB and RGBA tuple arities; CMYK passes the supplied tuple through
+`bytes(color)` and replaces the selected four-byte slice with those bytes.
+Therefore a three-component CMYK tuple is accepted and can shorten the palette
+and shift later entries. The native Rust path already preserves that result:
+`normalize_palette_color` leaves CMYK tuples unchanged,
+`palette_color_index` can match a partial final tuple, and `update_palette_bytes`
+replaces the mode-width slice with the unpadded tuple bytes. No algorithm
+change was needed. Refreshed source-review markers for those helpers. Focused
+CMYK palette output/fault parity and benchmark evidence remain pending; no
+build, formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+2026-12-02 ImageStat list-input source follow-up: compared `ImageStat.Stat`
+with Pillow 13.0.0 and traced its lazy property access through the Rust bridge.
+The Python facade retains the exact list object, snapshots `bands` at
+construction, and uses `cached_property` with the same per-property dependency
+order. Rust reducers match Pillow's full and partial 256-bin indexing for the
+typed integer/floating paths. Added an exact arbitrary-width integer carrier
+for negative and large built-in Python integers; its integer ratio conversion,
+result formatting, overflow behavior, and end-to-end output are still pending
+focused verification. The PyO3 list cast reads the underlying list storage
+directly, so overridden subclass iteration/indexing callbacks are not
+preserved; this remains a targeted TODO. Contrast's constructor preserves
+Pillow's `convert("L")` → lazy `Stat.mean` → rounded `Image.new` →
+convert-back → alpha-restoration sequence under the injected execution
+context. Exact list edge, partial-band, Contrast output/fault, route receipt,
+and latency parity remain pending; no build, formatter, checkstyle, lint,
+test, parity, benchmark, or coverage ran. Sources: [Pillow 13.0.0
+ImageStat.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageStat.py),
+[Pillow 13.0.0 ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py).
+
+Correction: Pillow 13.0.0's median uses integer floor division
+`self.count[i] // 2`. A temporary mixed-width parity case disproved the first
+source interpretation that treated the threshold as true division. Restored
+floor division in the native paths.
+
+2026-12-02 ImageStat integer follow-up verification: added a Rust-owned,
+arbitrary-width integer representation for built-in Python integer histogram
+and cached-series values so negative and greater-than-64-bit values do not
+round through `f64`. Pillow 13.0.0 parity passed for the focused three-band
+case covering counts near 2^53, a 2^100 count, a negative count, and every
+`Stat` property (`migration-parity-7e0d4f6f7ae64828917c6b19e754496b`). The
+frozen ImageStat CPU/Default selection passed 3,743/3,743 with no failures,
+not-run cases, or infrastructure errors
+(`migration-parity-edc333a877734f8fbd4e453124375a71`). Both results passed
+strict result validation. The changed big-integer list route and standard
+ImageStat paths are covered; the separate one-shot `_core.stat_from_histogram`
+big-integer route, Python list-subclass callbacks, and Contrast path remain
+pending. The JS binding now maps arbitrary-width results to JavaScript `BigInt`
+instead of converting them to imprecise `Number` values; it compiles on the
+native target, but JS runtime parity remains pending.
+
+The quiet CPU benchmark repeat measured all 10 selected ImageStat workloads,
+with its parity gate passing 10/10
+(`migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d`; gate
+`migration-parity-benchmark-gate-446f0938d7ce4cc896e9ad523ecf2c7b`). These
+are median whole-call latencies in milliseconds for the 16x16 RGB standard
+workloads; the ratio is Pillow latency divided by Rust CPU latency:
+
+| Workload | Pillow | Rust CPU | Pillow / Rust |
+| --- | ---: | ---: | ---: |
+| `ImageStat.Stat` | 0.113979 | 0.036458 | 3.13x |
+| `Stat.count` | 0.062917 | 0.189396 | 0.33x |
+| `Stat.extrema` | 0.062875 | 0.190937 | 0.33x |
+| `Stat.mean` | 0.097375 | 0.075458 | 1.29x |
+| `Stat.median` | 0.044459 | 0.060667 | 0.73x |
+| `Stat.rms` | 0.123584 | 0.072980 | 1.69x |
+| `Stat.stddev` | 0.165125 | 0.092313 | 1.79x |
+| `Stat.sum` | 0.330375 | 0.051375 | 6.43x |
+| `Stat.sum2` | 0.119604 | 0.052105 | 2.30x |
+| `Stat.var` | 0.169771 | 0.300854 | 0.56x |
+
+The runner had no per-workload budgets configured, so its budget summary does
+not establish a performance pass. Count, extrema, median, and variance were
+slower than Pillow in this repeat and remain performance work; the other six
+workloads were faster. The benchmark runner also still validates and loads
+the full indexed parity corpus before measuring a selected workload subset;
+track the incremental-load follow-up in `pillow-rs#bhwe`. Existing
+list-identity/cache-order, partial-band fault, callback, Contrast, and separate
+one-shot reducer checks remain TODOs. No unit tests were added.

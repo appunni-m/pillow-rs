@@ -1,10 +1,13 @@
 //! Pillow-compatible image statistics methods for [`Image`].
 
+mod integer;
 mod result;
 
+pub use integer::StatInteger;
 pub use result::{
     StatHistogram, StatNumber, StatPropertyRequest, StatResult, StatSeries, StatValue,
-    stat_from_histogram, stat_from_integer_histogram, stat_from_list, stat_histogram_property,
+    stat_from_big_integer_histogram, stat_from_histogram, stat_from_integer_histogram,
+    stat_from_list, stat_histogram_property,
 };
 
 use crate::compute::PipelineOperationTelemetryCapture;

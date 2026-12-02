@@ -141,7 +141,7 @@ class Contrast(_Enhance):
     """Adjust contrast. 1.0 = unchanged, 0.0 = solid gray."""
     # TODO(pillow-rs#3ptb): verify retained-base pixels, callback faults,
     # metadata, and mode/architecture receipts in the frozen CPU matrix.
-    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     def __init__(self, image: Image):
         super().__init__(image)
         with _execution_context_scope(image):

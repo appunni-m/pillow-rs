@@ -56,7 +56,7 @@ pub(crate) fn stat_result_to_python(result: &pillow_rs::StatResult) -> PyResult<
     })
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
 pub(crate) fn stat_value_to_python(
     py: Python<'_>,
     value: &pillow_rs::StatValue,
@@ -66,12 +66,20 @@ pub(crate) fn stat_value_to_python(
         StatValue::Int(value) => value.into_py_any(py),
         StatValue::Float(value) => value.into_py_any(py),
         StatValue::IntList(value) => value.into_py_any(py),
+        StatValue::BigIntList(values) => {
+            let output = pyo3::types::PyList::empty(py);
+            for value in values {
+                output.append(stat_integer_to_python(py, value)?)?;
+            }
+            output.into_py_any(py)
+        }
         StatValue::FloatList(value) => value.into_py_any(py),
         StatValue::NumberList(value) => {
             let output = pyo3::types::PyList::empty(py);
             for value in value {
                 let item = match value {
                     StatNumber::Int(value) => value.into_py_any(py)?,
+                    StatNumber::BigInteger(value) => stat_integer_to_python(py, value)?,
                     StatNumber::Float(value) => value.into_py_any(py)?,
                 };
                 output.append(item)?;
@@ -81,4 +89,10 @@ pub(crate) fn stat_value_to_python(
         StatValue::ExtremaSingle(value) => value.into_py_any(py),
         StatValue::ExtremaList(value) => value.into_py_any(py),
     }
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
+fn stat_integer_to_python(py: Python<'_>, value: &pillow_rs::StatInteger) -> PyResult<Py<PyAny>> {
+    let integer_type = py.get_type::<pyo3::types::PyInt>();
+    Ok(integer_type.call1((value.to_hex(), 16))?.unbind())
 }

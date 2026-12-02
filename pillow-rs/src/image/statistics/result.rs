@@ -2,6 +2,12 @@
 
 use crate::error::PilError;
 
+use super::integer::{
+    StatInteger, integer_floor_divide_by_two, integer_ratio_to_f64 as big_integer_ratio_to_f64,
+    integer_to_f64,
+};
+use num_bigint::BigInt;
+
 /// PIL-compatible statistics result. Every statistic is a per-band list.
 #[derive(Debug, Clone)]
 pub struct StatResult {
@@ -34,6 +40,8 @@ pub enum StatValue {
     Float(f64),
     /// Per-band integer statistics.
     IntList(Vec<i64>),
+    /// Per-band arbitrary-width integer statistics.
+    BigIntList(Vec<StatInteger>),
     /// Per-band floating-point statistics.
     FloatList(Vec<f64>),
     /// Per-band values whose zero-count entries retain Pillow's integer `0`
@@ -46,10 +54,12 @@ pub enum StatValue {
 }
 
 /// One element in a lazily evaluated ImageStat property.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub enum StatNumber {
     /// Integer-valued result.
     Int(i64),
+    /// Arbitrary-width integer value.
+    BigInteger(StatInteger),
     /// Floating-point result.
     Float(f64),
 }
@@ -59,6 +69,8 @@ pub enum StatNumber {
 pub enum StatHistogram<'a> {
     /// Nonnegative integer histogram values.
     Integer(&'a [u64]),
+    /// Signed or arbitrary-width integer histogram values.
+    BigInteger(&'a [StatInteger]),
     /// Floating-point or otherwise non-integer histogram values.
     Float(&'a [f64]),
 }
@@ -68,6 +80,8 @@ pub enum StatHistogram<'a> {
 pub enum StatSeries<'a> {
     /// Integer results retained as integers until Pillow would divide them.
     Integer(&'a [i64]),
+    /// Arbitrary-width integer results retained until division.
+    BigInteger(&'a [StatInteger]),
     /// Floating-point results from a floating-point histogram.
     Float(&'a [f64]),
 }
@@ -133,7 +147,7 @@ pub enum StatPropertyRequest<'a> {
 ///
 /// Keeping each request separate preserves lazy cache dependencies and the
 /// property-specific `IndexError` behavior of partial histogram bands.
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
 pub fn stat_histogram_property(request: StatPropertyRequest<'_>) -> Result<StatValue, PilError> {
     match request {
         StatPropertyRequest::Count(histogram) => property_count(histogram),
@@ -157,12 +171,18 @@ pub fn stat_histogram_property(request: StatPropertyRequest<'_>) -> Result<StatV
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=fail@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.count.standard
 fn property_count(histogram: StatHistogram<'_>) -> Result<StatValue, PilError> {
     match histogram {
-        StatHistogram::Integer(data) => Ok(StatValue::IntList(
+        StatHistogram::Integer(data) => Ok(unsigned_integer_counts(data)),
+        StatHistogram::BigInteger(data) => Ok(StatValue::BigIntList(
             data.chunks(256)
-                .map(|band| band.iter().map(|&value| i128::from(value)).sum::<i128>() as i64)
+                .map(|band| {
+                    let total = band
+                        .iter()
+                        .fold(BigInt::from(0_u8), |sum, value| sum + value.as_bigint());
+                    StatInteger::from_bigint(total)
+                })
                 .collect(),
         )),
         StatHistogram::Float(data) => Ok(StatValue::FloatList(
@@ -171,13 +191,11 @@ fn property_count(histogram: StatHistogram<'_>) -> Result<StatValue, PilError> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.sum.standard+sum2.standard
 fn property_sum(histogram: StatHistogram<'_>, squared: bool) -> Result<StatValue, PilError> {
     match histogram {
-        StatHistogram::Integer(data) => {
-            let bands = integer_weighted_sums(data, squared)?;
-            Ok(StatValue::IntList(bands))
-        }
+        StatHistogram::Integer(data) => integer_weighted_sums(data, squared),
+        StatHistogram::BigInteger(data) => bigint_weighted_sums(data, squared),
         StatHistogram::Float(data) => {
             let bands = float_weighted_sums(data, squared)?;
             Ok(StatValue::FloatList(bands))
@@ -185,9 +203,32 @@ fn property_sum(histogram: StatHistogram<'_>, squared: bool) -> Result<StatValue
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
-fn integer_weighted_sums(data: &[u64], squared: bool) -> Result<Vec<i64>, PilError> {
-    let mut results = Vec::new();
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-edc333a877734f8fbd4e453124375a71; benchmark=fail@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.count.standard
+fn unsigned_integer_counts(data: &[u64]) -> StatValue {
+    let mut small_results = Vec::new();
+    let mut big_results: Option<Vec<StatInteger>> = None;
+    for band in data.chunks(256) {
+        let total = band.iter().map(|&value| i128::from(value)).sum::<i128>();
+        if let Some(results) = &mut big_results {
+            results.push(StatInteger::from_i128(total));
+        } else if let Ok(value) = i64::try_from(total) {
+            small_results.push(value);
+        } else {
+            let mut results = small_results
+                .drain(..)
+                .map(|value| StatInteger::from_i128(i128::from(value)))
+                .collect::<Vec<_>>();
+            results.push(StatInteger::from_i128(total));
+            big_results = Some(results);
+        }
+    }
+    big_results.map_or(StatValue::IntList(small_results), StatValue::BigIntList)
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-edc333a877734f8fbd4e453124375a71; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.sum.standard+sum2.standard
+fn integer_weighted_sums(data: &[u64], squared: bool) -> Result<StatValue, PilError> {
+    let mut small_results = Vec::new();
+    let mut big_results: Option<Vec<StatInteger>> = None;
     for start in (0..data.len()).step_by(256) {
         let mut total = 0i128;
         for bin in 0..256 {
@@ -200,9 +241,35 @@ fn integer_weighted_sums(data: &[u64], squared: bool) -> Result<Vec<i64>, PilErr
             };
             total += weight * i128::from(frequency);
         }
-        results.push(total as i64);
+        if let Some(results) = &mut big_results {
+            results.push(StatInteger::from_i128(total));
+        } else if let Ok(value) = i64::try_from(total) {
+            small_results.push(value);
+        } else {
+            let mut results = small_results
+                .drain(..)
+                .map(|value| StatInteger::from_i128(i128::from(value)))
+                .collect::<Vec<_>>();
+            results.push(StatInteger::from_i128(total));
+            big_results = Some(results);
+        }
     }
-    Ok(results)
+    Ok(big_results.map_or(StatValue::IntList(small_results), StatValue::BigIntList))
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
+fn bigint_weighted_sums(data: &[StatInteger], squared: bool) -> Result<StatValue, PilError> {
+    let mut results = Vec::new();
+    for start in (0..data.len()).step_by(256) {
+        let mut total = BigInt::from(0_u8);
+        for bin in 0..256 {
+            let frequency = data.get(start + bin).ok_or_else(stat_index_error)?;
+            let weight = if squared { bin * bin } else { bin };
+            total += frequency.as_bigint() * weight;
+        }
+        results.push(StatInteger::from_bigint(total));
+    }
+    Ok(StatValue::BigIntList(results))
 }
 
 // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
@@ -225,7 +292,7 @@ fn float_weighted_sums(data: &[f64], squared: bool) -> Result<Vec<f64>, PilError
     Ok(results)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.mean.standard
 fn property_mean(
     bands: &[usize],
     sum: StatSeries<'_>,
@@ -235,12 +302,12 @@ fn property_mean(
         .iter()
         .map(|&band| {
             let count_value = stat_series_value(count, band)?;
-            if !stat_number_is_zero(count_value) {
+            if !stat_number_is_zero(&count_value) {
                 let sum_value = stat_series_value(sum, band)?;
                 Ok(StatNumber::Float(stat_number_divide(
-                    sum_value,
-                    count_value,
-                )))
+                    &sum_value,
+                    &count_value,
+                )?))
             } else {
                 Ok(StatNumber::Int(0))
             }
@@ -249,7 +316,7 @@ fn property_mean(
     Ok(StatValue::NumberList(values))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=fail@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.median.standard
 fn property_median(
     histogram: StatHistogram<'_>,
     bands: &[usize],
@@ -259,14 +326,27 @@ fn property_median(
         .iter()
         .map(|&band| {
             let start = band.checked_mul(256).ok_or_else(stat_index_error)?;
-            match (histogram, stat_series_value(count, band)?) {
+            let count = stat_series_value(count, band)?;
+            match (histogram, count) {
                 (StatHistogram::Integer(data), StatNumber::Int(count)) if count >= 0 => {
                     median_bin_integer(data, start, (count as u64) / 2)
+                }
+                (StatHistogram::BigInteger(data), StatNumber::BigInteger(count)) => {
+                    let half = integer_floor_divide_by_two(count.as_bigint());
+                    median_bin_big_integer(data, start, &half)
+                }
+                (StatHistogram::BigInteger(data), StatNumber::Int(count)) => {
+                    let half = integer_floor_divide_by_two(&BigInt::from(count));
+                    median_bin_big_integer(data, start, &half)
+                }
+                (StatHistogram::Integer(data), StatNumber::BigInteger(count)) => {
+                    let half = integer_floor_divide_by_two(count.as_bigint());
+                    median_bin_unsigned_big_integer(data, start, &half)
                 }
                 (histogram, count) => {
                     // Pillow 13.0's empty integer band keeps half at zero, so
                     // its scan falls through to bin 255.
-                    let half = (stat_number_to_f64(count) / 2.0).floor();
+                    let half = (stat_number_to_f64(&count)? / 2.0).floor();
                     median_bin_float(histogram, start, half)
                 }
             }
@@ -275,7 +355,42 @@ fn property_median(
     Ok(StatValue::IntList(values))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
+fn median_bin_big_integer(
+    data: &[StatInteger],
+    start: usize,
+    half: &BigInt,
+) -> Result<i64, PilError> {
+    let mut cumulative = BigInt::from(0_u8);
+    for bin in 0..256 {
+        cumulative += data
+            .get(start + bin)
+            .ok_or_else(stat_index_error)?
+            .as_bigint();
+        if &cumulative > half {
+            return Ok(bin as i64);
+        }
+    }
+    Ok(255)
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+fn median_bin_unsigned_big_integer(
+    data: &[u64],
+    start: usize,
+    half: &BigInt,
+) -> Result<i64, PilError> {
+    let mut cumulative = BigInt::from(0_u8);
+    for bin in 0..256 {
+        cumulative += BigInt::from(*data.get(start + bin).ok_or_else(stat_index_error)?);
+        if &cumulative > half {
+            return Ok(bin as i64);
+        }
+    }
+    Ok(255)
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-edc333a877734f8fbd4e453124375a71; benchmark=pending
 fn median_bin_integer(data: &[u64], start: usize, half: u64) -> Result<i64, PilError> {
     let mut cumulative = 0u128;
     for bin in 0..256 {
@@ -310,11 +425,15 @@ fn histogram_value(histogram: StatHistogram<'_>, index: usize) -> Result<f64, Pi
             .get(index)
             .map(|&value| value as f64)
             .ok_or_else(stat_index_error),
+        StatHistogram::BigInteger(data) => data
+            .get(index)
+            .ok_or_else(stat_index_error)
+            .and_then(|value| integer_to_f64(value.as_bigint())),
         StatHistogram::Float(data) => data.get(index).copied().ok_or_else(stat_index_error),
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.rms.standard
 fn property_rms(
     bands: &[usize],
     sum2: StatSeries<'_>,
@@ -324,9 +443,9 @@ fn property_rms(
         .iter()
         .map(|&band| {
             let count = stat_series_value(count, band)?;
-            if !stat_number_is_zero(count) {
+            if !stat_number_is_zero(&count) {
                 let sum2 = stat_series_value(sum2, band)?;
-                let value = stat_number_divide(sum2, count);
+                let value = stat_number_divide(&sum2, &count)?;
                 Ok(StatNumber::Float(python_sqrt(value)?))
             } else {
                 Ok(StatNumber::Int(0))
@@ -336,7 +455,7 @@ fn property_rms(
     Ok(StatValue::NumberList(values))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=fail@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.var.standard
 fn property_variance(
     bands: &[usize],
     sum: StatSeries<'_>,
@@ -347,7 +466,7 @@ fn property_variance(
         .iter()
         .map(|&band| {
             let count = stat_series_value(count, band)?;
-            if !stat_number_is_zero(count) {
+            if !stat_number_is_zero(&count) {
                 let sum = stat_series_value(sum, band)?;
                 let sum2 = stat_series_value(sum2, band)?;
                 let value = match (sum, sum2, count) {
@@ -355,13 +474,28 @@ fn property_variance(
                         if count > 0 =>
                     {
                         let square = i128::from(sum) * i128::from(sum);
-                        let correction = python_integer_ratio(square as u128, count as u64);
+                        let correction = python_integer_ratio(square as u128, count.unsigned_abs())
+                            * if count < 0 { -1.0 } else { 1.0 };
                         (sum2 as f64 - correction) / count as f64
                     }
+                    (sum, sum2, count)
+                        if stat_number_as_bigint(&sum).is_some()
+                            && stat_number_as_bigint(&sum2).is_some()
+                            && stat_number_as_bigint(&count).is_some() =>
+                    {
+                        let sum = stat_number_as_bigint(&sum).ok_or_else(stat_index_error)?;
+                        let sum2 = stat_number_as_bigint(&sum2).ok_or_else(stat_index_error)?;
+                        let count = stat_number_as_bigint(&count).ok_or_else(stat_index_error)?;
+                        let square = &sum * &sum;
+                        let correction = big_integer_ratio_to_f64(&square, &count)?;
+                        let sum2 = integer_to_f64(&sum2)?;
+                        let count = integer_to_f64(&count)?;
+                        (sum2 - correction) / count
+                    }
                     (sum, sum2, count) => {
-                        let sum = stat_number_to_f64(sum);
-                        let sum2 = stat_number_to_f64(sum2);
-                        let count = stat_number_to_f64(count);
+                        let sum = stat_number_to_f64(&sum)?;
+                        let sum2 = stat_number_to_f64(&sum2)?;
+                        let count = stat_number_to_f64(&count)?;
                         (sum2 - (sum * sum) / count) / count
                     }
                 };
@@ -374,13 +508,18 @@ fn property_variance(
     Ok(StatValue::NumberList(values))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
 fn stat_series_value(series: StatSeries<'_>, band: usize) -> Result<StatNumber, PilError> {
     match series {
         StatSeries::Integer(values) => values
             .get(band)
             .copied()
             .map(StatNumber::Int)
+            .ok_or_else(stat_index_error),
+        StatSeries::BigInteger(values) => values
+            .get(band)
+            .cloned()
+            .map(StatNumber::BigInteger)
             .ok_or_else(stat_index_error),
         StatSeries::Float(values) => values
             .get(band)
@@ -390,41 +529,63 @@ fn stat_series_value(series: StatSeries<'_>, band: usize) -> Result<StatNumber, 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
-fn stat_number_is_zero(value: StatNumber) -> bool {
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
+fn stat_number_is_zero(value: &StatNumber) -> bool {
     match value {
-        StatNumber::Int(value) => value == 0,
-        StatNumber::Float(value) => value == 0.0,
+        StatNumber::Int(value) => *value == 0,
+        StatNumber::BigInteger(value) => value.as_bigint().sign() == num_bigint::Sign::NoSign,
+        StatNumber::Float(value) => *value == 0.0,
     }
 }
 
 // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn stat_number_to_f64(value: StatNumber) -> f64 {
+fn stat_number_to_f64(value: &StatNumber) -> Result<f64, PilError> {
     match value {
-        StatNumber::Int(value) => value as f64,
-        StatNumber::Float(value) => value,
+        StatNumber::Int(value) => Ok(*value as f64),
+        StatNumber::BigInteger(value) => integer_to_f64(value.as_bigint()),
+        StatNumber::Float(value) => Ok(*value),
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
-fn stat_number_divide(numerator: StatNumber, denominator: StatNumber) -> f64 {
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
+fn stat_number_divide(numerator: &StatNumber, denominator: &StatNumber) -> Result<f64, PilError> {
     match (numerator, denominator) {
         (StatNumber::Int(numerator), StatNumber::Int(denominator)) => {
-            let sign = if (numerator < 0) ^ (denominator < 0) {
+            let sign = if (*numerator < 0) ^ (*denominator < 0) {
                 -1.0
             } else {
                 1.0
             };
-            sign * python_integer_ratio(
-                numerator.unsigned_abs() as u128,
-                denominator.unsigned_abs(),
-            )
+            Ok(sign
+                * python_integer_ratio(
+                    numerator.unsigned_abs() as u128,
+                    denominator.unsigned_abs(),
+                ))
         }
-        (numerator, denominator) => stat_number_to_f64(numerator) / stat_number_to_f64(denominator),
+        (numerator, denominator)
+            if stat_number_as_bigint(numerator).is_some()
+                && stat_number_as_bigint(denominator).is_some() =>
+        {
+            let numerator = stat_number_as_bigint(numerator).ok_or_else(stat_index_error)?;
+            let denominator = stat_number_as_bigint(denominator).ok_or_else(stat_index_error)?;
+            big_integer_ratio_to_f64(&numerator, &denominator)
+        }
+        (numerator, denominator) => {
+            Ok(stat_number_to_f64(numerator)? / stat_number_to_f64(denominator)?)
+        }
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
+fn stat_number_as_bigint(value: &StatNumber) -> Option<BigInt> {
+    match value {
+        StatNumber::Int(value) => Some(BigInt::from(*value)),
+        StatNumber::BigInteger(value) => Some(value.as_bigint().clone()),
+        StatNumber::Float(_) => None,
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-edc333a877734f8fbd4e453124375a71; benchmark=pending
 fn python_integer_ratio(numerator: u128, denominator: u64) -> f64 {
     if numerator == 0 {
         return 0.0;
@@ -463,7 +624,7 @@ fn python_integer_ratio(numerator: u128, denominator: u64) -> f64 {
     f64::from_bits((exponent_bits << 52) | (significand as u64 - (1u64 << 52)))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-a65b043008f34ba993f1a1c13c76ca74; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.stddev.standard
 fn property_stddev(bands: &[usize], variance: &[f64]) -> Result<StatValue, PilError> {
     let values = bands
         .iter()
@@ -475,7 +636,7 @@ fn property_stddev(bands: &[usize], variance: &[f64]) -> Result<StatValue, PilEr
     Ok(StatValue::FloatList(values))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=fail@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.extrema.standard
 fn property_extrema(histogram: StatHistogram<'_>) -> Result<StatValue, PilError> {
     let mut values = Vec::new();
     match histogram {
@@ -485,6 +646,17 @@ fn property_extrema(histogram: StatHistogram<'_>) -> Result<StatValue, PilError>
                     return Err(stat_index_error());
                 }
                 values.push(extrema_in_band(band.iter().map(|&value| value != 0)));
+            }
+        }
+        StatHistogram::BigInteger(data) => {
+            for band in data.chunks(256) {
+                if band.len() != 256 {
+                    return Err(stat_index_error());
+                }
+                values
+                    .push(extrema_in_band(band.iter().map(|value| {
+                        value.as_bigint().sign() != num_bigint::Sign::NoSign
+                    })));
             }
         }
         StatHistogram::Float(data) => {
@@ -499,7 +671,7 @@ fn property_extrema(histogram: StatHistogram<'_>) -> Result<StatValue, PilError>
     Ok(StatValue::ExtremaList(values))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=fail@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.extrema.standard
 fn extrema_in_band(present: impl Iterator<Item = bool>) -> (i64, i64) {
     let mut minimum = None;
     let mut maximum = None;
@@ -513,7 +685,7 @@ fn extrema_in_band(present: impl Iterator<Item = bool>) -> (i64, i64) {
     (minimum.unwrap_or(255), maximum.unwrap_or(0))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-41b8ce30513f482b9c5bc6e6f4f87cbb; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.rms.standard+stddev.standard
 fn python_sqrt(value: f64) -> Result<f64, PilError> {
     if value < 0.0 {
         return Err(PilError::ValueError("math domain error".into()));
@@ -524,6 +696,13 @@ fn python_sqrt(value: f64) -> Result<f64, PilError> {
 // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn stat_index_error() -> PilError {
     PilError::IndexError("list index out of range".into())
+}
+
+/// Computes Pillow statistics from an arbitrary-width integer histogram.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+#[doc(hidden)]
+pub fn stat_from_big_integer_histogram(data: &[StatInteger]) -> Result<StatResult, PilError> {
+    super::integer::stat_from_big_integer_histogram(data)
 }
 
 impl StatResult {

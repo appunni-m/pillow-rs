@@ -21,41 +21,53 @@ impl ImageStat {
             .map_err(err)?;
         Ok(ImageStat { inner: s })
     }
-    fn val_to_js(&self, v: &pillow_rs::StatValue) -> JsValue {
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    fn val_to_js(&self, v: &pillow_rs::StatValue) -> Result<JsValue, JsValue> {
         use pillow_rs::{StatNumber, StatValue};
         match v {
-            StatValue::Int(i) => JsValue::from_f64(*i as f64),
-            StatValue::Float(f) => JsValue::from_f64(*f),
+            StatValue::Int(i) => Ok(JsValue::from_f64(*i as f64)),
+            StatValue::Float(f) => Ok(JsValue::from_f64(*f)),
             StatValue::IntList(l) => {
                 let arr = js_sys::Array::new();
                 for &x in l {
                     arr.push(&JsValue::from_f64(x as f64));
                 }
-                arr.into()
+                Ok(arr.into())
+            }
+            StatValue::BigIntList(values) => {
+                let arr = js_sys::Array::new();
+                for value in values {
+                    arr.push(&stat_integer_to_js(value)?);
+                }
+                Ok(arr.into())
             }
             StatValue::FloatList(l) => {
                 let arr = js_sys::Array::new();
                 for &x in l {
                     arr.push(&JsValue::from_f64(x));
                 }
-                arr.into()
+                Ok(arr.into())
             }
             StatValue::NumberList(l) => {
                 let arr = js_sys::Array::new();
                 for x in l {
                     let value = match x {
                         StatNumber::Int(value) => *value as f64,
+                        StatNumber::BigInteger(value) => {
+                            arr.push(&stat_integer_to_js(value)?);
+                            continue;
+                        }
                         StatNumber::Float(value) => *value,
                     };
                     arr.push(&JsValue::from_f64(value));
                 }
-                arr.into()
+                Ok(arr.into())
             }
             StatValue::ExtremaSingle((min, max)) => {
                 let arr = js_sys::Array::new();
                 arr.push(&JsValue::from_f64(*min as f64));
                 arr.push(&JsValue::from_f64(*max as f64));
-                arr.into()
+                Ok(arr.into())
             }
             StatValue::ExtremaList(l) => {
                 let arr = js_sys::Array::new();
@@ -65,29 +77,36 @@ impl ImageStat {
                     pair.push(&JsValue::from_f64(max as f64));
                     arr.push(&pair);
                 }
-                arr.into()
+                Ok(arr.into())
             }
         }
     }
     /// Returns the statistics as a JavaScript object with Pillow-style field names.
-    pub fn toObject(&self) -> js_sys::Object {
+    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    pub fn toObject(&self) -> Result<js_sys::Object, JsValue> {
         let obj = js_sys::Object::new();
-        js_sys::Reflect::set(&obj, &"count".into(), &self.val_to_js(&self.inner.count)).ok();
-        js_sys::Reflect::set(&obj, &"sum".into(), &self.val_to_js(&self.inner.sum)).ok();
-        js_sys::Reflect::set(&obj, &"sum2".into(), &self.val_to_js(&self.inner.sum2)).ok();
-        js_sys::Reflect::set(&obj, &"mean".into(), &self.val_to_js(&self.inner.mean)).ok();
-        js_sys::Reflect::set(&obj, &"median".into(), &self.val_to_js(&self.inner.median)).ok();
-        js_sys::Reflect::set(&obj, &"rms".into(), &self.val_to_js(&self.inner.rms)).ok();
-        js_sys::Reflect::set(&obj, &"var".into(), &self.val_to_js(&self.inner.var)).ok();
-        js_sys::Reflect::set(&obj, &"stddev".into(), &self.val_to_js(&self.inner.stddev)).ok();
+        js_sys::Reflect::set(&obj, &"count".into(), &self.val_to_js(&self.inner.count)?)?;
+        js_sys::Reflect::set(&obj, &"sum".into(), &self.val_to_js(&self.inner.sum)?)?;
+        js_sys::Reflect::set(&obj, &"sum2".into(), &self.val_to_js(&self.inner.sum2)?)?;
+        js_sys::Reflect::set(&obj, &"mean".into(), &self.val_to_js(&self.inner.mean)?)?;
+        js_sys::Reflect::set(&obj, &"median".into(), &self.val_to_js(&self.inner.median)?)?;
+        js_sys::Reflect::set(&obj, &"rms".into(), &self.val_to_js(&self.inner.rms)?)?;
+        js_sys::Reflect::set(&obj, &"var".into(), &self.val_to_js(&self.inner.var)?)?;
+        js_sys::Reflect::set(&obj, &"stddev".into(), &self.val_to_js(&self.inner.stddev)?)?;
         js_sys::Reflect::set(
             &obj,
             &"extrema".into(),
-            &self.val_to_js(&self.inner.extrema),
-        )
-        .ok();
-        obj
+            &self.val_to_js(&self.inner.extrema)?,
+        )?;
+        Ok(obj)
     }
+}
+
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+fn stat_integer_to_js(value: &pillow_rs::StatInteger) -> Result<JsValue, JsValue> {
+    js_sys::BigInt::new(&JsValue::from_str(&value.to_decimal()))
+        .map(JsValue::from)
+        .map_err(JsValue::from)
 }
 
 // ── ImageSequence ────────────────────────────────────────────────
