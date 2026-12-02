@@ -172,7 +172,7 @@ pub(crate) fn sharpness_vector_guard(input: StrategyInputs, channels: u8) -> Gua
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn color_saturation_vector_guard(
     input: StrategyInputs,
     channels: u8,
@@ -200,7 +200,7 @@ pub(crate) fn color_saturation_vector_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn color_saturation_avx512f_guard(
     input: StrategyInputs,
     channels: u8,

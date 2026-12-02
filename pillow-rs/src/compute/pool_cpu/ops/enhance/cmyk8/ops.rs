@@ -46,7 +46,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) const COLOR_SATURATION_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::ColorSaturation,
     Mode::ImageCmyk8,
@@ -94,7 +94,7 @@ pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare_color_saturation<'a>(
     source: &'a RgbaImage,
     facts: StrategyInputs,
@@ -109,7 +109,7 @@ pub(crate) fn prepare_color_saturation<'a>(
     Ok(Prepared::new((source, factor), selection))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_color_saturation(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     let architecture = strategy.selection().implementation.architecture;
     let (source, factor) = strategy.implementation;

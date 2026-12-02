@@ -32,11 +32,12 @@ backend-context ordering, other architecture selectors, or benchmarks. The
 current corpus recipe differs from its checked-in lock, so the full quality
 gate reports that data-only mismatch; corpus files remain outside the source
 checkpoint.
-ColorSaturation route tracing is now source-reviewed; its focused RGBX NEON
-cases pass, while AVX-FMA route validation and broader mode coverage remain
-pending. Sharpness's exact-mode and architecture-owner crosswalk is
-source-reviewed in the inventory; durable Pillow parity for RGBa, YCbCr, and
-HSV, callback/fault order, route receipts, and performance remain pending.
+ColorSaturation's L/LA/RGB/RGBA/RGBX/CMYK mode-to-leaf source crosswalk is now
+reviewed, and its focused RGBX NEON cases pass. AVX-FMA/AVX-512F execution,
+complete mode parity, architecture receipts, and performance remain pending.
+Sharpness's exact-mode and architecture-owner crosswalk is source-reviewed in
+the inventory; durable Pillow parity for RGBa, YCbCr, and HSV, callback/fault
+order, route receipts, and performance remain pending.
 The ColorSaturation Default leaf now preserves the L/LA identity for factors
 that narrow to non-finite float32 values, matching Pillow's same-image Blend
 copy. Add this edge to frozen Rust parity; output and route receipts remain
@@ -413,6 +414,12 @@ palette alpha handling, exact L/P/RGB strategies, threshold arithmetic, and
 Default/vector paths. Default L/RGB/P Autocontrast, Posterize, and Solarize now
 mutate only logical pixels and preserve overlong backing suffix bytes;
 architecture leaves require exact storage and otherwise fall back to Default.
+Non-identity multi-operation point-LUT fusion now requires exact logical
+storage because its Eval child has an exact-byte contract; overlong sources
+execute sequentially through each operation's mode strategy, preserving that
+operation's suffix or exact-byte behavior. Identity LUT runs retain their
+existing fused clone path because they bypass Eval. Output and fallback receipts
+for these Rust-only cases remain unverified.
 Add target-only direct-Rust suffix cases (`pillow-rs#fvsp` Posterize,
 `pillow-rs#3ptb` Autocontrast/Solarize). Their direct Rust mode contracts match:
 native L/RGB and core-only P indices are supported; all other exact modes are
@@ -543,9 +550,10 @@ parity.
 Posterize now has a per-leaf source pass through its public Python wrapper,
 callback adapter, P palette route, direct Rust support matrix, exact-mode
 selection, Default/vector kernels, hidden-lane policy, and point-LUT fusion.
-The composer now fuses only valid `1..=8` bit requests, leaving invalid input
-for the normal request contract. The uncovered legacy mode-matrix difference
-remains tracked; no runtime validation ran.
+The composer now fuses only valid `1..=8` bit requests with exact logical
+storage, leaving invalid requests for the normal contract and malformed Rust
+suffix storage for sequential mode-strategy execution. The uncovered legacy
+mode-matrix difference remains tracked; no runtime validation ran.
 Remaining per-leaf review is tracked by owner there. Stage 6
 structural, static, exact-size, and compilation results from 2026-11-13 are
 historical and must be rerun after source review closes.
@@ -10825,6 +10833,48 @@ and latency parity remain pending; no build, formatter, checkstyle, lint,
 test, parity, benchmark, or coverage ran. Sources: [Pillow 13.0.0
 ImageStat.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageStat.py),
 [Pillow 13.0.0 ImageEnhance.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py).
+
+2026-12-02 ColorSaturation L/LA leaf and guard source review (`pillow-rs#3ptb`):
+traced the exact L and LA support declarations, Default/AVX-FMA/NEON dispatch,
+and LA's AVX-512F dispatch through the shared pixel-base formulas and vector
+leaves. Both modes use the source luma as their degenerate base; LA also uses
+its original alpha sample as the alpha base. Default narrows the factor to
+`f32` and returns a source clone when that value is non-finite, matching the
+public enhancer's same-object degenerate/input boundary. The vector guards
+reject non-finite `f64` and finite values that narrow to non-finite `f32`, then
+require exact native byte length and at least one full eight-byte vector; the
+AVX-512F guard requires a full sixteen-byte block. An ineligible request may
+select a lower strategy permitted by the injected architecture policy before
+reaching Default: on an AVX-512F x86 context, an LA buffer of 8–15 bytes can
+fall through to AVX-FMA, while a smaller buffer or non-finite factor reaches
+Default. The shared selector retains the first fallback reason. The AVX-512F
+loop widens sixteen input bytes, applies the same fused `f32` formula, clamps
+before truncation, and handles the residual bytes with the shared scalar
+formula. Source review found no mismatch in these routes. L/LA factor-edge
+outputs, requested-vector fallback receipts, native AVX-512F execution, and
+latency remain pending in the frozen CPU matrix. This closes only the L/LA
+ColorSaturation source slice. RGB/RGBA/RGBX/CMYK are covered in the following
+source note; the other Enhance operations remain open. No build, formatter,
+checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+2026-12-02 ColorSaturation RGB/RGBA/RGBX/CMYK leaf source review
+(`pillow-rs#3ptb`): checked the four exact-mode support declarations, byte
+contracts, Default/AVX-FMA/NEON/AVX-512F dispatch, and preserved output modes.
+Pillow's Color enhancer chooses L or LA as its intermediate according to
+whether the source has an alpha band, then converts back before blending. The
+RGB/RGBA bases use Pillow's rounded RGB-to-L formula; RGBA preserves alpha.
+RGBX uses L-to-RGBX padding value 255. CMYK uses CMYK-to-RGB's rounded ink
+formula, RGB-to-L, then L-to-CMYK's `K = 255 - L`. The shared Rust `pixel_base`
+matches those per-mode conversions; each architecture uses the same f32 fused
+blend, clamp, and truncation, with AVX-512F's scalar tail applying that formula.
+The guard requires exact native byte storage and finite factors that remain
+finite after narrowing; the ordinary vector route needs eight bytes, while
+AVX-512F needs sixteen. Source review found no mode-to-leaf mismatch. Runtime
+output parity, exact fallback receipts, AVX-FMA and AVX-512F execution, and
+latency remain pending; RGBX's existing four-case NEON parity evidence remains
+limited to that route. Pillow source: [ImageEnhance.py 13.0.0](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageEnhance.py)
+and [Convert.c 13.0.0](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c).
+No validation ran.
 
 Correction: Pillow 13.0.0's median uses integer floor division
 `self.count[i] // 2`. A temporary mixed-width parity case disproved the first

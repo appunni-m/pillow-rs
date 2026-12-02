@@ -69,7 +69,7 @@ where
 }
 
 /// Execute the archived eight-byte f32 blend for an exact native mode layout.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute_vector<P, const CHANNELS: u8, const BASE: u8>(
     source: &ImageBuffer<P, Vec<u8>>,
     factor: f64,
@@ -215,7 +215,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn pixel_base<const BASE: u8>(pixel: &[u8]) -> [u8; 4] {
     match BASE {
         BASE_LUMA => [pixel[0], *pixel.get(1).unwrap_or(&0), 0, 0],

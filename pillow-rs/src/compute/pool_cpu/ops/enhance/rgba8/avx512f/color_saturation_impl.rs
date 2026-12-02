@@ -2,7 +2,7 @@ use crate::compute::pool_cpu::ops::enhance::helpers::color_saturation::{self, BA
 use crate::error::PilError;
 use crate::raster::RgbaImage;
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, factor: f64) -> Result<RgbaImage, PilError> {
     color_saturation::avx512f::execute::<_, 4, BASE_RGB>(source, factor)
 }

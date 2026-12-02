@@ -363,7 +363,7 @@ struct FusedStep {
     operations: usize,
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn execute_fused_run(
     ops: &[PipelineOp],
     start: usize,
@@ -450,9 +450,12 @@ fn execute_fused_run(
             return Ok(Some(step));
         }
     }
-    if let Some(run) =
-        super::ops::imageops::helpers::point_lut::compose_run(&ops[start..], image.mode())
-    {
+    let point_lut_run =
+        super::ops::imageops::helpers::point_lut::compose_run(&ops[start..], image.mode());
+    if let Some(run) = point_lut_run.filter(|run| {
+        super::ops::imageops::helpers::point_lut::is_identity(&run.values, run.bands)
+            || point_lut_fusion_storage_is_exact(image, run.bands)
+    }) {
         let end = start + run.operations;
         let output = execute_point_run(&ops[start..end], image, context, run.bands, run.values)?;
         return Ok(Some(FusedStep {
@@ -462,6 +465,17 @@ fn execute_fused_run(
         }));
     }
     Ok(None)
+}
+
+/// Keeps point-LUT fusion on Eval's exact native-byte input contract.
+/// Overlong Rust storage falls through to each operation's declared strategy,
+/// preserving its own suffix or exact-byte behavior.
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+fn point_lut_fusion_storage_is_exact(image: &DynamicImage, bands: usize) -> bool {
+    (image.width() as usize)
+        .checked_mul(image.height() as usize)
+        .and_then(|pixels| pixels.checked_mul(bands))
+        .is_some_and(|expected| image.as_bytes().len() == expected)
 }
 
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending

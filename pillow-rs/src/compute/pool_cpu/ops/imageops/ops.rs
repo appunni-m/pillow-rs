@@ -604,9 +604,11 @@ const POSTERIZE_INPUTS: &[InputContract] = &[InputContract::PosterizeBits];
 // fallback is intentionally retired. Any later Rust-only extension needs its
 // own native exact-mode strategy and `NO_PILLOW_SUPPORT` declaration.
 // TODO(pillow-rs#fvsp): verify direct Rust Posterize outputs and L/P/RGB
-// architecture selection/fallback, including overlong backing suffixes.
+// architecture selection/fallback, including overlong backing suffixes and
+// sequential fallback of overlong multi-operation point-LUT runs.
 // TODO(pillow-rs#3ptb): verify Solarize threshold boundaries across L/RGB
-// architectures and fallback, plus native P-index and overlong suffix cases.
+// architectures and fallback, plus native P-index and overlong suffix cases;
+// verify mixed Eval runs retain Eval's exact-byte rejection.
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) static POSTERIZE_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::Posterize,

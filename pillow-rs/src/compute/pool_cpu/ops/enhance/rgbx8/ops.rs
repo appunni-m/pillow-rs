@@ -35,7 +35,7 @@ const COLOR_SATURATION_ARCHITECTURES: [ImplementationSupport; 3] =
         Mode::ImageRgbx8,
         4,
     );
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) const COLOR_SATURATION_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::ColorSaturation,
     Mode::ImageRgbx8,
@@ -73,7 +73,7 @@ pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pass@rgbx-color-neon-4cases; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@rgbx-color-neon-4cases; benchmark=pending
 pub(crate) fn prepare_color_saturation<'a>(
     source: &'a RgbaImage,
     facts: StrategyInputs,
@@ -88,7 +88,7 @@ pub(crate) fn prepare_color_saturation<'a>(
     Ok(Prepared::new((source, factor), selection))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pass@rgbx-color-neon-4cases; benchmark=pending
+// VERIFY: source=reviewed@2026-12-02; parity=pass@rgbx-color-neon-4cases; benchmark=pending
 pub(crate) fn execute_color_saturation(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     let architecture = strategy.selection().implementation.architecture;
     let (source, factor) = strategy.implementation;
@@ -98,7 +98,7 @@ pub(crate) fn execute_color_saturation(strategy: Strategy<'_>) -> Result<Dynamic
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         Architecture::Avx512F => super::avx512f::color_saturation_impl::execute(source, factor)
             .map(DynamicImage::ImageRgbx8),
-        // TODO: Verify this route on AVX-FMA-capable x86_64 with the frozen RGBX Color cases.
+        // TODO(pillow-rs#3ptb): verify this route on AVX-FMA-capable x86_64 with the frozen RGBX Color cases.
         Architecture::AvxFma => {
             super::avx::color_saturation_impl::execute(source, factor).map(DynamicImage::ImageRgbx8)
         }
