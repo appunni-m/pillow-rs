@@ -44,7 +44,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::bbox::declare_getbbox_owner!(
     Pillow,
 );
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema::declare_getextrema_owner!(
     One,
     crate::raster::GrayImage,
@@ -107,7 +107,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_get
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_support!(
     One, pillow,
 );
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_execution::declare_getextrema_support!(
     One, pillow,
 );

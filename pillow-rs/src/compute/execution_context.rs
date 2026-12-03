@@ -152,13 +152,13 @@ impl CpuCapabilities {
         wasm32: false,
     };
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn host() -> Self {
         static HOST: OnceLock<CpuCapabilities> = OnceLock::new();
         *HOST.get_or_init(Self::detect)
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     const fn supports(self, architecture: Architecture) -> bool {
         match architecture {
             Architecture::Default => true,
@@ -179,7 +179,7 @@ impl CpuCapabilities {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn preferred(self) -> Architecture {
         if self.avx512f {
             Architecture::Avx512F
@@ -212,7 +212,7 @@ impl CpuCapabilities {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn detect() -> Self {
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         {
@@ -322,7 +322,7 @@ impl ExecutionContext {
     /// architecture. Ordinary CPU injects serial Default policy; an operation may
     /// still select its declared target-baseline strategy without changing that
     /// requested policy.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(crate) fn for_routed_backend(backend: Backend) -> Self {
         let requested_architecture = test_architecture();
         let (backend, architecture) = match backend {
@@ -348,7 +348,7 @@ impl ExecutionContext {
     /// explicitly supplied architecture remains unchanged.
     // TODO(pillow-rs#3ptb): add a Rust-only parity route that constructs this
     // context directly and verifies the selected/fallback architecture receipt.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[must_use]
     pub fn new(backend: Backend, architecture: Architecture) -> Self {
         Self {
@@ -379,7 +379,7 @@ impl ExecutionContext {
     ///
     /// Required instruction sets are checked independently after this policy
     /// relation; AVX2 alone does not establish SSSE3 or FMA availability.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[must_use]
     pub const fn permits_architecture(self, implementation: Architecture) -> bool {
         match self.architecture {
@@ -428,14 +428,14 @@ impl ExecutionContext {
     }
 
     /// Whether the captured host supports the exact required instructions.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[must_use]
     pub const fn supports_architecture(self, architecture: Architecture) -> bool {
         self.capabilities.supports(architecture)
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 const fn permits_x86_architecture(policy: Architecture, implementation: Architecture) -> bool {
     match policy {
         Architecture::Sse2 => matches!(

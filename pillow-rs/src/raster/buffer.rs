@@ -70,8 +70,9 @@ enum HiddenLaneValues {
 }
 
 impl HiddenPixelLanes {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    // Scope: Chops byte binaries map retained lanes by matching clipped rows.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // Scope: Chops byte binaries map retained lanes by matching clipped rows;
+    // Transform may attach a zero-pixel extent for an empty result.
     pub(crate) fn constant(lane_count: usize, pixel_count: usize, values: [u8; 2]) -> Option<Self> {
         (1..=2).contains(&lane_count).then_some(Self {
             lane_count,
@@ -722,7 +723,7 @@ impl<P: Pixel> ImageBuffer<P, Vec<P::Subpixel>> {
         true
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     /// Constructs a new `ImageBuffer` by copying a pixel.
     ///
     /// # Panics

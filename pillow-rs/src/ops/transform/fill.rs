@@ -326,6 +326,7 @@ fn rgba_component_fill(mode: Mode, values: &[i64]) -> Result<(u8, u8, u8, u8), P
     }
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn public_transform_fill(
     fillcolor: Option<TransformFill>,
     mode: Mode,
@@ -333,9 +334,9 @@ pub(crate) fn public_transform_fill(
     let palette_mode = mode == Mode::ImagePalette8;
     let default_palette_fill = palette_mode.then_some(0);
     match fillcolor {
-        // Image.transform creates an uninitialized image when no fill
-        // color is supplied. The native transform then leaves exposed
-        // pixels zeroed, including alpha, rather than using opaque black.
+        // Pillow's Image.new(..., None) creates zeroed pixels. Transform's
+        // fill flag also clears invalid samples, including alpha; preserve
+        // transparent black rather than substituting opaque black.
         None => Ok(((0, 0, 0, 0), default_palette_fill, None)),
         Some(TransformFill::Scalar(value)) if palette_mode => {
             let index = value.clamp(0, i64::from(u8::MAX)) as u8;

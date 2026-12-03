@@ -81,7 +81,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn stat_formatted_with_image_mask(
         &self,
         mask: &Image,
@@ -124,7 +124,7 @@ impl Image {
                 &context,
             )?;
             let selection = *prepared.selection();
-            let statistics = prepared.execute_formatted_histogram()?;
+            let statistics = prepared.execute()?;
             Ok((StatResult::from_bands(&statistics), selection))
         })();
         if let Some(telemetry) = telemetry {
@@ -233,7 +233,7 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] when mode detection or materialization fails.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[allow(clippy::type_complexity)]
     pub fn getcolors(
         &self,
@@ -243,7 +243,7 @@ impl Image {
     }
 
     /// Counts colors using a route captured by the Pillow wrapper.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     #[allow(clippy::type_complexity)]
     pub fn getcolors_with_execution_context(
@@ -308,8 +308,8 @@ impl Image {
     }
 
     /// Applies Pillow's signed `maxcolors` argument semantics for bindings.
-    /// Negative limits still load and validate the image, then return `None`.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    /// Negative limits load and validate mode, then return `None` for supported modes.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn getcolors_with_signed_limit(
         &self,
         maxcolors: i32,
@@ -318,7 +318,10 @@ impl Image {
     }
 
     /// Applies Pillow's signed limit while retaining a caller's route.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // NO_PILLOW_SUPPORT: Rust returns None for negative limits on supported
+    // low-level modes; Pillow's C table can stop making progress once >4
+    // colors fill its table because its negative limit never triggers overflow.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getcolors_with_signed_limit_and_context(
         &self,
@@ -351,7 +354,7 @@ impl Image {
     /// Those modes use their exact GetColors strategy when the raster has the
     /// same identity. A visible-mode override over another raster uses the
     /// first 256 bins of Histogram, represented as scalar byte values.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn getcolors_via_histogram_mode(
         &self,
     ) -> Result<Option<Vec<(u32, FormattedPixelValue)>>, PilError> {
@@ -359,7 +362,7 @@ impl Image {
     }
 
     /// Executes Pillow's histogram-selected route with a captured CPU context.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getcolors_via_histogram_mode_with_context(
         &self,
@@ -397,7 +400,7 @@ impl Image {
     /// A raster in `1`, `L`, or `P` cannot use ImagingGetColors. Pillow checks
     /// the signed table limit first, so an unrepresentable table size takes
     /// precedence over that wrong-mode error.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn getcolors_via_low_level_mode_with_signed_limit(
         &self,
         maxcolors: i32,
@@ -406,7 +409,7 @@ impl Image {
     }
 
     /// Executes the low-level route while retaining a caller's CPU context.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getcolors_via_low_level_mode_with_signed_limit_and_context(
         &self,
@@ -443,7 +446,7 @@ impl Image {
     /// Color counting and mode-specific truncation remain in the core; the
     /// binding is responsible only for constructing the host list and tuple
     /// objects.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn getcolors_formatted(
         &self,
         maxcolors: u32,
@@ -452,7 +455,7 @@ impl Image {
     }
 
     /// Returns formatted colors using Pillow's signed `maxcolors` limit.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn getcolors_formatted_with_signed_limit(
         &self,
         maxcolors: i32,
@@ -461,13 +464,13 @@ impl Image {
     }
 
     /// Returns extrema using Pillow's one-pair versus per-band result shape.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn getextrema_formatted(&self) -> Result<FormattedExtrema, PilError> {
         self.getextrema_formatted_with_context(None)
     }
 
     /// Returns formatted extrema using a route captured by the Pillow wrapper.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getextrema_formatted_with_context(
         &self,
@@ -480,9 +483,10 @@ impl Image {
         let (width, height) = routed_image.size()?;
         let mode = routed_image.mode_identity()?;
         if width == 0 || height == 0 {
-            // Pillow's ImagingGetExtrema returns its zero-size status before
-            // dispatching on sample type, so empty I;16L/B/N images return
-            // None even though their nonempty extrema route rejects them.
+            // Pillow's public method extracts each band before calling core
+            // extrema. Empty scalar bands return zero-size status before
+            // sample-type dispatch, so empty I;16L/B/N return None although
+            // their nonempty extrema route rejects them.
             let bands = mode.band_count();
             return Ok(if bands == 1 {
                 FormattedExtrema::Empty

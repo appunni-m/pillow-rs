@@ -179,7 +179,7 @@ pub(crate) static GET_EXTREMA_BYTES_SUPPORT: OperationSupport = OperationSupport
     classify_get_extrema_bytes_mode,
 );
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn classify_histogram_entropy_mode_support(mode: Mode) -> (ModeSupport, ModeSupport) {
     match mode {
         Mode::One => super::one::ops::histogram_entropy_support(),
@@ -210,7 +210,7 @@ fn classify_histogram_entropy_mode_support(mode: Mode) -> (ModeSupport, ModeSupp
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn classify_histogram_mode(mode: Mode) -> ModeSupport {
     classify_histogram_entropy_mode_support(mode).0
 }
@@ -306,7 +306,11 @@ fn classify_stat_mode(mode: Mode) -> ModeSupport {
 }
 
 /// Exhaustive Stat support; non-scalar modes compose the Histogram child.
-/// TODO(pillow-rs#3ptb): freeze all mode/architecture and lazy terminal cases.
+/// TODO(pillow-rs#3ptb): add a thin test-only Python route for Rust `Image::stat`;
+/// `ImageStat.Stat` consumes its separate histogram-property reducer and does
+/// not exercise this native Stat strategy. Freeze target-only outputs for all
+/// modes/architectures plus masked errors and lazy terminal receipts.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) static STAT_SUPPORT: OperationSupport = OperationSupport::composed(
     OperationId::Stat,
     ANALYSIS_MASK_INPUTS,
@@ -353,7 +357,7 @@ pub(crate) static SPLIT_SUPPORT: OperationSupport = OperationSupport::routed(
     &[OperationId::ExtractBand],
 );
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn classify_get_extrema_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::GET_EXTREMA_SUPPORT,
@@ -385,6 +389,7 @@ fn classify_get_extrema_mode(mode: Mode) -> ModeSupport {
 }
 
 /// Exhaustive native-mode extrema support and architecture fallback contract.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) static GET_EXTREMA_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::GetExtrema,
     NO_INPUTS,

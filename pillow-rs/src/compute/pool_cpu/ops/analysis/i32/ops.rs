@@ -20,7 +20,7 @@ const GET_EXTREMA_ARCHITECTURES: &[ImplementationSupport] = &[ImplementationSupp
     StrategyGuard::GetExtremaI32Avx512F,
 )];
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) const GET_EXTREMA_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::GetExtrema,
     Mode::ImageI32,
@@ -48,7 +48,7 @@ pub(crate) fn execute_get_data(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute_getextrema(
     image: &RgbaImage,
     selection: StrategySelection,
@@ -92,13 +92,14 @@ crate::compute::pool_cpu::ops::analysis::helpers::bbox::declare_getbbox_owner!(
     Pillow,
 );
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_histogram_owner!(
     ImageI32,
     crate::raster::RgbaImage,
     crate::compute::pool_cpu::ops::analysis::i32::default::histogram_impl::execute,
 );
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute_histogram_with_extrema(
     image: &RgbaImage,
     selection: StrategySelection,

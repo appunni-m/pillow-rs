@@ -116,7 +116,7 @@ impl PreparedStat<'_> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     /// Runs scalar Stat directly or consumes its prepared Histogram child.
     pub(crate) fn execute(self) -> Result<StatOutput, PilError> {
         self.validate_selection()?;
@@ -129,24 +129,6 @@ impl PreparedStat<'_> {
             None => StatRequest::Scalar,
         };
         execute_stat_mode(self.image, self.selection, request)
-    }
-
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-    /// Executes the mode owner with the Histogram child for formatted Stat.
-    pub(crate) fn execute_formatted_histogram(self) -> Result<StatOutput, PilError> {
-        self.validate_selection()?;
-        let histogram = self
-            .histogram
-            .map(|histogram| histogram.execute())
-            .transpose()?
-            .ok_or_else(|| {
-                PilError::InternalError("masked Stat did not prepare its Histogram child".into())
-            })?;
-        execute_stat_mode(
-            self.image,
-            self.selection,
-            StatRequest::FormattedHistogram(&histogram),
-        )
     }
 
     // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending

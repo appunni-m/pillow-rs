@@ -22,6 +22,11 @@
 //! TODO(pillow-rs#3ptb): verify the Wasm32 arithmetic strategy against the
 //! pinned oracle for NaNs and exceptional arithmetic, including selected and
 //! unavailable SIMD fallback receipts.
+//! TODO(pillow-rs#3ptb): freeze public zero-width and zero-height Transform
+//! cases for affine, extent, perspective, quad, and empty/nonempty mesh across
+//! supported modes. Record Pillow's output-versus-error result, fill and
+//! palette/info state, callback order, and requested/selected/fallback routes;
+//! include the explicit F32 target-baseline strategies.
 //! TODO(pillow-rs#3ptb): add a valid frozen F32 Transform benchmark workload;
 //! the current mode-size benchmark fixture fails with missing transform data
 //! and cannot measure this strategy.
@@ -72,7 +77,7 @@ impl TransformRequest<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(super) fn facts(self) -> RequestFacts {
         RequestFacts::Transform {
             method: self.method_code(),
@@ -111,7 +116,7 @@ impl TransformRequest<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn classify_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::SUPPORT,
@@ -176,12 +181,12 @@ pub(crate) struct PreparedTransform<'a> {
 }
 
 impl PreparedTransform<'_> {
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         strategy::selection(&self.strategy)
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let source = self.strategy.implementation.image;
         let request = self.strategy.implementation.request;
@@ -215,7 +220,7 @@ impl PreparedTransform<'_> {
         Ok(output)
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(crate) fn execute_into(self, output: &mut DynamicImage) -> Result<(), PilError> {
         let source = self.strategy.implementation.image;
         let request = self.strategy.implementation.request;
@@ -530,7 +535,7 @@ fn apply_i16_mesh_record(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn prepare_mode<'a>(
     image: &'a DynamicImage,
     request: TransformRequest<'a>,
@@ -572,7 +577,7 @@ fn prepare_mode<'a>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,
     request: TransformRequest<'a>,
@@ -584,7 +589,7 @@ pub(crate) fn prepare<'a>(
     Ok(PreparedTransform { mode, strategy })
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

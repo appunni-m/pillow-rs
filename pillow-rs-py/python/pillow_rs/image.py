@@ -1633,7 +1633,7 @@ class Image:
                 alpha_only, self._current_execution_context()
             )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     def getextrema(self):
         """Min/max pixel values per band. Returns tuple matching PIL format."""
         # Pillow loads before querying sample extrema.
@@ -1882,7 +1882,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): freeze GetColors outputs, mode-property override
     # faults, maxcolors comparison faults, and route receipts in CPU parity.
-    # VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     def getcolors(self, maxcolors=256):
         """Return list of [count, color] pairs or None if too many colors."""
         # Pillow loads before mode-specific maxcolors handling.
@@ -2414,7 +2414,7 @@ class Image:
         """Configure decoder for draft mode. Returns None matching PIL."""
         return None
 
-    # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     def transform(
         self,
         size: tuple[int, int],
@@ -2429,7 +2429,7 @@ class Image:
                 size, method, data, resample, fill, fillcolor
             )
 
-    # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     def _transform_with_execution_context(
         self,
         size: tuple[int, int],

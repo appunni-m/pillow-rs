@@ -4,7 +4,7 @@ use crate::raster::{DynamicImage, Mode};
 use super::{Image, initialize_new_hidden_lanes};
 
 impl Image {
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(super) fn new_dynamic_image(
         width: u32,
         height: u32,

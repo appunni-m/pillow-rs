@@ -44,20 +44,21 @@ crate::compute::pool_cpu::ops::analysis::helpers::bbox::declare_getbbox_owner!(
     Pillow,
 );
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema::declare_getextrema_owner!(
     ImageF32,
     crate::raster::RgbaImage,
     crate::compute::pool_cpu::ops::analysis::helpers::extrema::f32_scalar,
 );
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_histogram_owner!(
     ImageF32,
     crate::raster::RgbaImage,
     crate::compute::pool_cpu::ops::analysis::f32::default::histogram_impl::execute,
 );
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute_histogram_with_extrema(
     image: &RgbaImage,
     selection: StrategySelection,
@@ -131,7 +132,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_get
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_support!(
     ImageF32, core_only,
 );
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_execution::declare_getextrema_support!(
     ImageF32, pillow,
 );

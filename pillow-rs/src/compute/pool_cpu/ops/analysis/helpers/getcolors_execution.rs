@@ -80,7 +80,7 @@ impl PreparedGetColors<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn execute_getcolors_mode(
     image: &DynamicImage,
     selection: StrategySelection,

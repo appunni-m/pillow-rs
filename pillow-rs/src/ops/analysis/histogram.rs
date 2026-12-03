@@ -19,7 +19,7 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] when materialization fails.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn histogram(&self) -> Result<Vec<u32>, PilError> {
         self.histogram_with_mask(None)
     }
@@ -35,7 +35,7 @@ impl Image {
 
     /// Computes a per-band histogram restricted to pixels where an optional
     /// mask is non-zero, matching Pillow's masked-histogram semantics.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn histogram_with_mask(&self, mask: Option<&Image>) -> Result<Vec<u32>, PilError> {
         self.histogram_with_mask_and_extrema(mask, None)
     }
@@ -52,7 +52,7 @@ impl Image {
     }
 
     /// Computes a masked histogram with a parent's captured CPU context.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn histogram_with_mask_and_extrema_with_context(
         &self,

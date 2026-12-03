@@ -393,7 +393,7 @@ impl Image {
     }
 
     /// Allocates a Transform destination with the host wrapper's captured route.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_transform_output_public_with_context(
         &self,
@@ -406,7 +406,10 @@ impl Image {
                 "Transform destination fill mode differs from the source mode".into(),
             ));
         }
-        crate::checked_dims::CheckedDims::new(size.0, size.1, 1)?;
+        // Pillow's public Image.new contract permits zero-sized images. The
+        // wrapper calls a method object's getdata() first; allocate here before
+        // built-in method-data shaping and let the prepared strategy handle it.
+        crate::checked_dims::CheckedDims::new_allow_empty(size.0, size.1, 1)?;
         let output = empty_transform_output(self, size, prepared.fill, prepared.palette_fill)?;
         let (_, routed_context) = self.cpu_arch_execution_route_advisory();
         let context = execution_context.unwrap_or(routed_context);
@@ -844,7 +847,7 @@ fn transform_public_mesh(
     image.transform_mesh_with_filter(size, data, fill, filter, fill_is_none)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn empty_transform_output(
     image: &Image,
     size: (u32, u32),

@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 pub(crate) type GetColorsOutput = Option<Vec<(u32, FormattedPixelValue)>>;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Counts exact L, One, and P samples in ascending byte order.
 pub(crate) fn luma8(maxcolors: u32, image: &GrayImage) -> Result<GetColorsOutput, PilError> {
     let mut histogram = [0u32; 256];

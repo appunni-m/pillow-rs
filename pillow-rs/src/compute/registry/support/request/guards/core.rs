@@ -864,7 +864,7 @@ pub(crate) fn convert_target_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn transform_byte_kernels_guard(
     input: StrategyInputs,
     channels: u8,
@@ -912,7 +912,7 @@ pub(crate) fn transform_byte_kernels_guard(
     checked_native_bytes_guard(input, channels)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn transform_i16_affine_guard(
     input: StrategyInputs,
     nearest: bool,

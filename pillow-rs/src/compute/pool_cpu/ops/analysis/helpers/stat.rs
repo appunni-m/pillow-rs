@@ -9,75 +9,19 @@ pub(crate) type StatOutput = Vec<Vec<f64>>;
 pub(crate) enum StatRequest<'a> {
     /// The prepared Histogram child for the native Stat reducer.
     Histogram(&'a [u32]),
-    /// The prepared Histogram child for Pillow's formatted masked-Stat path.
-    FormattedHistogram(&'a [u32]),
     /// Native scalar I/F samples, whose Pillow scaling needs an exact path.
     Scalar,
 }
 
 /// Reduces the prepared 256-bin bands without materializing converted rasters.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn histogram(request: StatRequest<'_>) -> Result<StatOutput, PilError> {
     match request {
         StatRequest::Histogram(histogram) => Ok(stat_from_byte_histogram(histogram)),
-        StatRequest::FormattedHistogram(histogram) => Ok(formatted_histogram(histogram)),
         StatRequest::Scalar => Err(PilError::InternalError(
             "Stat histogram implementation received scalar input".into(),
         )),
     }
-}
-
-/// Matches the public f64-bin reducer without allocating a widened histogram.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-pub(crate) fn formatted_histogram(histogram: &[u32]) -> StatOutput {
-    histogram
-        .chunks(256)
-        .map(|band| {
-            let count: f64 = band.iter().map(|&frequency| f64::from(frequency)).sum();
-            let sum: f64 = band
-                .iter()
-                .enumerate()
-                .map(|(value, &frequency)| value as f64 * f64::from(frequency))
-                .sum();
-            let sum2: f64 = band
-                .iter()
-                .enumerate()
-                .map(|(value, &frequency)| {
-                    let value = value as f64;
-                    value * value * f64::from(frequency)
-                })
-                .sum();
-            let mean = if count > 0.0 { sum / count } else { 0.0 };
-            let rms = if count > 0.0 {
-                (sum2 / count).sqrt()
-            } else {
-                0.0
-            };
-            let variance = if count > 0.0 {
-                ((sum2 - (sum * sum) / count) / count).max(0.0)
-            } else {
-                0.0
-            };
-            let stddev = variance.sqrt();
-            let half = (count / 2.0).floor();
-            let (mut cumulative, mut median) = (0.0, 255.0);
-            let (mut minimum, mut maximum) = (255.0_f64, 0.0_f64);
-            for (value, &frequency) in band.iter().enumerate() {
-                let frequency = f64::from(frequency);
-                cumulative += frequency;
-                if cumulative > half && median == 255.0 {
-                    median = value as f64;
-                }
-                if frequency > 0.0 {
-                    minimum = minimum.min(value as f64);
-                    maximum = maximum.max(value as f64);
-                }
-            }
-            vec![
-                count, sum, sum2, mean, median, rms, variance, stddev, minimum, maximum,
-            ]
-        })
-        .collect()
 }
 
 /// Computes Pillow's scaled I-mode statistics from native four-byte samples.
@@ -92,7 +36,7 @@ pub(crate) fn scalar_f32(image: &RgbaImage) -> Result<Vec<f64>, PilError> {
     scalar_materialized(image.as_raw(), true)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn scalar_materialized(rgba: &[u8], is_f: bool) -> Result<Vec<f64>, PilError> {
     let n_pixels = rgba.len() / 4;
     if n_pixels == 0 {
@@ -122,12 +66,12 @@ fn scalar_materialized(rgba: &[u8], is_f: bool) -> Result<Vec<f64>, PilError> {
         return Ok(vec![0.0, 0.0, 0.0, 0.0, 255.0, 0.0, 0.0, 0.0, 255.0, 0.0]);
     }
     let histogram = scalar_histogram(rgba, is_f, min_val, max_val);
-    Ok(stat_from_scalar_histogram(&histogram, n_pixels))
+    Ok(stat_from_histogram_band(&histogram))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-fn scalar_histogram(rgba: &[u8], is_f: bool, min_val: f64, max_val: f64) -> [i64; 256] {
-    let mut histogram = [0i64; 256];
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn scalar_histogram(rgba: &[u8], is_f: bool, min_val: f64, max_val: f64) -> [u64; 256] {
+    let mut histogram = [0u64; 256];
     if is_f {
         // NO_PILLOW_SUPPORT: Pillow Histo.c directly casts scaled F32 values
         // to C int, which is undefined for NaN, infinity, and out-of-range
@@ -158,38 +102,66 @@ fn scalar_histogram(rgba: &[u8], is_f: bool, min_val: f64, max_val: f64) -> [i64
     histogram
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-fn stat_from_scalar_histogram(histogram: &[i64; 256], n_pixels: usize) -> Vec<f64> {
-    let count = n_pixels as f64;
-    let sum: f64 = histogram
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn stat_from_byte_histogram(histogram: &[u32]) -> StatOutput {
+    histogram
+        .chunks_exact(256)
+        .map(stat_from_histogram_band)
+        .collect()
+}
+
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn stat_from_histogram_band<T: Copy + Into<u64>>(band: &[T]) -> Vec<f64> {
+    let count_u64: u64 = band
+        .iter()
+        .map(|frequency| {
+            let frequency: u64 = (*frequency).into();
+            frequency
+        })
+        .sum();
+    let count = count_u64 as f64;
+    if count_u64 == 0 {
+        return vec![0.0, 0.0, 0.0, 0.0, 255.0, 0.0, 0.0, 0.0, 255.0, 0.0];
+    }
+    let sum_u64: u64 = band
         .iter()
         .enumerate()
-        .map(|(value, &frequency)| value as f64 * frequency as f64)
+        .map(|(value, &frequency)| {
+            let frequency: u64 = frequency.into();
+            value as u64 * frequency
+        })
         .sum();
-    let sum2: f64 = histogram
+    let sum2_u64: u64 = band
         .iter()
         .enumerate()
-        .map(|(value, &frequency)| value as f64 * value as f64 * frequency as f64)
+        .map(|(value, &frequency)| {
+            let frequency: u64 = frequency.into();
+            (value as u64).pow(2) * frequency
+        })
         .sum();
+    let sum = sum_u64 as f64;
+    let sum2 = sum2_u64 as f64;
     let mean = sum / count;
     let rms = (sum2 / count).sqrt();
-    let variance = (sum2 - sum * sum / count) / count;
-    let variance = if variance < 0.0 { 0.0 } else { variance };
+    // Pillow squares its integer sum before converting the quotient to a
+    // float. Preserve that exact intermediate to avoid rounding the square
+    // early, which can create small variance errors or a negative zero-case.
+    let sum_squared_over_count =
+        exact_integer_ratio_to_f64(u128::from(sum_u64) * u128::from(sum_u64), count_u64);
+    let variance = (sum2 - sum_squared_over_count) / count;
     let stddev = variance.sqrt();
-    let half = (count / 2.0) as i64;
-    let (mut cumulative, mut median) = (0i64, 0.0);
-    for (value, &frequency) in histogram.iter().enumerate() {
-        cumulative += frequency;
-        if cumulative > half {
-            median = value as f64;
-            break;
-        }
-    }
-    let (mut minimum, mut maximum) = (255usize, 0usize);
-    for (value, &frequency) in histogram.iter().enumerate() {
+    let half = count_u64 / 2;
+    let (mut cumulative, mut median) = (0u64, None);
+    let (mut minimum, mut maximum) = (255.0_f64, 0.0_f64);
+    for (value, &frequency) in band.iter().enumerate() {
+        let frequency: u64 = frequency.into();
         if frequency > 0 {
-            minimum = minimum.min(value);
-            maximum = maximum.max(value);
+            minimum = minimum.min(value as f64);
+            maximum = maximum.max(value as f64);
+        }
+        cumulative += frequency;
+        if median.is_none() && cumulative > half {
+            median = Some(value as f64);
         }
     }
     vec![
@@ -197,77 +169,17 @@ fn stat_from_scalar_histogram(histogram: &[i64; 256], n_pixels: usize) -> Vec<f6
         sum,
         sum2,
         mean,
-        median,
+        median.unwrap_or(255.0),
         rms,
         variance,
         stddev,
-        minimum as f64,
-        maximum as f64,
+        minimum,
+        maximum,
     ]
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-fd2dac291b8048e39dde660533387660 (13/13 ImageStat var/stddev, CPU/default); benchmark=pending
-fn stat_from_byte_histogram(histogram: &[u32]) -> StatOutput {
-    let mut results = Vec::with_capacity(histogram.len() / 256);
-    for band in histogram.chunks_exact(256) {
-        let count_u64: u64 = band.iter().map(|&value| u64::from(value)).sum();
-        let count = count_u64 as f64;
-        if count_u64 == 0 {
-            results.push(vec![0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 255.0, 0.0]);
-            continue;
-        }
-        let sum_u64: u64 = band
-            .iter()
-            .enumerate()
-            .map(|(value, &frequency)| value as u64 * u64::from(frequency))
-            .sum();
-        let sum2_u64: u64 = band
-            .iter()
-            .enumerate()
-            .map(|(value, &frequency)| (value as u64).pow(2) * u64::from(frequency))
-            .sum();
-        let sum = sum_u64 as f64;
-        let sum2 = sum2_u64 as f64;
-        let mean = sum / count;
-        let rms = (sum2 / count).sqrt();
-        // Pillow squares its integer sum before converting the quotient to a
-        // float. Preserve that exact intermediate to avoid rounding the square
-        // early, which can create small variance errors or a negative zero-case.
-        let sum_squared_over_count =
-            exact_integer_ratio_to_f64(u128::from(sum_u64) * u128::from(sum_u64), count_u64);
-        let variance = (sum2 - sum_squared_over_count) / count;
-        let stddev = variance.sqrt();
-        let half = count_u64 / 2;
-        let (mut cumulative, mut median) = (0u64, None);
-        let (mut minimum, mut maximum) = (255.0_f64, 0.0_f64);
-        for (value, &frequency) in band.iter().enumerate() {
-            if frequency > 0 {
-                minimum = minimum.min(value as f64);
-                maximum = maximum.max(value as f64);
-            }
-            cumulative += u64::from(frequency);
-            if median.is_none() && cumulative > half {
-                median = Some(value as f64);
-            }
-        }
-        results.push(vec![
-            count,
-            sum,
-            sum2,
-            mean,
-            median.unwrap_or(255.0),
-            rms,
-            variance,
-            stddev,
-            minimum,
-            maximum,
-        ]);
-    }
-    results
-}
-
 /// Converts an exact nonnegative integer ratio to its correctly rounded `f64`.
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-fd2dac291b8048e39dde660533387660 (13/13 ImageStat var/stddev, CPU/default); benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pass@migration-parity-fd2dac291b8048e39dde660533387660 (13/13 ImageStat var/stddev, CPU/default); benchmark=pending
 fn exact_integer_ratio_to_f64(numerator: u128, denominator: u64) -> f64 {
     if numerator == 0 {
         return 0.0;

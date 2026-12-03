@@ -159,7 +159,7 @@ fn stat_float_dependency<'a>(values: Option<&'a [f64]>, property: &str) -> PyRes
 
 #[pymethods]
 impl PyImage {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn getextrema(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         self.getextrema_formatted(None, py)
     }
@@ -244,7 +244,7 @@ impl PyImage {
     }
 
     /// Return extrema formatted as PIL expects.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[pyo3(signature = (execution_context=None))]
     fn getextrema_formatted(
         &self,
@@ -347,7 +347,7 @@ impl PyImage {
     // The Python Image.getcolors adapter passes the result of its overridable
     // `self.mode in ("1", "L", "P")` branch after loading. Keep that branch
     // decision as a bool; pixel strategies use the actual DynamicImage mode.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn getcolors_formatted(
         slf: Py<Self>,
         maxcolors: Option<&Bound<'_, PyAny>>,

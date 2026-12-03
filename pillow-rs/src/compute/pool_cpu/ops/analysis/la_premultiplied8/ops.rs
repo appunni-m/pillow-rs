@@ -36,7 +36,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::bbox::declare_getbbox_owner!(
     hidden_lanes,
 );
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema::declare_getextrema_owner!(
     ImageLaPremultiplied8,
     crate::raster::GrayAlphaImage,
@@ -102,7 +102,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::decla
     ImageLaPremultiplied8,
     pillow,
 );
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_execution::declare_getextrema_support!(
     ImageLaPremultiplied8,
     pillow,
