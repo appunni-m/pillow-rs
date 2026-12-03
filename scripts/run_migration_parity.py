@@ -5934,7 +5934,7 @@ def run_orchestrator(args: argparse.Namespace) -> int:
     return 0 if summary["failed"] == 0 and summary["not_run"] == 0 else 1
 
 
-# VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-03; parity=pass@cpu-default-batch-0012-20261203; benchmark=n/a
 def iter_postgres_case_batches(
     store: Any,
     project_id: str,
@@ -5943,6 +5943,8 @@ def iter_postgres_case_batches(
     case_inputs: dict[str, str],
     document_digests: dict[str, str],
     identity: dict[str, Any],
+    *,
+    maximum_cases: int = 500,
 ) -> Iterable[list[dict[str, Any]]]:
     """Hydrate bounded input batches and release stored values after use."""
 
@@ -5951,7 +5953,7 @@ def iter_postgres_case_batches(
     for records, _estimated_bytes in store.iter_case_batches(
         project_id,
         specification_digest,
-        maximum_cases=500,
+        maximum_cases=maximum_cases,
         maximum_estimated_bytes=16 * 1024 * 1024,
         case_ids=case_ids,
     ):
@@ -5973,7 +5975,7 @@ def iter_postgres_case_batches(
         del cases
 
 
-# VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-03; parity=pass@cpu-default-batch-0012-20261203; benchmark=n/a
 def run_orchestrator_postgres_streamed(
     args: argparse.Namespace,
     manifest_path: Path,
@@ -6105,6 +6107,7 @@ def run_orchestrator_postgres_streamed(
             case_inputs,
             document_digests,
             identity,
+            maximum_cases=parity_batch_size(500),
         )
         return run_orchestrator_batched(
             args,
@@ -6124,11 +6127,11 @@ def run_orchestrator_postgres_streamed(
 
 
 def parity_batch_size(total: int) -> int:
-    """Return the optional low-memory adapter batch size.
+    """Return the optional low-memory parity batch size.
 
-    The default keeps the historical one-shot envelope.  CI can select a
-    smaller positive value because a complete serialized image corpus is much
-    larger in memory after both adapter sides are decoded than on disk.
+    Without an override, the caller's existing maximum is preserved.  CI can
+    select a smaller positive value to bound adapter results and PostgreSQL
+    input hydration while preserving one complete result for the selection.
     """
 
     raw = os.environ.get("MIGRATION_PARITY_BATCH_SIZE")
