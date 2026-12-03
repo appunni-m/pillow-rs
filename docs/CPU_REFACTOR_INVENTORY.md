@@ -36,6 +36,18 @@ This is a focused direct-call check, not a frozen-corpus run; adding these exact
 cases to the versioned parity corpus and testing native x86/Wasm kernels remain
 open. No benchmark or coverage ran.
 
+2026-12-03 direct Rust ImageOps Invert leaf audit: reviewed the complete
+14-byte-mode classification and preparation, all 14 Default leaves, the eight
+mode owners with SSE2/NEON/Wasm SIMD128 and AVX-512F declarations, the six
+Default-only CoreOnly owners, and the shared native-byte and AVX-512F kernels.
+The declarations route each exact carrier to its same-mode result, align the
+per-mode alpha mask with Default's bytewise behavior, preserve backing suffixes,
+and require at least one complete 64-byte AVX-512F block per row while handling
+the remaining bytes scalarly. The other 11 nonbyte modes are explicitly
+rejected by direct Rust Invert support. This is source review only: wrapper
+callback/fault behavior, outputs, architecture receipts, and latency remain
+unverified. No build, formatting, lint, test, parity, benchmark, or coverage ran.
+
 The frozen material RGBA GaussianBlur radius-7.5 case then passed under the
 default context and all 12 CPU architecture selectors (13/13, zero failures,
 not-run cases, or infrastructure errors). On native Apple arm64, NEON was
@@ -186,7 +198,7 @@ pipeline receipts in this batch; parity pass does not close that evidence gap.
 | `pillow-rs/src/raster/dynamic.rs` | 978 | DynamicImage/Mode identity, layout, and hidden-lane source reviewed 2026-11-30; I/F convenience conversion and parity evidence remain pending |
 | `pillow-rs/src/draw/text.rs` | 933 | reviewed |
 | `pillow-rs-js/src/image_io.rs` | 933 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 944 | family routing reviewed 11/30; Equalize, Colorize, Expand, CropBorder, Autocontrast, and native Invert source crosswalks reviewed; Invert/Posterize/Solarize wrapper routes and Posterize/Solarize L/P/RGB owner dispatch refreshed 12/02; remaining mode helpers/kernels and size proof pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 948 | family routing reviewed 11/30; Equalize, Colorize, Expand, CropBorder, Autocontrast, and native Invert source crosswalks reviewed; Invert's 14 byte-mode dispatch and concrete leaves reviewed 12/03; Invert/Posterize/Solarize wrapper routes and Posterize/Solarize L/P/RGB owner dispatch refreshed 12/02; other mode helpers/kernels and size proof pending |
 | `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 937 | Enhance: Contrast/LAB, typed Brightness, ColorSaturation lanes, Sharpness routes/kernels reviewed; size/runtime pending |
 | `pillow-rs/src/compute/registry/support/request.rs` | 934 | contracts/guards reviewed 11/30; `NativePointwiseBytesAtLeast` added for Equalize's 4,097-byte architecture threshold; public fault/parity pending |
 | `pillow-rs/src/ops/paste/operations.rs` | 924 | Paste wrapper/input and 25-mode dispatch reviewed 2026-12-01; parity, receipts, and size pending |

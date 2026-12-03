@@ -402,7 +402,7 @@ pub(crate) fn reduce_avx512_byte_2x2_guard(input: StrategyInputs, channels: u8) 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn native_byte_prefix_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     let expected = (input.width as usize)
         .checked_mul(input.height as usize)
@@ -415,7 +415,7 @@ pub(crate) fn native_byte_prefix_guard(input: StrategyInputs, channels: u8) -> G
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn native_byte_avx512_invert_guard(
     input: StrategyInputs,
     channels: u8,

@@ -49,8 +49,13 @@ AVX-512F leaves. Default and vector routes preserve overlong backing suffixes;
 AVX-512F requires a full 64-byte row block and handles its remainder per
 channel. Other byte modes remain Default-only. The wrapper route also rejects
 five internal high-depth modes with `NotImplementedError` until their native
-sample rules and strategies are defined. Concrete leaves for the other
-ImageOps operations and manual size proof remain open, as recorded in the
+sample rules and strategies are defined. The 2026-12-03 leaf audit reviewed all
+14 byte-mode owners and 32 architecture declarations: the eight specialized
+owners keep their exact carrier and invert-alpha policy, while six CoreOnly
+identities remain Default-only; the 11 nonbyte identities reject through the
+direct Rust contract. This closes Invert's concrete-leaf source review only.
+Wrapper callback/fault evidence, Invert parity and receipts, other ImageOps
+leaves, and the full manual size proof remain open, as recorded in the
 inventory. Put mode leaves and Enhance Contrast route tracing have source
 crosswalks; their output parity, fault order, route receipts, architecture
 behavior, and latency remain open.

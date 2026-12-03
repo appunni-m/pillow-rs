@@ -517,7 +517,7 @@ pub(crate) fn select_expand(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn select_invert_strategy(
     support: crate::compute::registry::support::ModeSupport,
     width: u32,
@@ -546,7 +546,7 @@ pub(crate) fn select_invert_strategy(
 
 macro_rules! declare_invert_mode {
     ($mode:ident, $input:ty, $implementation:path, $bytes_per_pixel:expr, $core_only_reason:expr $(,)?) => {
-        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
         pub(crate) const SUPPORT: crate::compute::registry::support::ModeSupport =
             match $core_only_reason {
                 Some(reason) => crate::compute::registry::support::ModeSupport::cpu_core_only(
@@ -585,7 +585,7 @@ macro_rules! declare_invert_mode {
                 ArchitectureStrategy<'a>,
             >;
 
-        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(
             input: &'a $input,
             ctx: &crate::compute::ExecutionContext,
@@ -603,7 +603,7 @@ macro_rules! declare_invert_mode {
             ))
         }
 
-        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
         pub(crate) fn execute(
             strategy: Strategy<'_>,
         ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
@@ -619,7 +619,7 @@ macro_rules! declare_invert_native_mode {
         declare_invert_native_mode!($mode, $input, $channels, $bytes_per_pixel, None);
     };
     ($mode:ident, $input:ty, $channels:expr, $bytes_per_pixel:expr, $core_only_reason:expr $(,)?) => {
-        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
         const ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 4] = [
             crate::compute::registry::support::ImplementationSupport::cpu(
                 crate::compute::registry::support::OperationId::Invert,
@@ -666,7 +666,7 @@ macro_rules! declare_invert_native_mode {
             ),
         ];
 
-        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
         // NO_PILLOW_SUPPORT: `Some(reason)` declares the exact mode's native Invert extension.
         pub(crate) const SUPPORT: crate::compute::registry::support::ModeSupport =
             match $core_only_reason {
@@ -712,7 +712,7 @@ macro_rules! declare_invert_native_mode {
             >,
         }
 
-        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(
             input: &'a $input,
             ctx: &crate::compute::ExecutionContext,
@@ -743,14 +743,14 @@ macro_rules! declare_invert_native_mode {
         }
 
         impl Strategy<'_> {
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
             pub(crate) fn selection(
                 &self,
             ) -> &crate::compute::registry::support::StrategySelection {
                 self.prepared.selection()
             }
 
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
             pub(crate) fn execute(
                 self,
             ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
@@ -771,7 +771,7 @@ macro_rules! declare_invert_native_mode {
             }
         }
 
-        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
         pub(crate) fn execute(
             strategy: Strategy<'_>,
         ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
