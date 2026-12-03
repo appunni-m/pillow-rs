@@ -97,7 +97,7 @@ pub(crate) fn effect_mandelbrot_vector_guard(input: StrategyInputs) -> GuardAsse
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn expand_vector_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     if !(1..=4).contains(&channels) {
         return GuardAssessment::Ineligible;
@@ -477,7 +477,7 @@ pub(crate) fn native_mirror_rows_guard(input: StrategyInputs, channels: u8) -> G
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn native_pointwise_bytes_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     exact_native_rows_guard(input, channels)
 }
@@ -499,7 +499,7 @@ pub(crate) fn native_pointwise_bytes_at_least_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn native_byte_avx512_pointwise_guard(
     input: StrategyInputs,
     channels: u8,
@@ -532,7 +532,7 @@ pub(crate) fn native_pointwise_bytes_including_empty_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn exact_native_rows_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     if input.width == 0 || input.height == 0 || !(1..=4).contains(&channels) {
         return GuardAssessment::Ineligible;

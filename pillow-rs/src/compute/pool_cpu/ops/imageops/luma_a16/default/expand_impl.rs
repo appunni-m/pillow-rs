@@ -12,7 +12,7 @@ pub(crate) struct Kernel<'a> {
     fill: [u16; 2],
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(super) fn prepare(
     input: &Input,
     border: crate::pipeline::ExpandMargins,
@@ -33,7 +33,7 @@ pub(super) fn prepare(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(super) fn execute(kernel: Kernel<'_>) -> Result<Input, PilError> {
     crate::compute::pool_cpu::ops::imageops::helpers::expand::expand_buffer(
         kernel.input,

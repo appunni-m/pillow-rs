@@ -222,12 +222,12 @@ impl<'py> pillow_rs::ImageOpsLutBuildCallbacks for PythonImageOpsCallbacks<'py> 
     type Iterator = Bound<'py, PyIterator>;
     type Builder = Bound<'py, PyList>;
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn new_lut_builder(&mut self) -> Result<Self::Builder, Self::Error> {
         Ok(PyList::empty(self.py))
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn lut_samples(&mut self) -> Result<Self::Iterator, Self::Error> {
         let range = imageops_global_or_builtin(self.py, "range")?;
         let samples = range.call1((256,))?;
@@ -313,7 +313,7 @@ impl<'py> pillow_rs::ImageOpsPosterizeCallbacks for PythonImageOpsCallbacks<'py>
 impl<'py> pillow_rs::ImageOpsSolarizeCallbacks for PythonImageOpsCallbacks<'py> {
     type Threshold = Bound<'py, PyAny>;
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn sample_is_below_threshold(
         &mut self,
         sample: &Self::Value,
@@ -325,7 +325,7 @@ impl<'py> pillow_rs::ImageOpsSolarizeCallbacks for PythonImageOpsCallbacks<'py> 
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn invert_sample(&mut self, sample: &Self::Value) -> Result<Self::Value, Self::Error> {
         PyInt::new(self.py, 255)
             .as_any()
@@ -363,7 +363,7 @@ fn ops_posterize(
         .map_err(map_imageops_callback_error)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 #[pyfunction]
 fn ops_solarize(
     py: Python<'_>,

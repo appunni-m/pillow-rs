@@ -63,7 +63,7 @@ pub struct ExpandMargins {
 
 impl ExpandMargins {
     /// Creates equal margins on every edge.
-    // VERIFY: source=reviewed@2026-11-30; parity=n/a; benchmark=n/a
+    // VERIFY: source=reviewed@2026-12-03; parity=n/a; benchmark=n/a
     pub const fn uniform(border: u32) -> Self {
         let border = border as i64;
         Self {
@@ -75,7 +75,7 @@ impl ExpandMargins {
     }
 
     /// Returns the nonnegative symmetric margin when all edges match.
-    // VERIFY: source=reviewed@2026-11-30; parity=n/a; benchmark=n/a
+    // VERIFY: source=reviewed@2026-12-03; parity=n/a; benchmark=n/a
     pub const fn uniform_nonnegative(self) -> Option<u32> {
         if self.left == self.top
             && self.left == self.right

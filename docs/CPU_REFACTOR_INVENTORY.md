@@ -48,6 +48,37 @@ rejected by direct Rust Invert support. This is source review only: wrapper
 callback/fault behavior, outputs, architecture receipts, and latency remain
 unverified. No build, formatting, lint, test, parity, benchmark, or coverage ran.
 
+2026-12-03 ImageOps Solarize source audit: traced wrapper LUT callbacks and
+Pillow's explicit `lut = []` followed by `for i in range(256)` order, the
+palette-aware P wrapper route, and the direct Rust L/P/RGB contract through
+mode support, exact-storage architecture admission, prepared dispatch, and
+all Default/SSE2/NEON/Wasm SIMD128 leaves. Default transforms the logical
+prefix and preserves any backing suffix; vector requests require nonempty,
+exact storage, so they process the same complete input. Solarize keeps Pillow's
+`sample >= threshold` inversion rule. P-index mutation remains explicitly
+`NO_PILLOW_SUPPORT`; the public wrapper edits palette entries. The byte-vector
+tail is padded then truncated, preserving output length. No source mismatch was
+found. This is source review only: output/fault parity, wrapper receipts,
+architecture execution and fallback receipts, and latency remain pending. No
+build, formatting, lint, test, parity, benchmark, or coverage ran. Reference:
+[Pillow 13.0.0 ImageOps.solarize](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L2946-L2972).
+
+2026-12-03 direct Rust Posterize source and AVX-512F safety audit: the family
+accepts exactly L, P, and RGB, with the other 22 identities rejected. Each
+owner uses its exact byte width and preserves its mode; P index mutation is an
+explicit `NO_PILLOW_SUPPORT` extension. The support declaration validates bits
+and dimensions before selecting a mode/architecture pair. SSE2, NEON, and Wasm
+SIMD128 require exact nonempty storage; AVX-512F additionally requires at
+least one 64-byte block and is compiled only on x86 targets. Runtime host
+capabilities are checked before the selected leaf is admitted. The shared
+kernel masks each byte identically, bounds every full-block pointer access by
+`vector_bytes`, writes to a distinct equal-length allocation, and handles the
+remainder scalarly. The `#[target_feature]` call is reachable only through the
+prepared AVX-512F selection. No source or safety defect was found. This host
+cannot execute x86 AVX-512F, and no parity, receipt, or latency evidence was
+added; those remain pending. No build, formatting, lint, test, parity,
+benchmark, or coverage ran.
+
 The frozen material RGBA GaussianBlur radius-7.5 case then passed under the
 default context and all 12 CPU architecture selectors (13/13, zero failures,
 not-run cases, or infrastructure errors). On native Apple arm64, NEON was
@@ -198,7 +229,7 @@ pipeline receipts in this batch; parity pass does not close that evidence gap.
 | `pillow-rs/src/raster/dynamic.rs` | 978 | DynamicImage/Mode identity, layout, and hidden-lane source reviewed 2026-11-30; I/F convenience conversion and parity evidence remain pending |
 | `pillow-rs/src/draw/text.rs` | 933 | reviewed |
 | `pillow-rs-js/src/image_io.rs` | 933 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 948 | family routing reviewed 11/30; Equalize, Colorize, Expand, CropBorder, Autocontrast, and native Invert source crosswalks reviewed; Invert's 14 byte-mode dispatch and concrete leaves reviewed 12/03; Invert/Posterize/Solarize wrapper routes and Posterize/Solarize L/P/RGB owner dispatch refreshed 12/02; other mode helpers/kernels and size proof pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 948 | family routing reviewed 11/30; Equalize, Colorize, Expand, CropBorder, Autocontrast, and native Invert source crosswalks reviewed; Invert's 14 byte-mode dispatch and concrete leaves reviewed 12/03; Posterize's L/P/RGB dispatch and AVX-512F admission reviewed 12/03; Solarize's direct L/P/RGB support, prepared dispatch, and Default/SSE2/NEON/Wasm leaves reviewed 12/03; wrapper routes and owner dispatch reviewed; other mode helpers/kernels and size proof pending |
 | `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 937 | Enhance: Contrast/LAB, typed Brightness, ColorSaturation lanes, Sharpness routes/kernels reviewed; size/runtime pending |
 | `pillow-rs/src/compute/registry/support/request.rs` | 934 | contracts/guards reviewed 11/30; `NativePointwiseBytesAtLeast` added for Equalize's 4,097-byte architecture threshold; public fault/parity pending |
 | `pillow-rs/src/ops/paste/operations.rs` | 924 | Paste wrapper/input and 25-mode dispatch reviewed 2026-12-01; parity, receipts, and size pending |
@@ -4544,10 +4575,12 @@ Remaining put-family work includes typed wrapper boundaries and complete caller 
 - Pad fill color source correction (2026-11-02): Pillow `Image.new` accepts two-component colors for `LA`, `La`, and `PA`, while `ImageColor.getcolor` premultiplies the color bands for lowercase-alpha `La` and `RGBa` string colors. The typed resolver now accepts raw `(luma, alpha)` tuples for `La`, rejects RGB-shaped `La` tuples, applies Pillow rounding to named/hex `La` and `RGBa` fills, and preserves the two-band scalar alpha behavior. Updated the existing `La` color-output expectation. Source comparison only; no formatting, build, tests, parity, or benchmark ran.
 - Pad fill representation finding (2026-11-02; resolved at source level by the typed Pad fill path below): the original `PadFrame.color` route narrowed every fill to four u8 components, losing upper sample bits for I;16 and high-depth modes. `PipelineOp::PadTyped` now preserves the original scalar/component values through mode-owned preparation. The existing Pad parity TODO still covers mode-specific wrap/default/alpha behavior and fallback. No runtime verification ran.
 - The archived 128-bit fill/copy implementation now lives in `imageops/helpers/expand_vector.rs` and is shared by exact-mode byte strategies. The same declaration selects SSE2, NEON, or Wasm SIMD128 when built and available. Its `ExpandVector` guard enables full border fills for one- and two-byte layouts; three- and four-byte layouts use it for border-zero identity copies, matching the archived vector work. Other requests select the same-mode Default implementation. The vector kernel constructs the original exact variant rather than inferring output mode from channel count.
-- The archived CPU Expand cases and SIMD byte-fill/copy regressions remain in `pool_cpu/legacy` as read-only references; they were not migrated into active Rust unit tests, per the unit-test cleanup request. Carry their fill bytes, dimensions, output comparisons, and architecture requests into frozen parity IDs before the CPU parity gate. Output and selection receipts remain pending.
-- Expand source review is complete against the archived CPU and SIMD routes. The public wrapper queues into the exact-mode registry; the architecture guard selects vector fill for one-/two-byte layouts and border-zero copies for three-/four-byte layouts, matching the kernel's actual branches. Exact-mode output identity and all declared modes are retained. Operation × exact Mode × Architecture parity remains pending; no active adapter registration remains.
+- The archived CPU Expand cases and SIMD byte-fill/copy regressions remain in `pool_cpu/legacy` as read-only references; they were not migrated into active Rust unit tests, per the unit-test cleanup request. The focused public Python Expand corpus now passes for the recorded modes and selector contexts below; direct Rust and specialized-kernel cases remain to be represented in parity.
+- Expand source review is complete against the archived CPU and SIMD routes. The public wrapper queues into the exact-mode registry; the architecture guard selects vector fill for one-/two-byte layouts and border-zero copies for three-/four-byte layouts, matching the kernel's actual branches. The focused `PIL.ImageOps.expand` corpus passed 554 cases across 13 CPU selector contexts (7,202 comparisons total). The corpus represents 13 of 25 Rust modes. On this Apple arm64 host, the execution receipt recorded six `Expand` operations per selector and all used Default; the nonempty-source vector paths were not reached. x86/Wasm selectors fell back because hardware was unavailable. A CPU-only 16×16 RGB whole-workflow benchmark passed its correctness gate, with 100 samples and medians of 0.04994 ms for Rust versus 0.02538 ms for Pillow (1.97× slower); because the workload has no budget and no comparable pre-change result is available, performance is not proven and the small-image gap remains open. CoreOnly outputs and direct Rust Expand parity (including overlong backing samples) also remain pending. No active adapter registration remains.
+- 2026-12-03 source correction: `ImageBuffer::from_raw` permits backing samples beyond the logical image extent. Legacy Expand traversed only dimensioned pixels and emitted an exact-sized result; the active Default sample helper had rejected the extra suffix. Default now slices the checked logical prefix and returns canonical output, while the vector guard continues to route noncanonical storage to Default. The public 554-case Expand parity slice passed on 13 CPU selectors, but does not construct overlong Rust backing storage. A target-only case for Default output and requested-vector fallback remains pending; benchmark evidence is also pending.
+- AVX-512F suitability: Expand is a fill/copy geometry operation. A 64-byte raw-dword path is technically possible, but there is no native x86 full-call measurement showing a gain over its existing routes or proving a guard threshold for small inputs. Keep the strategy undeclared until that comparison is available; the Apple arm64 host cannot provide it.
 - Public route crosswalk (2026-11-15): Python Autocontrast/Equalize use wrapper callbacks around Histogram, optional Convert, LUT construction, and public `Image.point`; they do not enqueue the separate typed Rust Autocontrast/Equalize pipeline ops. Invert/Posterize/Solarize call public `point` for accepted non-P inputs, while P changes palette entries on a copied image and retains pixel indexes. Colorize resolves its LUT, converts L to RGB, then uses `_lut`/`point`. Python Expand creates a mode-specific canvas and delegates source copy to public Paste; direct Rust Expand is a separate typed pipeline. Grayscale delegates to Convert; Flip/Mirror to Transpose; Crop resolves a box then calls Crop; Scale/Contain/Cover/Fit/Pad routes are detailed above. Quantize is an eager `Image` method, not an ImageOps entry. This records the caller-to-kernel distinction only; per-mode leaves, callbacks, output/fault contracts, architecture receipts, and latency remain open.
-- The ImageOps implementation and support matrix have not been compiled, parity-checked, or benchmarked. No source-completion claim is made.
+- The ImageOps code has compiled, the public `PIL.ImageOps.expand` parity slice has passed 7,202 comparisons, and one CPU-only standard benchmark has measured a small-image latency gap that has not been accepted. Mode/architecture parity remains incomplete for 12 Rust modes and the direct Rust Expand/vector paths. No source-completion claim is made.
 
 | Preserved source/function | Maintained destination and disposition |
 | --- | --- |
@@ -15077,8 +15110,8 @@ parity remain pending. Source: [Pillow 13.0.0 `_putdata_impl`](https://github.co
 - Pad fill representation finding (2026-11-02; resolved at source level by the typed Pad fill path below): the original `PadFrame.color` route narrowed every fill to four u8 components, losing upper sample bits for I;16 and high-depth modes. `PipelineOp::PadTyped` now preserves the original scalar/component values through mode-owned preparation. The existing Pad parity TODO still covers mode-specific wrap/default/alpha behavior and fallback. No runtime verification ran.
 - The archived 128-bit fill/copy implementation now lives in `imageops/helpers/expand_vector.rs` and is shared by exact-mode byte strategies. The same declaration selects SSE2, NEON, or Wasm SIMD128 when built and available. Its `ExpandVector` guard enables full border fills for one- and two-byte layouts; three- and four-byte layouts use it for border-zero identity copies, matching the archived vector work. Other requests select the same-mode Default implementation. The vector kernel constructs the original exact variant rather than inferring output mode from channel count.
 - The archived CPU Expand cases and SIMD byte-fill/copy regressions remain in `pool_cpu/legacy` as read-only references; they were not migrated into active Rust unit tests, per the unit-test cleanup request. Carry their fill bytes, dimensions, output comparisons, and architecture requests into frozen parity IDs before the CPU parity gate. Output and selection receipts remain pending.
-- Expand source review is complete against the archived CPU and SIMD routes. The public wrapper queues into the exact-mode registry; the architecture guard selects vector fill for one-/two-byte layouts and border-zero copies for three-/four-byte layouts, matching the kernel's actual branches. Exact-mode output identity and all declared modes are retained. Operation × exact Mode × Architecture parity remains pending; no active adapter registration remains.
-- The ImageOps implementation and support matrix have not been compiled, parity-checked, or benchmarked. No source-completion claim is made.
+- Expand source review is complete against the archived CPU and SIMD routes. The public wrapper queues into the exact-mode registry; the architecture guard selects vector fill for one-/two-byte layouts and border-zero copies for three-/four-byte layouts, matching the kernel's actual branches. Exact-mode output identity and all declared modes are retained. Public Python Expand parity passed 554 cases under 13 CPU selectors, but only 13 of 25 Rust modes were represented and the receipts do not show nonempty-source vector execution. CoreOnly outputs, direct Rust Expand parity, and benchmarks remain pending; no active adapter registration remains.
+- The ImageOps implementation has compiled and the public Expand parity subset has passed. The operation/mode/architecture matrix and benchmarks are not complete; no source-completion claim is made.
 
 - Python and JavaScript `Image.point` keep their public mode-string parameters
   at the binding boundary, parse the optional float-output mode to `Mode`, and

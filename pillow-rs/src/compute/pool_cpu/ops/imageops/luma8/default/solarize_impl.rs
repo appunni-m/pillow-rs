@@ -3,7 +3,7 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage};
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn execute(input: &GrayImage, threshold: u8) -> Result<DynamicImage, PilError> {
     let pixel_bytes =
         crate::checked_dims::CheckedDims::new_allow_empty(input.width(), input.height(), 1)?

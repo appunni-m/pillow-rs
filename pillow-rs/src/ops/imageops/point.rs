@@ -199,7 +199,7 @@ pub fn posterize_with_callbacks<C: ImageOpsPosterizeCallbacks>(
 
 /// Runs ImageOps Solarize's LUT construction and shared wrapper mode route.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub fn solarize_with_callbacks<C: ImageOpsSolarizeCallbacks>(
     callbacks: &mut C,
     image: C::Image,
@@ -291,7 +291,7 @@ pub fn posterize(image: &Image, bits: u8) -> Result<Image, PilError> {
 ///
 /// Returns [`PilError::OsError`] for modes outside L/RGB/P, or another
 /// [`PilError`] when mode detection fails. P is a core-only native-index path.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub fn solarize(image: &Image, threshold: u8) -> Result<Image, PilError> {
     solarize_with_input(image, SolarizeInput::Threshold(f64::from(threshold)))
 }
@@ -308,7 +308,7 @@ pub fn solarize(image: &Image, threshold: u8) -> Result<Image, PilError> {
 /// mode detection fails. P is a core-only native-index path. Bindings must
 /// evaluate custom comparisons before calling this function so their
 /// exceptions and mutations precede image validation, as they do in Pillow.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub fn solarize_with_input(image: &Image, input: SolarizeInput) -> Result<Image, PilError> {
     let mode = image.mode_identity()?;
     OperationId::Solarize
@@ -353,7 +353,7 @@ pub fn solarize_with_input(image: &Image, input: SolarizeInput) -> Result<Image,
 /// The host callback remains in its owning runtime so custom comparison
 /// behavior and its error type are preserved. Core controls the sample order.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub fn solarize_comparison_table<E, F>(mut compare: F) -> Result<Box<[bool; 256]>, E>
 where
     F: FnMut(usize) -> Result<bool, E>,

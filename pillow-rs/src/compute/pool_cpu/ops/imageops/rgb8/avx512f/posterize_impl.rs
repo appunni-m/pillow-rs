@@ -2,7 +2,7 @@ use crate::compute::pool_cpu::ops::imageops::helpers::native_bytes::avx512f;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbImage};
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn execute(input: &RgbImage, bits: u8) -> Result<DynamicImage, PilError> {
     let bytes = avx512f::posterize(input.as_raw(), bits)?;
     let output = RgbImage::from_raw(input.width(), input.height(), bytes)

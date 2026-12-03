@@ -59,12 +59,27 @@ leaves, and the full manual size proof remain open, as recorded in the
 inventory. Put mode leaves and Enhance Contrast route tracing have source
 crosswalks; their output parity, fault order, route receipts, architecture
 behavior, and latency remain open.
+The 2026-12-03 Solarize source audit now traces the wrapper callback order,
+palette-aware public route, direct L/P/RGB support declarations, exact-storage
+architecture guard, prepared dispatch, and Default/SSE2/NEON/Wasm SIMD128
+leaves. The explicit LUT allocation before `range(256)` matches Pillow's
+Solarize loop; this differs from Posterize's list-comprehension iterable order.
+Direct P-index behavior remains a `NO_PILLOW_SUPPORT` extension. Output/fault
+parity, actual selection/fallback receipts, and latency remain pending; see the
+inventory for the source-only scope and Pillow reference.
 Posterize and Solarize now have exact L/P/RGB owner crosswalks. Posterize's
 AVX-512F leaf requires exact storage with at least one full 64-byte block;
 Solarize declares SSE2, NEON, and Wasm SIMD128 routes over the shared byte
 transform. Empty and noncanonical inputs retain Default behavior. The Rust P
 index strategies remain separate from Python's palette-entry LUT route; output,
 fault, route-receipt, and latency evidence is still pending.
+The 2026-12-03 Posterize audit traced exact L/P/RGB support, prepared
+architecture dispatch, and the shared AVX-512F kernel. Its target-feature
+call's CPU, bounds, and non-aliasing assumptions are established by the
+runtime context, exact-storage/64-byte admission guard, and separate output
+allocation. The current host cannot execute that x86 path, so its output,
+selection receipts, and performance remain unverified; the audit is recorded
+as source-only in the inventory.
 Autocontrast's source crosswalk now traces all exact modes through support,
 callbacks, histogram/LUT preparation, mode-owned Default, and L/RGB/P kernel
 dispatch. L/RGB follow Pillow's public route; P remains an explicit CoreOnly
@@ -103,6 +118,43 @@ separate serial edge-replication strategy. This is source review only; core-only
 fill outputs, public faults, route/fallback receipts, and latency remain
 pending. No algorithm changed and no validation ran. Pillow source:
 [ImageOps.expand 13.0.0](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/ImageOps.py#L2676-L2715).
+2026-12-03 Expand source review correction: Rust `ImageBuffer::from_raw`
+permits a backing container longer than the logical pixel extent. The archived
+Expand path consumed pixels by dimensions and produced a canonical output;
+the active Default helper incorrectly rejected such inputs. Default now reads
+only the checked logical prefix and drops the nonpixel suffix in the new
+output. SIMD admission still requires exact storage, so a vector request falls
+back to the same-mode Default path. A frozen target-only case for the overlong
+backing state is still needed because ordinary Python image inputs cannot
+express it.
+
+2026-12-03 public Expand parity checkpoint: the current manifest's 554
+`PIL.ImageOps.expand` parity cases passed under all 13 configured CPU selector
+contexts (7,202 comparisons; zero failures, not-run cases, or infrastructure
+errors). The PostgreSQL input snapshot was
+`570af21b3c728ad98365393f42e6ada5e62252ec2f14c01e6e79d1a4a985f3a9`; the
+oracle was Pillow 13.0.0. These cases represent 13 of the 25 Rust `Mode`
+identities. Execution receipts show the eager Python canvas/Paste route; the
+six recorded `Expand` operations per selector used Default, so this run does
+not verify the nonempty-source vector fill/copy strategies or the overlong
+storage fix. NEON was available on the Apple arm64 host; x86 and Wasm selectors
+reported unavailable hardware and fell back to Default. CoreOnly mode outputs,
+direct Rust Expand parity, and Expand performance acceptance remain pending.
+Receipts stay in ignored local build output and are not committed.
+
+A CPU-only whole-workflow benchmark of `pil-imageops.expand.standard` then
+passed its correctness gate with 100 samples. Median latency was 0.04994 ms
+for `python-cpu` and 0.02538 ms for Pillow (1.97× slower for this 16×16 RGB
+case). The workload declares no performance budget, and no comparable
+pre-change measurement is available, so this is not a regression pass; the
+small-image latency gap remains open. Run identity:
+`migration-benchmark-ddeb5d33a9564e07a531eae5d556bb59`.
+
+The AVX-512F suitability review treats Expand as a fill/copy geometry path.
+No 64-byte strategy is declared: a raw-dword block candidate may be possible,
+but it remains unaccepted until a native x86 full-call benchmark shows a gain
+over the existing Default/SSE2 routes without hurting smaller requests.
+Native AVX-512F hardware is not available in the current Apple arm64 checkout.
 2026-12-02 ImageOps CropBorder source crosswalk: the operation dispatcher maps
 all 25 exact modes to their mode-owned contract and preserves output identity.
 Twenty-one modes select Default; four I;16 identities declare SSE2, NEON, and

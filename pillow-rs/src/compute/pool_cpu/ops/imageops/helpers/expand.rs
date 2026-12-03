@@ -9,7 +9,7 @@ use crate::pipeline::{ExpandMargins, NativeColorInput};
 use crate::raster::DynamicImage;
 use crate::raster::{ImageBuffer, Pixel, Primitive};
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn expanded_dimensions(
     width: u32,
     height: u32,
@@ -26,7 +26,7 @@ pub(crate) fn expanded_dimensions(
     Ok((width, height))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn expand_samples<T: Copy>(
     source: &[T],
     source_width: u32,
@@ -43,11 +43,16 @@ pub(crate) fn expand_samples<T: Copy>(
     let expected_source_len = source_stride
         .checked_mul(source_height as usize)
         .ok_or_else(|| PilError::DimensionError("expand source size overflows".into()))?;
-    if channels == 0 || fill.len() != channels || source.len() != expected_source_len {
+    if channels == 0 || fill.len() != channels || source.len() < expected_source_len {
         return Err(PilError::InternalError(
             "Expand samples did not match their native mode".into(),
         ));
     }
+    // ImageBuffer accepts a backing container longer than its logical pixel
+    // extent. Expand reads only that extent and returns a canonical output.
+    // TODO(pillow-rs#3ptb): add a target-only parity case for overlong backing
+    // samples; public Python image inputs cannot express this storage state.
+    let source = &source[..expected_source_len];
     let output_stride = (output_width as usize)
         .checked_mul(channels)
         .ok_or_else(|| PilError::DimensionError("expanded image stride overflows".into()))?;
@@ -86,7 +91,7 @@ pub(crate) fn expand_samples<T: Copy>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn expand_uniform_samples<T: Copy>(
     source: &[T],
     source_height: u32,
@@ -121,7 +126,7 @@ fn expand_uniform_samples<T: Copy>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn expand_margin_samples<T: Copy>(
     source: &[T],
     source_width: u32,
@@ -166,7 +171,7 @@ fn expand_margin_samples<T: Copy>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn expand_buffer<P, T>(
     input: &ImageBuffer<P, Vec<T>>,
     border: ExpandMargins,
@@ -199,7 +204,7 @@ where
 /// This is the native sample behavior used by `ImagingCore.expand`; it keeps
 /// each exact mode's carrier and remaps omitted Pillow storage lanes from the
 /// same replicated source pixel.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn expand_edges_buffer<P, T>(
     input: &ImageBuffer<P, Vec<T>>,
     xmargin: u32,
@@ -266,7 +271,7 @@ macro_rules! declare_expand_modes {
             $($mode(super::super::$module::expand::Strategy<'a>),)+
         }
 
-        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
         fn prepare_image<'a>(
             image: &'a DynamicImage,
             border: crate::pipeline::ExpandMargins,
@@ -281,14 +286,14 @@ macro_rules! declare_expand_modes {
         }
 
         impl PreparedExpand<'_> {
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self {
                     $(Self::$mode(strategy) => strategy.selection(),)+
                 }
             }
 
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self {
                     $(Self::$mode(strategy) => super::super::$module::expand::execute(strategy),)+
@@ -326,7 +331,7 @@ declare_expand_modes! {
     ImageRgba32F => rgba32f,
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,
     border: crate::pipeline::ExpandMargins,
@@ -338,7 +343,7 @@ pub(crate) fn prepare<'a>(
 
 // TODO(pillow-rs#3ptb): Freeze CoreOnly typed component fills and
 // Default/lower-architecture fallback receipts in CPU parity.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn prepare_with_native_fill<'a>(
     image: &'a DynamicImage,
     border: crate::pipeline::ExpandMargins,

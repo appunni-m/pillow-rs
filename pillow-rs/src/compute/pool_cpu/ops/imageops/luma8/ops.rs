@@ -148,7 +148,7 @@ static POSTERIZE_ARCHITECTURES: [ImplementationSupport; 4] =
         Mode::ImageLuma8,
         1,
     );
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) const POSTERIZE_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Posterize,
     Mode::ImageLuma8,
@@ -167,7 +167,7 @@ static SOLARIZE_ARCHITECTURES: [ImplementationSupport; 3] =
         Mode::ImageLuma8,
         1,
     );
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) const SOLARIZE_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Solarize,
     Mode::ImageLuma8,
@@ -284,7 +284,7 @@ pub(crate) struct PreparedPosterize<'a> {
 }
 
 impl<'a> PreparedPosterize<'a> {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn new(input: &'a GrayImage, bits: u8, selection: StrategySelection) -> Self {
         Self {
             input,
@@ -293,12 +293,12 @@ impl<'a> PreparedPosterize<'a> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => super::default::posterize_impl::execute(self.input, self.bits),
@@ -324,7 +324,7 @@ pub(crate) struct PreparedSolarize<'a> {
 }
 
 impl<'a> PreparedSolarize<'a> {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn new(input: &'a GrayImage, threshold: u8, selection: StrategySelection) -> Self {
         Self {
             input,
@@ -333,12 +333,12 @@ impl<'a> PreparedSolarize<'a> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => {

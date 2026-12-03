@@ -128,7 +128,7 @@ pub(crate) static EXPAND_SUPPORT: OperationSupport =
 
 macro_rules! declare_expand_mode_contract {
     ($($mode:ident => $module:ident),+ $(,)?) => {
-        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
         fn classify_expand_mode(mode: Mode) -> ModeSupport {
             match mode {
                 $(Mode::$mode => super::$module::expand::SUPPORT,)+
@@ -357,7 +357,7 @@ pub(crate) fn prepare_equalize_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_equalize)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn prepare_expand_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -573,7 +573,7 @@ pub(crate) static IMAGEOPS_POSTERIZE_SUPPORT: OperationSupport = OperationSuppor
 );
 
 /// Wrapper-visible Solarize route through the shared ImageOps LUT adapter.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) static IMAGEOPS_SOLARIZE_SUPPORT: OperationSupport = OperationSupport::routed(
     OperationId::ImageOpsSolarize,
     &[],
@@ -597,7 +597,7 @@ pub(crate) fn validate_imageops_invert_mode(mode: Mode) -> Result<(), PilError> 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn classify_posterize_mode(mode: Mode) -> ModeSupport {
     super::helpers::point_support::classify_native_byte_point_mode(
         mode,
@@ -620,14 +620,14 @@ const POSTERIZE_INPUTS: &[InputContract] = &[InputContract::PosterizeBits];
 // TODO(pillow-rs#3ptb): verify Solarize threshold boundaries across L/RGB
 // architectures and fallback, plus native P-index and overlong suffix cases;
 // verify mixed Eval runs retain Eval's exact-byte rejection.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) static POSTERIZE_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::Posterize,
     POSTERIZE_INPUTS,
     classify_posterize_mode,
 );
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn classify_solarize_mode(mode: Mode) -> ModeSupport {
     super::helpers::point_support::classify_native_byte_point_mode(
         mode,
@@ -642,7 +642,7 @@ fn classify_solarize_mode(mode: Mode) -> ModeSupport {
 // All other exact Modes are rejected; the former convenience conversion
 // fallback is intentionally retired. Any later Rust-only extension needs its
 // own native exact-mode strategy and `NO_PILLOW_SUPPORT` declaration.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) static SOLARIZE_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::Solarize, &[], classify_solarize_mode);
 
@@ -784,7 +784,7 @@ pub(crate) enum PreparedPosterize<'a> {
 }
 
 impl PreparedPosterize<'_> {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         match self {
             Self::Luma(prepared) => prepared.selection(),
@@ -793,7 +793,7 @@ impl PreparedPosterize<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let mut output = match self {
             Self::Luma(prepared) => prepared.execute()?,
@@ -813,7 +813,7 @@ pub(crate) enum PreparedSolarize<'a> {
 }
 
 impl PreparedSolarize<'_> {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         match self {
             Self::Luma(prepared) => prepared.selection(),
@@ -822,7 +822,7 @@ impl PreparedSolarize<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let mut output = match self {
             Self::Luma(prepared) => prepared.execute()?,
@@ -850,7 +850,7 @@ fn mode_selection(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn prepare_posterize<'a>(
     image: &'a DynamicImage,
     bits: u8,
@@ -878,7 +878,7 @@ fn prepare_posterize<'a>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn prepare_solarize<'a>(
     image: &'a DynamicImage,
     threshold: u8,
@@ -901,7 +901,7 @@ fn prepare_solarize<'a>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn prepare_posterize_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -914,7 +914,7 @@ pub(crate) fn prepare_posterize_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_posterize)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn prepare_solarize_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

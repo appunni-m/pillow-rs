@@ -214,7 +214,7 @@ pub(crate) fn imageops_mask_facts(
     }))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) const fn native_byte_point_architectures(
     operation: OperationId,
     mode: Mode,
@@ -227,7 +227,7 @@ pub(crate) const fn native_byte_point_architectures(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) const fn posterize_architectures(
     operation: OperationId,
     mode: Mode,
@@ -273,7 +273,7 @@ pub(crate) const fn posterize_architectures(
     ]
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) const fn cpu_architectures_for(
     operation: OperationId,
     mode: Mode,
@@ -370,7 +370,7 @@ macro_rules! declare_expand_byte_mode {
             fill: (u8, u8, u8, u8),
         }
 
-        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(
             input: &'a super::Input,
             border: crate::pipeline::ExpandMargins,
@@ -408,7 +408,7 @@ macro_rules! declare_expand_byte_mode {
         }
 
         impl Strategy<'_> {
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
             pub(crate) fn selection(
                 &self,
             ) -> &crate::compute::registry::support::StrategySelection {
@@ -416,7 +416,7 @@ macro_rules! declare_expand_byte_mode {
             }
         }
 
-        // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
         pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
             let Strategy { prepared, input, border, fill } = strategy;
             let output = match prepared.implementation {
@@ -502,7 +502,7 @@ pub(crate) fn select_mode(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn select_expand(
     support: ModeSupport,
     input: StrategyInputs,

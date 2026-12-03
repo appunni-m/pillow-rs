@@ -273,7 +273,7 @@ pub(crate) fn classify_imageops_posterize_route(mode: Mode) -> OperationModeRout
         .unwrap_or_else(|| classify_imageops_lut_route(mode))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn classify_imageops_solarize_route(mode: Mode) -> OperationModeRoute {
     classify_imageops_palette_lut_route(mode, OperationId::ImageOpsSolarize)
         .unwrap_or_else(|| classify_imageops_lut_route(mode))

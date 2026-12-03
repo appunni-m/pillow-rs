@@ -32,7 +32,7 @@ pub(crate) enum ArchitectureStrategy<'a> {
 
 pub(crate) type Strategy<'a> = Prepared<ArchitectureStrategy<'a>>;
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: &'a default::Input,
     border: crate::pipeline::ExpandMargins,
@@ -42,7 +42,7 @@ pub(crate) fn prepare<'a>(
     prepare_with_native_fill(input, border, fill, None, ctx)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn prepare_with_native_fill<'a>(
     input: &'a default::Input,
     border: crate::pipeline::ExpandMargins,
@@ -66,7 +66,7 @@ pub(crate) fn prepare_with_native_fill<'a>(
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     match strategy.implementation {
         ArchitectureStrategy::Default(kernel) => {

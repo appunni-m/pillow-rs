@@ -41,19 +41,19 @@ impl<'py> pillow_rs::ImageOpsBorderCallbacks for PythonExpandCallbacks<'py> {
     type Value = Bound<'py, PyAny>;
     type Error = ExpandCallbackError;
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn border_is_tuple(&mut self, border: &Self::Value) -> Result<bool, Self::Error> {
         pillow_rs::ImageOpsBorderCallbacks::border_is_tuple(&mut self.geometry, border)
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn border_length(&mut self, border: &Self::Value) -> Result<usize, Self::Error> {
         pillow_rs::ImageOpsBorderCallbacks::border_length(&mut self.geometry, border)
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn border_coordinate(
         &mut self,
         border: &Self::Value,
@@ -65,13 +65,13 @@ impl<'py> pillow_rs::ImageOpsBorderCallbacks for PythonExpandCallbacks<'py> {
 }
 
 impl<'py> pillow_rs::ImageOpsExpandGeometryCallbacks for PythonExpandCallbacks<'py> {
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn image_size_coordinate(&mut self, index: usize) -> Result<Self::Value, Self::Error> {
         pillow_rs::ImageOpsExpandGeometryCallbacks::image_size_coordinate(&mut self.geometry, index)
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn add(&mut self, left: &Self::Value, right: &Self::Value) -> Result<Self::Value, Self::Error> {
         pillow_rs::ImageOpsExpandGeometryCallbacks::add(&mut self.geometry, left, right)
             .map_err(Into::into)
@@ -156,7 +156,7 @@ impl<'py> pillow_rs::ImageOpsExpandCallbacks for PythonExpandCallbacks<'py> {
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn palette_get_color(
         &mut self,
         palette: &Self::Palette,
@@ -214,7 +214,7 @@ impl<'py> pillow_rs::ImageOpsExpandCallbacks for PythonExpandCallbacks<'py> {
         imageops_fill_from_python(self.geometry.py, Some(value), mode).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn canvas_execution_route(
         &mut self,
     ) -> Option<(Option<pillow_rs::Backend>, pillow_rs::ExecutionContext)> {
@@ -232,7 +232,7 @@ impl<'py> pillow_rs::ImageOpsExpandCallbacks for PythonExpandCallbacks<'py> {
         Some((context.pinned_backend, context.inner))
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn capture_wrapper_constructor(&mut self) -> Result<Self::WrapperConstructor, Self::Error> {
         self.wrapper_type.call0().map_err(Into::into)
     }
@@ -260,7 +260,7 @@ impl<'py> pillow_rs::ImageOpsExpandCallbacks for PythonExpandCallbacks<'py> {
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn copy_transparency_info(&mut self, output: &mut Self::Output) -> Result<(), Self::Error> {
         let source_info = self.geometry.image.getattr("info")?;
         if source_info.contains("transparency")? {
@@ -271,7 +271,7 @@ impl<'py> pillow_rs::ImageOpsExpandCallbacks for PythonExpandCallbacks<'py> {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn paste(
         &mut self,
         output: &mut Self::Output,
@@ -295,7 +295,7 @@ fn expand_callback_error(error: ExpandCallbackError) -> PyErr {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 #[pyfunction]
 fn ops_expand_with_callbacks(
     py: Python<'_>,

@@ -9,7 +9,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn posterize(source: &[u8], bits: u8) -> Result<Vec<u8>, PilError> {
     if !(1..=8).contains(&bits) {
         return Err(PilError::ValueError(
@@ -49,7 +49,7 @@ pub(crate) fn posterize(source: &[u8], bits: u8) -> Result<Vec<u8>, PilError> {
 /// # Safety
 /// The caller must provide valid, non-overlapping 64-byte readable and
 /// writable blocks and execute only when the current CPU supports AVX-512F.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn posterize_block(source: *const u8, output_ptr: *mut u8, mask: u8) {
     // SAFETY: the unsafe caller contract guarantees both complete blocks and
