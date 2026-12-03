@@ -97,7 +97,7 @@ const EQUALIZE_INPUTS: &[InputContract] = &[
     InputContract::PaletteMetadata,
 ];
 
-// VERIFY: source=reviewed@2026-11-30; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn classify_equalize_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::ImageLuma8 => super::luma8::ops::EQUALIZE_SUPPORT,
@@ -112,7 +112,7 @@ fn classify_equalize_mode(mode: Mode) -> ModeSupport {
 // here; the former convenience conversion fallback is intentionally retired.
 // Future Rust-only support must add a native exact-mode strategy and declare
 // `NO_PILLOW_SUPPORT` when it has no Pillow wrapper route.
-// VERIFY: source=reviewed@2026-11-30; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 // TODO(pillow-rs#3ptb): add these exact boundary cases to the frozen corpus;
 // verify masked, P palette-to-RGB, and overlong-storage behavior; and run native
 // x86/Wasm kernels. Current native execution evidence is Default and NEON.
@@ -342,7 +342,7 @@ pub(crate) fn prepare_autocontrast_pipeline<'a>(
     .map(crate::compute::registry::PreparedOperation::from_autocontrast)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 pub(crate) fn prepare_equalize_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

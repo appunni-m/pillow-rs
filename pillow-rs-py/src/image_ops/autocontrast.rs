@@ -30,14 +30,14 @@ enum AutocontrastCallbackError {
 }
 
 impl From<pillow_rs::PilError> for AutocontrastCallbackError {
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn from(error: pillow_rs::PilError) -> Self {
         Self::Core(error)
     }
 }
 
 impl From<PyErr> for AutocontrastCallbackError {
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn from(error: PyErr) -> Self {
         Self::Python(error)
     }
@@ -52,12 +52,12 @@ impl<'py> pillow_rs::ImageOpsAutocontrastSourceCallbacks
     type PreserveTone = Bound<'py, PyAny>;
     type Error = AutocontrastCallbackError;
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn convert_to_luma(&mut self, image: &Self::Image) -> Result<Self::Image, Self::Error> {
         image.call_method1("convert", ("L",)).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn histogram(
         &mut self,
         image: &Self::Image,
@@ -66,7 +66,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastSourceCallbacks
         image.call_method1("histogram", (mask,)).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn preserve_tone_is_truthy(&mut self, value: &Self::PreserveTone) -> Result<bool, Self::Error> {
         value.is_truthy().map_err(Into::into)
     }
@@ -77,32 +77,32 @@ impl<'py> pillow_rs::ImageOpsAutocontrastResultCallbacks for PythonAutocontrastC
     type Output = Bound<'py, PyAny>;
     type Error = AutocontrastCallbackError;
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn image_mode_is_palette(&mut self) -> Result<bool, Self::Error> {
         let mode = self.image.getattr("mode")?;
         imageops_mode_equals(self.py, &mode, "P").map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn image_mode_is_luma_or_rgb(&mut self) -> Result<bool, Self::Error> {
         let mode = self.image.getattr("mode")?;
         imageops_mode_is_luma_or_rgb(self.py, &mode).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn image_mode_is_rgb(&mut self) -> Result<bool, Self::Error> {
         let mode = self.image.getattr("mode")?;
         imageops_mode_equals(self.py, &mode, "RGB").map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn palette_mode_error(&mut self) -> Result<Self::Error, Self::Error> {
         Ok(AutocontrastCallbackError::Python(
             pyo3::exceptions::PyNotImplementedError::new_err("mode P support coming soon"),
         ))
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn unsupported_mode_error(&mut self) -> Result<Self::Error, Self::Error> {
         let mode = self.image.getattr("mode")?;
         Ok(AutocontrastCallbackError::Python(
@@ -110,7 +110,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastResultCallbacks for PythonAutocontrastC
         ))
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn lut_length(&mut self, lut: &Self::Lut) -> Result<usize, Self::Error> {
         imageops_global_or_builtin(self.py, "len")?
             .call1((lut,))?
@@ -118,19 +118,19 @@ impl<'py> pillow_rs::ImageOpsAutocontrastResultCallbacks for PythonAutocontrastC
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn repeat_lut(&mut self, lut: Self::Lut) -> Result<Self::Lut, Self::Error> {
         let doubled = lut.add(&lut)?;
         doubled.add(&lut).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn point(&mut self, lut: Self::Lut) -> Result<Self::Output, Self::Error> {
         self.image.call_method1("point", (lut,)).map_err(Into::into)
     }
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn autocontrast_callback_error(error: AutocontrastCallbackError) -> PyErr {
     match error {
         AutocontrastCallbackError::Core(error) => map_error(error),
@@ -138,7 +138,7 @@ fn autocontrast_callback_error(error: AutocontrastCallbackError) -> PyErr {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn autocontrast_cutoff_has_builtin_values(cutoff: Option<&Bound<'_, PyAny>>) -> bool {
     let Some(cutoff) = cutoff else {
         return true;
@@ -155,14 +155,14 @@ fn autocontrast_cutoff_has_builtin_values(cutoff: Option<&Bound<'_, PyAny>>) -> 
     is_builtin_autocontrast_number(cutoff)
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn is_builtin_autocontrast_number(value: &Bound<'_, PyAny>) -> bool {
     value.is_exact_instance_of::<PyInt>()
         || value.is_exact_instance_of::<PyFloat>()
         || value.is_exact_instance_of::<PyBool>()
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=n/a
 fn autocontrast_module_globals_match_fast_callables(py: Python<'_>) -> PyResult<bool> {
     let imageops = py.import("pillow_rs.imageops")?;
     let expected_value = match imageops.getattr("_AUTOCONTRAST_FAST_BUILTINS") {
@@ -187,7 +187,7 @@ fn autocontrast_module_globals_match_fast_callables(py: Python<'_>) -> PyResult<
     Ok(true)
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn autocontrast_unbound_local(py: Python<'_>, name: &str) -> PyResult<PyErr> {
     let version = py.import("sys")?.getattr("version_info")?;
     let major = version.get_item(0)?.extract::<u8>()?;
@@ -205,7 +205,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
     type Iterator = Bound<'py, PyIterator>;
     type Error = AutocontrastCallbackError;
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn native_lut_path_is_safe(
         &mut self,
         channel: &Self::Value,
@@ -226,12 +226,12 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         autocontrast_module_globals_match_fast_callables(self.py).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn new_lut(&mut self) -> Result<Self::Value, Self::Error> {
         Ok(PyList::empty(self.py).into_any())
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn channel_starts(&mut self, histogram: &Self::Value) -> Result<Self::Iterator, Self::Error> {
         // Python evaluates the `range` name before evaluating `len(histogram)`.
         let range = imageops_global_or_builtin(self.py, "range")?;
@@ -240,7 +240,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         PyIterator::from_object(&starts).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn next_channel_start(
         &mut self,
         starts: &mut Self::Iterator,
@@ -248,7 +248,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         starts.next().transpose().map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn histogram_channel(
         &mut self,
         histogram: &Self::Value,
@@ -259,7 +259,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         histogram.get_item(slice).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn ignore_is_integer(&mut self, ignore: &Self::Value) -> Result<bool, Self::Error> {
         let is_instance = imageops_global_or_builtin(self.py, "isinstance")?;
         let integer_type = imageops_global_or_builtin(self.py, "int")?;
@@ -269,12 +269,12 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn ignore_indices(&mut self, ignore: &Self::Value) -> Result<Self::Iterator, Self::Error> {
         PyIterator::from_object(ignore).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn next_ignore_index(
         &mut self,
         indices: &mut Self::Iterator,
@@ -282,7 +282,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         indices.next().transpose().map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn zero_histogram_bin(
         &mut self,
         channel: &mut Self::Value,
@@ -291,7 +291,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         channel.set_item(index, 0).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn histogram_bin(
         &mut self,
         channel: &Self::Value,
@@ -300,7 +300,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         channel.get_item(index).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn histogram_bin_at(
         &mut self,
         channel: &Self::Value,
@@ -309,7 +309,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         channel.get_item(index).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn sum_histogram_channel(&mut self, channel: &Self::Value) -> Result<Self::Value, Self::Error> {
         imageops_global_or_builtin(self.py, "sum")?
             .call1((channel,))
@@ -317,7 +317,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn cutoff_component(
         &mut self,
         cutoff: &Self::Value,
@@ -326,7 +326,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         cutoff.get_item(index).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn multiply(
         &mut self,
         left: &Self::Value,
@@ -335,19 +335,19 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         left.mul(right).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn floor_divide_by_hundred(&mut self, value: &Self::Value) -> Result<Self::Value, Self::Error> {
         value
             .floor_div(PyInt::new(self.py, 100))
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn int_function(&mut self) -> Result<Self::Value, Self::Error> {
         imageops_global_or_builtin(self.py, "int").map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn call_int_function(
         &mut self,
         function: &Self::Value,
@@ -359,7 +359,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn greater_than(
         &mut self,
         left: &Self::Value,
@@ -368,7 +368,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         left.gt(right).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn subtract(
         &mut self,
         left: &Self::Value,
@@ -377,7 +377,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         left.sub(right).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn add_values(
         &mut self,
         left: &Self::Value,
@@ -386,7 +386,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         left.add(right).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn divide_float_255_by(&mut self, value: &Self::Value) -> Result<Self::Value, Self::Error> {
         PyFloat::new(self.py, 255.0)
             .as_any()
@@ -395,22 +395,22 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn negate_value(&mut self, value: &Self::Value) -> Result<Self::Value, Self::Error> {
         value.neg().map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn lut_value_is_negative(&mut self, value: &Self::Value) -> Result<bool, Self::Error> {
         value.lt(PyInt::new(self.py, 0)).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn lut_value_exceeds_byte(&mut self, value: &Self::Value) -> Result<bool, Self::Error> {
         value.gt(PyInt::new(self.py, 255)).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn lut_scan_indices(&mut self, reverse: bool) -> Result<Self::Iterator, Self::Error> {
         let range = imageops_global_or_builtin(self.py, "range")?;
         let values = if reverse {
@@ -421,7 +421,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         PyIterator::from_object(&values).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn non_identity_lut_bounds(
         &mut self,
         high: Option<&pillow_rs::ImageOpsAutocontrastLoopIndex<Self::Value>>,
@@ -448,7 +448,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn append_lut_value(
         &mut self,
         lut: &mut Self::Value,
@@ -458,7 +458,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn extend_identity_lut(&mut self, lut: &mut Self::Value) -> Result<(), Self::Error> {
         let extend = lut.getattr("extend")?;
         let list = imageops_global_or_builtin(self.py, "list")?;
@@ -469,7 +469,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn subtract_from_histogram_bin(
         &mut self,
         channel: &mut Self::Value,
@@ -482,7 +482,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         channel.set_item(index, result).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn subtract_from_histogram_bin_at(
         &mut self,
         channel: &mut Self::Value,
@@ -495,7 +495,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         channel.set_item(index, result).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn clear_histogram_bin(
         &mut self,
         channel: &mut Self::Value,
@@ -504,7 +504,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         channel.set_item(index, 0).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn clear_histogram_bin_at(
         &mut self,
         channel: &mut Self::Value,
@@ -513,12 +513,12 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         channel.set_item(index, 0).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn cutoff_is_nonpositive(&mut self, cutoff: &Self::Value) -> Result<bool, Self::Error> {
         cutoff.le(PyInt::new(self.py, 0)).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn histogram_bin_is_truthy(
         &mut self,
         channel: &Self::Value,
@@ -527,7 +527,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         channel.get_item(index)?.is_truthy().map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn histogram_bin_at_is_truthy(
         &mut self,
         channel: &Self::Value,
@@ -536,22 +536,22 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
         channel.get_item(index)?.is_truthy().map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn zero_value(&mut self) -> Result<Self::Value, Self::Error> {
         Ok(PyInt::new(self.py, 0).into_any())
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn byte_maximum_value(&mut self) -> Result<Self::Value, Self::Error> {
         Ok(PyInt::new(self.py, 255).into_any())
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn cutoff_is_truthy(&mut self, cutoff: &Self::Value) -> Result<bool, Self::Error> {
         cutoff.is_truthy().map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn cutoff_is_tuple(&mut self, cutoff: &Self::Value) -> Result<bool, Self::Error> {
         let is_instance = imageops_global_or_builtin(self.py, "isinstance")?;
         let tuple_type = imageops_global_or_builtin(self.py, "tuple")?;
@@ -561,14 +561,14 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn duplicate_cutoff(&mut self, cutoff: &Self::Value) -> Result<Self::Value, Self::Error> {
         PyTuple::new(self.py, [cutoff.clone(), cutoff.clone()])
             .map(|value| value.into_any())
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     fn extend_lut(&mut self, lut: &mut Self::Value, channel_lut: &[u8]) -> Result<(), Self::Error> {
         let channel_lut = PyList::new(self.py, channel_lut)?;
         lut.call_method1("extend", (channel_lut,))?;
@@ -576,7 +576,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 #[pyfunction]
 fn ops_autocontrast_with_callbacks(
     py: Python<'_>,
@@ -607,7 +607,7 @@ fn ops_autocontrast_with_callbacks(
     .map_err(autocontrast_callback_error)
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(ops_autocontrast_with_callbacks, module)?)?;
     Ok(())

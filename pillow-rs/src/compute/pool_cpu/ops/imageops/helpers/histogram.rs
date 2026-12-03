@@ -467,7 +467,7 @@ pub(crate) fn fill_autocontrast_lut_from_bounds(channel: &mut [u8], low: usize, 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn fill_identity_channel(channel: &mut [u8]) {
     for (index, value) in channel.iter_mut().enumerate() {
         *value = index as u8;
@@ -619,7 +619,7 @@ pub(crate) fn logical_byte_prefix(
 }
 
 /// Builds an Equalize LUT from the eager public histogram result.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn equalize_lut_from_histogram(histogram: &[u32]) -> Option<Vec<u8>> {
     if histogram.len() % 256 != 0 {
         return None;
@@ -736,7 +736,7 @@ pub(crate) fn apply_native_lut(
 }
 
 /// Applies a three-band RGB table to the already allocated P-to-RGB result.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn apply_native_rgb_lut_in_place(
     bytes: &mut [u8],
     width: usize,
@@ -870,7 +870,7 @@ pub(crate) fn apply_rgb_equalize_architecture(
 }
 
 /// Applies a selected RGB kernel to an owned palette-expanded result buffer.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn apply_rgb_architecture_in_place(
     mut input: RgbImage,
     lut: &[u8],
@@ -893,7 +893,7 @@ pub(crate) fn apply_rgb_architecture_in_place(
 ///
 /// The palette is wrapper metadata; this kernel deliberately transforms the
 /// stored index bytes and keeps the output's exact P identity.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn apply_palette_architecture(
     input: &GrayImage,
     lut: &[u8],

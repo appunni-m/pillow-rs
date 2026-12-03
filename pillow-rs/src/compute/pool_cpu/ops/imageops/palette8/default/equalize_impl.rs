@@ -8,7 +8,7 @@ use crate::compute::registry::support::PaletteInput;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage, RgbImage};
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn expand_to_rgb(indices: &GrayImage, palette: PaletteInput<'_>) -> RgbImage {
     match palette.rgb {
         Some(colors) => crate::image::expand_palette(indices, colors, palette.alpha).to_rgb8(),
@@ -16,7 +16,7 @@ pub(crate) fn expand_to_rgb(indices: &GrayImage, palette: PaletteInput<'_>) -> R
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) fn execute_rgb_in_place(
     mut input: RgbImage,
     lut: &[u8],

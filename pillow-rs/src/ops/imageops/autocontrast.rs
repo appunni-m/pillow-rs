@@ -120,7 +120,7 @@ pub trait ImageOpsAutocontrastCallbacks {
         channel: &Self::Value,
         index: &Self::Value,
     ) -> Result<Self::Value, Self::Error>;
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     /// Sum one histogram channel using the host sequence's iteration protocol.
     fn sum_histogram_channel(&mut self, channel: &Self::Value) -> Result<Self::Value, Self::Error>;
     /// Read one cutoff component through the host's item-access protocol.
@@ -260,7 +260,7 @@ pub enum ImageOpsAutocontrastLoopIndex<Value> {
 // TODO(pillow-rs#3ptb): freeze custom-range/list/index faults, callback order,
 // and mode/architecture receipts for the host-protocol fallback.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub fn autocontrast_lut_with_callbacks<C: ImageOpsAutocontrastCallbacks>(
     callbacks: &mut C,
     histogram: &C::Value,
@@ -304,7 +304,7 @@ pub fn autocontrast_lut_with_callbacks<C: ImageOpsAutocontrastCallbacks>(
     Ok(lut)
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn autocontrast_channel_lut_with_callbacks<C: ImageOpsAutocontrastCallbacks>(
     callbacks: &mut C,
     channel: &mut C::Value,
@@ -341,7 +341,7 @@ fn autocontrast_channel_lut_with_callbacks<C: ImageOpsAutocontrastCallbacks>(
     append_autocontrast_lut_with_host_range(callbacks, output, &scale, &offset)
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn autocontrast_channel_native_lut<C: ImageOpsAutocontrastCallbacks>(
     callbacks: &mut C,
     channel: &mut C::Value,
@@ -365,7 +365,7 @@ fn autocontrast_channel_native_lut<C: ImageOpsAutocontrastCallbacks>(
     Ok(lut)
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn autocontrast_histogram_total<C: ImageOpsAutocontrastCallbacks>(
     callbacks: &mut C,
     channel: &C::Value,
@@ -373,7 +373,7 @@ fn autocontrast_histogram_total<C: ImageOpsAutocontrastCallbacks>(
     callbacks.sum_histogram_channel(channel)
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn autocontrast_cutoff_count<C: ImageOpsAutocontrastCallbacks>(
     callbacks: &mut C,
     total: &C::Value,
@@ -387,7 +387,7 @@ fn autocontrast_cutoff_count<C: ImageOpsAutocontrastCallbacks>(
     callbacks.call_int_function(&int, &percentage)
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn trim_autocontrast_edge_with_host_range<C: ImageOpsAutocontrastCallbacks>(
     callbacks: &mut C,
     channel: &mut C::Value,
@@ -414,7 +414,7 @@ fn trim_autocontrast_edge_with_host_range<C: ImageOpsAutocontrastCallbacks>(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn autocontrast_edge_with_host_range<C: ImageOpsAutocontrastCallbacks>(
     callbacks: &mut C,
     channel: &C::Value,
@@ -431,7 +431,7 @@ fn autocontrast_edge_with_host_range<C: ImageOpsAutocontrastCallbacks>(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn append_autocontrast_lut_with_host_range<C: ImageOpsAutocontrastCallbacks>(
     callbacks: &mut C,
     output: &mut C::Value,
@@ -456,7 +456,7 @@ fn append_autocontrast_lut_with_host_range<C: ImageOpsAutocontrastCallbacks>(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn trim_autocontrast_edge<C: ImageOpsAutocontrastCallbacks>(
     callbacks: &mut C,
     channel: &mut C::Value,
@@ -487,7 +487,7 @@ fn trim_autocontrast_edge<C: ImageOpsAutocontrastCallbacks>(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn autocontrast_edge<C: ImageOpsAutocontrastCallbacks>(
     callbacks: &mut C,
     channel: &C::Value,
@@ -512,7 +512,7 @@ fn autocontrast_edge<C: ImageOpsAutocontrastCallbacks>(
 /// Mode admission follows Pillow's public wrapper property after histogram
 /// callbacks, while the host retains Python comparison and error behavior.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub fn autocontrast_result_from_lut_with_callbacks<C: ImageOpsAutocontrastResultCallbacks>(
     callbacks: &mut C,
     lut: C::Lut,
@@ -548,7 +548,7 @@ pub fn autocontrast_result_from_lut_with_callbacks<C: ImageOpsAutocontrastResult
 /// point calls. The Python facade scopes this sequence so its Convert,
 /// Histogram, and Point wrappers receive the same captured CPU route.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub fn autocontrast_with_callbacks<S, L, R>(
     source_callbacks: &mut S,
     lut_callbacks: &mut L,
@@ -577,12 +577,12 @@ where
     autocontrast_result_from_lut_with_callbacks(result_callbacks, lut)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn mode_identity(image: &Image) -> Result<Mode, PilError> {
     image.mode_identity()
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 fn validate_autocontrast_mode_after_histogram(
     image: &Image,
     options: &AutocontrastOptions,
@@ -612,13 +612,13 @@ fn validate_autocontrast_mode_after_histogram(
 ///
 /// Returns [`PilError::OsError`] for alpha modes that Pillow does not support,
 /// or another [`PilError`] when mode detection fails.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub fn autocontrast(image: &Image, cutoff: f64) -> Result<Image, PilError> {
     autocontrast_with_options(image, AutocontrastOptions::symmetric(cutoff))
 }
 
 /// Normalizes image contrast using independent cutoffs, ignored bins, and tone-preserving luma statistics.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub fn autocontrast_with_options(
     image: &Image,
     options: AutocontrastOptions,
@@ -634,7 +634,7 @@ pub fn autocontrast_with_options(
 }
 
 /// Normalizes contrast after validating an optional Pillow mask.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub fn autocontrast_with_mask(
     image: &Image,
     cutoff: f64,
@@ -644,7 +644,7 @@ pub fn autocontrast_with_mask(
 }
 
 /// Normalizes image contrast using typed options after validating an optional Pillow mask.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub fn autocontrast_with_options_and_mask(
     image: &Image,
     options: AutocontrastOptions,
@@ -673,7 +673,7 @@ pub fn autocontrast_with_options_and_mask(
 /// Builds the Rust autocontrast LUT from a histogram computed by a host
 /// wrapper before it coerces the operation's cutoff and ignored bins.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub fn autocontrast_lut_from_histogram(
     histogram: &[u32],
     cutoff: (f64, f64),

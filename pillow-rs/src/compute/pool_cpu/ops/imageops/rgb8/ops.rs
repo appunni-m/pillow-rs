@@ -24,6 +24,7 @@ static AUTOCONTRAST_ARCHITECTURES: [ImplementationSupport; 3] =
         Mode::ImageRgb8,
         3,
     );
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) const AUTOCONTRAST_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Autocontrast,
     Mode::ImageRgb8,
@@ -65,7 +66,7 @@ pub(crate) struct PreparedEqualize<'a> {
 }
 
 impl<'a> PreparedEqualize<'a> {
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn new(input: &'a RgbImage, lut: Vec<u8>, selection: StrategySelection) -> Self {
         Self {
             input,
@@ -74,12 +75,12 @@ impl<'a> PreparedEqualize<'a> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => super::default::equalize_impl::execute(self.input, &self.lut),
@@ -103,7 +104,7 @@ pub(crate) struct PreparedAutocontrast<'a> {
 }
 
 impl<'a> PreparedAutocontrast<'a> {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn new(input: &'a RgbImage, lut: Vec<u8>, selection: StrategySelection) -> Self {
         Self {
             input,
@@ -112,12 +113,12 @@ impl<'a> PreparedAutocontrast<'a> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => {

@@ -84,7 +84,7 @@ def autocontrast(image: Image, cutoff: Union[float, Tuple[float, float]] = 0, ig
         )
 
 
-# VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 def equalize(image: Image, mask=None) -> Image:
     with _execution_context_scope(image):
         return _core.ops_imageops_equalize_with_callbacks(image, mask)

@@ -11278,3 +11278,53 @@ passing the injected CPU architecture in the later GPU phase. The histogram and 
 values are intended to remain identical; output and selection receipts remain
 pending the frozen CPU parity matrix. No build, formatter, checkstyle, lint,
 test, parity, benchmark, or coverage command ran.
+
+2026-12-03 ImageOps Equalize end-to-end source review (`pillow-rs#3ptb`):
+traced the thin Python entry through its captured execution-context scope, the
+PyO3 callback adapter, Rust wrapper orchestration, typed operation support,
+lazy output-mode planning, prepared selection, and mode-owned Default/vector
+leaves. The wrapper retains Pillow's order: inspect P mode, invoke virtual
+`convert("RGB")` only when that comparison succeeds, call the selected wrapper's
+`histogram`, construct the LUT, re-read the retained wrapper's live mode in
+`_lut` order, and invoke its public `point`. A subclass conversion override can
+therefore determine the callback route's result mode. This callback route stays
+separate from the lazy typed Rust API.
+
+The normal typed Equalize declaration supports L and RGB with preserved output
+identity, P with fixed RGB output, and rejects the other 22 raster identities.
+`Image::push_op` derives the lazy result mode from this declaration; the CPU
+preparer selects through the same declaration using its injected
+`ExecutionContext`, then dispatches once to the exact L, RGB, or P owner. P's
+explicit palette expansion is required by Equalize's contract. Its P owner
+selects the architecture before expanding to owned RGB and applies the three
+channel LUT in padded 16-pixel vector blocks, including the final partial row
+block; for small nonempty images with a nonidentity LUT, the `Always` guard
+still reaches vector work. Identity LUTs return through the native-copy path.
+L/RGB architecture candidates instead require exact native
+storage and at least 4,097 bytes, with Default retaining its scalar leaf.
+Source review found the mode/output/architecture declarations aligned with
+these leaves; the traced paths use exact `Mode`/`DynamicImage` identities and
+do not infer a mode from storage.
+
+Remaining for this slice: frozen coverage of the Python callback route, P
+palette/mask behavior, long-storage and error-order cases, native x86/Wasm
+execution, requested/fallback receipts for every declared architecture, and
+latency. Direct L/RGB boundary parity remains the focused evidence recorded
+above; this source review does not close the ImageOps family or Stage 5. No
+build, formatter, checkstyle, lint, test, parity, benchmark, or coverage command
+ran.
+
+2026-12-03 Autocontrast cutoff/guard source review: Pillow 13.0 computes each
+channel cutoff as `int(n * cutoff // 100)` and trims the low and high edges in
+sequence. The Python callback route retains host multiplication, floor division,
+and `int` conversion; the typed route represents negative cutoff counts and
+applies them by adding samples at the corresponding edge. Exact floating
+boundary and very-large-count outputs still need parity cases. The suspected
+overlong-storage SIMD admission issue is not present: `NativePointwiseBytes`
+uses the exact native-row guard, which rejects empty and non-exact buffers;
+Default leaves handle empty input and preserve bytes beyond the logical pixel
+prefix. Focused zero-cutoff L/RGB boundary parity remains the available output
+evidence. Masked and nonzero-cutoff behavior, preserve-tone, empty and overlong
+cases, callback/fault ordering, CoreOnly P outputs, native x86/Wasm execution,
+all declared selector receipts, and latency remain pending. No behavior changed
+and no validation command ran.

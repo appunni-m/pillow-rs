@@ -75,6 +75,7 @@ static SOLARIZE_ARCHITECTURES: [ImplementationSupport; 3] =
 
 // NO_PILLOW_SUPPORT: Pillow's ImageOps._lut rejects P. This Rust-only
 // strategy stretches native palette indices and preserves the attached palette.
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) const AUTOCONTRAST_SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     OperationId::Autocontrast,
     Mode::ImagePalette8,
@@ -129,7 +130,7 @@ static EQUALIZE_ARCHITECTURES: [ImplementationSupport; 3] = strategy::cpu_archit
     Mode::ImagePalette8,
     StrategyGuard::Always,
 );
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) const EQUALIZE_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Equalize,
     Mode::ImagePalette8,
@@ -146,7 +147,7 @@ pub(crate) struct PreparedAutocontrast<'a> {
 }
 
 impl<'a> PreparedAutocontrast<'a> {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn new(input: &'a GrayImage, lut: Vec<u8>, selection: StrategySelection) -> Self {
         Self {
             input,
@@ -155,12 +156,12 @@ impl<'a> PreparedAutocontrast<'a> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => {
@@ -186,7 +187,7 @@ pub(crate) struct PreparedEqualize {
 }
 
 impl PreparedEqualize {
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn new(input: RgbImage, lut: Vec<u8>, selection: StrategySelection) -> Self {
         Self {
             input,
@@ -195,14 +196,14 @@ impl PreparedEqualize {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
     // TODO(pillow-rs#3ptb): refresh P Equalize parity and latency evidence for
     // this owned P-to-RGB buffer path; prior receipts predate in-place LUT use.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let Self {
             input,
@@ -303,7 +304,7 @@ impl<'a> PreparedSolarize<'a> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
 pub(crate) const CROP_BORDER_SUPPORT: crate::compute::registry::support::ModeSupport =
     crate::compute::pool_cpu::ops::imageops::helpers::strategy::crop_border_serial_support(
         crate::raster::Mode::ImagePalette8,
