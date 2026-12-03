@@ -59,6 +59,7 @@ try:
         CROP_PILLOW_MODE_CASES,
         CORE_ONLY_RAW_MODES,
         DIRECT_POSTERIZE_MODES,
+        DIRECT_STAT_MODES,
         DIRECT_ROTATE_MODES,
         REDUCE_CORE_ONLY_MODES,
         REDUCE_MATRIX_FACTORS,
@@ -92,6 +93,7 @@ except ModuleNotFoundError:
         CROP_PILLOW_MODE_CASES,
         CORE_ONLY_RAW_MODES,
         DIRECT_POSTERIZE_MODES,
+        DIRECT_STAT_MODES,
         DIRECT_ROTATE_MODES,
         REDUCE_CORE_ONLY_MODES,
         REDUCE_MATRIX_FACTORS,
@@ -639,7 +641,7 @@ def source_object(endpoint: Endpoint) -> Any | None:
         raise
 
 
-# VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
 def target_candidates(endpoint: Endpoint) -> list[str]:
     # Manifest target candidates intentionally use the internal binding path so
     # source (Pillow) and target (pillow-rs) signatures can be inspected in one
@@ -649,6 +651,8 @@ def target_candidates(endpoint: Endpoint) -> list[str]:
     surface = endpoint.surface
     operation = endpoint.operation
     if endpoint.authority == "target-only-contract":
+        if endpoint.operation == "_migration_direct_stat":
+            return ["pillow_rs._core.Image._migration_direct_stat"]
         if endpoint.operation == "_migration_direct_rotate":
             return ["pillow_rs._core.Image._migration_direct_rotate"]
         if endpoint.operation == "_migration_direct_posterize":
@@ -751,11 +755,13 @@ def return_annotation_text(signature: inspect.Signature) -> str:
     return str(annotation).lower()
 
 
-# VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
 def result_shape(
     endpoint: Endpoint,
     signature: inspect.Signature,
 ) -> tuple[str, list[str]]:
+    if endpoint.operation == "_migration_direct_stat":
+        return "mapping", ["mapping"]
     if endpoint.operation in {
         "_migration_direct_rotate",
         "_migration_direct_posterize",
@@ -1564,12 +1570,13 @@ def operation_requirements(
     return requirements
 
 
-# VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
 def component_for(endpoint: Endpoint) -> str:
     surface = endpoint.surface
     if endpoint.authority == "target-only-contract":
         if endpoint.operation in {
             "get_child_images",
+            "_migration_direct_stat",
             "_migration_direct_rotate",
             "_migration_direct_posterize",
         }:
@@ -1622,7 +1629,7 @@ def surface_kind(surface: str) -> str:
     return "type" if surface in type_surfaces else "namespace"
 
 
-# VERIFY: source=pending; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
 def operation_contract(
     endpoint: Endpoint,
     row_map: dict[str, dict[str, Any]],
@@ -1633,6 +1640,106 @@ def operation_contract(
         parameters = parameters_from_signature(
             target_signature, kind=endpoint.kind
         )
+        if endpoint.operation == "_migration_direct_stat":
+            for parameter in parameters:
+                if parameter["id"] == "mask":
+                    parameter["value_types"] = ["image", "null"]
+            result = result_contract(endpoint, target_signature)
+            requirements = [
+                requirement(
+                    "PIL.Image.Image._migration_direct_stat.behavior.default",
+                    "success_path",
+                    "Execute native Rust Stat and return its structured per-band result.",
+                    ["target_output", "coverage"],
+                ),
+                *[
+                    requirement(
+                        f"PIL.Image.Image._migration_direct_stat.mode.{mode_id}",
+                        "mode",
+                        f"Native Rust Stat result for exact {mode} mode.",
+                        ["target_output", "coverage"],
+                    )
+                    for mode, mode_id in DIRECT_STAT_MODES
+                ],
+                requirement(
+                    "PIL.Image.Image._migration_direct_stat.mask.nonzero",
+                    "boundary",
+                    "Masked native Stat includes only nonzero mask pixels.",
+                    ["target_output", "coverage"],
+                ),
+                requirement(
+                    "PIL.Image.Image._migration_direct_stat.mask.one-mode",
+                    "mode",
+                    "Native Stat accepts mode 1 masks and includes set pixels.",
+                    ["target_output", "coverage"],
+                ),
+                requirement(
+                    "PIL.Image.Image._migration_direct_stat.mask.all-zero",
+                    "boundary",
+                    "Native Stat returns empty-band values for an all-zero valid mask.",
+                    ["target_output", "coverage"],
+                ),
+                *[
+                    requirement(
+                        f"PIL.Image.Image._migration_direct_stat.mask.source-{mode_id}",
+                        "error_path",
+                        f"Native Stat rejects masks for {mode} source images.",
+                        ["target_output", "coverage"],
+                    )
+                    for mode, mode_id in (("I", "i"), ("F", "f"))
+                ],
+                requirement(
+                    "PIL.Image.Image._migration_direct_stat.mask.wrong-mode",
+                    "error_path",
+                    "Native Stat rejects a mask whose mode is not 1 or L.",
+                    ["target_output", "coverage"],
+                ),
+                requirement(
+                    "PIL.Image.Image._migration_direct_stat.mask.size-mismatch",
+                    "error_path",
+                    "Native Stat rejects a mask with different dimensions.",
+                    ["target_output", "coverage"],
+                ),
+            ]
+            return {
+                "id": endpoint.operation,
+                "kind": endpoint.kind,
+                "classification": endpoint.classification,
+                "lifecycle": {"status": "current"},
+                "source": {
+                    "oracle_id": None,
+                    "path": endpoint.source_path,
+                    "signature": signature_text(endpoint, target_signature),
+                    "parameters": parameters,
+                    "result": result,
+                },
+                "targets": [
+                    {
+                        "target_id": TARGET_ID,
+                        "path": target_path,
+                        "signature": signature_text(endpoint, target_signature),
+                        "support": {"status": "supported"},
+                    }
+                ],
+                "requirements": requirements,
+                "parity": {
+                    "applicability": "not_applicable",
+                    "reason": "Pillow has no direct Rust Image::stat entry point.",
+                },
+                "coverage": {
+                    "applicability": "required",
+                    "target_profiles": [TARGET_PROFILE],
+                    "component_ids": [component_for(endpoint)],
+                },
+                "benchmark": {
+                    "applicability": "not_applicable",
+                    "reason": "The test-api-only entry is not a production workload.",
+                },
+                "fault_contract": {
+                    "applicability": "not_applicable",
+                    "reason": "Mask outcomes are recorded as target-only contracts.",
+                },
+            }
         if endpoint.operation == "_migration_direct_rotate":
             for parameter in parameters:
                 if parameter["id"] == "angle":

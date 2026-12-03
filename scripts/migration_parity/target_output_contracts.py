@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import copy
 import hashlib
+import math
 import struct
 from functools import lru_cache
 from pathlib import Path
@@ -61,12 +62,43 @@ DIRECT_ROTATE_MODES = tuple(
         *(mode for mode, _mode_id, _raw in CORE_ONLY_RAW_MODES),
     )
 )
+# Stat contracts cover the same full exact-mode identity inventory.
+DIRECT_STAT_MODES = DIRECT_ROTATE_MODES
 
 DIRECT_POSTERIZE_MODES = (
     ("L", "l", 1, 65),
     ("P", "p", 1, 65),
     ("RGB", "rgb", 3, 22),
 )
+
+# Native result bands include RGB32F's synthesized opaque-alpha histogram band.
+DIRECT_STAT_BANDS = {
+    "1": 1,
+    "L": 1,
+    "LA": 2,
+    "La": 2,
+    "P": 1,
+    "PA": 2,
+    "RGB": 3,
+    "RGBA": 4,
+    "RGBa": 4,
+    "RGBX": 4,
+    "CMYK": 4,
+    "YCbCr": 3,
+    "LAB": 3,
+    "HSV": 3,
+    "I": 1,
+    "F": 1,
+    "I;16": 1,
+    "I;16L": 1,
+    "I;16B": 1,
+    "I;16N": 1,
+    "ImageLumaA16": 2,
+    "ImageRgb16": 3,
+    "ImageRgba16": 4,
+    "ImageRgb32F": 4,
+    "ImageRgba32F": 4,
+}
 
 # PyImage's test-only byte observer returns native DynamicImage carrier bytes,
 # including expanded One and the internal typed CoreOnly layouts.
@@ -3267,6 +3299,417 @@ def rotate_direct_target_output_cases() -> list[dict[str, Any]]:
             }
         )
     cases.extend(_direct_rotate_branch_cases())
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def direct_stat_target_output_cases() -> list[dict[str, Any]]:
+    """Record native Stat outputs and mask contracts for every exact mode."""
+
+    cases = []
+    for mode, mode_id in DIRECT_STAT_MODES:
+        size, raw = _direct_stat_input(mode)
+        asset_id = f"stat-source-{mode_id}"
+        cases.append(
+            {
+                "case_id": (
+                    "PIL.Image.Image._migration_direct_stat.expected-output.mode."
+                    f"{mode_id}"
+                ),
+                "surface": "PIL.Image.Image",
+                "operation": "_migration_direct_stat",
+                "verification": "expected-output",
+                "covers": [
+                    "PIL.Image.Image._migration_direct_stat.behavior.default",
+                    f"PIL.Image.Image._migration_direct_stat.mode.{mode_id}",
+                ],
+                "assets": [_direct_stat_asset(asset_id, raw)],
+                "steps": _direct_stat_steps(mode, size, asset_id),
+                "observations": ["statistics"],
+                "target_expectation": {
+                    "observations": [
+                        {
+                            "step_id": "statistics",
+                            "value": _direct_stat_result(mode),
+                        }
+                    ]
+                },
+            }
+        )
+
+    source = bytes((1, 1, 1, 7, 7, 7))
+    source_id = "stat-mask-source-rgb"
+    mask_id = "stat-mask-first-pixel"
+    cases.append(
+        {
+            "case_id": (
+                "PIL.Image.Image._migration_direct_stat.expected-output.masked.rgb"
+            ),
+            "surface": "PIL.Image.Image",
+            "operation": "_migration_direct_stat",
+            "verification": "expected-output",
+            "covers": [
+                "PIL.Image.Image._migration_direct_stat.behavior.default",
+                "PIL.Image.Image._migration_direct_stat.mask.nonzero",
+            ],
+            "assets": [
+                _direct_stat_asset(source_id, source),
+                _direct_stat_asset(mask_id, bytes((1, 0))),
+            ],
+            "steps": _direct_stat_steps(
+                "RGB", (2, 1), source_id, mask_asset_id=mask_id
+            ),
+            "observations": ["statistics"],
+            "target_expectation": {
+                "observations": [
+                    {
+                        "step_id": "statistics",
+                        "value": _direct_stat_constant_result(1, 3),
+                    }
+                ]
+            },
+        }
+    )
+    one_mask_id = "stat-mask-one-first-pixel"
+    cases.append(
+        {
+            "case_id": (
+                "PIL.Image.Image._migration_direct_stat.expected-output.mask.one"
+            ),
+            "surface": "PIL.Image.Image",
+            "operation": "_migration_direct_stat",
+            "verification": "expected-output",
+            "covers": [
+                "PIL.Image.Image._migration_direct_stat.behavior.default",
+                "PIL.Image.Image._migration_direct_stat.mask.nonzero",
+                "PIL.Image.Image._migration_direct_stat.mask.one-mode",
+            ],
+            "assets": [
+                _direct_stat_asset(source_id, source),
+                _direct_stat_asset(one_mask_id, bytes((128,))),
+            ],
+            "steps": _direct_stat_steps(
+                "RGB", (2, 1), source_id, mask_asset_id=one_mask_id, mask_mode="1"
+            ),
+            "observations": ["statistics"],
+            "target_expectation": {
+                "observations": [
+                    {
+                        "step_id": "statistics",
+                        "value": _direct_stat_constant_result(1, 3),
+                    }
+                ]
+            },
+        }
+    )
+    empty_mask_id = "stat-mask-no-pixels"
+    cases.append(
+        {
+            "case_id": (
+                "PIL.Image.Image._migration_direct_stat.expected-output.mask.empty"
+            ),
+            "surface": "PIL.Image.Image",
+            "operation": "_migration_direct_stat",
+            "verification": "expected-output",
+            "covers": [
+                "PIL.Image.Image._migration_direct_stat.behavior.default",
+                "PIL.Image.Image._migration_direct_stat.mask.all-zero",
+            ],
+            "assets": [
+                _direct_stat_asset(source_id, source),
+                _direct_stat_asset(empty_mask_id, bytes((0, 0))),
+            ],
+            "steps": _direct_stat_steps(
+                "RGB", (2, 1), source_id, mask_asset_id=empty_mask_id
+            ),
+            "observations": ["statistics"],
+            "target_expectation": {
+                "observations": [
+                    {
+                        "step_id": "statistics",
+                        "value": _direct_stat_empty_result(3),
+                    }
+                ]
+            },
+        }
+    )
+    cases.extend(_direct_stat_mask_error_cases())
+    cases.extend(_direct_stat_unsupported_source_mask_error_cases())
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def _direct_stat_input(mode: str) -> tuple[tuple[int, int], bytes]:
+    if mode == "1":
+        return (1, 2), bytes((0, 128))
+    if mode in {"I;16", "I;16L", "I;16B", "I;16N"}:
+        return (1, 2), bytes((1, 1, 7, 7))
+    if mode == "I":
+        return (2, 1), struct.pack("<ii", 1, 7)
+    if mode == "F":
+        return (2, 1), struct.pack("<ff", 0.0, 1.0)
+    if mode in {"ImageLumaA16", "ImageRgb16", "ImageRgba16"}:
+        channels = {"ImageLumaA16": 2, "ImageRgb16": 3, "ImageRgba16": 4}[mode]
+        return (2, 1), bytes((1, 1)) * channels + bytes((7, 7)) * channels
+    if mode in {"ImageRgb32F", "ImageRgba32F"}:
+        channels = 3 if mode == "ImageRgb32F" else 4
+        first = struct.pack("<f", 0.0) * channels
+        second = struct.pack("<f", 1.0) * channels
+        return (2, 1), first + second
+    bytes_per_pixel = _DIRECT_ROTATE_BYTES_PER_PIXEL[mode]
+    return (2, 1), bytes((1,)) * bytes_per_pixel + bytes((7,)) * bytes_per_pixel
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def _direct_stat_result(mode: str) -> dict[str, Any]:
+    low, high = (
+        (0, 255)
+        if mode in {"1", "I", "F", "ImageRgb32F", "ImageRgba32F"}
+        else (1, 7)
+    )
+    bands = [(low, high)] * DIRECT_STAT_BANDS[mode]
+    if mode == "ImageRgb32F":
+        bands[-1] = (255, 255)
+    return _direct_stat_bands_result(bands, 2)
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def _direct_stat_constant_result(value: int, bands: int) -> dict[str, Any]:
+    return _direct_stat_bands_result([(value, value)] * bands, 1)
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def _direct_stat_empty_result(bands: int) -> dict[str, Any]:
+    return {
+        "count": [0] * bands,
+        "sum": [0.0] * bands,
+        "sum2": [0.0] * bands,
+        "mean": [0.0] * bands,
+        "median": [255] * bands,
+        "rms": [0.0] * bands,
+        "var": [0.0] * bands,
+        "stddev": [0.0] * bands,
+        "extrema": [[255, 0] for _ in range(bands)],
+    }
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def _direct_stat_bands_result(
+    bands: list[tuple[int, int]], sample_count: int
+) -> dict[str, Any]:
+    counts = [sample_count] * len(bands)
+    sums = [
+        low + high if sample_count == 2 else low
+        for low, high in bands
+    ]
+    sums2 = [
+        low * low + high * high if sample_count == 2 else low * low
+        for low, high in bands
+    ]
+    means = [total / count for total, count in zip(sums, counts)]
+    medians = [high for _low, high in bands]
+    rms = [math.sqrt(total / count) for total, count in zip(sums2, counts)]
+    variances = [
+        (sum2 - total * total / count) / count
+        for sum2, total, count in zip(sums2, sums, counts)
+    ]
+    return {
+        "count": counts,
+        "sum": [float(value) for value in sums],
+        "sum2": [float(value) for value in sums2],
+        "mean": means,
+        "median": medians,
+        "rms": rms,
+        "var": variances,
+        "stddev": [math.sqrt(value) for value in variances],
+        "extrema": [[low, high] for low, high in bands],
+    }
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def _direct_stat_asset(asset_id: str, raw: bytes) -> dict[str, str]:
+    return {
+        "id": asset_id,
+        "kind": "inline",
+        "encoding": "base64",
+        "data": base64.b64encode(raw).decode("ascii"),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "media_type": "application/octet-stream",
+    }
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def _direct_stat_steps(
+    mode: str,
+    size: tuple[int, int],
+    source_asset_id: str,
+    *,
+    mask_asset_id: str | None = None,
+    mask_mode: str = "L",
+    mask_size: tuple[int, int] | None = None,
+) -> list[dict[str, Any]]:
+    steps = [
+        {
+            "step_id": "image",
+            "surface": "PIL.Image",
+            "operation": "frombytes",
+            "receiver": None,
+            "arguments": {
+                "mode": {"kind": "literal", "value": mode},
+                "size": {"kind": "literal", "value": list(size)},
+                "data": {"kind": "asset", "asset_id": source_asset_id},
+            },
+        },
+        {
+            "step_id": "handle",
+            "surface": "PIL.Image.Image",
+            "operation": "getim",
+            "receiver": {"kind": "binding", "step_id": "image"},
+            "arguments": {},
+        },
+    ]
+    arguments: dict[str, Any] = {}
+    if mask_asset_id is not None:
+        steps.append(
+            {
+                "step_id": "mask",
+                "surface": "PIL.Image",
+                "operation": "frombytes",
+                "receiver": None,
+                "arguments": {
+                    "mode": {"kind": "literal", "value": mask_mode},
+                    "size": {
+                        "kind": "literal",
+                        "value": list(mask_size or size),
+                    },
+                    "data": {"kind": "asset", "asset_id": mask_asset_id},
+                },
+            }
+        )
+        arguments["mask"] = {"kind": "binding", "step_id": "mask"}
+    steps.append(
+        {
+            "step_id": "statistics",
+            "surface": "PIL.Image.Image",
+            "operation": "_migration_direct_stat",
+            "receiver": {"kind": "binding", "step_id": "handle"},
+            "arguments": arguments,
+        }
+    )
+    return steps
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def _direct_stat_mask_error_cases() -> list[dict[str, Any]]:
+    cases = []
+    source = bytes((1, 1, 1, 7, 7, 7))
+    for suffix, mask_mode, mask_size, mask_data, message in (
+        ("wrong-mode", "P", (2, 1), bytes((0, 0)), "bad transparency mask"),
+        ("size-mismatch", "L", (1, 1), bytes((255,)), "images do not match"),
+    ):
+        source_id = f"stat-mask-error-source-{suffix}"
+        mask_id = f"stat-mask-error-mask-{suffix}"
+        cases.append(
+            {
+                "case_id": (
+                    "PIL.Image.Image._migration_direct_stat.expected-output.mask."
+                    f"{suffix}"
+                ),
+                "surface": "PIL.Image.Image",
+                "operation": "_migration_direct_stat",
+                "verification": "expected-output",
+                "covers": [
+                    "PIL.Image.Image._migration_direct_stat.behavior.default",
+                    f"PIL.Image.Image._migration_direct_stat.mask.{suffix}",
+                ],
+                "assets": [
+                    _direct_stat_asset(source_id, source),
+                    _direct_stat_asset(mask_id, mask_data),
+                ],
+                "steps": _direct_stat_steps(
+                    "RGB",
+                    (2, 1),
+                    source_id,
+                    mask_asset_id=mask_id,
+                    mask_mode=mask_mode,
+                    mask_size=mask_size,
+                ),
+                "observations": ["statistics"],
+                "target_expectation": {
+                    "observations": [
+                        {
+                            "step_id": "statistics",
+                            "value": {
+                                "kind": "expected_error",
+                                "mode": "RGB",
+                                "size": [2, 1],
+                                "error": {
+                                    "class": "ValueError",
+                                    "kind": "invalid_argument",
+                                    "message": message,
+                                    "stage": "call",
+                                    "code": None,
+                                },
+                            },
+                        }
+                    ]
+                },
+            }
+        )
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def _direct_stat_unsupported_source_mask_error_cases() -> list[dict[str, Any]]:
+    cases = []
+    mask_id = "stat-mask-unsupported-source-l"
+    mask = _direct_stat_asset(mask_id, bytes((255, 255)))
+    for mode in ("I", "F"):
+        size, raw = _direct_stat_input(mode)
+        source_id = f"stat-mask-unsupported-source-{mode.lower()}"
+        mode_id = mode.lower()
+        cases.append(
+            {
+                "case_id": (
+                    "PIL.Image.Image._migration_direct_stat.expected-output.mask."
+                    f"unsupported-source.{mode_id}"
+                ),
+                "surface": "PIL.Image.Image",
+                "operation": "_migration_direct_stat",
+                "verification": "expected-output",
+                "covers": [
+                    "PIL.Image.Image._migration_direct_stat.behavior.default",
+                    f"PIL.Image.Image._migration_direct_stat.mask.source-{mode_id}",
+                ],
+                "assets": [
+                    _direct_stat_asset(source_id, raw),
+                    dict(mask),
+                ],
+                "steps": _direct_stat_steps(
+                    mode, size, source_id, mask_asset_id=mask_id
+                ),
+                "observations": ["statistics"],
+                "target_expectation": {
+                    "observations": [
+                        {
+                            "step_id": "statistics",
+                            "value": {
+                                "kind": "expected_error",
+                                "mode": mode,
+                                "size": list(size),
+                                "error": {
+                                    "class": "ValueError",
+                                    "kind": "invalid_argument",
+                                    "message": "image has wrong mode",
+                                    "stage": "call",
+                                    "code": None,
+                                },
+                            },
+                        }
+                    ]
+                },
+            }
+        )
     return cases
 
 

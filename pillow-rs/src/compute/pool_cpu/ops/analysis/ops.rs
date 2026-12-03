@@ -306,10 +306,10 @@ fn classify_stat_mode(mode: Mode) -> ModeSupport {
 }
 
 /// Exhaustive Stat support; non-scalar modes compose the Histogram child.
-/// TODO(pillow-rs#3ptb): add a thin test-only Python route for Rust `Image::stat`;
-/// `ImageStat.Stat` consumes its separate histogram-property reducer and does
-/// not exercise this native Stat strategy. Freeze target-only outputs for all
-/// modes/architectures plus masked errors and lazy terminal receipts.
+/// `ImageStat.Stat` consumes its separate histogram-property reducer; the
+/// feature-gated `_migration_direct_stat` route exercises this native strategy.
+/// TODO(pillow-rs#3ptb): freeze and run target-only outputs for all modes and
+/// architectures, including mask faults and selected/fallback receipts.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) static STAT_SUPPORT: OperationSupport = OperationSupport::composed(
     OperationId::Stat,

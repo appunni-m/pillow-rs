@@ -31,9 +31,12 @@ and `make build-parity`. The focused Transform source-empty/mesh guard run
 passed 10/10 cases on CPU/Default. A separate local source-vs-target check
 matched 48/48 zero-destination outcomes across eight Pillow modes and AFFINE,
 EXTENT, and MESH; its report stays ignored under `build/` and is not a frozen
-parity receipt. The native Rust `Image::stat` route still lacks a thin
-test-only Python entry and therefore has no output evidence; its existing
-`ImageStat.Stat` cases exercise a different reducer. The zero-destination
+parity receipt. A feature-gated `_migration_direct_stat` entry now reaches the
+native Rust `Image::stat` strategy, separate from the `ImageStat.Stat` property
+reducer. The input generator defines target-only contracts for all exact modes
+and mask validation; a temporary CPU/Default run passed 32/32. Freezing those
+cases in the active input corpus and recording architecture receipts remain
+pending. The zero-destination
 Transform matrix, remaining CPU architecture lanes, full compile gates, and
 CPU benchmark remain open. The modified corpus lock/input and generated result
 files are excluded from the source push.

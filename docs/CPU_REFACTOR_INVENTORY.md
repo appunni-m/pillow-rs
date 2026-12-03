@@ -22926,3 +22926,11 @@ pending.
 2026-12-04 GetExtrema public-shape and architecture review (`pillow-rs#3ptb`): Pillow loads, extracts bands for multiband images, then scans scalar bands. Empty scalar scans return `None` before sample-type validation; nonempty I;16L/B/N fail mode validation. Rust preserves the public shape and dispatches exact DynamicImage modes; internal high-depth multiband modes are CoreOnly. I32 AVX-512F selection is injected through CPU context and guarded for architecture plus a full 64-byte block before its 16-lane scan/tail. Public/empty-mode/AVX-512F parity and latency remain pending. Sources: [Image.py](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1434-L1446), [_imaging.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L2528-L2555), [GetBBox.c](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/GetBBox.c#L173-L271).
 
 2026-12-04 execution-context architecture-policy review (`pillow-rs#3ptb`): `ExecutionContext::new` normalizes compatibility `Backend::Simd` to CPU and retains Architecture. Production routes ordinary CPU to Default, resolves compatibility SIMD to detected architecture, and GPU to GPU/Default. Selection checks policy, captured host capabilities, implementation feature requirements, build availability, and request guard before selecting or recording fallback. x86 policy does not infer every extension (such as FMA) from a higher ISA. Direct Rust constructor selection/fallback receipts remain TODO; no routing change or runtime evidence was added.
+
+2026-12-04 native Stat adapter review: the test-api-only `_migration_direct_stat`
+binding forwards the active execution context to Rust `Image::stat`; it does
+not route through the separate `ImageStat.Stat` property reducer. The input
+generator defines 32 target-only cases across all 25 exact modes, L/1 masks,
+zero masks, unsupported I/F masks, and mask mode/size errors. A temporary
+CPU/Default run passed 32/32; freezing those cases in the active input corpus
+and architecture selection/fallback receipts remain pending.

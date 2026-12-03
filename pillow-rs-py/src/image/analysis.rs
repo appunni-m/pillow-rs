@@ -159,6 +159,32 @@ fn stat_float_dependency<'a>(values: Option<&'a [f64]>, property: &str) -> PyRes
 
 #[pymethods]
 impl PyImage {
+    /// Exercise the native Rust Stat strategy through the parity-only API.
+    #[cfg(feature = "test-api")]
+    #[pyo3(signature = (mask=None))]
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+    fn _migration_direct_stat(
+        slf: Py<Self>,
+        mask: Option<&Bound<'_, PyAny>>,
+        py: Python<'_>,
+    ) -> PyResult<Py<PyAny>> {
+        let mask = match image_analysis_mask_from_python(mask)? {
+            pillow_rs::ImageAnalysisMask::None => pillow_rs::ImageOpsMask::None,
+            pillow_rs::ImageAnalysisMask::Image(mask) => pillow_rs::ImageOpsMask::Image(mask),
+            pillow_rs::ImageAnalysisMask::Invalid(type_name) => {
+                pillow_rs::ImageOpsMask::Invalid(type_name)
+            }
+        };
+        let route = route_from_context(None, py);
+        let execution_context = route.map(|route| route.context);
+        let inner = slf.bind(py).borrow().inner.clone();
+        let inner = route_pending_image(inner, route);
+        let result = py
+            .detach(move || inner.stat_formatted_with_mask_and_context(mask, execution_context))
+            .map_err(map_error)?;
+        stat_result_to_python(&result)
+    }
+
     // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn getextrema(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         self.getextrema_formatted(None, py)

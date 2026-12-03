@@ -144,6 +144,7 @@ try:
         core_only_l1_rawmode_cases,
         get_child_images_target_output_cases,
         direct_posterize_target_output_cases,
+        direct_stat_target_output_cases,
         rotate_direct_target_output_cases,
         putdata_core_only_matrix_cases,
         REDUCE_CORE_ONLY_MODES,
@@ -192,6 +193,7 @@ except ModuleNotFoundError:
         core_only_l1_rawmode_cases,
         get_child_images_target_output_cases,
         direct_posterize_target_output_cases,
+        direct_stat_target_output_cases,
         rotate_direct_target_output_cases,
         putdata_core_only_matrix_cases,
         REDUCE_CORE_ONLY_MODES,
@@ -62626,7 +62628,7 @@ def avx512f_chops_invert_benchmark_workloads(
     return workloads
 
 
-# VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
 def build_inputs(
     manifest: dict[str, Any],
     output_root: Path,
@@ -62895,6 +62897,9 @@ def build_inputs(
             counts["direct_posterize_target_output_cases"] = len(
                 direct_posterize_cases
             )
+            direct_stat_cases = direct_stat_target_output_cases()
+            nuanced_cases.extend(direct_stat_cases)
+            counts["direct_stat_target_output_cases"] = len(direct_stat_cases)
             nuanced_cases.extend(get_child_images_target_output_cases())
             crop_generic_mode_ids = {
                 case["case_id"] for case in crop_cases_by_requirement.values()
