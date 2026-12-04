@@ -92,7 +92,7 @@ where
         .unwrap_or(0)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn byte_bands_with_table<P>(
     maxcolors: u32,
     image: &ImageBuffer<P, Vec<u8>>,
@@ -105,7 +105,8 @@ where
 {
     let bands = usize::from(P::CHANNEL_COUNT);
     let max_distinct = maxcolors as usize;
-    let initial_capacity = if maxcolors <= 256 && image.as_raw().len() >= 64 * 1024 {
+    let logical_bytes = pixel_count.saturating_mul(bands);
+    let initial_capacity = if maxcolors <= 256 && logical_bytes >= 64 * 1024 {
         max_distinct + 1
     } else {
         0

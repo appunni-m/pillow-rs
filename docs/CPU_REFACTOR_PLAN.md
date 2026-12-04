@@ -11770,3 +11770,12 @@ for nonempty images. It now reduces the shared logical sample prefix and
 ignores overlong backing suffixes. Empty-image behavior is settled by source
 review; overlong-carrier output/fault parity remains a target-only TODO. No
 build, formatting, checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+2026-12-04 GetColors logical-capacity source follow-up (`pillow-rs#3ptb`):
+the byte-band reducer already iterates only `ImageBuffer::pixels()`, which is
+bounded by the declared dimensions, but its large-image table-reserve heuristic
+used `as_raw().len()`. Changed the threshold input to logical pixel count ×
+channel count so an overlong backing suffix cannot cause an unrelated reserve
+or allocation fault. Exact-sized images retain the same threshold and
+capacity. Output and fault parity for raw overlong carriers remains pending;
+no build, formatting, checkstyle, lint, test, parity, benchmark, or coverage ran.
