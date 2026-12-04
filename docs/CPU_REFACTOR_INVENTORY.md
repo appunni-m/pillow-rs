@@ -22969,6 +22969,6 @@ The run identity is marked dirty only because unrelated local benchmark and
 coverage fixture archives are modified; the direct-invert case input and
 source paths are unchanged. No new data files are part of this checkpoint.
 
-2026-12-04 ImageOps Invert: L/LA/P/RGBA pass 4/4 on AVX-512F selection
-(ARM); L falls back to CPU/Default. The manifest's RGB requirement has no
-frozen case. RGB/native AVX-512F receipts remain pending. No data staged.
+2026-12-04 Invert: AVX-512F passed L/LA/P/RGBA 4/4 on ARM; L→CPU/Default. RGB
+case and native AVX-512F receipt pending. WIP source fixes and 16/16
+CPU/Default parity: [plan](CPU_REFACTOR_PLAN.md). No data staged.

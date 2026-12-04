@@ -307,6 +307,33 @@ impl Mode {
         }
     }
 
+    /// Returns bytes stored per pixel in this Rust raster representation.
+    ///
+    /// This width describes the exact `DynamicImage` backing carrier. It does
+    /// not include Pillow's physical lanes that compact raster variants retain
+    /// separately, and it is independent of any trailing backing bytes.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    #[must_use]
+    pub(crate) const fn raster_storage_pixel_width(self) -> usize {
+        match self {
+            Self::One | Self::ImageLuma8 | Self::ImagePalette8 => 1,
+            Self::ImageLumaA8 | Self::ImageLaPremultiplied8 | Self::ImagePaletteAlpha8 => 2,
+            Self::ImageRgb8 | Self::ImageYCbCr8 | Self::ImageLab8 | Self::ImageHsv8 => 3,
+            Self::ImageRgba8
+            | Self::ImageRgbPremultiplied8
+            | Self::ImageRgbx8
+            | Self::ImageCmyk8
+            | Self::ImageI32
+            | Self::ImageF32 => 4,
+            Self::ImageI16 | Self::ImageI16L | Self::ImageI16B | Self::ImageI16N => 2,
+            Self::ImageLumaA16 => 4,
+            Self::ImageRgb16 => 6,
+            Self::ImageRgba16 => 8,
+            Self::ImageRgb32F => 12,
+            Self::ImageRgba32F => 16,
+        }
+    }
+
     /// Returns native byte-carrier bytes per pixel where raw byte strategies apply.
     // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[must_use]

@@ -251,6 +251,7 @@ fn source_lane_plane(
     Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn source_lane_plane_into(
     source: &DynamicImage,
     mode: Mode,
@@ -278,7 +279,7 @@ fn source_lane_plane_into(
     }
     output.clear();
     output
-        .try_reserve_exact(output_len.saturating_sub(output.capacity()))
+        .try_reserve_exact(output_len.saturating_sub(output.len()))
         .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for index in 0..pixel_count {
         if let Some(lanes) = retained {

@@ -29,6 +29,8 @@
 //! mode and architecture in the operation × mode × architecture matrix.
 //! TODO(pillow-rs#3ptb): verify the PA filter/reducing-gap matrix against each
 //! declared architecture strategy, including fallback-selection receipts.
+//! TODO(pillow-rs#3ptb): add a direct-Rust parity case for overlong backing
+//! storage so reduced Resize preflight facts and strategy selection are fixed.
 //! F32's even 2x2 vector reduction runs through its nested exact-mode Reduce
 //! strategy; general I32 reduction is scalar.
 //! Thumbnail's support contract links its conditional Reduce and Resize
@@ -488,7 +490,7 @@ fn prepare_composed_strategies<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn reduced_resize_facts(
     inputs: OperationInputs<'_>,
     factors: (u32, u32),
@@ -502,15 +504,10 @@ fn reduced_resize_facts(
     let height = facts.height.div_ceil(factors.1);
     let source_pixels = (facts.width as usize).checked_mul(facts.height as usize);
     let output_pixels = (width as usize).checked_mul(height as usize);
-    facts.byte_len = match (source_pixels, output_pixels, facts.byte_len) {
-        (Some(0), _, Some(_)) => Some(0),
-        (Some(source_pixels), Some(output_pixels), Some(source_bytes)) => {
-            let bytes_per_pixel = source_bytes
-                .checked_div(source_pixels)
-                .filter(|_| source_bytes.is_multiple_of(source_pixels))
-                .ok_or_else(|| {
-                    PilError::InternalError("Thumbnail source layout has no pixel size".into())
-                })?;
+    facts.byte_len = match (source_pixels, output_pixels) {
+        (Some(0), _) => Some(0),
+        (Some(_), Some(output_pixels)) => {
+            let bytes_per_pixel = inputs.mode().raster_storage_pixel_width();
             Some(output_pixels.checked_mul(bytes_per_pixel).ok_or_else(|| {
                 PilError::InternalError("Thumbnail reduced byte length overflowed".into())
             })?)

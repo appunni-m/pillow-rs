@@ -55,8 +55,11 @@ pub enum Color3DLutTable {
     Nested(Vec<Vec<f64>>),
 }
 
-/// A table whose dimensions and channel count have passed the public
-/// `Color3DLUT` constructor checks.
+/// A flattened Color3DLUT value.
+///
+/// Values from the preparation helpers satisfy the Pillow constructor
+/// contract. The public fields are retained for Rust API compatibility, so
+/// operations validate this value again before indexing the table.
 #[derive(Debug, Clone)]
 pub struct PreparedColor3DLut {
     /// The three-dimensional table dimensions.
@@ -102,6 +105,21 @@ fn color3dlut_table_length_error(
         "The table should have either channels * size**3 float items or size**3 items of channels-sized tuples with floats. Table should be: {}x{}x{}x{}. Actual length: {}",
         channels, size.0, size.1, size.2, actual_len
     ))
+}
+
+/// Validates dimensions, channel count, and flattened table length before LUT indexing.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+pub(crate) fn validate_color3dlut_payload(
+    size: (u32, u32, u32),
+    channels: u32,
+    table_len: usize,
+) -> Result<(), PilError> {
+    validate_color3dlut_size_tuple(size)?;
+    validate_color3dlut_channels(channels)?;
+    if table_len != color3dlut_expected_len(size, channels) {
+        return Err(color3dlut_table_length_error(size, channels, table_len));
+    }
+    Ok(())
 }
 
 /// Validates the odd square window required by Pillow's rank-family filters.
@@ -345,9 +363,9 @@ where
 
 /// Transforms a Color3DLUT table while keeping traversal and callback result
 /// validation in the runtime-independent core.
-// TODO(pillow-rs#3ptb): validate publicly constructible PreparedColor3DLut
-// dimensions, channel count, and table length before deriving indices.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): freeze target-only malformed PreparedColor3DLut
+// and manually queued Color3DLut pipeline cases before closing fault parity.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub fn color3dlut_transform_table<E, F, M>(
     input: &PreparedColor3DLut,
     channels_out: Option<u32>,
@@ -363,7 +381,8 @@ where
     let channels_in = input.channels;
     let table = &input.table;
     let channels_out = channels_out.unwrap_or(channels_in);
-    validate_color3dlut_channels(channels_out).map_err(map_error)?;
+    validate_color3dlut_channels(channels_out).map_err(&map_error)?;
+    validate_color3dlut_payload(size, channels_in, table.len()).map_err(map_error)?;
 
     let (s1, s2, s3) = size;
     let input_channels = channels_in as usize;
@@ -797,9 +816,10 @@ impl Image {
     ///
     /// # Errors
     ///
-    /// Currently returns `Ok(Image)`; LUT validation is handled during pipeline
-    /// execution.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    /// Returns an error when the source/target mode contract is rejected.
+    /// Remaining LUT payload validation and pixel execution can fail when the
+    /// lazy result is materialized.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn color3dlut(
         &self,
         input: PreparedColor3DLut,

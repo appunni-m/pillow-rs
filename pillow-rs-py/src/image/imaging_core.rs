@@ -109,10 +109,11 @@ impl PyImage {
         self.inner.imaging_core_isblock()
     }
 
-    // TODO(pillow-rs#3ptb): freeze direct ImagingCore convert_into mode-pair
-    // outputs, dimension and unsupported-mode faults, destination metadata,
-    // aliasing, and selected/fallback receipts in the CPU parity contract.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): verify reachable convert_into behavior through the
+    // public Image.filter callback contract: output, faults, destination state,
+    // aliasing, and selected/fallback receipts. Do not add an internal-only
+    // ImagingCore parity lane.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn convert_into(slf: Py<Self>, destination: Py<Self>, py: Python<'_>) -> PyResult<()> {
         let route = route_from_context(None, py);
         let source = slf.bind(py).borrow().inner.clone();

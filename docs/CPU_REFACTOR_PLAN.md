@@ -2706,10 +2706,13 @@ closed for the ImagingCore callback surface. The public Rust entries in
 `ops/param_filters.rs` were also traced: blur and rank retain their lazy
 boundaries, Mode and Unsharp materialize through the injected CPU context, P
 Mode restores palette metadata, and Color3DLUT records its target identity
-before execution. Two source TODOs remain: the public fields of
-`PreparedColor3DLut` let malformed values reach unchecked table indexing, and
-the eager CPU route's Parallel/injected-context fallback receipts need
-verification. Output, metadata, callback/fault order, exact
+before execution. The public `PreparedColor3DLut` fields remain available for
+API compatibility, so CPU strategy preparation and table transformation now
+validate dimensions, channel count, and table length before execution can index
+the table. Freeze
+target-only malformed-payload and manually queued pipeline cases to verify the
+fault contract. The eager CPU route's Parallel/injected-context fallback
+receipts also need verification. Output, metadata, callback/fault order, exact
 operation/architecture receipts, parity, and performance remain in the CPU
 gate. Exclude the raw `ptr` capsule as implementation-specific. Source
 references: [Pillow 12.2 `ImageFilter.py`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageFilter.py#L1445-L1457), [rank](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageFilter.py#L1537-L1547), [mode](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageFilter.py#L1626-L1628), [Color3DLUT](https://github.com/python-pillow/Pillow/blob/12.2.0/src/PIL/ImageFilter.py#L2318-L2333), and [`_imaging.c`](https://github.com/python-pillow/Pillow/blob/12.2.0/src/_imaging.c#L772-L931).
@@ -3526,7 +3529,9 @@ public output, mode, fill, callback/fault order, and selection/fallback receipts
 remain required parity work. The direct low-level `PyImage.transform` mutates
 an existing core and is not the route used by public `Image.transform`, so it
 has no separate parity contract. `PyImage.convert_into` output, mode-pair
-fault-order, palette, aliasing, and route parity remain TODOs. PyImage and
+fault-order, palette, aliasing, and route parity remain TODOs through reachable
+custom callbacks in public `Image.filter`; the low-level method has no separate
+parity lane. PyImage and
 public Image Arrow C-data methods are still absent. Returned-mode output,
 invalid-return faults, callback mutation, and route receipts also remain
 parity TODOs.
@@ -9249,7 +9254,6 @@ CPU Stage 5 remains open for other operations/helpers and the full manual size
 review. No build, formatter, checkstyle, lint, test, parity, benchmark, or
 coverage command ran.
 
-
 2026-11-13 maintained CPU scheduling source audit: searched active
 `pool_cpu` Rust files while excluding the inert `legacy` tree for Rayon APIs,
 parallel-iterator traits, parallel scheduling methods, and `parallel` feature
@@ -11407,3 +11411,25 @@ reject these internal raster modes before its Eval child. Target-only expected
 outputs and selection/fallback receipts remain pending; the broader CPU Stage 5
 source review is still open. No formatter, build, lint, test, parity, benchmark,
 or coverage command ran.
+
+2026-12-04 WIP source corrections and focused verification
+(`pillow-rs#3ptb`): `source_lane_plane_into` now reserves against the cleared
+vector length before appending. `Mode::raster_storage_pixel_width` defines the
+exact Rust carrier width for all 25 modes; Thumbnail reduced-Resize preflight
+uses it instead of inferring width from the backing buffer, so trailing bytes
+cannot change the inferred layout. CPU Color3DLUT strategy preparation and
+table transformation now validate publicly constructible payload dimensions,
+channels, and table length before indexing. `PyImage.convert_into` parity scope
+is limited to behavior reachable through custom callbacks in public
+`Image.filter`; no internal-only ImagingCore lane is planned.
+
+`make quality` and `make build-parity` passed. A CPU/Default public parity run
+passed 16/16 selected cases (14 Color3DLUT, two Thumbnail) against the immutable
+Postgres snapshot `402e8fe4679eea37e7cf39ee2e1c84cf8f58ea9769d70c1714a354354041de8c`
+and its matching manifest hash `bf2734893b35e365054efa90ddf26ec54710e8cd47a70b86b6b7daf5251eb26f`.
+The 881-case Thumbnail selection was stopped during slow Postgres hydration
+before adapters ran and provides no parity evidence. The 16 passing cases do
+not close malformed manually constructed Color3DLUT payloads, the full
+Thumbnail matrix, hidden-lane allocation faults, or ImagingCore callback
+behavior. No benchmark or coverage ran; Stage 5 remains open. Generated case
+lists, fixture data, and parity reports remain local and are excluded from Git.

@@ -19,7 +19,7 @@ pub(crate) struct Strategy<'a> {
 }
 
 impl<'a> Strategy<'a> {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(crate) fn prepare(
         image: &'a DynamicImage,
         mode: Mode,
@@ -47,6 +47,7 @@ impl<'a> Strategy<'a> {
                 ));
             }
         };
+        crate::ops::param_filters::validate_color3dlut_payload(size, channels, table.len())?;
         if image.mode() != mode {
             return Err(PilError::InternalError(
                 "Color3DLut strategy received a mismatched source mode".into(),

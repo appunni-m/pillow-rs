@@ -1307,7 +1307,7 @@ class Image:
     # methods used by wrapper callbacks are implementation dependencies and
     # are exercised through their public caller; they have no separate parity
     # lane. Public Image.transform has its own operation matrix above.
-    # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     def _filter_with_execution_context(self, filter_type) -> "Image":
         from . import imagefilter
 
@@ -1343,8 +1343,8 @@ class Image:
         # Pillow's callback receives its private ImagingCore. PyImage mirrors
         # its mode, size, bands, readonly, flat sequence access, get/put pixel
         # and data, analysis and palette methods, band extraction and mutation,
-        # direct paste, nearest-edge single-margin `expand`, and cropped native
-        # `rankfilter`.
+        # direct paste, in-place `convert_into`, nearest-edge single-margin
+        # `expand`, and cropped native `rankfilter`.
         # PixelAccess keeps the loaded PyImage handle and uses dedicated mapping
         # callbacks. Direct paste writes through the same live handle. Float
         # coordinates truncate in range, saturate at i32 bounds, and map NaN to
