@@ -330,6 +330,7 @@ impl Image {
         let source_format = self.source_format();
         let info = self.image_info();
         let exif = self.exif_metadata();
+        let compatibility_icc_profile = self.compatibility_icc_profile().map(Arc::from);
 
         match &mut replacement {
             Image::Loaded(data) => {
@@ -339,6 +340,7 @@ impl Image {
                 data.source_format = source_format;
                 data.info = info;
                 data.exif = exif;
+                data.compatibility_icc_profile = compatibility_icc_profile.clone();
             }
             Image::Paletted(data) => {
                 data.palette_attached = palette_attached;
@@ -348,6 +350,7 @@ impl Image {
                 data.source_format = source_format;
                 data.info = info;
                 data.exif = exif;
+                data.compatibility_icc_profile = compatibility_icc_profile;
             }
             Image::Bytes { .. } | Image::Pipeline { .. } => {
                 return Err(PilError::InternalError(

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::Draw;
 use crate::compute::ExecutionContext;
 use crate::compute::pool_cpu::ops::draw::BitmapMask;
@@ -17,6 +19,7 @@ type PalettedBitmapMetadata = (
     Option<ImageFormat>,
     Option<ImageInfo>,
     Option<Vec<u8>>,
+    Option<Arc<[u8]>>,
 );
 
 #[derive(Clone, Copy)]
@@ -314,6 +317,7 @@ impl Draw {
                         self.image.source_format(),
                         self.image.image_info(),
                         self.image.exif_metadata(),
+                        self.image.compatibility_icc_profile().map(Arc::from),
                     )
                 })
         } else {
@@ -327,7 +331,7 @@ impl Draw {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn install_bitmap_output(
         &mut self,
         selected_mode: Mode,
@@ -336,8 +340,15 @@ impl Draw {
     ) -> Result<(), PilError> {
         if selected_mode == Mode::ImagePaletteAlpha8 {
             self.replace_palette_alpha_output(output)?;
-        } else if let Some((palette, palette_alpha, palette_data, source_format, info, exif)) =
-            paletted
+        } else if let Some((
+            palette,
+            palette_alpha,
+            palette_data,
+            source_format,
+            info,
+            exif,
+            compatibility_icc_profile,
+        )) = paletted
         {
             let DynamicImage::ImagePalette8(indices) = output else {
                 return Err(PilError::InternalError(
@@ -353,6 +364,7 @@ impl Draw {
                 source_format,
                 info,
                 exif,
+                compatibility_icc_profile,
                 materialized: crate::image::materialization_cache(),
             });
         } else {

@@ -318,6 +318,7 @@ impl Image {
             source_format: None,
             info: None,
             exif: None,
+            compatibility_icc_profile: None,
         })
     }
 
@@ -375,6 +376,7 @@ impl Image {
                 source_format: None,
                 info: None,
                 exif: None,
+                compatibility_icc_profile: None,
                 materialized: materialization_cache(),
             }));
         }
@@ -452,6 +454,7 @@ impl Image {
                 source_format: None,
                 info: None,
                 exif: None,
+                compatibility_icc_profile: None,
                 materialized: materialization_cache(),
             }));
         }
@@ -540,7 +543,7 @@ impl Image {
 
     /// Creates an indexed Transform destination with its source palette and
     /// public image metadata.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(crate) fn new_palette_index_from_source(
         source: &Image,
         width: u32,
@@ -557,10 +560,11 @@ impl Image {
             source.image_info(),
             source.exif_metadata(),
         );
-        if let (Image::Paletted(data), Some(palette_data)) =
-            (&mut image, source.palette_data().cloned())
-        {
-            data.palette_data = palette_data;
+        if let Image::Paletted(data) = &mut image {
+            if let Some(palette_data) = source.palette_data().cloned() {
+                data.palette_data = palette_data;
+            }
+            data.compatibility_icc_profile = source.compatibility_icc_profile().map(Arc::from);
         }
         image
     }
@@ -589,6 +593,7 @@ impl Image {
             source_format: None,
             info,
             exif,
+            compatibility_icc_profile: None,
             materialized: materialization_cache(),
         })
     }
@@ -663,6 +668,7 @@ impl Image {
                     source_format: None,
                     info: None,
                     exif: None,
+                    compatibility_icc_profile: None,
                     materialized: materialization_cache(),
                 }));
             }
@@ -776,6 +782,7 @@ impl Image {
                     source_format: None,
                     info: None,
                     exif: None,
+                    compatibility_icc_profile: None,
                     materialized: materialization_cache(),
                 }));
             }

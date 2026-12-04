@@ -116,7 +116,7 @@ pub struct Draw {
     palette_color_cache: Vec<(Vec<PaletteColorComponent>, u8)>,
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn image_with_draw_output(source: &Image, output: DynamicImage) -> Image {
     let mut image = Image::from_dynamic(output);
     if let Image::Loaded(data) = &mut image {
@@ -125,6 +125,9 @@ fn image_with_draw_output(source: &Image, output: DynamicImage) -> Image {
         data.source_format = source.source_format();
         data.info = source.image_info();
         data.exif = source.exif_metadata();
+        data.compatibility_icc_profile = source
+            .compatibility_icc_profile()
+            .map(std::sync::Arc::from);
     }
     image
 }

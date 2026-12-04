@@ -41,6 +41,16 @@ Transform matrix, remaining CPU architecture lanes, full compile gates, and
 CPU benchmark remain open. The modified corpus lock/input and generated result
 files are excluded from the source push.
 
+2026-12-04 ICC retention correction (`pillow-rs#3ptb`): generated conversion
+profiles previously lived only on lazy pipeline nodes and disappeared when a
+pipeline materialized. Loaded and paletted images now retain the profile, and
+pipeline loading, materialized branches, mode-changing derived images, instance
+`frombytes`, palette mutation/conversion, crop canvases, GetChannel, Quantize,
+filtering, Draw updates, and GPU result metadata carry it forward. This is
+source-only and remains parity-pending. The remaining cross-cutting source
+review must inventory other eager operation constructors that may drop wrapper
+metadata before this area is closed.
+
 Static quality checks passed except the parity-input recipe
 lock audit, which detects local corpus edits excluded from the source push.
 RGBA GaussianBlur's radius-seven NEON full-block path now matches Pillow on a

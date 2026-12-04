@@ -31,7 +31,7 @@ impl Draw {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn replace_paletted_text_output(&mut self, image: DynamicImage) -> Result<(), PilError> {
         let DynamicImage::ImagePalette8(indices) = image else {
             return Err(PilError::InternalError(
@@ -54,6 +54,10 @@ impl Draw {
         let source_format = self.image.source_format();
         let info = self.image.image_info();
         let exif = self.image.exif_metadata();
+        let compatibility_icc_profile = self
+            .image
+            .compatibility_icc_profile()
+            .map(std::sync::Arc::from);
         self.image = Image::Paletted(crate::image::PalettedData {
             indices: DynamicImage::ImagePalette8(indices),
             palette_attached: true,
@@ -63,6 +67,7 @@ impl Draw {
             source_format,
             info,
             exif,
+            compatibility_icc_profile,
             materialized: crate::image::materialization_cache(),
         });
         Ok(())

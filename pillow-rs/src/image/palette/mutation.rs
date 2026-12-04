@@ -281,7 +281,7 @@ impl Image {
         self.putpalette_with_route(data, model, rawmode, false, Some((pinned_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn putpalette_with_route(
         &mut self,
         data: &[u8],
@@ -318,6 +318,7 @@ impl Image {
         let source_format = self.source_format();
         let info = self.image_info();
         let exif = self.exif_metadata();
+        let compatibility_icc_profile = self.compatibility_icc_profile().map(Arc::from);
         let materialized = match route {
             Some((pinned_backend, context)) => self
                 .clone()
@@ -338,6 +339,7 @@ impl Image {
                 source_format,
                 info,
                 exif,
+                compatibility_icc_profile: compatibility_icc_profile.clone(),
                 materialized: materialization_cache(),
             }),
             Mode::ImageLumaA8 | Mode::ImagePaletteAlpha8 => {
@@ -351,6 +353,7 @@ impl Image {
                     source_format,
                     info,
                     exif,
+                    compatibility_icc_profile,
                 })
             }
             _ => unreachable!("putpalette mode was validated"),

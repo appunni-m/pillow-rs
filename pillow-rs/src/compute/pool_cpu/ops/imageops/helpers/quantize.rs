@@ -286,6 +286,7 @@ pub(crate) fn execute_with_palette(
             source_format: None,
             info: None,
             exif: None,
+            compatibility_icc_profile: None,
             materialized: crate::image::materialization_cache(),
         }),
         selection,

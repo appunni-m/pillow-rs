@@ -1,5 +1,7 @@
 //! Public Image quantization inputs and CPU strategy routing.
 
+use std::sync::Arc;
+
 use crate::compute::PipelineOperationTelemetryCapture;
 use crate::error::PilError;
 use crate::image::Image;
@@ -96,7 +98,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pass@migration-parity-52143c418a264d9a92d1cb92f3583735; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn quantize_with_visible_mode_route_context(
         &self,
         colors: Option<i32>,
@@ -153,7 +155,7 @@ impl Image {
             crate::compute::pool_cpu::ops::imageops::ops::validate_palette_source_mode(
                 admission_mode,
             )?;
-            return self.quantize_to_palette(
+            let output = self.quantize_to_palette(
                 palette_image,
                 colors as u32,
                 method,
@@ -161,7 +163,8 @@ impl Image {
                 visible_mode,
                 execution_context,
                 route,
-            );
+            )?;
+            return Ok(self.carry_compatibility_icc_profile(output));
         }
         let kmeans = kmeans.unwrap_or(0);
         crate::compute::pool_cpu::ops::imageops::ops::validate_kmeans_count(i64::from(kmeans))?;
@@ -183,6 +186,22 @@ impl Image {
                 execution_context,
             ),
         }
+    }
+
+    fn carry_compatibility_icc_profile(&self, mut output: Image) -> Image {
+        let Some(profile) = self.compatibility_icc_profile().map(Arc::from) else {
+            return output;
+        };
+        match &mut output {
+            Image::Loaded(data) => data.compatibility_icc_profile = Some(profile),
+            Image::Paletted(data) => data.compatibility_icc_profile = Some(profile),
+            Image::Pipeline {
+                compatibility_icc_profile,
+                ..
+            } => *compatibility_icc_profile = Some(profile),
+            Image::Bytes { .. } => {}
+        }
+        output
     }
 
     // VERIFY: source=reviewed@2026-12-04; parity=pass@migration-parity-52143c418a264d9a92d1cb92f3583735; benchmark=pending
@@ -350,7 +369,7 @@ impl Image {
             crate::compute::pool_cpu::ops::imageops::ops::validate_palette_source_mode(
                 source_mode,
             )?;
-            return self.quantize_to_palette(
+            let output = self.quantize_to_palette(
                 Some(palette_image),
                 colors,
                 method,
@@ -358,7 +377,8 @@ impl Image {
                 Some(source_mode),
                 execution_context,
                 route,
-            );
+            )?;
+            return Ok(self.carry_compatibility_icc_profile(output));
         }
 
         let routed_image = route.map_or_else(
@@ -384,13 +404,14 @@ impl Image {
             None => routed_image.cpu_arch_execution_route_advisory(),
         };
         let context = execution_context.unwrap_or(routed_context);
-        with_quantize_receipt(operation_receipts, requested_backend, || {
+        let output = with_quantize_receipt(operation_receipts, requested_backend, || {
             let prepared = crate::compute::pool_cpu::ops::imageops::ops::prepare_quantize(
                 &image, palette, colors, kmeans, method, &context,
             )?;
             let selection = *prepared.selection();
             Ok((prepared.execute()?, selection))
-        })
+        })?;
+        Ok(self.carry_compatibility_icc_profile(output))
     }
 }
 

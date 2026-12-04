@@ -1,5 +1,7 @@
 //! Image mode, size, transparency, and compatibility metadata methods.
 
+use std::sync::Arc;
+
 use image_slash_star::{ImageFormat, ImageInfo};
 
 use crate::error::PilError;
@@ -249,8 +251,11 @@ impl Image {
         ]
     }
 
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
     pub(crate) fn compatibility_icc_profile(&self) -> Option<&[u8]> {
         match self {
+            Image::Loaded(data) => data.compatibility_icc_profile.as_deref(),
+            Image::Paletted(data) => data.compatibility_icc_profile.as_deref(),
             Image::Pipeline {
                 compatibility_icc_profile: Some(profile),
                 ..
@@ -382,7 +387,7 @@ impl Image {
     /// # Errors
     ///
     /// Returns an error if a lazy/deferred indexed image cannot be materialized.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn apply_transparency(&mut self) -> Result<(), PilError> {
         self.apply_transparency_with_route(None)
     }
@@ -481,6 +486,7 @@ impl Image {
             let mut info = self.image_info();
             clear_palette_info_alpha(&mut info);
             let exif = self.exif_metadata();
+            let compatibility_icc_profile = self.compatibility_icc_profile().map(Arc::from);
             *self = Image::Paletted(PalettedData {
                 indices: DynamicImage::ImagePalette8(indices),
                 palette_attached: true,
@@ -490,6 +496,7 @@ impl Image {
                 source_format,
                 info,
                 exif,
+                compatibility_icc_profile,
                 materialized: materialization_cache(),
             });
         }

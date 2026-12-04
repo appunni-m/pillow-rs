@@ -1,7 +1,10 @@
+use std::sync::Arc;
+
 use super::{
     DynamicImage, Image, LoadedData, PaletteData, PalettedData, PilError, declared_pipeline_mode,
     expand_palette, image_from_materialized, map_codec_error, materialization_cache,
 };
+
 impl Image {
     /// Materializes the image for color-space image operations.
     ///
@@ -44,7 +47,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pass@migration-parity-be5b7f3169b142d3abf46796c30837c4; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn pipeline_to_loaded(
         image_handle: &Image,
         source: &Image,
@@ -56,6 +59,7 @@ impl Image {
         palette_alpha: &Option<Vec<u8>>,
     ) -> Result<Image, PilError> {
         let image = image_handle.materialized_shared()?;
+        let compatibility_icc_profile = image_handle.compatibility_icc_profile().map(Arc::from);
         if let Some(output) = ops.palette_output() {
             let source_format = image_handle.source_format();
             let info = image_handle.image_info();
@@ -76,6 +80,7 @@ impl Image {
                         source_format,
                         info,
                         exif,
+                        compatibility_icc_profile,
                     }))
                 }
                 crate::raster::Mode::ImagePalette8 => {
@@ -95,6 +100,7 @@ impl Image {
                         source_format,
                         info,
                         exif,
+                        compatibility_icc_profile,
                         materialized: materialization_cache(),
                     }))
                 }
@@ -107,6 +113,7 @@ impl Image {
                     source_format,
                     info,
                     exif,
+                    compatibility_icc_profile,
                 })),
                 _ => Err(PilError::InternalError(
                     "cached palette conversion has a non-palette output mode".into(),
@@ -131,6 +138,7 @@ impl Image {
                 source_format: format,
                 info: source.image_info(),
                 exif: source.exif_metadata(),
+                compatibility_icc_profile,
                 materialized: materialization_cache(),
             }));
         }
@@ -146,6 +154,7 @@ impl Image {
             source_format: format,
             info: source.image_info(),
             exif: source.exif_metadata(),
+            compatibility_icc_profile,
         }))
     }
 

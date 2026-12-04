@@ -445,7 +445,7 @@ impl Image {
 impl Image {
     /// Try applying ImageOps.grayscale immediately for the bounded native-RGB
     /// CPU/SIMD path. Other inputs keep the ordinary lazy pipeline semantics.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(crate) fn try_grayscale_eager_rgb(&self) -> Result<Option<Image>, PilError> {
         let Image::Loaded(data) = self else {
             return Ok(None);
@@ -502,6 +502,7 @@ impl Image {
         if let Image::Loaded(data) = &mut result {
             data.info = self.image_info();
             data.exif = self.exif_metadata();
+            data.compatibility_icc_profile = self.compatibility_icc_profile().map(Arc::from);
         }
         Ok(Some(result))
     }
@@ -513,17 +514,20 @@ impl Image {
 pub(crate) struct GpuResultMetadata {
     info: Option<ImageInfo>,
     exif: Option<Vec<u8>>,
+    compatibility_icc_profile: Option<Arc<[u8]>>,
     format: Option<ImageFormat>,
 }
 
 #[cfg(feature = "gpu")]
 impl GpuResultMetadata {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
     pub(crate) fn materialize(&self, image: DynamicImage, mode: &str) -> Result<Image, PilError> {
         let mut result =
             Image::from_dynamic_with_mode(image, super::mode_boundary::parse_pillow_mode(mode))?;
         if let Image::Loaded(data) = &mut result {
             data.info = self.info.clone();
             data.exif = self.exif.clone();
+            data.compatibility_icc_profile = self.compatibility_icc_profile.clone();
             data.source_format = self.format;
         }
         Ok(result)
@@ -724,7 +728,11 @@ impl Image {
 
     /// Conservative metadata ownership reservation, without cloning payloads.
     #[cfg(feature = "gpu")]
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
     pub(crate) fn gpu_metadata_bytes(&self) -> u64 {
+        let icc_bytes = self
+            .compatibility_icc_profile()
+            .map_or(0, |profile| profile.len() as u64);
         let mut leaf = self;
         while let Self::Pipeline { source, .. } = leaf {
             leaf = source;
@@ -736,18 +744,22 @@ impl Image {
             Self::Bytes { source, info, .. } => {
                 return (source.bytes().len() as u64)
                     .saturating_mul(16)
-                    .saturating_add(info.as_ref().map_or(0, gpu_info_bytes));
+                    .saturating_add(info.as_ref().map_or(0, gpu_info_bytes))
+                    .saturating_add(icc_bytes);
             }
         };
         4096 + exif.map_or(0, |bytes| bytes.len() as u64) + info.map_or(0, gpu_info_bytes)
+            + icc_bytes
     }
 
     /// Publish pixels produced externally, retaining the normal pipeline metadata.
     #[cfg(feature = "gpu")]
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
     pub(crate) fn gpu_result_metadata(&self) -> GpuResultMetadata {
         GpuResultMetadata {
             info: self.image_info(),
             exif: self.exif_metadata(),
+            compatibility_icc_profile: self.compatibility_icc_profile().map(Arc::from),
             format: match self {
                 Self::Pipeline { format, .. } | Self::Bytes { format, .. } => *format,
                 Self::Loaded(source) => source.source_format,

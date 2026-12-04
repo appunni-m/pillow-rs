@@ -308,7 +308,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn crop_canvas(&self, width: u32, height: u32) -> Result<Image, PilError> {
         let mode = self.mode_identity()?;
         if mode == crate::raster::Mode::ImagePalette8 {
@@ -327,6 +327,9 @@ impl Image {
         };
         data.info = self.image_info();
         data.exif = self.exif_metadata();
+        data.compatibility_icc_profile = self
+            .compatibility_icc_profile()
+            .map(std::sync::Arc::from);
         if mode == crate::raster::Mode::ImagePaletteAlpha8 {
             // Pillow carries the source palette through PA crops, including
             // padded crops whose transparent pixels are filled with index 0.

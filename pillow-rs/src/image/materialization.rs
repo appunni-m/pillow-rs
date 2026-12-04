@@ -78,6 +78,7 @@ fn image_from_materialized(
             source_format,
             info,
             exif: exif.clone(),
+            compatibility_icc_profile: None,
             materialized: materialization_cache(),
         }));
     }
@@ -90,6 +91,7 @@ fn image_from_materialized(
         source_format,
         info,
         exif,
+        compatibility_icc_profile: None,
     }))
 }
 
@@ -410,7 +412,7 @@ impl Image {
     /// replaying an earlier resize.  Keeping the shared materialized pixels in
     /// a concrete image preserves that behavior for callers that branch a
     /// lazy pipeline, while each derived branch can still remain lazy.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(crate) fn materialized_branch(&self) -> Result<Image, PilError> {
         match self {
             Image::Bytes { format, info, .. } => {
@@ -432,6 +434,7 @@ impl Image {
                     // format, but Pillow retains the source's info mapping.
                     info: self.image_info(),
                     exif: self.exif_metadata(),
+                    compatibility_icc_profile: self.compatibility_icc_profile().map(Arc::from),
                     image,
                 }))
             }

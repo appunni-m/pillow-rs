@@ -28,7 +28,7 @@ pub(super) fn palette_alpha_for_convert(img: &Image) -> Option<Vec<u8>> {
     img.palette_alpha().filter(|alpha| !alpha.is_empty())
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(super) fn convert_prepared_palette(
     image: &Image,
     source_mode: Mode,
@@ -172,6 +172,7 @@ fn wrap_prepared_palette(
                     source_format,
                     info,
                     exif,
+                    compatibility_icc_profile: image.compatibility_icc_profile().map(Arc::from),
                 }));
             }
             let palette = palette.ok_or_else(|| {
@@ -189,6 +190,7 @@ fn wrap_prepared_palette(
                 source_format,
                 info,
                 exif,
+                compatibility_icc_profile: None,
             };
             Ok(Image::Pipeline {
                 source: Arc::new(Image::Loaded(source)),
@@ -227,6 +229,7 @@ fn wrap_prepared_palette(
                 source_format,
                 info,
                 exif,
+                compatibility_icc_profile: image.compatibility_icc_profile().map(Arc::from),
             }))
         }
         _ => Err(PilError::InternalError(

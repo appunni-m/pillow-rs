@@ -5,7 +5,7 @@
 
 use crate::compute::{Backend, ExecutionContext};
 use crate::error::PilError;
-use crate::image::{Image, PalettedData};
+use crate::image::Image;
 use crate::pipeline::PipelineOp;
 use crate::raster::{DynamicImage, Mode};
 
@@ -717,7 +717,7 @@ impl Image {
         self.mode_filter_with_optional_execution_route(size, Some((requested_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn mode_filter_with_optional_execution_route(
         &self,
         size: u32,
@@ -731,8 +731,6 @@ impl Image {
         let size = if size <= 1 { size } else { size | 1 };
 
         let source_mode = self.mode_identity()?;
-        let palette = self.palette();
-        let palette_alpha = self.palette_alpha();
         let (image, mut operation_receipts) = self.materialized_shared_for_ops_with_receipts()?;
         let (routed_backend, context, fallback_reason) =
             cpu_only_filter_route_with_execution_route(self, "ModeFilter", execution_route)?;
@@ -763,26 +761,9 @@ impl Image {
             };
             // A palette image materializes as one-band indices, so the raw
             // output remains an exact P raster rather than a tagged L carrier.
-            if let Some(palette) = palette {
-                return Ok(Image::Paletted(PalettedData {
-                    indices: DynamicImage::ImagePalette8(indices),
-                    palette_attached: true,
-                    palette,
-                    palette_data: self.palette_data().cloned().unwrap_or_else(|| {
-                        crate::image::PaletteData::from_alpha(
-                            palette_alpha.as_deref().unwrap_or_default(),
-                        )
-                    }),
-                    palette_alpha: palette_alpha.unwrap_or_default(),
-                    source_format: None,
-                    info: None,
-                    exif: None,
-                    materialized: crate::image::materialization_cache(),
-                }));
-            }
-            return Ok(Image::from_dynamic(DynamicImage::ImagePalette8(indices)));
+            return self.from_derived_dynamic(DynamicImage::ImagePalette8(indices));
         }
-        Ok(Image::from_dynamic(result))
+        self.from_derived_dynamic(result)
     }
 
     /// Applies a rank filter over an odd neighborhood.

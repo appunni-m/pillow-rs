@@ -120,6 +120,8 @@ pub struct PalettedData {
     pub info: Option<ImageInfo>,
     /// Raw EXIF payload retained from the encoded source.
     pub exif: Option<Vec<u8>>,
+    /// ICC profile retained from a color conversion and exposed by `info`.
+    pub compatibility_icc_profile: Option<Arc<[u8]>>,
     /// Shared operation-ready index view initialized on first read.
     pub materialized: MaterializationCache,
 }
@@ -175,6 +177,8 @@ pub struct LoadedData {
     pub info: Option<ImageInfo>,
     /// Raw EXIF payload retained from the encoded source.
     pub exif: Option<Vec<u8>>,
+    /// ICC profile retained from a color conversion and exposed by `info`.
+    pub compatibility_icc_profile: Option<Arc<[u8]>>,
 }
 
 /// One public `Image.putdata` pixel after host-language type extraction.

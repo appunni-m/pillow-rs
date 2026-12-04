@@ -279,6 +279,9 @@ fn eager_getchannel_tiny_rgb_child(
     if let Image::Loaded(data) = &mut result {
         data.info = image.image_info();
         data.exif = image.exif_metadata();
+        data.compatibility_icc_profile = image
+            .compatibility_icc_profile()
+            .map(std::sync::Arc::from);
     }
     Ok(Some(result))
 }

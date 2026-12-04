@@ -24,11 +24,12 @@ impl Image {
     /// Builds a materialized result with a new mode and Pillow `_new` metadata.
     /// Preserve `info`, EXIF, and a palette only for indexed P/PA outputs;
     /// operation-created images do not retain the encoded source format.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(crate) fn from_mode_changed_dynamic(&self, image: DynamicImage) -> Result<Image, PilError> {
         let mode = image.mode();
         let info = self.image_info();
         let exif = self.exif_metadata();
+        let compatibility_icc_profile = self.compatibility_icc_profile().map(Arc::from);
         let palette = matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8)
             .then(|| self.palette())
             .flatten();
@@ -54,6 +55,7 @@ impl Image {
                 source_format: None,
                 info,
                 exif,
+                compatibility_icc_profile,
                 materialized: materialization_cache(),
             }));
         }
@@ -73,6 +75,7 @@ impl Image {
             source_format: None,
             info,
             exif,
+            compatibility_icc_profile,
         }))
     }
 }
