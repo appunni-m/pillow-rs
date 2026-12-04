@@ -11502,3 +11502,20 @@ parity, selection receipts, and latency remain open. No checks or tests ran.
 Sources: [Pillow `bit2rgb`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L48-L57),
 [`l2rgb`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L136-L145),
 [`p2pa`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L845-L854).
+
+2026-12-04 tall boxed Resize child-route source review (`pillow-rs#3ptb`):
+the parent ResizeBoxed plan retains the original mode and selection. When the
+tall-image predicate applies, each vertical/horizontal child calls
+`prepare_direct` with the intermediate image's exact mode and the same injected
+`ExecutionContext`; each prepared child records its selected strategy on
+execution. Non-nearest LA/RGBA use their explicit La/RGBa identities between
+passes, then return once to the original mode. Pillow's `Image.resize` wrapper
+performs those same mode boundaries. `MULDIV255` premultiplication matches the
+rounded divide-by-255 helper, and the reverse La/RGBa converters preserve the
+zero-alpha sample and otherwise floor/clamp unpremultiplication. The source
+formula review found no algorithm change needed; tall output and parent/child
+receipt parity remain pending. No build, formatter, lint, test, parity,
+benchmark, or coverage ran. Sources: [Pillow 13.0 `Image.resize`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2212-L2217),
+[`Convert.c`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L104-L134),
+[`Convert.c` RGBA converters](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L384-L414),
+and [`ImagingUtils.h`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/ImagingUtils.h#L18-L28).

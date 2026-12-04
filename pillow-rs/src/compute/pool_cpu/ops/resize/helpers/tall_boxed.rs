@@ -1,7 +1,7 @@
 //! Vertical-first boxed Resize composition for Pillow's very tall inputs.
 
-// TODO(pillow-rs#3ptb): verify exact-mode child selections and output parity
-// for tall boxed LA/RGBA across each CPU Architecture request.
+// TODO(pillow-rs#3ptb): verify tall boxed LA/RGBA outputs and the actual
+// parent/child selection receipts across every CPU Architecture request.
 
 use crate::compute::ExecutionContext;
 use crate::compute::registry::support::{OperationInputs, PaletteInput};
@@ -16,7 +16,7 @@ enum StraightAlpha {
 }
 
 /// Reports whether a boxed request needs Pillow's tall-image pass order.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn required(
     image: &DynamicImage,
     output_size: (u32, u32),
@@ -33,7 +33,7 @@ pub(crate) fn required(
         && output_size.1 < source_height
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &DynamicImage,
     context: &ExecutionContext,
@@ -67,7 +67,7 @@ pub(crate) fn execute(
     Ok(Some(output))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn resize_boxed_stage(
     image: &DynamicImage,
     context: &ExecutionContext,
@@ -90,7 +90,7 @@ fn resize_boxed_stage(
     .execute()
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn premultiply_for_boxed_passes(
     image: &DynamicImage,
     filter: ResampleFilter,
@@ -125,12 +125,13 @@ fn premultiply_for_boxed_passes(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn premultiply_sample(sample: u8, alpha: u8) -> u8 {
+    // Pillow's lA2la/rgbA2rgba routes use MULDIV255, which rounds this product.
     ((u16::from(sample) * u16::from(alpha) + 127) / 255) as u8
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn unpremultiply_for_boxed_passes(
     image: DynamicImage,
     alpha: StraightAlpha,
@@ -156,8 +157,10 @@ fn unpremultiply_for_boxed_passes(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn unpremultiply_sample(sample: u8, alpha: u8) -> u8 {
+    // Pillow's la2lA/rgbA2rgba preserve zero-alpha samples and otherwise floor
+    // 255 * sample / alpha, clipped to one byte.
     if alpha == 0 {
         sample
     } else {
@@ -165,7 +168,7 @@ fn unpremultiply_sample(sample: u8, alpha: u8) -> u8 {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn pillow_mode_uses_tall_pass_order(mode: Mode) -> bool {
     match mode {
         Mode::One

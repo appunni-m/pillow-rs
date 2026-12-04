@@ -23112,3 +23112,6 @@ Parity/receipts pending. [La](https://github.com/python-pillow/Pillow/blob/13.0.
 [RGBa](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L2904-L2934).
 
 2026-12-04 PutAlpha clone-in-place preserves Rust suffixes; receipts pending.
+
+Tall boxed Resize child modes/context and Pillow alpha arithmetic are source-
+reviewed; output/receipts pending. Details: `CPU_REFACTOR_PLAN.md`.
