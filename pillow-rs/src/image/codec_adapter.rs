@@ -15,7 +15,7 @@ use crate::raster::{
 ///
 /// The codec selects mode while inspecting headers; this exhaustive boundary
 /// translation keeps raster ownership and pixel semantics in Pillow.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(super) const fn raster_mode_from_codec_mode(mode: CodecMode) -> Mode {
     match mode {
         CodecMode::One => Mode::One,

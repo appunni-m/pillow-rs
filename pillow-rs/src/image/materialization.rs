@@ -440,7 +440,7 @@ impl Image {
 
     /// Returns shared operation-ready pixels, persistently initializing lazy
     /// source or pipeline state when necessary.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(crate) fn materialized_shared(&self) -> Result<Arc<DynamicImage>, PilError> {
         match self {
             Image::Loaded(data) => Ok(Arc::clone(&data.image)),

@@ -831,7 +831,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when a format name is unknown, the encoded header
     /// is unknown or malformed, or no requested format matches the header.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn open_bytes_with_formats(
         data: Vec<u8>,
         formats: Option<&[&str]>,
