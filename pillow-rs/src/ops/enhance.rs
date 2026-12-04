@@ -303,7 +303,9 @@ impl Image {
             }
             // TODO(pillow-rs#3ptb): verify the resulting compact-mode bytes
             // through same-pixel-size Paste in the frozen CPU parity matrix.
-            return self.from_derived_dynamic_with_mode(image, source_mode);
+            // Pillow constructs Contrast's degenerate base with Image.new, so
+            // this blank result does not inherit source wrapper metadata.
+            return Ok(Image::from_dynamic_with_mode(image, Some(source_mode))?);
         }
 
         let gray = self

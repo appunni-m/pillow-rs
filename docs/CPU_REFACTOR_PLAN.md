@@ -46,8 +46,9 @@ profiles previously lived only on lazy pipeline nodes and disappeared when a
 pipeline materialized. Loaded and paletted images now retain the profile, and
 pipeline loading, materialized branches, mode-changing derived images, instance
 `frombytes`, palette mutation/conversion, crop canvases, GetChannel, Quantize,
-binary and eager mode-changing Convert, scalar Point, enhancement degenerate
-bases, UnsharpMask, Draw updates, and GPU result metadata carry it forward.
+binary and eager mode-changing Convert, scalar Point, the source-derived Color
+degenerate base, UnsharpMask, Draw updates, and GPU result metadata carry it
+forward.
 Encoded-source ICC extraction/decompression is a separate unresolved
 codec-metadata path. These changes are source-only and remain parity-pending.
 The remaining cross-cutting source review must inventory other eager operation
