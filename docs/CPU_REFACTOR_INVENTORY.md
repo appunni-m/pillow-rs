@@ -20890,20 +20890,17 @@ order, overlong-buffer behavior, metadata, outputs, receipts, and latency remain
 pending CPU parity; no build, formatter, checkstyle, lint, test, parity,
 benchmark, or coverage ran.
 
-2026-11-24 ImagingCore SetMode mode-pair source crosscheck (`pillow-rs#3ptb`):
-all 25 source modes remain declared, with identity targets for every mode and
-only `One↔L` plus the RGB/RGBA/RGBX family transitions enabled. Mode support
-validates the target before route injection or materialization; the Rust
-caller loads only for a real transition, then dispatches the serial Default
-strategy. The mode kernel thresholds `L→One`, maps nonzero `One` samples to
-255, creates opaque RGBA padding, retains RGB's fourth physical lane for RGBX
-when available, and preserves fourth-byte data in RGB's hidden-lane sidecar
-for RGBA/RGBX-to-RGB round trips. Python parses the external mode string before
-delegating and retains the updated ImagingCore handle on errors. No source
-mode-owner or target-dispatch mismatch was found. Exact output/fault ordering,
-missing-padding behavior, and selected/fallback receipts remain pending CPU
-parity; no build, formatter, checkstyle, lint, test, parity, benchmark, or
-coverage ran.
+2026-12-04 ImagingCore SetMode logical-extent source follow-up
+(`pillow-rs#3ptb`): all 25 source modes remain declared, with identity targets
+for every mode and only `One↔L` plus RGB/RGBA/RGBX transitions enabled. Target
+validation still precedes materialization. The mode kernel now limits edits to
+logical pixels: same-width transitions preserve backing suffixes, while RGB↔
+four-byte transitions use exact logical storage. `L→One` thresholds at 128,
+`One→L` maps nonzero samples to 255, and RGB→RGBA adds opaque alpha.
+Fourth-lane retention for RGBX/RGBA round trips is limited to logical pixels.
+Pillow mode parsing and handle retention remain unchanged. Output/fault order,
+suffix outcomes, padding behavior, and route receipts remain pending CPU parity; no build,
+formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
 
 2026-11-24 PutPixel mode-owner and batch dispatch source crosscheck
 (`pillow-rs#3ptb`): each accepted byte mode routes through its exact `DynamicImage`

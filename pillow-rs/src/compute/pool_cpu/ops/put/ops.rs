@@ -10,7 +10,8 @@
 //! preservation, declared rejections, CoreOnly high-depth outputs, and RGBa
 //! alpha values 0, 1, 254, and 255 with constant and mask inputs. Verify
 //! ImagingCore SetMode target-pair outputs and unsupported targets, including
-//! the RGB padding-lane case; verify PutBand/FillBand outputs, error ordering,
+//! logical extents, backing suffixes, and RGB padding lanes; verify
+//! PutBand/FillBand outputs, error ordering,
 //! same-type cross-mode single-band rejection, exact-mode P palette transfer,
 //! the distinct single-band/multiband overlong-buffer behavior, compact
 //! hidden-lane retention, and serial Default fallback receipts.

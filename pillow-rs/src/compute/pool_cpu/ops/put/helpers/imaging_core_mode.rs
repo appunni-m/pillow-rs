@@ -1,4 +1,6 @@
-//! Native storage paths for Pillow's callback-visible ImagingCore setmode.
+//! Native logical-pixel paths for Pillow's callback-visible ImagingCore setmode.
+//! Same-width transitions preserve backing suffixes; channel-width changes
+//! emit exact logical buffers.
 
 use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
@@ -6,7 +8,7 @@ use crate::raster::{DynamicImage, GrayImage, Mode, RgbImage, RgbaImage};
 
 const WRONG_MODE: &str = "image has wrong mode";
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn set_mode(image: &mut DynamicImage, target: Mode) -> Result<(), PilError> {
     let source = image.mode();
     if source == target {
@@ -25,8 +27,9 @@ pub(crate) fn set_mode(image: &mut DynamicImage, target: Mode) -> Result<(), Pil
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn one_to_luma(image: &mut DynamicImage) -> Result<(), PilError> {
+    let pixel_count = checked_pixel_count(image.width(), image.height())?;
     let mut pixels = match take_image(image) {
         DynamicImage::One(pixels) => pixels,
         source => {
@@ -36,15 +39,16 @@ fn one_to_luma(image: &mut DynamicImage) -> Result<(), PilError> {
             ));
         }
     };
-    for sample in pixels.as_mut() {
+    for sample in &mut pixels.as_mut()[..pixel_count] {
         *sample = if *sample == 0 { 0 } else { u8::MAX };
     }
     *image = DynamicImage::ImageLuma8(pixels);
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn luma_to_one(image: &mut DynamicImage) -> Result<(), PilError> {
+    let pixel_count = checked_pixel_count(image.width(), image.height())?;
     let mut pixels = match take_image(image) {
         DynamicImage::ImageLuma8(pixels) => pixels,
         source => {
@@ -54,14 +58,14 @@ fn luma_to_one(image: &mut DynamicImage) -> Result<(), PilError> {
             ));
         }
     };
-    for sample in pixels.as_mut() {
+    for sample in &mut pixels.as_mut()[..pixel_count] {
         *sample = if *sample >= 128 { u8::MAX } else { 0 };
     }
     *image = DynamicImage::One(pixels);
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn rgb_to_four_byte_mode(image: &mut DynamicImage, target: Mode) -> Result<(), PilError> {
     let DynamicImage::ImageRgb8(source) = image else {
         return Err(PilError::InternalError(
@@ -71,9 +75,17 @@ fn rgb_to_four_byte_mode(image: &mut DynamicImage, target: Mode) -> Result<(), P
     let width = source.width();
     let height = source.height();
     let pixel_count = checked_pixel_count(width, height)?;
+    let source_byte_count = checked_sample_count(pixel_count, 3)?;
+    let source_bytes = source.as_raw().get(..source_byte_count).ok_or_else(|| {
+        PilError::InternalError("ImagingCore RGB source is shorter than its dimensions".into())
+    })?;
     let mut output = reserved_bytes(pixel_count, 4)?;
-    let hidden = source.hidden_pixel_lanes();
-    for (index, sample) in source.as_raw().chunks_exact(3).enumerate() {
+    let hidden = source
+        .hidden_pixel_lanes()
+        .filter(|lanes| lanes.pixel_count() == pixel_count);
+    for index in 0..pixel_count {
+        let start = index * 3;
+        let sample = &source_bytes[start..start + 3];
         output.extend_from_slice(sample);
         let lane = if target == Mode::ImageRgba8 {
             u8::MAX
@@ -103,7 +115,7 @@ fn rgb_to_four_byte_mode(image: &mut DynamicImage, target: Mode) -> Result<(), P
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn four_byte_to_rgb(image: &mut DynamicImage) -> Result<(), PilError> {
     let source = match image {
         DynamicImage::ImageRgba8(source) | DynamicImage::ImageRgbx8(source) => source,
@@ -116,12 +128,18 @@ fn four_byte_to_rgb(image: &mut DynamicImage) -> Result<(), PilError> {
     let width = source.width();
     let height = source.height();
     let pixel_count = checked_pixel_count(width, height)?;
+    let source_byte_count = checked_sample_count(pixel_count, 4)?;
+    let source_bytes = source.as_raw().get(..source_byte_count).ok_or_else(|| {
+        PilError::InternalError("ImagingCore four-byte source is shorter than its dimensions".into())
+    })?;
     let mut rgb = reserved_bytes(pixel_count, 3)?;
     let mut hidden = Vec::new();
     hidden.try_reserve_exact(pixel_count).map_err(|_| {
         PilError::MemoryError("not enough memory for ImagingCore mode change".into())
     })?;
-    for sample in source.as_raw().chunks_exact(4) {
+    for index in 0..pixel_count {
+        let start = index * 4;
+        let sample = &source_bytes[start..start + 4];
         rgb.extend_from_slice(&sample[..3]);
         hidden.push(sample[3]);
     }
@@ -141,7 +159,7 @@ fn four_byte_to_rgb(image: &mut DynamicImage) -> Result<(), PilError> {
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn rgba_to_rgbx(image: &mut DynamicImage) -> Result<(), PilError> {
     let pixels = match take_image(image) {
         DynamicImage::ImageRgba8(pixels) => pixels,
@@ -156,8 +174,10 @@ fn rgba_to_rgbx(image: &mut DynamicImage) -> Result<(), PilError> {
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn rgbx_to_rgba(image: &mut DynamicImage) -> Result<(), PilError> {
+    let pixel_count = checked_pixel_count(image.width(), image.height())?;
+    let byte_count = checked_sample_count(pixel_count, 4)?;
     let mut pixels = match take_image(image) {
         DynamicImage::ImageRgbx8(pixels) => pixels,
         source => {
@@ -167,19 +187,19 @@ fn rgbx_to_rgba(image: &mut DynamicImage) -> Result<(), PilError> {
             ));
         }
     };
-    for pixel in pixels.as_mut().chunks_exact_mut(4) {
+    for pixel in pixels.as_mut()[..byte_count].chunks_exact_mut(4) {
         pixel[3] = u8::MAX;
     }
     *image = DynamicImage::ImageRgba8(pixels);
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn take_image(image: &mut DynamicImage) -> DynamicImage {
     std::mem::replace(image, DynamicImage::One(GrayImage::new(0, 0)))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn checked_pixel_count(width: u32, height: u32) -> Result<usize, PilError> {
     usize::try_from(width)
         .ok()
@@ -191,11 +211,16 @@ fn checked_pixel_count(width: u32, height: u32) -> Result<usize, PilError> {
         .ok_or_else(|| PilError::DimensionError("ImagingCore mode-change size overflow".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-fn reserved_bytes(pixel_count: usize, channels: usize) -> Result<Vec<u8>, PilError> {
-    let byte_count = pixel_count.checked_mul(channels).ok_or_else(|| {
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn checked_sample_count(pixel_count: usize, channels: usize) -> Result<usize, PilError> {
+    pixel_count.checked_mul(channels).ok_or_else(|| {
         PilError::DimensionError("ImagingCore mode-change byte count overflow".into())
-    })?;
+    })
+}
+
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn reserved_bytes(pixel_count: usize, channels: usize) -> Result<Vec<u8>, PilError> {
+    let byte_count = checked_sample_count(pixel_count, channels)?;
     let mut output = Vec::new();
     output.try_reserve_exact(byte_count).map_err(|_| {
         PilError::MemoryError("not enough memory for ImagingCore mode change".into())
