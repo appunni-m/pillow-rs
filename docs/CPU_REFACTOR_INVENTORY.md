@@ -20898,8 +20898,8 @@ logical pixels: same-width transitions preserve backing suffixes, while RGB↔
 four-byte transitions use exact logical storage. `L→One` thresholds at 128,
 `One→L` maps nonzero samples to 255, and RGB→RGBA adds opaque alpha.
 Fourth-lane retention for RGBX/RGBA round trips is limited to logical pixels.
-Pillow mode parsing and handle retention remain unchanged. Output/fault order,
-suffix outcomes, padding behavior, and route receipts remain pending CPU parity; no build,
+Pillow mode parsing and handle retention remain unchanged. Pillow 13.0 removed
+this API; target-only outputs, faults, and receipts remain pending. No build,
 formatter, checkstyle, lint, test, parity, benchmark, or coverage ran.
 
 2026-11-24 PutPixel mode-owner and batch dispatch source crosscheck

@@ -1,4 +1,5 @@
-//! Native logical-pixel paths for Pillow's callback-visible ImagingCore setmode.
+//! Native logical-pixel paths for Rust's ImagingCore SetMode extension.
+// NO_PILLOW_SUPPORT: Pillow 13.0 no longer exposes ImagingCore.setmode.
 //! Same-width transitions preserve backing suffixes; channel-width changes
 //! emit exact logical buffers.
 

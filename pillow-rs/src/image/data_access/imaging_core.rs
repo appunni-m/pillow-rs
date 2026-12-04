@@ -398,20 +398,21 @@ impl Image {
         Image::from_dynamic_with_mode(output, Some(target))
     }
 
-    /// Changes the callback-visible ImagingCore mode through Pillow's native
-    /// same-mode, `1`/`L`, and RGB/RGBA/RGBX paths.
+    /// Changes the Rust ImagingCore mode through its declared same-mode,
+    /// `1`/`L`, and RGB/RGBA/RGBX extension paths.
     ///
     /// # Errors
     ///
     /// Returns [`PilError::ValueError`] when the target transition is not
     /// supported by the current mode, and propagates materialization errors.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // NO_PILLOW_SUPPORT: Pillow 13.0 removed its ImagingCore.setmode method.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn imaging_core_setmode(&mut self, target: Mode) -> Result<(), PilError> {
         self.imaging_core_setmode_with_route(target, None)
     }
 
     /// Changes ImagingCore mode under a context selected by the host wrapper.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn imaging_core_setmode_with_execution_context(
         &mut self,
@@ -426,7 +427,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn imaging_core_setmode_with_route(
         &mut self,
         target: Mode,
@@ -478,13 +479,13 @@ impl Image {
     ///
     /// Returns [`PilError::ValueError`] when the source, band, dimensions, or
     /// stored sample layout does not match the destination.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn imaging_core_putband(&mut self, source: &Image, band: i32) -> Result<(), PilError> {
         self.imaging_core_putband_with_route(source, band, None)
     }
 
     /// Replaces one ImagingCore band under a context selected by the host wrapper.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn imaging_core_putband_with_execution_context(
         &mut self,
@@ -501,7 +502,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn imaging_core_putband_with_route(
         &mut self,
         source: &Image,
@@ -581,13 +582,13 @@ impl Image {
     ///
     /// Returns [`PilError::ValueError`] when the destination mode or band is
     /// unsupported, and propagates materialization errors.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn imaging_core_fillband(&mut self, band: i32, value: i32) -> Result<(), PilError> {
         self.imaging_core_fillband_with_route(band, value, None)
     }
 
     /// Fills one ImagingCore band under a context selected by the host wrapper.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn imaging_core_fillband_with_execution_context(
         &mut self,
@@ -604,7 +605,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn imaging_core_fillband_with_route(
         &mut self,
         band: i32,
@@ -647,7 +648,7 @@ impl Image {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn copy_attached_palette_from(&mut self, source: &Image) {
         let Some(palette) = source.palette() else {
             return;

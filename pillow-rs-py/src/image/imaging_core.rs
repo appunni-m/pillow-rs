@@ -230,9 +230,11 @@ impl PyImage {
         result.map_err(map_error)
     }
 
-    // TODO(pillow-rs#3ptb): verify direct SetMode output, mode-fault order,
-    // and selected/fallback receipts for declared modes and architectures.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // NO_PILLOW_SUPPORT: Pillow 13.0 removed ImagingCore.setmode; this is a
+    // Rust-only extension and needs target-only output/fault/receipt cases.
+    // TODO(pillow-rs#3ptb): verify target-only SetMode outputs, mode-fault
+    // order, and selected/fallback receipts for declared modes/architectures.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn setmode(&mut self, mode: &str, py: Python<'_>) -> PyResult<()> {
         let target = pillow_rs::Mode::from_pillow_name(mode).ok_or_else(|| {
             map_error(pillow_rs::PilError::ValueError(
@@ -261,7 +263,7 @@ impl PyImage {
     // TODO(pillow-rs#3ptb): verify PutBand cross-mode same-type rejection,
     // exact-mode P palette transfer, output, validation order, retained lanes,
     // single-band versus multiband overlong buffers, and route receipts.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn putband(slf: Py<Self>, source: Py<Self>, band: i32, py: Python<'_>) -> PyResult<()> {
         let route = route_from_context(None, py);
         let source = source.bind(py).borrow().inner.clone();
@@ -286,7 +288,7 @@ impl PyImage {
 
     // TODO(pillow-rs#3ptb): verify FillBand outputs, validation order, retained
     // lanes, overlong buffers, and route receipts across declared modes.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn fillband(&mut self, band: i32, color: i32, py: Python<'_>) -> PyResult<()> {
         let route = route_from_context(None, py);
         let inner = self.inner.clone();

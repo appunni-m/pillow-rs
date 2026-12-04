@@ -1,4 +1,5 @@
-//! Support contract and Default strategy for callback-visible ImagingCore setmode.
+//! Support contract and Default strategy for Rust's ImagingCore SetMode extension.
+// NO_PILLOW_SUPPORT: Pillow 13.0 no longer exposes ImagingCore.setmode.
 
 use crate::compute::ExecutionContext;
 use crate::compute::registry::support::{
@@ -16,7 +17,7 @@ const RGB_FAMILY_INPUTS: &[InputContract] = &[InputContract::CallerValidatedSetM
     targets: &[Mode::ImageRgb8, Mode::ImageRgba8, Mode::ImageRgbx8],
 }];
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn classify_mode(mode: Mode) -> ModeSupport {
     let inputs = match mode {
         Mode::One | Mode::ImageLuma8 => ONE_L_INPUTS,
@@ -42,31 +43,20 @@ fn classify_mode(mode: Mode) -> ModeSupport {
         | Mode::ImageRgb32F
         | Mode::ImageRgba32F => IDENTITY_INPUTS,
     };
-    if mode.is_pillow_mode() {
-        ModeSupport::cpu(
-            OperationId::ImagingCoreSetMode,
-            mode,
-            OutputModeRule::ByTargetMode,
-            inputs,
-            &[],
-        )
-    } else {
-        // NO_PILLOW_SUPPORT: internal storage identities can only retain themselves.
-        ModeSupport::cpu_core_only(
-            OperationId::ImagingCoreSetMode,
-            mode,
-            OutputModeRule::ByTargetMode,
-            inputs,
-            &[],
-            "internal raster identities have no Pillow ImagingCore setmode route",
-        )
-    }
+    ModeSupport::cpu_core_only(
+        OperationId::ImagingCoreSetMode,
+        mode,
+        OutputModeRule::ByTargetMode,
+        inputs,
+        &[],
+        "Pillow 13.0 does not expose ImagingCore.setmode",
+    )
 }
 
 pub(crate) static IMAGING_CORE_SET_MODE_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::ImagingCoreSetMode, &[], classify_mode);
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn select(
     mode: Mode,
     target: Mode,
@@ -77,7 +67,7 @@ pub(crate) fn select(
     support.select_serial(context)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &mut DynamicImage,
     target: Mode,

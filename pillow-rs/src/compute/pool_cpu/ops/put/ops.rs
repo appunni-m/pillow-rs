@@ -449,7 +449,7 @@ const PUT_BAND_MULTI_INPUTS: &[InputContract] = &[
     InputContract::CallerValidatedSameSizeByteSingleBandImage,
 ];
 const FILL_BAND_INPUTS: &[InputContract] = &[InputContract::CallerValidatedBandIndex];
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn classify_put_band_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One
@@ -486,7 +486,7 @@ fn classify_put_band_mode(mode: Mode) -> ModeSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn classify_fill_band_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One
@@ -527,7 +527,7 @@ pub(crate) static PUT_BAND_SUPPORT: OperationSupport =
 pub(crate) static FILL_BAND_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::FillBand, &[], classify_fill_band_mode);
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn select_put_band(
     mode: Mode,
     context: &ExecutionContext,
@@ -535,7 +535,7 @@ pub(crate) fn select_put_band(
     PUT_BAND_SUPPORT.for_mode(mode).select_serial(context)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn select_fill_band(
     mode: Mode,
     context: &ExecutionContext,
@@ -543,7 +543,7 @@ pub(crate) fn select_fill_band(
     FILL_BAND_SUPPORT.for_mode(mode).select_serial(context)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute_put_band(
     destination: &mut DynamicImage,
     source: &DynamicImage,
@@ -554,7 +554,7 @@ pub(crate) fn execute_put_band(
     super::helpers::imaging_core_band::put_band(destination, source, band)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute_fill_band(
     image: &mut DynamicImage,
     band: usize,
@@ -565,7 +565,7 @@ pub(crate) fn execute_fill_band(
     super::helpers::imaging_core_band::fill_band(image, band, value)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn validate_band_selection(
     selection: StrategySelection,
     operation: OperationId,
@@ -582,7 +582,7 @@ fn validate_band_selection(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn select_put_pixel_value_at(
     mode: Mode,
     context: &ExecutionContext,
