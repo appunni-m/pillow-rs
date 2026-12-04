@@ -25,7 +25,7 @@ pub(crate) fn execute_get_data(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn get_data_view(
     image: &GrayImage,
     selection: StrategySelection,
@@ -33,7 +33,7 @@ pub(crate) fn get_data_view(
     let request = GetDataRequest::Full;
     let architecture = helpers::selected_architecture(selection, Mode::One, &request)?;
     match architecture {
-        Architecture::Default => Ok(get_data_impl::get_data_view(image)),
+        Architecture::Default => get_data_impl::get_data_view(image),
         architecture => Err(helpers::missing_architecture(Mode::One, architecture)),
     }
 }

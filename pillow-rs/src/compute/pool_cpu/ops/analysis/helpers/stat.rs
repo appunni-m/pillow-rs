@@ -43,12 +43,7 @@ fn scalar_native_samples(image: &RgbaImage, is_f: bool) -> Result<Vec<f64>, PilE
     } else {
         crate::raster::Mode::ImageI32
     };
-    let logical_bytes = super::scalar_storage::logical_scalar_bytes(
-        image.as_raw(),
-        image.width(),
-        image.height(),
-        mode,
-    )?;
+    let logical_bytes = super::logical_storage::logical_byte_storage(image, mode)?;
     scalar_materialized(logical_bytes, is_f)
 }
 

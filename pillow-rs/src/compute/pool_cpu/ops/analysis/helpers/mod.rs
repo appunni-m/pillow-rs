@@ -18,7 +18,7 @@ pub(crate) mod pixel_access;
 pub(crate) mod projection;
 pub(crate) mod projection_support;
 pub(crate) mod projection_vector;
-pub(crate) mod scalar_storage;
+pub(crate) mod logical_storage;
 pub(crate) mod split_support;
 pub(crate) mod stat;
 pub(crate) mod stat_execution;

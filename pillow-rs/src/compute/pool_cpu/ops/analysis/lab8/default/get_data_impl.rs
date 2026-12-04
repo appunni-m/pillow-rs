@@ -1,11 +1,12 @@
 use crate::compute::pool_cpu::ops::analysis::helpers::get_data as helpers;
+use crate::compute::pool_cpu::ops::analysis::helpers::logical_storage;
 use crate::error::PilError;
-use crate::raster::RgbImage;
+use crate::raster::{Mode, RgbImage};
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-/// Converts full LAB carrier storage into Pillow's unsigned mode bytes.
+/// Converts logical LAB carrier pixels into Pillow's unsigned mode bytes.
 pub(crate) fn get_data(image: &RgbImage) -> Result<Vec<u8>, PilError> {
-    let mut output = image.as_raw().clone();
+    let mut output = logical_storage::copy_logical_byte_storage(image, Mode::ImageLab8)?;
     for pixel in output.chunks_exact_mut(3) {
         pixel[1] = pixel[1].wrapping_add(128);
         pixel[2] = pixel[2].wrapping_add(128);

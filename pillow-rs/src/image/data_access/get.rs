@@ -266,6 +266,8 @@ impl Image {
             Image::Paletted(data) => {
                 crate::compute::pool_cpu::ops::analysis::ops::get_data_palette_indices_view(
                     data.indices.as_bytes(),
+                    data.indices.width(),
+                    data.indices.height(),
                     selection,
                 )?
             }
@@ -526,6 +528,8 @@ impl Image {
             if let Image::Paletted(data) = self {
                 return crate::compute::pool_cpu::ops::analysis::ops::get_data_palette_indices_band_into(
                     data.indices.as_bytes(),
+                    data.indices.width(),
+                    data.indices.height(),
                     band,
                     selection,
                     output,

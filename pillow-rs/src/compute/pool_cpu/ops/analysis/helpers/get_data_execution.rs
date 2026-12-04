@@ -187,10 +187,8 @@ fn execute_get_data_request(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Run the full-buffer strategy selected for a mode-bearing raster.
-// TODO(pillow-rs#3ptb): audit raw full GetData results for suffix bytes on
-// non-I/F carriers.
 pub(crate) fn get_data(
     image: &DynamicImage,
     selection: StrategySelection,
@@ -255,16 +253,20 @@ fn get_data_band_into_request(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Preserve the owned palette-index view while using the Palette8 strategy.
 pub(crate) fn get_data_palette_indices_band_into(
     indices: &[u8],
+    width: u32,
+    height: u32,
     band: usize,
     selection: StrategySelection,
     output: &mut [u8],
 ) -> Result<(), PilError> {
     validate_get_data_selection(selection, Mode::ImagePalette8, OperationId::GetDataBandInto)?;
-    super::super::palette8::ops::write_palette_indices_band(indices, selection, band, output)
+    super::super::palette8::ops::write_palette_indices_band(
+        indices, width, height, selection, band, output,
+    )
 }
 
 // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
@@ -348,12 +350,14 @@ pub(crate) fn get_data_band_byte_view(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Borrow an owned palette index plane under the Palette8 GetData strategy.
 pub(crate) fn get_data_palette_indices_view(
     indices: &[u8],
+    width: u32,
+    height: u32,
     selection: StrategySelection,
 ) -> Result<&[u8], PilError> {
     validate_get_data_selection(selection, Mode::ImagePalette8, OperationId::GetData)?;
-    super::super::palette8::ops::palette_indices_view(indices, selection)
+    super::super::palette8::ops::palette_indices_view(indices, width, height, selection)
 }

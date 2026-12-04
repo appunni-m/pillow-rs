@@ -28,7 +28,7 @@ pub(crate) fn execute_get_data(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn get_data_view(
     image: &GrayImage,
     selection: StrategySelection,
@@ -36,7 +36,7 @@ pub(crate) fn get_data_view(
     let request = GetDataRequest::Full;
     let architecture = helpers::selected_architecture(selection, Mode::ImagePalette8, &request)?;
     match architecture {
-        Architecture::Default => Ok(get_data_impl::get_data_view(image)),
+        Architecture::Default => get_data_impl::get_data_view(image),
         architecture => Err(helpers::missing_architecture(
             Mode::ImagePalette8,
             architecture,
@@ -44,9 +44,11 @@ pub(crate) fn get_data_view(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn write_palette_indices_band(
     indices: &[u8],
+    width: u32,
+    height: u32,
     selection: StrategySelection,
     band: usize,
     output: &mut [u8],
@@ -57,7 +59,9 @@ pub(crate) fn write_palette_indices_band(
         OperationId::GetDataBandInto,
     )?;
     match architecture {
-        Architecture::Default => get_data_impl::write_palette_indices_band(indices, band, output),
+        Architecture::Default => get_data_impl::write_palette_indices_band(
+            indices, width, height, band, output,
+        ),
         architecture => Err(helpers::missing_architecture(
             Mode::ImagePalette8,
             architecture,
@@ -65,9 +69,11 @@ pub(crate) fn write_palette_indices_band(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn palette_indices_view<'a>(
     indices: &'a [u8],
+    width: u32,
+    height: u32,
     selection: StrategySelection,
 ) -> Result<&'a [u8], PilError> {
     let architecture = helpers::selected_operation_architecture(
@@ -76,7 +82,7 @@ pub(crate) fn palette_indices_view<'a>(
         OperationId::GetData,
     )?;
     match architecture {
-        Architecture::Default => Ok(get_data_impl::palette_indices_view(indices)),
+        Architecture::Default => get_data_impl::palette_indices_view(indices, width, height),
         architecture => Err(helpers::missing_architecture(
             Mode::ImagePalette8,
             architecture,

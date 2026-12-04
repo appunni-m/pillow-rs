@@ -1,10 +1,11 @@
 use crate::compute::pool_cpu::ops::analysis::helpers::get_data as helpers;
+use crate::compute::pool_cpu::ops::analysis::helpers::logical_storage;
 use crate::error::PilError;
-use crate::raster::RgbImage;
+use crate::raster::{Mode, RgbImage};
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn get_data(image: &RgbImage) -> Result<Vec<u8>, PilError> {
-    Ok(image.as_raw().clone())
+    logical_storage::copy_logical_byte_storage(image, Mode::ImageRgb8)
 }
 
 // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending

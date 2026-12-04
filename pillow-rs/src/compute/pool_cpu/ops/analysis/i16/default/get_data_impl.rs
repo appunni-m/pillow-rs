@@ -1,5 +1,6 @@
 use crate::compute::pool_cpu::ops::analysis::helpers::get_data as helpers;
 use crate::compute::pool_cpu::ops::analysis::helpers::get_data::Luma16Image;
+use crate::compute::pool_cpu::ops::analysis::helpers::logical_storage;
 use crate::error::PilError;
 use crate::raster::Mode;
 
@@ -31,7 +32,11 @@ pub(crate) fn write_band(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn integer_samples(image: &Luma16Image) -> Result<Vec<i32>, PilError> {
-    Ok(image.as_raw().iter().copied().map(i32::from).collect())
+    Ok(logical_storage::logical_samples(image, Mode::ImageI16)?
+        .iter()
+        .copied()
+        .map(i32::from)
+        .collect())
 }
