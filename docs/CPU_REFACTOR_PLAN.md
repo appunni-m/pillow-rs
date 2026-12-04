@@ -311,7 +311,11 @@ a TypeError. Stored PixelAccess read and delete run coordinate callbacks
 before borrowing the current image. Pillow's view retains the core captured
 when PixelAccess was created. Thumbnail now detaches its replacement handle so
 existing PixelAccess objects retain their pre-thumbnail core. PutAlpha mode
-promotion and frame seeking still need the same identity review. Freeze callback
+promotion still updates the existing Rust handle and needs the same identity
+review. Instance `frombytes` replaces the wrapper handle even though Pillow's
+decoder writes into its existing core, so retained views also need coverage
+there. Rust seeking currently rejects non-current frames without replacing
+image state; revisit this when multi-frame decoding is added. Freeze callback
 mutation, output, fault order, architecture receipts, and deterministic
 out-of-range float cases in parity.
 Focused CPU/Default parity against Pillow 13.0.0 passed 23/23 representative
@@ -11786,8 +11790,18 @@ no build, formatting, checkstyle, lint, test, parity, benchmark, or coverage ran
 retains that ImagingCore reference. `Image.thumbnail()` replaces `self.im` with
 the resized core. The Python wrapper now applies thumbnail to a cloned Rust
 handle and installs that handle after the resize path, so previously returned
-PixelAccess views keep the original core. Public PutAlpha promotion and frame
-seeking can also replace core state and remain in the identity audit. Source:
-[Pillow 13.0 `Image.load` and `Image.thumbnail`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L896-L926),
+PixelAccess views keep the original core. PutAlpha's Python binding currently
+updates the same PyImage handle, while Pillow assigns a converted ImagingCore
+for modes outside `RGB`, `RGBX`, `LA`, `PA`, and `RGBA`; that replacement path
+remains open. Instance `Image.frombytes()` decodes into Pillow's existing
+ImagingCore, while the Rust facade currently assigns a newly constructed
+PyImage; retained-view behavior remains open there too.
+Rust seeking accepts only the active frame and does not currently replace the
+core. Revisit it with multi-frame decoding. Source:
+[Pillow 13.0 `Image.load`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L896-L926),
+[`Image.thumbnail`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L2669-L2674),
+[`Image.putalpha`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L1892-L1906),
+[`Image.frombytes`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L861-L894),
 [`_imaging.c` PixelAccess retention and reads](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/_imaging.c#L3821-L3864).
-No checks or tests ran.
+Rust [`Image::seek`](../pillow-rs/src/image/construction.rs#L136) accepts only the
+active frame. No checks or tests ran.
