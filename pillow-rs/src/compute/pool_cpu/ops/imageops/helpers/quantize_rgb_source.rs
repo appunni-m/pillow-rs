@@ -10,32 +10,33 @@ use crate::compute::registry::support::PaletteInput;
 use crate::error::PilError;
 use crate::raster::color::FromPrimitive;
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Projects one mode-native sample into an 8-bit palette component.
 pub(crate) trait QuantizeSampleToU8: Copy {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     /// Projects one native sample into the byte palette's component range.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     fn to_palette_u8(self) -> u8;
 }
 
 impl QuantizeSampleToU8 for u8 {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     fn to_palette_u8(self) -> u8 {
         self
     }
 }
 
 impl QuantizeSampleToU8 for u16 {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     fn to_palette_u8(self) -> u8 {
         u8::from_primitive(self)
     }
 }
 
 impl QuantizeSampleToU8 for f32 {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     fn to_palette_u8(self) -> u8 {
         u8::from_primitive(self)
     }
@@ -53,14 +54,14 @@ struct LogicalRgbSamples<'a, S: ?Sized> {
 }
 
 impl<S: RgbPixelSource + ?Sized> RgbPixelSource for LogicalRgbSamples<'_, S> {
-    #[inline(always)]
     // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.pixel_count
     }
 
-    #[inline(always)]
     // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    #[inline(always)]
     fn rgb_at(&self, index: usize) -> [u8; 3] {
         self.source.rgb_at(index)
     }
@@ -73,21 +74,21 @@ struct LogicalRgbaSamples<'a, S: ?Sized> {
 }
 
 impl<S: RgbaPixelSource + ?Sized> RgbaPixelSource for LogicalRgbaSamples<'_, S> {
-    #[inline(always)]
     // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.pixel_count
     }
 
-    #[inline(always)]
     // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    #[inline(always)]
     fn rgba_at(&self, index: usize) -> [u8; 4] {
         self.source.rgba_at(index)
     }
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Runs the exact RGB quantizer over a native interleaved mode buffer.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 pub(crate) fn execute_interleaved<T, const CHANNELS: usize>(
     samples: &[T],
     width: u32,
@@ -103,8 +104,8 @@ where
     execute(&source, width, height, colors, kmeans, method)
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Maps native RGB lanes from an interleaved mode carrier to a fixed palette.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 pub(crate) fn execute_interleaved_with_palette<T, const CHANNELS: usize>(
     samples: &[T],
     width: u32,
@@ -119,8 +120,8 @@ where
     map_native_to_fixed_palette(&source, width, height, palette, dither)
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Runs quantization over I;16 samples using its clipped byte projection.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 pub(crate) fn execute_clipped_luma16(
     samples: &[u16],
     width: u32,
@@ -133,8 +134,8 @@ pub(crate) fn execute_clipped_luma16(
     execute(&source, width, height, colors, kmeans, method)
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Quantizes native I-mode scalars using a clamped byte-grayscale projection.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 pub(crate) fn execute_i32_scalar(
     samples: &[u8],
     width: u32,
@@ -153,8 +154,8 @@ pub(crate) fn execute_i32_scalar(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Quantizes native F-mode scalars using the raster float-to-byte projection.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 pub(crate) fn execute_f32_scalar(
     samples: &[u8],
     width: u32,
@@ -173,8 +174,8 @@ pub(crate) fn execute_f32_scalar(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Quantizes two- or four-channel native samples into an alpha palette.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 pub(crate) fn execute_rgba_interleaved<T, const CHANNELS: usize>(
     samples: &[T],
     width: u32,
@@ -188,8 +189,8 @@ where
     execute_rgba_source(&source, width, height, colors)
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Quantizes native premultiplied luma-alpha samples without a staging raster.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 pub(crate) fn execute_premultiplied_luma_alpha(
     samples: &[u8],
     width: u32,
@@ -200,8 +201,8 @@ pub(crate) fn execute_premultiplied_luma_alpha(
     execute_rgba_source(&source, width, height, colors)
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Quantizes native RGBa samples after per-pixel unpremultiplication.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 pub(crate) fn execute_premultiplied_rgba(
     samples: &[u8],
     width: u32,
@@ -212,8 +213,8 @@ pub(crate) fn execute_premultiplied_rgba(
     execute_rgba_source(&source, width, height, colors)
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Quantizes PA indices with attached palette colors and per-pixel alpha.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_alpha(
     samples: &[u8],
     palette: PaletteInput<'_>,
@@ -226,6 +227,7 @@ pub(crate) fn execute_palette_alpha(
 }
 
 impl<'a, T, const CHANNELS: usize> InterleavedRgbSamples<'a, T, CHANNELS> {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     /// Creates a statically shaped view over a native image buffer.
     pub(crate) const fn new(samples: &'a [T]) -> Self {
         Self { samples }
@@ -235,13 +237,14 @@ impl<'a, T, const CHANNELS: usize> InterleavedRgbSamples<'a, T, CHANNELS> {
 impl<T: QuantizeSampleToU8, const CHANNELS: usize> RgbPixelSource
     for InterleavedRgbSamples<'_, T, CHANNELS>
 {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.samples.len() / CHANNELS
     }
 
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     fn rgb_at(&self, index: usize) -> [u8; 3] {
         let offset = index * CHANNELS;
         let first = self.samples[offset].to_palette_u8();
@@ -262,6 +265,7 @@ struct InterleavedRgbaSamples<'a, T, const CHANNELS: usize> {
 }
 
 impl<'a, T, const CHANNELS: usize> InterleavedRgbaSamples<'a, T, CHANNELS> {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     const fn new(samples: &'a [T]) -> Self {
         Self { samples }
     }
@@ -270,13 +274,14 @@ impl<'a, T, const CHANNELS: usize> InterleavedRgbaSamples<'a, T, CHANNELS> {
 impl<T: QuantizeSampleToU8, const CHANNELS: usize> RgbaPixelSource
     for InterleavedRgbaSamples<'_, T, CHANNELS>
 {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.samples.len() / CHANNELS
     }
 
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     fn rgba_at(&self, index: usize) -> [u8; 4] {
         let offset = index * CHANNELS;
         let first = self.samples[offset].to_palette_u8();
@@ -301,13 +306,14 @@ impl<T: QuantizeSampleToU8, const CHANNELS: usize> RgbaPixelSource
 struct PremultipliedLumaAlphaSamples<'a>(&'a [u8]);
 
 impl RgbaPixelSource for PremultipliedLumaAlphaSamples<'_> {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.0.len() / 2
     }
 
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     fn rgba_at(&self, index: usize) -> [u8; 4] {
         let offset = index * 2;
         let alpha = self.0[offset + 1];
@@ -322,13 +328,14 @@ impl RgbaPixelSource for PremultipliedLumaAlphaSamples<'_> {
 struct PremultipliedRgbaSamples<'a>(&'a [u8]);
 
 impl RgbaPixelSource for PremultipliedRgbaSamples<'_> {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.0.len() / 4
     }
 
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     fn rgba_at(&self, index: usize) -> [u8; 4] {
         let offset = index * 4;
         let alpha = self.0[offset + 3];
@@ -350,6 +357,7 @@ struct PaletteAlphaSamples<'a> {
 }
 
 impl<'a> PaletteAlphaSamples<'a> {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn new(samples: &'a [u8], palette: PaletteInput<'a>) -> Self {
         let mut colors = [[0_u8; 3]; 256];
         let rgb = palette.rgb.unwrap_or_default();
@@ -370,13 +378,14 @@ impl<'a> PaletteAlphaSamples<'a> {
 }
 
 impl RgbaPixelSource for PaletteAlphaSamples<'_> {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.samples.len() / 2
     }
 
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     fn rgba_at(&self, index: usize) -> [u8; 4] {
         let offset = index * 2;
         let palette_index = usize::from(self.samples[offset]);
@@ -415,10 +424,12 @@ fn execute_rgba_source<S: RgbaPixelSource + ?Sized>(
     Ok((indices, palette, Some(alpha)))
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Reads Pillow I;16 samples with its byte-clipping conversion semantics.
 struct ClippedLuma16Samples<'a>(&'a [u16]);
 
 impl<'a> ClippedLuma16Samples<'a> {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     /// Creates a view that clips native I;16 values to the byte range.
     pub(crate) const fn new(samples: &'a [u16]) -> Self {
         Self(samples)
@@ -426,13 +437,14 @@ impl<'a> ClippedLuma16Samples<'a> {
 }
 
 impl RgbPixelSource for ClippedLuma16Samples<'_> {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.0.len()
     }
 
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     fn rgb_at(&self, index: usize) -> [u8; 3] {
         let sample = self.0[index].min(u16::from(u8::MAX)) as u8;
         [sample, sample, sample]
@@ -442,13 +454,14 @@ impl RgbPixelSource for ClippedLuma16Samples<'_> {
 struct I32ScalarSamples<'a>(&'a [u8]);
 
 impl RgbPixelSource for I32ScalarSamples<'_> {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.0.len() / 4
     }
 
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     fn rgb_at(&self, index: usize) -> [u8; 3] {
         let offset = index * 4;
         let value = i32::from_le_bytes([
@@ -465,13 +478,14 @@ impl RgbPixelSource for I32ScalarSamples<'_> {
 struct F32ScalarSamples<'a>(&'a [u8]);
 
 impl RgbPixelSource for F32ScalarSamples<'_> {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.0.len() / 4
     }
 
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     fn rgb_at(&self, index: usize) -> [u8; 3] {
         let offset = index * 4;
         let value = f32::from_le_bytes([
@@ -485,8 +499,8 @@ impl RgbPixelSource for F32ScalarSamples<'_> {
     }
 }
 
-/// Runs the shared RGB algorithms over one mode's operation-defined samples.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+/// Runs the shared RGB algorithms over one mode's operation-defined samples.
 pub(crate) fn execute<S>(
     source: &S,
     width: u32,
@@ -538,7 +552,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn refine_median_cut_kmeans<S>(
     source: &S,
     indices: Vec<u8>,
@@ -556,6 +570,7 @@ where
     indices.into_iter().map(|index| index as u8).collect()
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn flatten_rgb_palette(palette: &[[u8; 3]]) -> Vec<u8> {
     palette
         .iter()
@@ -563,6 +578,7 @@ fn flatten_rgb_palette(palette: &[[u8; 3]]) -> Vec<u8> {
         .collect()
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn rgba_palette_rgb(palette: &[u8]) -> Vec<u8> {
     palette
         .chunks_exact(4)

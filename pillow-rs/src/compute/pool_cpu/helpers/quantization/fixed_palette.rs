@@ -5,6 +5,7 @@ use crate::error::PilError;
 
 use super::RgbPixelSource;
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Return the first palette entry with the smallest squared RGB distance.
 ///
 /// Keeping the scan order for ties matches Pillow's palette-index preference
@@ -25,6 +26,7 @@ fn nearest_palette_index(pixel: [u8; 3], palette: &[[u8; 3]]) -> u8 {
     u8::try_from(best_index).unwrap_or(0)
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Map source RGB samples to a fixed palette with Pillow's error diffusion.
 pub(crate) fn map_pixels_to_fixed_palette(
     pixels: &[u8],
@@ -36,8 +38,8 @@ pub(crate) fn map_pixels_to_fixed_palette(
     map_native_to_fixed_palette(pixels, width, height, palette, dither)
 }
 
-/// Maps native L samples to an RGB palette without constructing an RGB raster.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+/// Maps native L samples to an RGB palette without constructing an RGB raster.
 pub(crate) fn map_luma_to_fixed_palette(
     pixels: &[u8],
     width: u32,
@@ -54,10 +56,10 @@ pub(crate) fn map_luma_to_fixed_palette(
     map_native_to_fixed_palette(&LumaSamples(pixels), width, height, palette, dither)
 }
 
-/// Maps any statically dispatched native RGB sample source to a fixed palette.
 // TODO(pillow-rs#3ptb): freeze overlong direct Rust supplied-palette carriers
 // with dithering both enabled and disabled as target-only outputs.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+/// Maps any statically dispatched native RGB sample source to a fixed palette.
 pub(crate) fn map_native_to_fixed_palette<S>(
     pixels: &S,
     width: u32,
@@ -136,11 +138,13 @@ where
 struct LumaSamples<'a>(&'a [u8]);
 
 impl RgbPixelSource for LumaSamples<'_> {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.0.len()
     }
 
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[inline(always)]
     fn rgb_at(&self, index: usize) -> [u8; 3] {
         let sample = self.0[index];
@@ -148,6 +152,7 @@ impl RgbPixelSource for LumaSamples<'_> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 #[inline(always)]
 fn clip_palette_component(value: i32) -> u8 {
     value.clamp(0, 255) as u8

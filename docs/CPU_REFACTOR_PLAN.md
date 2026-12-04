@@ -709,12 +709,21 @@ guards, exact-L support declaration, injected-context selection checks, and
 matching execution arms; shared `wide` code is not evidence of a particular
 emitted ISA sequence. The remaining cross-family source sweep and compiler-
 backed reachability audit are still open.
-Quantize's 25-mode declaration, exact `DynamicImage` owner mapping, Default
-selection, native sample readers, and P output construction are source-checked.
-The direct Rust `Image::quantize` convenience route now forwards supplied
-palette and dither inputs to the existing palette mapper and validates source
-modes through the shared Quantize declaration. Its target-only expected-output,
-fault-order, and receipt contract remains a TODO.
+Quantize's caller-to-kernel source pass now traces both the Pillow Python
+binding and direct Rust `Image::quantize` entry through the shared parameter
+contract, all 25 exact `Mode` identities, concrete `DynamicImage` owners,
+Default selection, native sample readers, and P output construction. L, P,
+RGB, and RGBA are the four Pillow-defined mode routes; the remaining 21 exact
+identities declare native CoreOnly strategies. All owners declare Default only.
+The injected context still selects or records a missing-specialization or
+unavailable-hardware fallback, and `PreparedQuantize` checks its mode, source
+strategy, and selection before execution. RGB/RGBA sample views, scalar and
+interleaved readers, the alpha-aware path, raw RGB/RGBA entrypoints, and
+supplied-palette mapping all bound their work to the logical image extent
+without staging or converting the raster. The remaining Quantize TODOs are
+target-only expected outputs for overlong Rust carriers, supplied-palette and
+dither fault ordering, mode/architecture receipts, and latency; no new test or
+parity command ran for this source pass.
 The cross-family sweep found one unguarded shared Paste NEON module containing
 AArch64 intrinsics; its module declaration now uses the same `aarch64` plus
 `neon` gate as its only callers. Filter I32's AVX/FMA instruction route now

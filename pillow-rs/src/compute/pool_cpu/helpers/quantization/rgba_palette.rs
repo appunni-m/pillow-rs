@@ -5,10 +5,10 @@ use super::octree::{quantize_octree_rgba, quantize_octree_rgba_source};
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 
-/// Applies the RGBA FASTOCTREE policy and separates Pillow's palette channels.
 // TODO(pillow-rs#3ptb): freeze overlong direct Rust RGBA carrier outputs as
 // target-only cases, including the palette and alpha planes.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+/// Applies the RGBA FASTOCTREE policy and separates Pillow's palette channels.
 pub(crate) fn quantize_rgba_samples(
     samples: &[u8],
     width: u32,
@@ -25,6 +25,7 @@ pub(crate) fn quantize_rgba_samples(
     Ok(split_rgba_palette(indices, palette))
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Applies FASTOCTREE to a mode-defined RGBA source without an RGBA image.
 pub(crate) fn quantize_rgba_source<S>(
     source: &S,
@@ -39,6 +40,7 @@ where
     Ok(split_rgba_palette(indices, palette))
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn split_rgba_palette(indices: Vec<u8>, palette: Vec<u8>) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     (
         indices,

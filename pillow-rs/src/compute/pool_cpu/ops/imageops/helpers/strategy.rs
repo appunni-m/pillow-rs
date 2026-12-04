@@ -18,7 +18,7 @@ pub(crate) const fn crop_border_serial_support(
     ModeSupport::serial(OperationId::CropBorder, mode, inputs)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn selected_quantize_architecture(
     selection: &StrategySelection,
     mode: Mode,
@@ -46,7 +46,7 @@ macro_rules! declare_quantize_native_mode {
             method: u32,
             selection: &$crate::compute::registry::support::StrategySelection,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             let architecture = super::super::helpers::strategy::selected_quantize_architecture(
                 selection,
                 $crate::raster::Mode::$mode,
@@ -77,7 +77,7 @@ macro_rules! declare_quantize_native_default {
             kmeans: u32,
             method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_interleaved::<
                 $component,
                 $channels,
@@ -93,7 +93,7 @@ macro_rules! declare_quantize_native_default {
             _kmeans: u32,
             _method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_rgba_interleaved::<
                 $component,
                 $channels,
@@ -109,7 +109,7 @@ macro_rules! declare_quantize_native_default {
             _kmeans: u32,
             _method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_premultiplied_luma_alpha(
                 samples, width, height, colors,
             )
@@ -124,7 +124,7 @@ macro_rules! declare_quantize_native_default {
             _kmeans: u32,
             _method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_premultiplied_rgba(
                 samples, width, height, colors,
             )
@@ -138,7 +138,7 @@ macro_rules! declare_quantize_native_default {
             height: u32,
             colors: usize,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_palette_alpha(
                 samples, palette, width, height, colors,
             )
@@ -153,7 +153,7 @@ macro_rules! declare_quantize_native_default {
             kmeans: u32,
             method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_clipped_luma16(
                 samples, width, height, colors, kmeans, method,
             )
@@ -168,7 +168,7 @@ macro_rules! declare_quantize_native_default {
             kmeans: u32,
             method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_i32_scalar(
                 samples, width, height, colors, kmeans, method,
             )
@@ -183,7 +183,7 @@ macro_rules! declare_quantize_native_default {
             kmeans: u32,
             method: u32,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             $crate::compute::pool_cpu::ops::imageops::helpers::quantize_rgb_source::execute_f32_scalar(
                 samples, width, height, colors, kmeans, method,
             )

@@ -632,7 +632,7 @@ impl PyImage {
         result.map_err(map_error)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[pyo3(signature = (colors=None, method=None, kmeans=None, dither=None, palette=None, visible_mode=None, execution_context=None))]
     fn quantize(
         slf: Py<Self>,

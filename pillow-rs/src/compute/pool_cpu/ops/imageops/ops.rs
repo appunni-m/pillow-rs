@@ -243,8 +243,8 @@ pub(super) struct QuantizeModeStrategy {
     pub(super) default_method: u32,
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Binds each exact mode's support declaration to its concrete source strategy.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(super) fn quantize_mode_strategy(mode: Mode) -> QuantizeModeStrategy {
     let (source, scope, default_method) = match mode {
         Mode::ImageLuma8 => (QuantizeSource::Luma, QuantizeSupportScope::Pillow, 0),
@@ -303,7 +303,7 @@ pub(super) fn quantize_mode_strategy(mode: Mode) -> QuantizeModeStrategy {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn classify_quantize_mode(mode: Mode) -> ModeSupport {
     quantize_mode_strategy(mode).support
 }

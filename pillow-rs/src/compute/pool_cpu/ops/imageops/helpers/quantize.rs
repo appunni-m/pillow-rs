@@ -18,14 +18,14 @@ use crate::raster::{DynamicImage, Mode};
 use super::super as imageops;
 use super::super::ops::{QUANTIZE_INPUT, QUANTIZE_SUPPORT, QuantizeSource, quantize_mode_strategy};
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Returns the mode strategy's default quantization method.
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
 pub(crate) fn default_method(mode: Mode) -> u32 {
     quantize_mode_strategy(mode).default_method
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Preserves the pre-materialization RGBA method rejection through its declaration.
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
 pub(crate) fn validate_pillow_rgba_method(mode: Mode, method: u32) -> Result<(), PilError> {
     let crate::compute::registry::support::InputContract::QuantizeParameters {
         allowed_methods,
@@ -41,8 +41,8 @@ pub(crate) fn validate_pillow_rgba_method(mode: Mode, method: u32) -> Result<(),
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pass@migration-parity-52143c418a264d9a92d1cb92f3583735; benchmark=pending
 /// Validates the source modes accepted by supplied-palette quantization.
-// VERIFY: source=reviewed@2026-12-03; parity=pass@migration-parity-52143c418a264d9a92d1cb92f3583735; benchmark=pending
 pub(crate) fn validate_palette_source_mode(mode: Mode) -> Result<(), PilError> {
     let crate::compute::registry::support::InputContract::QuantizeParameters {
         palette_sources,
@@ -58,8 +58,8 @@ pub(crate) fn validate_palette_source_mode(mode: Mode) -> Result<(), PilError> {
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Preserves the pre-materialization negative k-means rejection through its declaration.
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
 pub(crate) fn validate_kmeans_count(iterations: i64) -> Result<(), PilError> {
     let crate::compute::registry::support::InputContract::QuantizeParameters {
         kmeans_nonnegative,
@@ -88,13 +88,14 @@ pub(crate) struct PreparedQuantize<'image, 'palette> {
 }
 
 impl PreparedQuantize<'_, '_> {
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     /// Returns the selected exact-mode Default strategy and fallback details.
     pub(crate) const fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     /// Executes the selected source-mode route and constructs the P result.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<Image, PilError> {
         self.validate_selection()?;
         let (width, height) = (self.image.width(), self.image.height());
@@ -126,7 +127,7 @@ impl PreparedQuantize<'_, '_> {
         build_paletted_image(width, height, quantized)
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn validate_selection(&self) -> Result<(), PilError> {
         if self.image.mode() != self.mode {
             return Err(PilError::InternalError(
@@ -151,8 +152,8 @@ impl PreparedQuantize<'_, '_> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Selects the exact mode's serial implementation before running the algorithm.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 pub(crate) fn prepare<'image, 'palette>(
     image: &'image DynamicImage,
     palette: PaletteInput<'palette>,
@@ -186,8 +187,8 @@ pub(crate) fn prepare<'image, 'palette>(
     })
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pass@migration-parity-52143c418a264d9a92d1cb92f3583735; benchmark=pending
 /// Maps a wrapper-admitted source carrier through supplied or mode-default P metadata.
-// VERIFY: source=reviewed@2026-12-03; parity=pass@migration-parity-52143c418a264d9a92d1cb92f3583735; benchmark=pending
 pub(crate) fn execute_with_palette(
     image: &DynamicImage,
     palette_image: Option<&Image>,
@@ -291,8 +292,8 @@ pub(crate) fn execute_with_palette(
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pass@migration-parity-8c3385ccbd7043bcbc13eebfa0daf52f; benchmark=pending
 /// Borrows or builds Pillow's default palette bytes from the source mode.
-// VERIFY: source=reviewed@2026-11-24; parity=pass@migration-parity-8c3385ccbd7043bcbc13eebfa0daf52f; benchmark=pending
 fn default_palette_rgb(source_mode: Mode) -> Result<Cow<'static, [u8]>, PilError> {
     match quantize_mode_strategy(source_mode).source {
         QuantizeSource::Luma => Ok(Cow::Owned(
@@ -310,7 +311,7 @@ fn default_palette_rgb(source_mode: Mode) -> Result<Cow<'static, [u8]>, PilError
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pass@quantize-supplied-palette-20261112-cpu-default; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pass@quantize-supplied-palette-20261112-cpu-default; benchmark=pending
 fn select_quantize_request(
     image: &DynamicImage,
     source_palette: PaletteKnowledge,
@@ -353,7 +354,7 @@ struct QuantizedColors {
     alpha: Option<Vec<u8>>,
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn quantize_by_method(
     image: &DynamicImage,
     palette: PaletteInput<'_>,
@@ -439,8 +440,8 @@ fn quantize_by_method(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Quantizes RGBX without interpreting its padding byte as alpha.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 fn quantize_rgbx_source(
     image: &DynamicImage,
     selection: &StrategySelection,
@@ -471,8 +472,8 @@ fn quantize_rgbx_source(
     })
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Quantizes CoreOnly exact modes through their native mode strategies.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn quantize_native_source(
     image: &DynamicImage,
     palette: PaletteInput<'_>,
@@ -576,8 +577,8 @@ fn quantize_native_source(
     })
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Quantizes Rust-only four-byte modes with the established alpha-aware octree.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 fn quantize_rgb_premultiplied_source(
     image: &DynamicImage,
     selection: &StrategySelection,
@@ -610,7 +611,7 @@ fn quantize_rgb_premultiplied_source(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn build_paletted_image(
     width: u32,
     height: u32,

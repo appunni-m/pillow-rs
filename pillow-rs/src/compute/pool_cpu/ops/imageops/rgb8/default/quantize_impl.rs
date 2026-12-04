@@ -8,8 +8,8 @@ use crate::compute::pool_cpu::helpers::quantization::{
 use crate::error::PilError;
 use crate::raster::RgbImage;
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Quantizes the native RGB buffer without creating an intermediate raster.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &RgbImage,
     width: u32,
@@ -21,10 +21,10 @@ pub(crate) fn execute(
     execute_rgb_samples(image.as_raw(), width, height, colors, kmeans, method)
 }
 
-/// Quantizes RGB samples already produced by the source mode's operation path.
 // TODO(pillow-rs#3ptb): freeze overlong direct Rust RGB carrier outputs across
 // each reducer method as target-only cases.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+/// Quantizes RGB samples already produced by the source mode's operation path.
 pub(crate) fn execute_rgb_samples(
     pixels: &[u8],
     width: u32,
@@ -50,8 +50,8 @@ pub(crate) fn execute_rgb_samples(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Maps native RGB samples to a caller-supplied RGB palette.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 pub(crate) fn execute_with_palette(
     image: &RgbImage,
     palette: &[[u8; 3]],

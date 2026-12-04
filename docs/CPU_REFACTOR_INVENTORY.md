@@ -23055,3 +23055,15 @@ pixel. This avoids processing suffix samples, octree shape errors, and
 out-of-range output writes without copying or converting the image. A target-
 only corpus for overlong carriers across scalar, interleaved, alpha, and
 supplied-palette routes remains pending; no checks or tests ran.
+
+2026-12-04 Quantize caller-to-kernel source audit (`pillow-rs#3ptb`): traced
+Python's typed `Mode` and `ExecutionContext` adaptation, direct Rust validation
+order, all 25 `Mode` to `DynamicImage` owners, operation-level support, Default
+strategy selection/fallback receipts, mode-specific leaf dispatch, sample
+projection, logical-extent guards, and P result construction. The four
+Pillow-defined source modes are L/P/RGB/RGBA; the other 21 declare CoreOnly
+native strategies. Every mode currently declares Default only, so requested
+architectures use the injected Default fallback when available or record
+unavailable hardware as required by the context. Exact pixel/fault outputs,
+overlong carrier expected outputs, architecture receipts, and latency remain
+pending. No tests, checks, or generated data ran for this source audit.
