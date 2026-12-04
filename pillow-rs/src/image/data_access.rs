@@ -18,6 +18,8 @@ pub(crate) enum ScalarImageSamples {
     Float(Vec<f64>),
 }
 
+// TODO(pillow-rs#3ptb): reconcile this exact I/F preflight check with the
+// logical-extent policy used by the direct analysis strategies.
 pub(super) fn validate_scalar_storage(image: &DynamicImage, mode: Mode) -> Result<(), PilError> {
     if !matches!(mode, Mode::ImageI32 | Mode::ImageF32) {
         return Ok(());

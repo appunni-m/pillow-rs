@@ -4,8 +4,10 @@ use crate::error::PilError;
 use crate::raster::Mode;
 
 /// Borrow declared I/F samples, excluding bytes beyond the logical image.
-// TODO(pillow-rs#3ptb): freeze target-only I/F Stat, GetColors, and GetExtrema
-// outputs for overlong backing storage, including empty logical images.
+// TODO(pillow-rs#3ptb): freeze target-only I/F GetData, Stat, GetColors, and
+// GetExtrema outputs for overlong backing storage, including empty extents.
+// TODO(pillow-rs#3ptb): reconcile logical extents with the exact I/F Image
+// preflight check before extending the policy to other operations.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn logical_scalar_bytes(
     samples: &[u8],

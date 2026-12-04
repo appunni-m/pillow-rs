@@ -189,6 +189,8 @@ fn execute_get_data_request(
 
 // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
 /// Run the full-buffer strategy selected for a mode-bearing raster.
+// TODO(pillow-rs#3ptb): audit raw full GetData results for suffix bytes on
+// non-I/F carriers.
 pub(crate) fn get_data(
     image: &DynamicImage,
     selection: StrategySelection,

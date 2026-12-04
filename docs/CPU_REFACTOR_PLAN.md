@@ -11741,11 +11741,14 @@ benchmark, or coverage ran.
 
 2026-12-04 I/F analysis logical-extent correction (`pillow-rs#3ptb`):
 `ImageBuffer::from_raw` permits backing storage longer than its declared
-dimensions. Stat and GetColors now borrow only the logical four-byte I/F
-samples through a shared scalar-storage helper. GetExtrema iterates logical
-pixels directly. This excludes suffix bytes while preserving the existing
-zero-pixel Stat `min/max not given` error path, without conversion or staging
-buffers. Output parity for overlong I/F carriers across Stat, GetColors, and
-GetExtrema, including empty logical images, remains pending as a target-only
-contract; no build, formatting, checkstyle, lint, test, parity, benchmark, or
-coverage ran.
+dimensions. GetData, Stat, and GetColors now borrow only the logical four-byte
+I/F samples through a shared scalar-storage helper. GetExtrema scans the same
+logical extent without an intermediate pixel buffer. This excludes suffix
+bytes while preserving the existing zero-pixel Stat `min/max not given` error
+path, without conversion or staging buffers. Output and fault parity for
+overlong I/F carriers across GetData, Stat, GetColors, and GetExtrema, including
+empty logical images, remains pending as a target-only contract; no build,
+formatting, checkstyle, lint, test, parity, benchmark, or coverage ran.
+The existing Image preflight still requires exact I/F storage and must be
+reconciled with this logical-extent policy; full GetData suffix behavior for
+non-I/F carriers is also a tracked source-review TODO.

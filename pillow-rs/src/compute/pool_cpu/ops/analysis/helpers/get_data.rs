@@ -185,21 +185,3 @@ pub(crate) fn validate_band_output(width: u32, height: u32, output: &[u8]) -> Re
     }
     Ok(())
 }
-
-/// Validate the native four-byte storage used by Pillow's `I` and `F` modes.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
-pub(crate) fn validate_scalar_storage(
-    samples: &[u8],
-    width: u32,
-    height: u32,
-    mode: Mode,
-) -> Result<(), PilError> {
-    let expected = crate::checked_dims::CheckedDims::new(width, height, 4)?.total_bytes();
-    if samples.len() != expected {
-        return Err(PilError::InternalError(format!(
-            "{} image has invalid scalar storage",
-            mode.pillow_name().unwrap_or("unknown")
-        )));
-    }
-    Ok(())
-}
