@@ -769,7 +769,7 @@ impl PyImage {
         Ok(pyimage_from_active_route(rs, py))
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[pyo3(signature = (channel, execution_context=None))]
     fn getchannel(
         slf: Py<Self>,

@@ -43,9 +43,11 @@
 // and f32 samples in their native scalar output modes.
 //!
 //! This internal operation retains its original defensive index behavior.
-//! Image::getchannel validates public selectors, rejects I/F, and preserves
-//! P-mode identity before queuing it; GetChannel declares those wrapper routes
-//! at its operation-level support entry.
+//! The Rust GetChannel route rejects I/F before its own materialization and
+//! numeric range check. Public Python calls `load()` first and resolves string
+//! selectors through `getbands().index()` before the binding enters that route.
+//! The operation-level support entry declares P-mode identity and other
+//! wrapper-owned paths.
 
 use crate::compute::{
     ExecutionContext,
@@ -180,17 +182,17 @@ macro_rules! declare_modes {
         }
 
         impl PreparedExtractBand<'_> {
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$mode(strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self { $(Self::$mode(strategy) => super::$module::ops::execute(strategy),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             pub(crate) fn execute_into(
                 self,
                 output: &mut [u8],
@@ -781,7 +783,7 @@ pub(crate) fn prepare_alpha_data_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_put_alpha_data)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

@@ -1673,7 +1673,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): parity-check materialized output, mode rejection,
     # channel parsing/fault order, and exact-mode strategy receipts.
-    # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     def getchannel(self, channel):
         """Extract a channel, preserving native single-band and scalar modes."""
         # Pillow loads before parsing or resolving the selector.
@@ -1898,7 +1898,7 @@ class Image:
                 self._current_execution_context(),
             )
 
-    # VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     def getdata(self, band=None):
         """Return pixel data through Pillow's ``ImagingCore`` sequence API."""
         # TODO(pillow-rs#3ptb): Run the full CPU architecture receipt matrix

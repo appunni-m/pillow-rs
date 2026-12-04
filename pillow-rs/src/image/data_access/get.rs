@@ -8,7 +8,7 @@ use crate::raster::Mode;
 
 type GetDataExecutionRoute = (Option<Backend>, crate::compute::ExecutionContext);
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn with_getdata_receipt<T>(
     requested_backend: Option<Backend>,
     selection: StrategySelection,
@@ -39,7 +39,7 @@ fn with_getdata_receipt<T>(
 }
 
 impl Image {
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn getdata_band(
         &self,
         image: &DynamicImage,
@@ -120,13 +120,13 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] when materialization fails.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn getdata(&self, band: Option<i32>) -> Result<Vec<u8>, PilError> {
         self.getdata_with_context(band, None)
     }
 
     /// Returns flat pixel bytes using a host-captured CPU architecture route.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getdata_with_context(
         &self,
@@ -137,7 +137,7 @@ impl Image {
     }
 
     /// Returns flat pixel bytes with the backend and architecture captured by a wrapper.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getdata_with_execution_route(
         &self,
@@ -147,7 +147,7 @@ impl Image {
         self.getdata_with_routes(band, execution_route, None)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn getdata_with_routes(
         &self,
         band: Option<i32>,
@@ -192,12 +192,12 @@ impl Image {
     /// Returns [`PilError::ValueError`] when band selection is unsupported for
     /// the mode or the requested band is out of range. Other errors can occur
     /// while loading or materializing the image.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn getdata_band_len(&self, band: i32) -> Result<usize, PilError> {
         self.getdata_band_len_for_mode(self.mode_identity()?, band)
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn getdata_band_len_for_mode(&self, mode: Mode, band: i32) -> Result<usize, PilError> {
         let band_count =
             crate::compute::pool_cpu::ops::analysis::ops::get_data_band_into_count(mode)?;
@@ -213,13 +213,13 @@ impl Image {
     /// images. The returned slice is a view of the image; bindings must copy
     /// it before returning so later image mutation cannot change a GetData
     /// snapshot.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn getdata_band_view(&self, band: i32) -> Result<Option<&[u8]>, PilError> {
         self.getdata_band_view_with_context(band, None)
     }
 
     /// Borrows a stored one-band byte plane under a wrapper-captured route.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getdata_band_view_with_context(
         &self,
@@ -230,7 +230,7 @@ impl Image {
     }
 
     /// Borrows stored bytes under a captured backend/architecture route.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getdata_band_view_with_execution_route(
         &self,
@@ -240,7 +240,7 @@ impl Image {
         self.getdata_band_view_with_routes(band, execution_route, None)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn getdata_band_view_with_routes(
         &self,
         band: i32,
@@ -304,13 +304,13 @@ impl Image {
     /// the mode or the requested band is out of range, and
     /// [`PilError::InternalError`] when the output length is incorrect. Other
     /// errors can occur while loading or materializing the image.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn getdata_band_into(&self, band: i32, output: &mut [u8]) -> Result<(), PilError> {
         self.getdata_band_into_with_context(band, output, None)
     }
 
     /// Fills a host buffer using a wrapper-captured CPU architecture route.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getdata_band_into_with_context(
         &self,
@@ -322,7 +322,7 @@ impl Image {
     }
 
     /// Fills a host buffer under a captured backend/architecture route.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getdata_band_into_with_execution_route(
         &self,
@@ -333,7 +333,7 @@ impl Image {
         self.getdata_band_into_with_routes(band, output, execution_route, None)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn getdata_band_into_with_routes(
         &self,
         band: i32,
@@ -362,7 +362,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn write_getdata_band_into(
         &self,
         mode: Mode,
@@ -401,7 +401,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn selected_getdata_route(
         &self,
         execution_route: Option<GetDataExecutionRoute>,
@@ -421,7 +421,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn try_getdata_band_simd_sink(
         &self,
         band: u8,
@@ -461,7 +461,7 @@ impl Image {
         Ok(handled.is_some())
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn try_getdata_band_backend(
         &self,
         mode: Mode,
@@ -505,7 +505,7 @@ impl Image {
         Ok(true)
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn write_getdata_band_cpu(
         &self,
         band: usize,
@@ -559,13 +559,13 @@ impl Image {
     /// The byte extraction and logical band count are core behavior. Host
     /// bindings should only convert [`FormattedImageData`] into their native
     /// list/tuple representation.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn getdata_formatted(&self, band: Option<i32>) -> Result<FormattedImageData, PilError> {
         self.getdata_formatted_with_context(band, None)
     }
 
     /// Returns Pillow-shaped data using a route captured by the host wrapper.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getdata_formatted_with_context(
         &self,
@@ -576,7 +576,7 @@ impl Image {
     }
 
     /// Returns Pillow-shaped data under a captured backend/architecture route.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getdata_formatted_with_execution_route(
         &self,
@@ -586,7 +586,7 @@ impl Image {
         self.getdata_formatted_with_routes(band, execution_route, None)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn getdata_formatted_with_routes(
         &self,
         band: Option<i32>,

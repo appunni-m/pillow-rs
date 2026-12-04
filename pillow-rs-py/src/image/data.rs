@@ -401,7 +401,7 @@ impl PyImage {
     }
 
     /// Return getdata formatted as PIL expects.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[pyo3(signature = (band=None, execution_context=None))]
     fn getdata_formatted(
         slf: Py<Self>,

@@ -124,7 +124,7 @@ fn getchannel_band_count(support: ModeSupport) -> usize {
         .expect("GetChannel support must declare the exact source-mode band count")
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 #[inline(always)]
 fn eager_getchannel_tiny_rgb(
     image: &DynamicImage,
@@ -162,7 +162,7 @@ fn eager_getchannel_tiny_rgb(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn eager_getchannel_identity_copy(
     image: &Image,
     channel: i32,
@@ -185,6 +185,7 @@ fn eager_getchannel_identity_copy(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn checked_channel_index(channel: i32, bands: usize) -> Result<usize, PilError> {
     usize::try_from(channel)
         .ok()
@@ -192,7 +193,7 @@ fn checked_channel_index(channel: i32, bands: usize) -> Result<usize, PilError> 
         .ok_or_else(|| PilError::ValueError("band index out of range".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn eager_getchannel_shared_buffer_identity(
     image: &Image,
     route: OperationModeRoute,
@@ -230,7 +231,7 @@ fn eager_getchannel_shared_buffer_identity(
     .map(Some)
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn eager_getchannel_tiny_rgb_child(
     image: &Image,
     route: OperationModeRoute,
@@ -282,7 +283,7 @@ fn eager_getchannel_tiny_rgb_child(
     Ok(Some(result))
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn concrete_identity_source(image: &Image, cached_at_entry: bool) -> Option<(&DynamicImage, bool)> {
     match image {
         Image::Loaded(data) => Some((data.image.as_ref(), true)),
@@ -297,7 +298,7 @@ fn concrete_identity_source(image: &Image, cached_at_entry: bool) -> Option<(&Dy
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn eager_route_guards_pass(
     guards: &[OperationRouteGuard],
     loaded_image: bool,
@@ -333,13 +334,13 @@ impl Image {
     ///
     /// Returns [`PilError::ValueError`] when `channel` is out of range, or
     /// another [`PilError`] when materialization fails.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn getchannel(&self, channel: i32) -> Result<Image, PilError> {
         self.getchannel_with_context_inner(channel, None)
     }
 
     /// Extracts a channel using a context captured by a composed operation.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(crate) fn getchannel_with_context(
         &self,
         channel: i32,
@@ -355,7 +356,7 @@ impl Image {
         source.getchannel_with_context_inner(channel, Some(context))
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn getchannel_with_context_inner(
         &self,
         channel: i32,
@@ -365,8 +366,9 @@ impl Image {
         let mode = self.mode_identity()?;
         let route = OperationId::GetChannel.support().route_for_mode(mode);
         let support = route.prepared_support();
-        // The wrapper declaration preserves Pillow's I/F rejection before
-        // materialization and before validating the requested channel index.
+        // The Rust core validates I/F support before its own materialization
+        // and numeric range check. Public Python has already called load() and,
+        // for strings, resolved getbands().index() before reaching this route.
         support.validate_mode()?;
         let bands = getchannel_band_count(support);
         // Pillow's core copies any one-band UINT8 source directly, preserving
@@ -379,7 +381,7 @@ impl Image {
         self.getchannel_materialized_child(route, channel, bands, context)
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn getchannel_identity_copy(
         &self,
         channel: i32,
@@ -411,7 +413,7 @@ impl Image {
         eager_getchannel_identity_copy(self, channel, bands)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn getchannel_materialized_child(
         &self,
         route: OperationModeRoute,
@@ -453,7 +455,7 @@ impl Image {
         self.queue_getchannel_child(route, backend_channel, context)
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn queue_getchannel_child(
         &self,
         route: OperationModeRoute,
@@ -489,13 +491,13 @@ impl Image {
     }
 
     /// Resolves a numeric or named public channel selector before extraction.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn getchannel_selector(&self, selector: ChannelSelector) -> Result<Image, PilError> {
         self.getchannel(self.getchannel_selector_index(selector)?)
     }
 
     /// Resolves a channel selector and retains a composed caller's CPU route.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getchannel_selector_with_context(
         &self,
@@ -505,7 +507,7 @@ impl Image {
         self.getchannel_with_context(self.getchannel_selector_index(selector)?, context)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn getchannel_selector_index(&self, selector: ChannelSelector) -> Result<i32, PilError> {
         match selector {
             ChannelSelector::Index(channel) => Ok(channel),

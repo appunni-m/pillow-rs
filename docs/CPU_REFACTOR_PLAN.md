@@ -11645,3 +11645,25 @@ parity, receipts, and latency. Source review only; no implementation behavior
 changed and no build, formatting, checkstyle, lint, test, parity, benchmark, or
 coverage ran. Sources: [Pillow 13.0 `Image.putdata` and `_ensure_mutable`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L674-L678),
 [`_imaging.c:_putdata_impl`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L1712-L1867).
+
+2026-12-04 GetChannel/GetData public caller and strategy source review
+(`pillow-rs#3ptb`): public Python GetChannel calls `load()` first, resolves
+string selectors through `getbands().index()` (including `str` subclass
+equality), then enters the binding; non-string integer conversion happens in
+PyO3 before the core route. The core rejects I/F before its own uncached
+materialization and numeric range check, but that ordering does not describe
+the already-loaded public Python call. Single-band identity copies, P palette
+retention, loaded-L shared-buffer identity, tiny-RGB eager extraction, and the
+context-injected lazy ExtractBand child were traced. Public GetData also loads
+first, then PyO3 converts an optional band before core access. Full reads select
+by materialized `DynamicImage` mode; band reads validate the logical mode band,
+then use a direct palette view, caller-owned output buffer, or the prepared
+ExtractBand CPU/SIMD/GPU terminal route where eligible. Formatted I;16 and I/F
+routes retain their typed handling and explicit band errors. Remaining work is
+the frozen 25-mode CPU output/fault and selection/fallback receipt matrix,
+including identity, direct-view/copy, tiny eager, lazy terminal, and typed
+formatted cases; GPU terminal eligibility remains outside the CPU support
+declaration. Source review only; no build, formatting, checkstyle, lint, test,
+parity, benchmark, or coverage ran. Sources: [Pillow 13.0 `Image.getchannel`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L2567-L2585),
+[`Image.getdata`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1397-L1417),
+and [`Bands.c`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Bands.c).
