@@ -13,7 +13,7 @@ use wide::{u8x16, u16x16};
 const NATIVE_BYTE_RGBA_MASK: [u8; 16] = [
     255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0,
 ];
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn cmyk_block(source_block: [u8; 16], mask_block: [u8; 16]) -> [u8; 16] {
     // Pillow converts C/M/Y/K to RGB with MULDIV255 before writing
     // the new alpha sample. Keep the native CMYK bytes until this
@@ -63,7 +63,7 @@ fn cmyk_block(source_block: [u8; 16], mask_block: [u8; 16]) -> [u8; 16] {
     .to_array()
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn simd_put_alpha_block<const SOURCE: usize, const OUTPUT: usize, const CMYK: bool>(
     source_block: [u8; 16],
     mask_block: [u8; 16],
@@ -115,7 +115,7 @@ pub(crate) fn simd_put_alpha_block<const SOURCE: usize, const OUTPUT: usize, con
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn write_put_alpha_scalar<const SOURCE: usize, const OUTPUT: usize, const CMYK: bool>(
     source: &[u8],
     source_start: usize,
@@ -221,7 +221,7 @@ pub(crate) fn simd_put_alpha_rgb_constant_bytes(
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn simd_put_alpha_constant_bytes<const SOURCE: usize, const OUTPUT: usize, const CMYK: bool>(
     source: &[u8],
     pixels: usize,
@@ -316,7 +316,7 @@ pub(crate) fn rgba_constant(input: AlphaInput<'_, Rgba<u8>>) -> Result<RgbaImage
     finish(source.width(), source.height(), output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn native_constant<
     const SOURCE: usize,
     const OUTPUT: usize,

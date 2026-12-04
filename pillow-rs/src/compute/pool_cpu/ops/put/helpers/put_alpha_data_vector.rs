@@ -18,7 +18,7 @@ pub(crate) struct NativeInput<'a, P: Pixel<Subpixel = u8>> {
 }
 
 impl<'a, P: Pixel<Subpixel = u8>> NativeInput<'a, P> {
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(crate) fn new(input: AlphaDataInput<'a, P>) -> Result<Self, PilError> {
         let mask = input.mask.image();
         let dimensions =
@@ -105,7 +105,7 @@ pub(crate) fn rgb_mask(input: NativeInput<'_, Rgb<u8>>) -> Result<RgbaImage, Pil
     native_mask::<3, 4, false, _, _>(input)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn native_mask<
     const SOURCE: usize,
     const OUTPUT: usize,
@@ -122,7 +122,7 @@ pub(crate) fn native_mask<
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn native_mask_samples<
     const SOURCE: usize,
     const OUTPUT: usize,
@@ -182,7 +182,7 @@ fn native_mask_samples<
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn interleave<const SOURCE: usize, const OUTPUT: usize, const CMYK: bool, const ONE: bool>(
     source: &[u8],
     mask: &[u8],

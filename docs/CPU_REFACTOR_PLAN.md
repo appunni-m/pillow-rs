@@ -11561,3 +11561,16 @@ routing is reviewed; direct-Rust backing-suffix outputs/faults and public
 selection/fallback receipts remain pending. Sources: [Pillow 13.0
 `Image.putalpha`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L1882-L1931),
 [`Bands.c` band writes](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Bands.c#L188-L264).
+
+2026-12-04 PutAlpha CMYK mode-owner source review (`pillow-rs#3ptb`): CMYK
+constant-alpha and image-mask operations promote directly to RGBA. The Default
+leaves convert each native CMYK pixel with the shared Pillow MULDIV255
+arithmetic while writing alpha, without an intermediate RGB raster. SSE2, NEON,
+and Wasm SIMD128 declarations route through the dedicated CMYK vector block;
+its widened integer lanes preserve the same rounding before RGB interleave.
+The mode support declarations, direct output loops, shared conversion, SIMD
+block, and declared architecture routes were source-reviewed. Output/fault
+parity and strategy-selection receipts remain pending. No checks or tests ran.
+Sources: [Pillow 13.0 `Image.putalpha`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L1882-L1931),
+[`Convert.c` CMYK conversion](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L495-L506),
+[`ImagingUtils.h` MULDIV255](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/ImagingUtils.h#L18-L28).

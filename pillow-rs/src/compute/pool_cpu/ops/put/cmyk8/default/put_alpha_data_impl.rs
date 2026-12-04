@@ -11,11 +11,13 @@ pub(crate) type Input = crate::raster::RgbaImage;
 pub(crate) type Kernel<'a> = AlphaDataInput<'a, crate::raster::Rgba<u8>>;
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(image: &'a Input, mask: MaskStrategy<'a>) -> Kernel<'a> {
     AlphaDataInput { image, mask }
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     input.mask.with_samples(
         |samples| execute_samples::<true>(&input, samples),
@@ -23,6 +25,7 @@ pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     )
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn execute_samples<const ONE: bool>(
     input: &Kernel<'_>,
     mask: &[u8],

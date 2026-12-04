@@ -40,6 +40,7 @@ fn cmyk_to_rgb_row(source: &[u8], output: &mut [u8]) {
 }
 
 #[inline(always)]
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn cmyk_pixel_to_rgb([cyan, magenta, yellow, black]: [u8; 4]) -> [u8; 3] {
     let ink = u8::MAX - black;
     // muldiv255(channel, ink) is in 0..=ink for byte channels, so the
