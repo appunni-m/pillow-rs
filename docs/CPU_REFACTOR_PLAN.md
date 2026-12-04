@@ -11684,3 +11684,15 @@ receipts; do not count it in the Pillow parity denominator. Sources: [Pillow 13.
 [`_imaging.c` PutBand/FillBand adapters](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/_imaging.c#L2624-L2664),
 [`Bands.c` PutBand/FillBand](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Bands.c#L188-L264),
 and [Pillow 12.2 `setmode` method table](https://raw.githubusercontent.com/python-pillow/Pillow/12.2.0/src/_imaging.c#L3518-L3524).
+
+2026-12-04 public Split support source correction (`pillow-rs#3ptb`): Pillow's
+`Image.split()` loads the image and returns `self.copy()` when the image has
+one band; only multiband images call `self.im.split()`. Therefore public Split
+supports the one-band I, F, and I;16-family modes even though Pillow's internal
+`ImagingSplit` checks for UINT8 before its one-band shortcut. Keep those exact
+mode routes Pillow-supported and preserve their native same-mode copies. Rust
+internal high-depth modes remain CoreOnly. No support-label change was needed.
+The Rust `Image::split` and exhaustive route classifier now record this
+review. Output/fault and selected/fallback receipt parity remain pending; no
+checks or tests ran. Sources: [Pillow 13.0 public `Image.split`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L2549-L2565),
+[`ImagingSplit`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Bands.c#L82-L95).

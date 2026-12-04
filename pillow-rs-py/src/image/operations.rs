@@ -511,7 +511,7 @@ impl PyImage {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn split(&self, py: Python<'_>) -> PyResult<Vec<PyImage>> {
         let route = route_from_context(None, py);
         let inner = route_pending_image(self.inner.clone(), route);

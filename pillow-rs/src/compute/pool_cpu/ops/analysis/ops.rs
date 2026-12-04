@@ -318,7 +318,7 @@ pub(crate) static STAT_SUPPORT: OperationSupport = OperationSupport::composed(
     &[OperationId::Histogram],
 );
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn classify_split_route(mode: Mode) -> OperationModeRoute {
     match mode {
         Mode::One => super::one::ops::split_mode_route(),

@@ -1277,7 +1277,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): parity-check per-band eager faults, exact output
     # modes, metadata, and selected/fallback receipts.
-    # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     def split(self) -> Tuple["Image", ...]:
         # Pillow loads pixel storage before splitting the bands.
         with _execution_context_scope(self):

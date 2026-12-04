@@ -70,14 +70,16 @@ impl Image {
     ///
     /// `P` images return a single paletted clone. Other single-band modes
     /// return one same-mode copy, preserving packed or typed sample storage.
-    /// Multiband modes return lazy pipeline images. Internal high-depth modes
-    /// preserve their native `I;16` or `F` scalar samples in each band.
+    /// This matches Pillow's public wrapper, which copies one-band images
+    /// before calling the lower-level split primitive. Multiband modes return
+    /// lazy pipeline images. Internal high-depth modes preserve their native
+    /// `I;16` or `F` scalar samples in each band.
     ///
     /// # Errors
     ///
     /// Returns [`PilError`] when materialization is needed to determine band
     /// count and that materialization fails.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn split(&self) -> Result<Vec<Image>, PilError> {
         let cached_at_entry = self.is_materialized();
         let mode = self.mode_identity()?;
