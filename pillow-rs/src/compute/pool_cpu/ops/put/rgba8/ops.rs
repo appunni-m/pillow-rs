@@ -48,7 +48,7 @@ declare_data_strategies! {
 
 use super::super::helpers::put_alpha_strategy::declare_strategies as declare_alpha_strategies;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 declare_alpha_strategies! {
     ImageRgba8, ImageRgba8, 4, 4;
     Sse2, sse2, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2"), &[crate::compute::Architecture::Sse2];
@@ -58,7 +58,7 @@ declare_alpha_strategies! {
 
 use super::super::helpers::put_alpha_data_strategy::declare_strategies as declare_alpha_data_strategies;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 declare_alpha_data_strategies! {
     ImageRgba8, ImageRgba8, 0, 4;
 }

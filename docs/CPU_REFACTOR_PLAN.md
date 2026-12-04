@@ -11547,3 +11547,17 @@ storage. No source gap was found. Output/fault and selection/fallback receipts
 remain pending. Sources: [Pillow 13.0 `Image.putalpha`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L1882-L1931),
 [`Convert.c` L conversion](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L43-L57),
 [`Bands.c` band writes](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Bands.c#L188-L264).
+
+2026-12-04 PutAlpha RGB/RGBA/RGBX mode-owner source review
+(`pillow-rs#3ptb`): RGB and RGBX promote to RGBA; RGBA stays RGBA. Native
+Default and declared SIMD paths preserve source color bytes and write the
+constant or 1/L mask into the output alpha lane. RGB has SSE2, NEON, and Wasm
+SIMD128 constant/mask strategies; RGBA has those constant-alpha strategies and
+Default-only image masks; RGBX declares those architectures for both forms.
+Each route selects through its exact source-mode declaration. Removed a
+redundant RGB mask-shape branch whose two arms called the same native writer
+with the same `MaskStrategy`. Source
+routing is reviewed; direct-Rust backing-suffix outputs/faults and public
+selection/fallback receipts remain pending. Sources: [Pillow 13.0
+`Image.putalpha`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L1882-L1931),
+[`Bands.c` band writes](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Bands.c#L188-L264).
