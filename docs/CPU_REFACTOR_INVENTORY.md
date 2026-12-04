@@ -23067,3 +23067,13 @@ architectures use the injected Default fallback when available or record
 unavailable hardware as required by the context. Exact pixel/fault outputs,
 overlong carrier expected outputs, architecture receipts, and latency remain
 pending. No tests, checks, or generated data ran for this source audit.
+
+2026-12-04 PutAlpha `One` source correction (`pillow-rs#3ptb`): the current
+`One` Default leaves previously copied source bytes into LA unchanged, while
+Pillow 13.0's `1`→`LA` converter maps zero to 0 and every nonzero sample to
+255. The mode-owned Default helper now expands source samples in both constant
+and mask PutAlpha paths; `1` masks retain their separate zero/nonzero alpha
+normalization. Noncanonical direct Rust `One` carriers are marked
+`NO_PILLOW_SUPPORT` and have an actionable target-only output TODO in the
+helper. Output, fault, route-receipt, and latency evidence remains pending.
+Source: [Pillow 13.0 `Convert.c::bit2rgb`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L48-L57).

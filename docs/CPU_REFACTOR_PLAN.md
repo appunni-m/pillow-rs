@@ -11466,3 +11466,13 @@ Rust image carrier has a trailing storage suffix. Fixed-palette routes also
 limit their output to that extent. The implementation adds no intermediate
 raster or sample conversion. Freeze target-only overlong-carrier outputs and
 fault contracts after Stage 5 source review; no validation has run.
+
+2026-12-04 PutAlpha `One` source correction (`pillow-rs#3ptb`): Pillow 13.0's
+`Convert.c::bit2rgb` maps each bilevel sample to 0 or 255 before its `1`→`LA`
+promotion. The `One` Default constant-alpha and image-mask leaves now apply
+that zero/nonzero expansion directly in their native output loops; mask
+normalization remains independent. Direct Rust `One` carriers can contain
+samples Pillow cannot represent, so those cases are a documented Rust-only
+extension. Freeze target-only outputs for zero, one, and a midrange nonzero
+sample under constant and `1`/`L` masks; parity, route receipts, and latency
+remain pending. No checks or tests ran.
