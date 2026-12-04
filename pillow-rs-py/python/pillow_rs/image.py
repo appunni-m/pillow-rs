@@ -1923,7 +1923,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): verify synchronous bulk outputs, callback order,
     # prefix writes after errors, and selected/fallback receipts.
-    # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     def putdata(self, data, scale=1.0, offset=0.0):
         """Replace pixels from scalar samples or multiband color tuples."""
         if _IMAGE_EXECUTION_CONTEXT.get() is None:

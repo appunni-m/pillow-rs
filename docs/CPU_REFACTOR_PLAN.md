@@ -11623,3 +11623,25 @@ mode/architecture strategy through the injected ExecutionContext; prepared
 wrappers retain the selected strategy for receipt reporting. Output/fault
 parity, palette retention, callback ordering, and selection/fallback receipts
 remain pending. No checks or tests ran.
+
+2026-12-04 PutData public caller and payload-routing source review
+(`pillow-rs#3ptb`): Pillow's `Image.putdata` loads before entering ImagingCore;
+the core checks sequence shape/count before per-item conversion, retains its
+special image8 bytes path, and processes converted items in order. The Rust
+Python facade follows the same load-first ordering, then routes exact
+callback-free built-ins through a bulk path and custom/callback-bearing values
+through synchronous per-item writes with no image borrow held during coercion.
+Its final load executes deferred bulk work before return. The exact `Mode` and
+payload `Mode` travel separately in `PipelineOp::PutData`; exhaustive mode
+owners use the same support declaration for support classification, payload
+validation, output-mode planning, and prepared architecture selection. Hidden
+physical lanes are applied after the selected kernel. Palette metadata is kept
+only when the declared payload output preserves P/PA identity. Raw I;16 bytes
+retain their dedicated endian-aware synchronous path, while native typed
+values use CoreOnly owners. Existing TODOs remain for bytes-subclass behavior,
+callback-driven mode changes after the shape snapshot, malformed LA/RGB tuple
+conversion order, generic sequence length/materialization faults, output/fault
+parity, receipts, and latency. Source review only; no implementation behavior
+changed and no build, formatting, checkstyle, lint, test, parity, benchmark, or
+coverage ran. Sources: [Pillow 13.0 `Image.putdata` and `_ensure_mutable`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L674-L678),
+[`_imaging.c:_putdata_impl`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L1712-L1867).

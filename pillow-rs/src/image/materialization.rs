@@ -250,6 +250,7 @@ impl Image {
     ///
     /// Reuse the operation-level payload/output contract so cross-width payloads
     /// cannot retain a P/PA wrapper when execution produces another mode.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn putdata_preserves_palette_output(mode: Mode, op: &PipelineOp) -> bool {
         let (
             source_mode @ (Mode::ImagePalette8 | Mode::ImagePaletteAlpha8),

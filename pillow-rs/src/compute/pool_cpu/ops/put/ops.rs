@@ -94,7 +94,7 @@ macro_rules! declare_modes {
         fn classify_mode(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::SUPPORT,)+ }
         }
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
         fn classify_data_mode(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::PUT_DATA_SUPPORT,)+ }
         }
@@ -130,7 +130,7 @@ macro_rules! declare_modes {
         }
 
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
         pub(crate) fn prepare_put_data<'a>(
             image: &'a DynamicImage,
             data: &'a [u8],
@@ -213,12 +213,12 @@ macro_rules! declare_modes {
         }
 
         impl PreparedPutData<'_> {
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$mode(strategy, _) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self {
                     $(Self::$mode(strategy, update) => {
@@ -952,7 +952,7 @@ pub(crate) fn prepare_pixel_pipeline<'a>(
     .map(crate::compute::registry::PreparedOperation::from_put_pixel)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn prepare_data_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

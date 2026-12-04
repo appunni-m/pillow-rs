@@ -609,7 +609,7 @@ impl PyImage {
         putpixel_imaging_core(slf, xy, value, py)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[pyo3(signature = (data, scale=1.0, offset=0.0, execution_context=None))]
     fn putdata_formatted(
         slf: &Bound<'_, Self>,
@@ -631,7 +631,7 @@ impl PyImage {
         result
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[pyo3(signature = (data, scale=1.0, offset=0.0, execution_context=None))]
     fn putdata(
         slf: &Bound<'_, Self>,

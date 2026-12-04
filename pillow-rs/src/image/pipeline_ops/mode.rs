@@ -26,7 +26,7 @@ fn output_support_mode(op: &PipelineOp, source: Mode) -> Mode {
 }
 
 /// Resolves a declared output rule against this operation's typed parameters.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn output_mode_from_rule(op: &PipelineOp, source: Mode, output: OutputModeRule) -> Option<Mode> {
     match output {
         OutputModeRule::NoRasterResult => None,
@@ -116,7 +116,7 @@ pub(crate) fn known_pipeline_op_mode_with_expansion(
 /// This variant-level hint only governs prefix reuse. Exact output identity is
 /// planned from the operation's support contract; this hint must not hide a
 /// mode-specific rejection or unresolved output.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(super) fn op_preserves_mode(op: &PipelineOp) -> bool {
     matches!(
         op,
