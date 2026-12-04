@@ -23117,3 +23117,5 @@ Tall boxed Resize child modes/context and Pillow alpha arithmetic are source-
 reviewed; output/receipts pending. Details: `CPU_REFACTOR_PLAN.md`.
 
 2026-12-04 LAB and Arrow carrier changes; parity pending. Details: `CPU_REFACTOR_PLAN.md`.
+
+2026-12-04 Convert-One: fused HSV/YCbCr/I/F, CMYK borrowed; rest/parity/latency pending.

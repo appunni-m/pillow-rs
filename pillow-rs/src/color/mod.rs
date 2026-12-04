@@ -29,7 +29,7 @@ mod parse;
 mod photo_ycc;
 mod resolve;
 
-pub(crate) use conversion::{convert_from_nonstandard, muldiv255, rgb_to_cmyk_inverse};
+pub(crate) use conversion::{muldiv255, rgb_to_cmyk_inverse};
 pub(crate) use grayscale::{
     cmyk_to_binary_truncate, cmyk_to_grayscale_truncate, grayscale_rgb_bytes, grayscale_rgb_pixel,
     pil_grayscale_truncate, rgb_to_luma_u8,

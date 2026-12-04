@@ -82,7 +82,7 @@ pub(crate) fn convert_for_mode(
             Ok(DynamicImage::One(output))
         }
         (_, true) => {
-            let gray = binary_luma(source, source_mode, inputs.palette.rgb)?;
+            let gray = binary_luma(source, source_mode)?;
             let (width, height) = gray.dimensions();
             let mut output = GrayImage::new(width, height);
             threshold_binary(&gray, &mut output);
@@ -101,7 +101,7 @@ pub(crate) fn convert_for_mode(
             Ok(DynamicImage::One(output))
         }
         (_, false) => {
-            let gray = binary_luma(source, source_mode, inputs.palette.rgb)?;
+            let gray = binary_luma(source, source_mode)?;
             let (width, height) = gray.dimensions();
             let mut output = GrayImage::new(width, height);
             diffuse_gray_rows(&gray, &mut output)?;
@@ -173,24 +173,122 @@ fn clip_luma16(sample: u16) -> u8 {
     sample.min(u16::from(u8::MAX)) as u8
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): verify native HSV/YCbCr/I/F grayscale routes against
+// the frozen Convert-to-One parity cases and measure their allocation change.
 fn binary_luma(
     source: &DynamicImage,
     source_mode: Mode,
-    palette: Option<&[u8]>,
 ) -> Result<GrayImage, PilError> {
     match source_mode {
         Mode::ImageCmyk8 => crate::color::cmyk_to_grayscale_truncate(source),
-        Mode::ImageHsv8 | Mode::ImageYCbCr8 | Mode::ImageI32 | Mode::ImageF32 => {
-            let rgb = crate::color::convert_from_nonstandard(source_mode, source, palette)
-                .ok_or_else(|| {
-                    PilError::InternalError(
-                        "Convert binary source mode omitted its RGB conversion strategy".into(),
-                    )
-                })?;
-            crate::color::pil_grayscale_truncate(&rgb)
+        Mode::ImageHsv8 => {
+            let DynamicImage::ImageHsv8(image) = source else {
+                return Err(binary_source_mode_error());
+            };
+            grayscale_rgb_samples(
+                image.width(),
+                image.height(),
+                image.as_raw().chunks_exact(3).map(|pixel| {
+                    crate::color::hsv_pixel_to_rgb(pixel[0], pixel[1], pixel[2])
+                }),
+            )
         }
+        Mode::ImageYCbCr8 => {
+            let DynamicImage::ImageYCbCr8(image) = source else {
+                return Err(binary_source_mode_error());
+            };
+            grayscale_rgb_samples(
+                image.width(),
+                image.height(),
+                image.as_raw().chunks_exact(3).map(|pixel| {
+                    crate::color::ycbcr_pixel_to_rgb(pixel[0], pixel[1], pixel[2])
+                }),
+            )
+        }
+        Mode::ImageI32 => {
+            // I/F-to-RGB clamps or truncates one sample and broadcasts it to
+            // all three channels. Pillow's truncated luma weights sum to
+            // 65,536, so the gray sample is identical without an RGB frame.
+            let DynamicImage::ImageI32(image) = source else {
+                return Err(binary_source_mode_error());
+            };
+            gray_samples(
+                image.width(),
+                image.height(),
+                image.as_raw().chunks_exact(4).map(i32_sample_to_luma),
+            )
+        }
+        Mode::ImageF32 => {
+            let DynamicImage::ImageF32(image) = source else {
+                return Err(binary_source_mode_error());
+            };
+            gray_samples(
+                image.width(),
+                image.height(),
+                image.as_raw().chunks_exact(4).map(f32_sample_to_luma),
+            )
+        }
+        // TODO(pillow-rs#3ptb): finish native grayscale paths for the other
+        // exact modes before removing this shared projection fallback.
         _ => crate::color::pil_grayscale_truncate(source),
     }
+}
+
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn grayscale_rgb_samples(
+    width: u32,
+    height: u32,
+    pixels: impl ExactSizeIterator<Item = [u8; 3]>,
+) -> Result<GrayImage, PilError> {
+    gray_samples(
+        width,
+        height,
+        pixels.map(|[red, green, blue]| {
+            crate::color::grayscale_rgb_pixel(&[red, green, blue], 0)
+        }),
+    )
+}
+
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn gray_samples(
+    width: u32,
+    height: u32,
+    samples: impl ExactSizeIterator<Item = u8>,
+) -> Result<GrayImage, PilError> {
+    let dims = CheckedDims::new_allow_empty(width, height, 1)?;
+    if samples.len() != dims.total_pixels() {
+        return Err(PilError::InternalError(
+            "Convert binary grayscale source buffer mismatch".into(),
+        ));
+    }
+    let gray: Vec<u8> = samples.collect();
+    if gray.capacity() != 0 {
+        crate::compute::record_pipeline_allocation(gray.capacity());
+    }
+    GrayImage::from_raw(width, height, gray).ok_or_else(|| {
+        PilError::InternalError("Convert binary grayscale buffer mismatch".into())
+    })
+}
+
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+#[inline]
+fn i32_sample_to_luma(pixel: &[u8]) -> u8 {
+    let value = i32::from_le_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
+    value.clamp(0, 255) as u8
+}
+
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+#[inline]
+fn f32_sample_to_luma(pixel: &[u8]) -> u8 {
+    let value = f32::from_le_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
+    value.clamp(0.0, 255.0) as u8
+}
+
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+#[inline]
+fn binary_source_mode_error() -> PilError {
+    PilError::InternalError("Convert binary strategy received a different source mode".into())
 }
 
 fn threshold_binary(gray: &GrayImage, output: &mut GrayImage) {

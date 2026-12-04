@@ -185,12 +185,15 @@ fn cmyk_to_binary_row(source: &[u8], output: &mut [u8]) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub fn cmyk_to_grayscale_truncate(
     img: &DynamicImage,
 ) -> Result<crate::raster::GrayImage, PilError> {
     let (w, h) = (img.width(), img.height());
     let cmyk = match img {
-        DynamicImage::ImageRgba8(image) => Cow::Borrowed(image.as_raw().as_slice()),
+        DynamicImage::ImageRgba8(image) | DynamicImage::ImageCmyk8(image) => {
+            Cow::Borrowed(image.as_raw().as_slice())
+        }
         _ => Cow::Owned(img.to_rgba8().into_raw()),
     };
     let dims = CheckedDims::new(w, h, 1)?;
@@ -215,10 +218,13 @@ pub fn cmyk_to_grayscale_truncate(
 ///
 /// This preserves the exact truncated luminance and `>= 128` threshold while
 /// avoiding a grayscale intermediate and a second full-frame pass.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub fn cmyk_to_binary_truncate(img: &DynamicImage) -> Result<crate::raster::GrayImage, PilError> {
     let (w, h) = (img.width(), img.height());
     let cmyk = match img {
-        DynamicImage::ImageRgba8(image) => Cow::Borrowed(image.as_raw().as_slice()),
+        DynamicImage::ImageRgba8(image) | DynamicImage::ImageCmyk8(image) => {
+            Cow::Borrowed(image.as_raw().as_slice())
+        }
         _ => Cow::Owned(img.to_rgba8().into_raw()),
     };
     let dims = CheckedDims::new(w, h, 1)?;

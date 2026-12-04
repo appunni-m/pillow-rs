@@ -1,7 +1,5 @@
-use std::borrow::Cow;
-
 use super::grayscale::cmyk_muldiv255_byte;
-use crate::raster::{DynamicImage, Mode, RgbImage};
+use crate::raster::RgbImage;
 
 // TODO(pillow-rs#3ptb): if parallel scheduling is retained, move it into the
 // separate `pool_parallel` backend after CPU source closure.
@@ -21,8 +19,6 @@ pub fn rgb_to_cmyk_inverse(rgb: &crate::raster::RgbImage) -> crate::raster::Rgba
     }
     out
 }
-// ── Non-standard mode conversions ──
-
 /// Applies Pillow's `MULDIV255` integer scaling helper.
 ///
 /// This is equivalent to `(a * b + 128) / 255` with Pillow-compatible rounding.
@@ -31,14 +27,6 @@ pub fn muldiv255(a: u32, b: u32) -> u32 {
     let t = a * b + 128;
     ((t >> 8) + t) >> 8
 }
-
-#[inline]
-fn cmyk_to_rgb_row(source: &[u8], output: &mut [u8]) {
-    for (rgb, cmyk) in output.chunks_exact_mut(3).zip(source.chunks_exact(4)) {
-        rgb.copy_from_slice(&cmyk_pixel_to_rgb([cmyk[0], cmyk[1], cmyk[2], cmyk[3]]));
-    }
-}
-
 #[inline(always)]
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn cmyk_pixel_to_rgb([cyan, magenta, yellow, black]: [u8; 4]) -> [u8; 3] {
@@ -50,41 +38,6 @@ pub(crate) fn cmyk_pixel_to_rgb([cyan, magenta, yellow, black]: [u8; 4]) -> [u8;
         ink - cmyk_muldiv255_byte(magenta, ink),
         ink - cmyk_muldiv255_byte(yellow, ink),
     ]
-}
-
-fn cmyk_to_rgb_rows(source: &[u8], output: &mut RgbImage) {
-    if output.width() == 0 || output.height() == 0 {
-        return;
-    }
-    let source_stride = output.width() as usize * 4;
-    let output_stride = output.width() as usize * 3;
-    for (source, destination) in source
-        .chunks_exact(source_stride)
-        .zip(output.as_mut().chunks_exact_mut(output_stride))
-    {
-        cmyk_to_rgb_row(source, destination);
-    }
-}
-
-/// Converts CMYK storage to RGB using Pillow-compatible integer arithmetic.
-///
-/// The input is an RGBA buffer interpreted as `C`, `M`, `Y`, `K`. The returned
-/// image is `RGB8` with the same dimensions.
-pub fn cmyk_to_rgb(img: &DynamicImage) -> DynamicImage {
-    let (w, h) = (img.width(), img.height());
-    let cmyk = match img {
-        // CMYK already occupies this exact four-byte layout. Borrow it so the
-        // conversion allocates only its RGB result instead of cloning a full
-        // RGBA-shaped intermediate.
-        DynamicImage::ImageRgba8(image) => Cow::Borrowed(image.as_raw().as_slice()),
-        _ => Cow::Owned(img.to_rgba8().into_raw()),
-    };
-    let mut out = RgbImage::new(w, h);
-    if w == 0 || h == 0 {
-        return DynamicImage::ImageRgb8(out);
-    }
-    cmyk_to_rgb_rows(&cmyk, &mut out);
-    DynamicImage::ImageRgb8(out)
 }
 
 /// Converts HSV storage to RGB using Pillow's integer-domain algorithm.
@@ -102,14 +55,6 @@ pub fn cmyk_to_rgb(img: &DynamicImage) -> DynamicImage {
 ///   t = v * (1.0 - fs * (1.0 - f))
 ///   Then round all to nearest integer, CLIP8
 /// ```
-pub fn hsv_to_rgb(img: &DynamicImage) -> DynamicImage {
-    let source = match img {
-        DynamicImage::ImageHsv8(source) | DynamicImage::ImageRgb8(source) => Cow::Borrowed(source),
-        _ => Cow::Owned(img.to_rgb8()),
-    };
-    DynamicImage::ImageRgb8(hsv_buffer_to_rgb(source.as_ref()))
-}
-
 pub(crate) fn hsv_buffer_to_rgb(input: &RgbImage) -> RgbImage {
     hsv_pixels_to_rgb(
         input.width(),
@@ -433,16 +378,6 @@ const YCBCR_TO_RGB_B_CB: [i32; 256] = [
 ///   B = Y + (B_Cb[Cb] >> 6)
 /// ```
 /// Tables extracted directly from PIL's _imaging C extension.
-pub fn ycbcr_to_rgb(img: &DynamicImage) -> DynamicImage {
-    let source = match img {
-        DynamicImage::ImageYCbCr8(source) | DynamicImage::ImageRgb8(source) => {
-            Cow::Borrowed(source)
-        }
-        _ => Cow::Owned(img.to_rgb8()),
-    };
-    DynamicImage::ImageRgb8(ycbcr_buffer_to_rgb(source.as_ref()))
-}
-
 pub(crate) fn ycbcr_buffer_to_rgb(source: &RgbImage) -> RgbImage {
     ycbcr_pixels_to_rgb(
         source.width(),
@@ -481,118 +416,4 @@ pub(crate) fn ycbcr_pixel_to_rgb(luma: u8, cb: u8, cr: u8) -> [u8; 3] {
         green.clamp(0, 255) as u8,
         blue.clamp(0, 255) as u8,
     ]
-}
-
-/// Converts Pillow `"I"` storage to RGB.
-///
-/// The input is RGBA storage interpreted as little-endian `i32` pixels. Each
-/// value is clamped to `0..=255` and broadcast to `R=G=B`.
-pub fn i_to_rgb(img: &DynamicImage) -> DynamicImage {
-    let (w, h) = (img.width(), img.height());
-    let rgba = match img {
-        // I mode is already stored as four little-endian bytes per sample.
-        // Borrow that carrier instead of cloning the full frame through the
-        // convenience accessor.
-        DynamicImage::ImageRgba8(rgba) => Cow::Borrowed(rgba.as_raw().as_slice()),
-        _ => Cow::Owned(img.to_rgba8().into_raw()),
-    };
-    let mut out = RgbImage::new(w, h);
-    for (op, ip) in out.pixels_mut().zip(rgba.chunks_exact(4)) {
-        // I mode packs int32 as RGBA bytes (little-endian)
-        let val = i32::from_le_bytes([ip[0], ip[1], ip[2], ip[3]]);
-        let clamped = val.clamp(0, 255) as u8;
-        *op = crate::raster::Rgb([clamped, clamped, clamped]);
-    }
-    DynamicImage::ImageRgb8(out)
-}
-
-/// Converts Pillow `"F"` storage to RGB.
-///
-/// The input is RGBA storage interpreted as little-endian `f32` pixels. Each
-/// value is clamped to `0..=255`, truncated to a byte, and broadcast to `R=G=B`.
-pub fn f_to_rgb(img: &DynamicImage) -> DynamicImage {
-    let (w, h) = (img.width(), img.height());
-    let rgba = match img {
-        // F mode is already stored as four little-endian bytes per sample.
-        // Borrow that carrier instead of cloning it through `to_rgba8`.
-        DynamicImage::ImageRgba8(rgba) => Cow::Borrowed(rgba.as_raw().as_slice()),
-        _ => Cow::Owned(img.to_rgba8().into_raw()),
-    };
-    let mut out = RgbImage::new(w, h);
-    for (op, ip) in out.pixels_mut().zip(rgba.chunks_exact(4)) {
-        let val = f32::from_le_bytes([ip[0], ip[1], ip[2], ip[3]]);
-        // PIL: F→X casts float to int via truncation
-        let clamped = val.clamp(0.0, 255.0) as u8;
-        *op = crate::raster::Rgb([clamped, clamped, clamped]);
-    }
-    DynamicImage::ImageRgb8(out)
-}
-
-/// Converts Pillow `I` storage to the intermediate `L` image used by
-/// `Image.convert` when the destination has no direct integer converter.
-///
-/// This is the `i2l` path in Pillow's `Convert.c`: values at or below zero
-/// become zero, values at or above 255 become 255, and interior values are
-/// truncated rather than rounded.
-pub fn p_to_rgb(img: &DynamicImage, palette: Option<&[u8]>) -> DynamicImage {
-    let luma = img.to_luma8();
-    let (w, h) = luma.dimensions();
-    let mut out = crate::raster::RgbImage::new(w, h);
-    let palette = palette.unwrap_or(&[]);
-    for (op, ip) in out.pixels_mut().zip(luma.pixels()) {
-        let idx = ip[0] as usize;
-        if idx * 3 + 2 < palette.len() {
-            op[0] = palette[idx * 3];
-            op[1] = palette[idx * 3 + 1];
-            op[2] = palette[idx * 3 + 2];
-        }
-    }
-    DynamicImage::ImageRgb8(out)
-}
-
-/// Converts `PA` palette-index-plus-alpha storage to RGB.
-///
-/// PA has no implicit grayscale fallback: when no palette is attached, Pillow
-/// maps every index to black and preserves the alpha only for alpha-bearing
-/// destinations. RGB conversion itself ignores the per-pixel alpha byte.
-pub fn pa_to_rgb(img: &DynamicImage, palette: Option<&[u8]>) -> DynamicImage {
-    let indices = img.to_luma8();
-    let (w, h) = indices.dimensions();
-    let mut out = crate::raster::RgbImage::new(w, h);
-    let palette = palette.unwrap_or(&[]);
-    for (op, ip) in out.pixels_mut().zip(indices.pixels()) {
-        let index = usize::from(ip[0]);
-        let base = index * 3;
-        if base + 2 < palette.len() {
-            op[0] = palette[base];
-            op[1] = palette[base + 1];
-            op[2] = palette[base + 2];
-        }
-    }
-    DynamicImage::ImageRgb8(out)
-}
-
-/// Converts a non-standard Pillow mode into a standard RGB-family image.
-///
-/// `palette` supplies `P` mode RGB triples when `src_mode` is `ImagePalette8`.
-///
-/// # Returns
-///
-/// `Some(image)` for modes that need reinterpretation (`CMYK`, `HSV`, `YCbCr`,
-/// `I`, `F`, `P`, `PA`) and `None` for modes that are already standard.
-pub fn convert_from_nonstandard(
-    src_mode: Mode,
-    img: &DynamicImage,
-    palette: Option<&[u8]>,
-) -> Option<DynamicImage> {
-    match src_mode {
-        Mode::ImageCmyk8 => Some(cmyk_to_rgb(img)),
-        Mode::ImageHsv8 => Some(hsv_to_rgb(img)),
-        Mode::ImageYCbCr8 => Some(ycbcr_to_rgb(img)),
-        Mode::ImageI32 => Some(i_to_rgb(img)),
-        Mode::ImageF32 => Some(f_to_rgb(img)),
-        Mode::ImagePalette8 => Some(p_to_rgb(img, palette)),
-        Mode::ImagePaletteAlpha8 => Some(pa_to_rgb(img, palette)),
-        _ => None,
-    }
 }
