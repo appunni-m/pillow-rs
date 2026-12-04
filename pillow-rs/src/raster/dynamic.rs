@@ -76,6 +76,19 @@ macro_rules! dynamic_copy_masked_region_dispatch {
     };
 }
 
+macro_rules! dynamic_copy_region_dispatch {
+    (($destination:expr, $source:expr, $x:expr, $y:expr); $( $(#[$attribute:meta])* $variant:ident($image_ty:ty), )+) => {
+        match ($destination, $source) {
+            $(
+                (DynamicImage::$variant(destination), DynamicImage::$variant(source)) => {
+                    destination.copy_region_from(source, $x, $y)
+                }
+            )+
+            _ => false,
+        }
+    };
+}
+
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[inline]
 fn luma16_to_u8(sample: u16) -> u8 {
@@ -561,6 +574,27 @@ impl DynamicImage {
         let copied = for_each_raster_identity!(
             dynamic_copy_masked_region_dispatch,
             (&mut *self, source, x, y, mask)
+        );
+        copied && self.replace_hidden_pixel_lanes(hidden_lanes)
+    }
+
+    /// Copies a same-mode raster region together with its omitted physical lanes.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    pub(crate) fn copy_region_from(&mut self, source: &Self, x: u32, y: u32) -> bool {
+        let (Some(right), Some(bottom)) =
+            (x.checked_add(source.width()), y.checked_add(source.height()))
+        else {
+            return false;
+        };
+        if self.mode() != source.mode() || right > self.width() || bottom > self.height() {
+            return false;
+        }
+        let Some(hidden_lanes) = masked_copy::merge_hidden_region(self, source, x, y) else {
+            return false;
+        };
+        let copied = for_each_raster_identity!(
+            dynamic_copy_region_dispatch,
+            (&mut *self, source, x, y)
         );
         copied && self.replace_hidden_pixel_lanes(hidden_lanes)
     }

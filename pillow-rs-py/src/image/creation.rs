@@ -12,29 +12,132 @@ use pyo3::types::{
 };
 use std::io::Write;
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-fn finish_frombytes_payload(
-    py: Python<'_>,
+enum FromBytesData<'py> {
+    Borrowed(Bound<'py, PyBytes>),
+    Owned(Vec<u8>),
+}
+
+struct FromBytesInput<'py> {
     mode: pillow_rs::Mode,
     size: (u32, u32),
     decoder_name: String,
     raw_decoder: Option<pillow_rs::RawDecoderPlan>,
+    data: FromBytesData<'py>,
+}
+
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn decode_frombytes_parts(
+    mode: pillow_rs::Mode,
+    size: (u32, u32),
+    decoder_name: &str,
+    raw_decoder: Option<pillow_rs::RawDecoderPlan>,
     data: Cow<'_, [u8]>,
-) -> PyResult<PyImage> {
-    py.detach(move || match (raw_decoder, data) {
+) -> Result<pillow_rs::Image, pillow_rs::PilError> {
+    match (raw_decoder, data) {
         (Some(plan), Cow::Borrowed(data)) => {
-            pillow_rs::image_frombytes_with_plan(size, data, &decoder_name, plan)
+            pillow_rs::image_frombytes_with_plan(size, data, decoder_name, plan)
         }
         (Some(plan), Cow::Owned(data)) => {
-            pillow_rs::image_frombytes_owned_with_plan(size, data, &decoder_name, plan)
+            pillow_rs::image_frombytes_owned_with_plan(size, data, decoder_name, plan)
         }
-        (None, Cow::Borrowed(data)) => pillow_rs::image_frombytes(mode, size, data, &decoder_name),
+        (None, Cow::Borrowed(data)) => pillow_rs::image_frombytes(mode, size, data, decoder_name),
         (None, Cow::Owned(data)) => {
-            pillow_rs::image_frombytes_owned(mode, size, data, &decoder_name)
+            pillow_rs::image_frombytes_owned(mode, size, data, decoder_name)
         }
-    })
-    .map(|inner| PyImage { inner })
-    .map_err(map_error)
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn finish_frombytes_payload(py: Python<'_>, input: FromBytesInput<'_>) -> PyResult<PyImage> {
+    let FromBytesInput {
+        mode,
+        size,
+        decoder_name,
+        raw_decoder,
+        data,
+    } = input;
+    let decoded = match data {
+        FromBytesData::Borrowed(bytes) => {
+            let data = bytes.as_bytes();
+            py.detach(move || {
+                decode_frombytes_parts(
+                    mode,
+                    size,
+                    &decoder_name,
+                    raw_decoder,
+                    Cow::Borrowed(data),
+                )
+            })
+        }
+        FromBytesData::Owned(data) => py.detach(move || {
+            decode_frombytes_parts(mode, size, &decoder_name, raw_decoder, Cow::Owned(data))
+        }),
+    };
+    decoded.map(|inner| PyImage { inner }).map_err(map_error)
+}
+
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn finish_frombytes_into_payload(
+    py: Python<'_>,
+    input: FromBytesInput<'_>,
+    destination: pillow_rs::Image,
+) -> (pillow_rs::Image, Result<(), pillow_rs::PilError>) {
+    let FromBytesInput {
+        mode,
+        size,
+        decoder_name,
+        raw_decoder,
+        data,
+    } = input;
+    let (result, destination) = match data {
+        FromBytesData::Borrowed(bytes) => {
+            let data = bytes.as_bytes();
+            py.detach(move || {
+                let result = apply_frombytes_into_parts(
+                    &mut destination,
+                    mode,
+                    size,
+                    &decoder_name,
+                    raw_decoder,
+                    Cow::Borrowed(data),
+                );
+                (result, destination)
+            })
+        }
+        FromBytesData::Owned(data) => py.detach(move || {
+            let result = apply_frombytes_into_parts(
+                &mut destination,
+                mode,
+                size,
+                &decoder_name,
+                raw_decoder,
+                Cow::Owned(data),
+            );
+            (result, destination)
+        }),
+    };
+    (destination, result)
+}
+
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn apply_frombytes_into_parts(
+    destination: &mut pillow_rs::Image,
+    mode: pillow_rs::Mode,
+    size: (u32, u32),
+    decoder_name: &str,
+    raw_decoder: Option<pillow_rs::RawDecoderPlan>,
+    data: Cow<'_, [u8]>,
+) -> Result<(), pillow_rs::PilError> {
+    if let Some(plan) = raw_decoder {
+        if decoder_name != "raw" {
+            return Err(pillow_rs::PilError::IOError(format!(
+                "decoder {decoder_name} not available"
+            )));
+        }
+        return plan.decode_into(destination, size, data.as_ref());
+    }
+    decode_frombytes_parts(mode, size, decoder_name, None, data)
+        .and_then(|replacement| destination.replace_frombytes_payload(replacement))
 }
 
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
@@ -81,6 +184,19 @@ fn frombytes_from_python(
     args: &Bound<'_, PyTuple>,
     py: Python<'_>,
 ) -> PyResult<PyImage> {
+    let input = frombytes_input_from_python(mode, size, data, decoder_name, args, py)?;
+    finish_frombytes_payload(py, input)
+}
+
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn frombytes_input_from_python<'py>(
+    mode: &Bound<'py, PyAny>,
+    size: &Bound<'py, PyAny>,
+    data: &Bound<'py, PyAny>,
+    decoder_name: &str,
+    args: &Bound<'py, PyTuple>,
+    py: Python<'py>,
+) -> PyResult<FromBytesInput<'py>> {
     let (width, height) = nonnegative_output_size_items_from_python(size)?;
     let mode_name = mode.extract::<String>()?;
     // NO_PILLOW_SUPPORT: accept Rust-only mode names only for typed raw input.
@@ -95,14 +211,13 @@ fn frombytes_from_python(
     // TODO(pillow-rs#3ptb): verify empty-size decoder validation and
     // buffer-access order against Pillow before changing this shortcut.
     if size.0 == 0 || size.1 == 0 {
-        return finish_frombytes_payload(
-            py,
+        return Ok(FromBytesInput {
             mode,
             size,
-            "raw".to_owned(),
-            None,
-            Cow::Borrowed(&[]),
-        );
+            decoder_name: "raw".to_owned(),
+            raw_decoder: None,
+            data: FromBytesData::Owned(Vec::new()),
+        });
     }
     if decoder_name != "raw" {
         return Err(map_error(pillow_rs::PilError::IOError(format!(
@@ -114,24 +229,22 @@ fn frombytes_from_python(
     // input object for a buffer. Keep rawmode errors at that boundary.
     let raw_decoder = raw_decoder_plan_from_python(mode, args)?;
     if let Ok(bytes) = data.cast::<PyBytes>() {
-        return finish_frombytes_payload(
-            py,
+        return Ok(FromBytesInput {
             mode,
             size,
             decoder_name,
-            Some(raw_decoder),
-            Cow::Borrowed(bytes.as_bytes()),
-        );
+            raw_decoder: Some(raw_decoder),
+            data: FromBytesData::Borrowed(bytes),
+        });
     }
     if data.is_instance_of::<PyByteArray>() {
-        return finish_frombytes_payload(
-            py,
+        return Ok(FromBytesInput {
             mode,
             size,
             decoder_name,
-            Some(raw_decoder),
-            Cow::Owned(data.extract::<Vec<u8>>()?),
-        );
+            raw_decoder: Some(raw_decoder),
+            data: FromBytesData::Owned(data.extract::<Vec<u8>>()?),
+        });
     }
     let memoryview = PyMemoryView::from(data).map_err(|error| {
         if error.is_instance_of::<PyTypeError>(py) {
@@ -158,14 +271,13 @@ fn frombytes_from_python(
     }
     let decoded_bytes = memoryview.call_method0("tobytes")?;
     let decoded_bytes = decoded_bytes.cast::<PyBytes>()?;
-    finish_frombytes_payload(
-        py,
+    Ok(FromBytesInput {
         mode,
         size,
         decoder_name,
-        Some(raw_decoder),
-        Cow::Borrowed(decoded_bytes.as_bytes()),
-    )
+        raw_decoder: Some(raw_decoder),
+        data: FromBytesData::Borrowed(decoded_bytes),
+    })
 }
 
 struct SaveTarget<'py> {
@@ -663,7 +775,7 @@ impl PyImage {
 
     /// Decodes into the existing image handle so retained views follow the write.
     // TODO(pillow-rs#3ptb): verify retained palette/format/info/EXIF/ICC,
-    // decoder partial writes, reentrant buffer callbacks, and fault order.
+    // reentrant buffer callbacks, and exact fault order.
     // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[pyo3(signature = (mode, size, data, decoder_name="raw", *args))]
     fn _frombytes_in_place(
@@ -675,12 +787,20 @@ impl PyImage {
         args: &Bound<'_, PyTuple>,
         py: Python<'_>,
     ) -> PyResult<()> {
-        let replacement = frombytes_from_python(mode, size, data, decoder_name, args, py)?;
-        slf.bind(py)
-            .borrow_mut()
-            .inner
-            .replace_frombytes_payload(replacement.inner)
-            .map_err(map_error)
+        let inner = slf.bind(py).borrow().inner.clone();
+        let (inner, load_result) = py.detach(move || {
+            let mut inner = inner;
+            let result = inner.load();
+            (inner, result)
+        });
+        slf.bind(py).borrow_mut().inner = inner.clone();
+        load_result.map_err(map_error)?;
+
+        let input = frombytes_input_from_python(mode, size, data, decoder_name, args, py)?;
+        let inner = slf.bind(py).borrow().inner.clone();
+        let (inner, result) = finish_frombytes_into_payload(py, input, inner);
+        slf.bind(py).borrow_mut().inner = inner;
+        result.map_err(map_error)
     }
 
     fn close(&self) -> PyResult<()> {

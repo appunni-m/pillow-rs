@@ -59,6 +59,64 @@ pub(super) fn merge_hidden_lanes(
     HiddenPixelLanes::per_pixel(lane_count, destination_pixels, values).map(Some)
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+pub(super) fn merge_hidden_region(
+    destination: &DynamicImage,
+    source: &DynamicImage,
+    x: u32,
+    y: u32,
+) -> Option<Option<HiddenPixelLanes>> {
+    let mode = destination.mode();
+    let Some(lane_count) = mode.hidden_pixel_lane_count() else {
+        return Some(None);
+    };
+    let destination_width = destination.width() as usize;
+    let destination_height = destination.height() as usize;
+    let source_width = source.width() as usize;
+    let source_height = source.height() as usize;
+    let destination_pixels = destination_width.checked_mul(destination_height)?;
+    let source_pixels = source_width.checked_mul(source_height)?;
+    let (Some(right), Some(bottom)) = (x.checked_add(source.width()), y.checked_add(source.height()))
+    else {
+        return None;
+    };
+    if destination.mode() != source.mode() || right > destination.width() || bottom > destination.height()
+    {
+        return None;
+    }
+    let value_count = destination_pixels.checked_mul(lane_count)?;
+    let destination_lanes = destination.hidden_pixel_lanes();
+    let source_lanes = source.hidden_pixel_lanes();
+    if destination_lanes.is_some_and(|lanes| {
+        lanes.lane_count() != lane_count || lanes.pixel_count() != destination_pixels
+    }) || source_lanes.is_some_and(|lanes| {
+        lanes.lane_count() != lane_count || lanes.pixel_count() != source_pixels
+    }) {
+        return None;
+    }
+    if destination_lanes.is_none() && source_lanes.is_none() {
+        return Some(None);
+    }
+    let mut values = Vec::new();
+    values.try_reserve_exact(value_count).ok()?;
+    for destination_index in 0..destination_pixels {
+        let destination_x = destination_index % destination_width;
+        let destination_y = destination_index / destination_width;
+        let source_coordinates = destination_x
+            .checked_sub(x as usize)
+            .zip(destination_y.checked_sub(y as usize))
+            .filter(|(source_x, source_y)| *source_x < source_width && *source_y < source_height);
+        let (image, retained, pixel_index) = if let Some((source_x, source_y)) = source_coordinates {
+            (source, source_lanes, source_y * source_width + source_x)
+        } else {
+            (destination, destination_lanes, destination_index)
+        };
+        let lanes = hidden_lanes_for(image, mode, retained, pixel_index, lane_count)?;
+        values.extend_from_slice(&lanes[..lane_count]);
+    }
+    HiddenPixelLanes::per_pixel(lane_count, destination_pixels, values).map(Some)
+}
+
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn hidden_lanes_for(
     image: &DynamicImage,

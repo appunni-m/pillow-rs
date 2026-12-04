@@ -9,6 +9,64 @@ where
     P: Pixel,
     Container: Deref<Target = [P::Subpixel]> + DerefMut,
 {
+    /// Copies a pixel region without changing the mode-owned lane sidecar.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    pub(crate) fn copy_region_from(&mut self, source: &Self, x: u32, y: u32) -> bool {
+        let Some(right) = x.checked_add(source.width) else {
+            return false;
+        };
+        let Some(bottom) = y.checked_add(source.height) else {
+            return false;
+        };
+        if right > self.width || bottom > self.height {
+            return false;
+        }
+        let channels = usize::from(P::CHANNEL_COUNT);
+        let Some(row_len) = (source.width as usize).checked_mul(channels) else {
+            return false;
+        };
+        let Some(source_len) = row_len.checked_mul(source.height as usize) else {
+            return false;
+        };
+        let Some(destination_stride) = (self.width as usize).checked_mul(channels) else {
+            return false;
+        };
+        let Some(destination_x) = (x as usize).checked_mul(channels) else {
+            return false;
+        };
+        let source_data = &source.data;
+        let destination_data = &mut self.data;
+        if source_data.len() < source_len {
+            return false;
+        }
+        for row in 0..source.height as usize {
+            let Some(source_start) = row.checked_mul(row_len) else {
+                return false;
+            };
+            let Some(source_end) = source_start.checked_add(row_len) else {
+                return false;
+            };
+            let Some(destination_start) = (y as usize)
+                .checked_add(row)
+                .and_then(|row| row.checked_mul(destination_stride))
+                .and_then(|offset| offset.checked_add(destination_x))
+            else {
+                return false;
+            };
+            let Some(destination_end) = destination_start.checked_add(row_len) else {
+                return false;
+            };
+            let (Some(source_row), Some(destination_row)) = (
+                source_data.get(source_start..source_end),
+                destination_data.get_mut(destination_start..destination_end),
+            ) else {
+                return false;
+            };
+            destination_row.copy_from_slice(source_row);
+        }
+        true
+    }
+
     // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     /// Updates logical samples while leaving mode-owned physical lanes intact.
     #[track_caller]

@@ -313,12 +313,15 @@ when PixelAccess was created. Thumbnail now detaches its replacement handle so
 existing PixelAccess objects retain their pre-thumbnail core. PutAlpha now
 detaches the wrapper handle when Pillow replaces its core, while preserving
 the existing handle for RGB/RGBX/LA/PA/RGBA paths that mutate that core.
-Instance `frombytes` replaces the wrapper handle even though Pillow's decoder
-writes into its existing core. The wrapper now updates the PyImage captured
-before buffer conversion, preserving existing view identity. The core now
-replaces only raster payload while carrying forward palette, format, ImageInfo,
-and EXIF state; ICC, callback ordering, partial decoder writes, and public
-parity remain pending. Rust seeking currently
+Instance `frombytes` writes into Pillow's existing core. The wrapper now loads
+the destination before decoder setup and input-buffer conversion, then applies
+the raw plan to the same PyImage handle. The core copies only fully decoded
+rows into the matching mode carrier, preserving untouched rows, hidden lanes,
+and image metadata. Truncated input reports `not enough image data` after
+applying its complete row prefix; incomplete rows and stride padding are left
+untouched. Source review is complete for this route, while ICC retention,
+reentrant callbacks, exact fault ordering, and public output/fault parity
+remain pending. Rust seeking currently
 rejects non-current frames without replacing image state; revisit this when
 multi-frame decoding is added. Freeze callback mutation, output, fault order,
 architecture receipts, and deterministic out-of-range float cases in parity.
@@ -388,7 +391,10 @@ Image construction is source-reviewed through `Image.new` and its Python
 color/P-palette adapter, 25-mode empty images, typed raw carriers, and lazy
 encoded open through header identity, decode, retagging, and materialization.
 RawDecoderPlan's mode/rawmode layouts, stride/orientation processing, row
-transforms, and hidden-lane extraction are now source-reviewed. The focused
+transforms, hidden-lane extraction, and instance partial-row write routing are
+now source-reviewed. Instance decoding counts only rows whose full row and
+preceding stride are present; negative orientation maps that complete prefix
+to the destination's bottom rows. The focused
 Rust-only `frombytes` expected-output slice passed 687/687 on CPU/Default with
 strict result validation. The full Pillow-comparison mode/rawmode output/fault
 matrix and function/file size proof remain pending.
@@ -11798,9 +11804,11 @@ PixelAccess views keep the original core. PutAlpha now executes replacement
 routes on a cloned PyImage handle when Pillow assigns a converted ImagingCore;
 RGB/RGBX/LA/PA/RGBA routes continue using the current handle because Pillow
 mutates that core. Instance `Image.frombytes()` decodes into Pillow's existing
-ImagingCore; the Rust facade now installs decoded storage through the captured
-PyImage handle so existing views follow the write. Palette/metadata retention
-and partial decoder writes remain open.
+ImagingCore. The Rust facade now loads the target before decoder setup, applies
+each complete row to the existing mode carrier, and leaves incomplete rows and
+untouched rows intact before reporting short input. Palette, format, ImageInfo,
+EXIF, and hidden-lane state remain attached to that image. ICC retention,
+callback reentrancy, exact fault ordering, and parity remain open.
 Rust seeking accepts only the active frame and does not currently replace the
 core. Revisit it with multi-frame decoding. Source:
 [Pillow 13.0 `Image.load`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L896-L926),

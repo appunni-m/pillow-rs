@@ -115,6 +115,44 @@ impl RawDecoderPlan {
         self.decode_prepared(size, Cow::Owned(data))
     }
 
+    /// Decodes available rows into an existing image before reporting truncation.
+    ///
+    /// Pillow's instance `Image.frombytes` writes each complete raw row before
+    /// it reports a short payload. This route preserves the destination's
+    /// untouched rows and retained metadata while applying that partial write.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    pub fn decode_into(self, image: &mut Image, size: (u32, u32), data: &[u8]) -> Result<(), PilError> {
+        image.load()?;
+        if image.mode_identity()? != self.mode || image.size()? != size {
+            return Err(PilError::ValueError("images do not match".into()));
+        }
+        let (width, height) = size;
+        if width == 0 || height == 0 {
+            return Ok(());
+        }
+        let _dimensions = CheckedDims::new(width, height, raw_bytes_per_pixel(self.mode))?;
+        let (prepared, complete_rows) =
+            self.prepare_available_rows(size, Cow::Borrowed(data), true)?;
+        if complete_rows != 0 {
+            let PreparedRawData { data, hidden_lanes } = prepared;
+            let mut decoded =
+                Image::frombytes_with_data(self.mode, (width, complete_rows), data)?;
+            if let Some(lanes) = hidden_lanes {
+                attach_raw_hidden_lanes(&mut decoded, lanes)?;
+            }
+            let destination_y = if self.orientation < 0 {
+                height - complete_rows
+            } else {
+                0
+            };
+            image.copy_frombytes_rows(decoded, destination_y)?;
+        }
+        if complete_rows < height {
+            return Err(PilError::ValueError("not enough image data".into()));
+        }
+        Ok(())
+    }
+
     // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn decode_prepared<'a>(
         self,
@@ -129,38 +167,56 @@ impl RawDecoderPlan {
         Ok(image)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn prepare_data<'a>(
         self,
         (width, height): (u32, u32),
         data: Cow<'a, [u8]>,
     ) -> Result<PreparedRawData<'a>, PilError> {
+        let (prepared, _) = self.prepare_available_rows((width, height), data, false)?;
+        Ok(prepared)
+    }
+
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    fn prepare_available_rows<'a>(
+        self,
+        (width, height): (u32, u32),
+        data: Cow<'a, [u8]>,
+        allow_partial: bool,
+    ) -> Result<(PreparedRawData<'a>, u32), PilError> {
         if width == 0 || height == 0 {
-            return Ok(PreparedRawData {
-                data,
-                hidden_lanes: None,
-            });
+            return Ok((PreparedRawData { data, hidden_lanes: None }, height));
         }
         let input_row_bytes = decoder_input_row_bytes(width, self.input_bits, self.bit_planes)?;
         let output_row_bytes = raw_row_bytes(self.mode, width)?;
         let stride = effective_stride(self.stride, input_row_bytes)?;
-        let required = required_input_bytes(input_row_bytes, stride, height)?;
-        if data.len() < required {
+        let complete_rows = complete_input_rows(data.len(), input_row_bytes, stride, height);
+        if !allow_partial && complete_rows < height {
             return Err(PilError::ValueError("not enough image data".into()));
         }
-        let dimensions = CheckedDims::new(width, height, raw_bytes_per_pixel(self.mode))?;
-        let packed_bytes = packed_image_bytes(output_row_bytes, height)?;
-        let hidden_lanes =
-            self.prepare_hidden_lanes(data.as_ref(), dimensions, input_row_bytes, stride)?;
+        if complete_rows == 0 {
+            return Ok((PreparedRawData { data, hidden_lanes: None }, 0));
+        }
+        let dimensions = CheckedDims::new(width, complete_rows, raw_bytes_per_pixel(self.mode))?;
+        let packed_bytes = packed_image_bytes(output_row_bytes, complete_rows)?;
+        let hidden_lanes = self.prepare_hidden_lanes(
+            data.as_ref(),
+            dimensions,
+            input_row_bytes,
+            stride,
+        )?;
         if input_row_bytes == output_row_bytes
             && stride == input_row_bytes
             && self.orientation >= 0
             && self.transform == RawDecoderTransform::Native
         {
-            return Ok(PreparedRawData {
-                data: trim_data(data, packed_bytes),
-                hidden_lanes,
-            });
+            return Ok((
+                PreparedRawData {
+                    data: trim_data(data, packed_bytes),
+                    hidden_lanes,
+                },
+                complete_rows,
+            ));
         }
         let data = pack_rows(
             data.as_ref(),
@@ -172,10 +228,13 @@ impl RawDecoderPlan {
             packed_bytes,
             self.transform,
         )?;
-        Ok(PreparedRawData {
-            data: Cow::Owned(data),
-            hidden_lanes,
-        })
+        Ok((
+            PreparedRawData {
+                data: Cow::Owned(data),
+                hidden_lanes,
+            },
+            complete_rows,
+        ))
     }
 
     // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
@@ -217,6 +276,36 @@ impl RawDecoderPlan {
 }
 
 impl Image {
+    /// Copies complete decoded raw rows into this image at the requested row.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    fn copy_frombytes_rows(&mut self, decoded: Image, top: u32) -> Result<(), PilError> {
+        let source = match &decoded {
+            Image::Loaded(data) => data.image.as_ref(),
+            Image::Paletted(data) => &data.indices,
+            Image::Bytes { .. } | Image::Pipeline { .. } => {
+                return Err(PilError::InternalError(
+                    "frombytes rows were not materialized".into(),
+                ));
+            }
+        };
+        let copied = match self {
+            Image::Loaded(data) => Arc::make_mut(&mut data.image).copy_region_from(source, 0, top),
+            Image::Paletted(data) => data.indices.copy_region_from(source, 0, top),
+            Image::Bytes { .. } | Image::Pipeline { .. } => {
+                return Err(PilError::InternalError(
+                    "frombytes destination was not materialized".into(),
+                ));
+            }
+        };
+        if !copied {
+            return Err(PilError::ValueError("images do not match".into()));
+        }
+        if let Image::Loaded(data) = self {
+            data.known_zero_fill = false;
+        }
+        Ok(())
+    }
+
     /// Replaces pixels decoded by `frombytes` while retaining this image's
     /// Pillow-visible palette and source metadata.
     ///
@@ -411,12 +500,18 @@ fn effective_stride(stride: i32, row_bytes: usize) -> Result<usize, PilError> {
     Ok(stride)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-fn required_input_bytes(row_bytes: usize, stride: usize, height: u32) -> Result<usize, PilError> {
-    (height as usize - 1)
-        .checked_mul(stride)
-        .and_then(|rows| rows.checked_add(row_bytes))
-        .ok_or_else(|| PilError::DimensionError("image buffer size overflow".into()))
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn complete_input_rows(
+    data_len: usize,
+    row_bytes: usize,
+    stride: usize,
+    height: u32,
+) -> u32 {
+    if row_bytes == 0 || data_len < row_bytes {
+        return 0;
+    }
+    let available = 1usize.saturating_add((data_len - row_bytes) / stride);
+    u32::try_from(available.min(height as usize)).unwrap_or(height)
 }
 
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
