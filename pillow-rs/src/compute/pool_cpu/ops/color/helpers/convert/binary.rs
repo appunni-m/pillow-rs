@@ -56,7 +56,10 @@ pub(crate) fn convert_for_mode(
         }
     }
     if source_mode == Mode::ImageCmyk8 && matches!(dither, Some(&DitherMethod::None)) {
-        return crate::color::cmyk_to_binary_truncate(source).map(DynamicImage::One);
+        let DynamicImage::ImageCmyk8(image) = source else {
+            return Err(binary_source_mode_error());
+        };
+        return crate::color::cmyk_to_binary_truncate(image).map(DynamicImage::One);
     }
 
     let no_dither = no_dither(dither);
@@ -204,8 +207,8 @@ fn binary_luma(
             image.height(),
             image.as_raw().chunks_exact(4).map(|pixel| [pixel[0], pixel[1], pixel[2]]),
         ),
-        (Mode::ImageCmyk8, DynamicImage::ImageCmyk8(_)) => {
-            crate::color::cmyk_to_grayscale_truncate(source)
+        (Mode::ImageCmyk8, DynamicImage::ImageCmyk8(image)) => {
+            crate::color::cmyk_to_grayscale_truncate(image)
         }
         (Mode::ImageHsv8, DynamicImage::ImageHsv8(image)) => grayscale_rgb_samples(
             image.width(),

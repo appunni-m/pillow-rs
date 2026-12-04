@@ -31,8 +31,7 @@ mod resolve;
 
 pub(crate) use conversion::{muldiv255, rgb_to_cmyk_inverse};
 pub(crate) use grayscale::{
-    cmyk_to_binary_truncate, cmyk_to_grayscale_truncate, grayscale_rgb_bytes, grayscale_rgb_pixel,
-    pil_grayscale_truncate, rgb_to_luma_u8,
+    cmyk_to_binary_truncate, cmyk_to_grayscale_truncate, grayscale_rgb_pixel, rgb_to_luma_u8,
 };
 pub use palette::{
     PaletteColorInput, palette_getcolor, palette_getcolor_append, palette_getcolor_validate,

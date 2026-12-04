@@ -1,9 +1,7 @@
-use std::borrow::Cow;
-
 use super::conversion::muldiv255;
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
-use crate::raster::DynamicImage;
+use crate::raster::RgbaImage;
 
 // TODO(pillow-rs#3ptb): if parallel scheduling is retained, move it into the
 // separate `pool_parallel` backend after CPU source closure.
@@ -37,80 +35,6 @@ const GRAYSCALE_RED_CONTRIBUTIONS: [u32; 256] = grayscale_contribution_table(195
 const GRAYSCALE_GREEN_CONTRIBUTIONS: [u32; 256] = grayscale_contribution_table(38470);
 #[cfg(target_arch = "x86_64")]
 const GRAYSCALE_BLUE_CONTRIBUTIONS: [u32; 256] = grayscale_contribution_table(7471);
-
-/// Converts an image to Pillow-compatible `L` grayscale.
-///
-/// The conversion uses Pillow's rounded BT.601 fixed-point formula, not the
-/// `image` crate's sRGB luminance weights. The returned image has the same
-/// dimensions as `img` and one byte per pixel.
-pub fn pil_grayscale_truncate(img: &DynamicImage) -> Result<crate::raster::GrayImage, PilError> {
-    pil_grayscale_inner(img, false)
-}
-
-fn pil_grayscale_inner(
-    img: &DynamicImage,
-    round: bool,
-) -> Result<crate::raster::GrayImage, PilError> {
-    let (w, h) = (img.width(), img.height());
-    // Pillow's ImageOps.grayscale preserves valid empty images.  The output
-    // has no samples to allocate or process, so use the explicit empty-image
-    // allowance rather than treating this as an invalid allocation.
-    let dims = CheckedDims::new_allow_empty(w, h, 1)?;
-    // PIL-identical 16-bit fixed-point BT.601:
-    // Y = (19595*R + 38470*G + 7471*B + [32768]) >> 16
-    let rounding = if round { 32768u32 } else { 0u32 };
-    // Borrow byte storage in its native layout. Expanding L/LA or stripping
-    // RGBA through to_rgb8 allocates an entire extra image; even RGB clones.
-    let gray = match img {
-        DynamicImage::ImageLuma8(source) => source.as_raw().to_vec(),
-        DynamicImage::ImageLumaA8(source) => source
-            .as_raw()
-            .chunks_exact(2)
-            .map(|pixel| pixel[0])
-            .collect(),
-        DynamicImage::ImageRgb8(source) => {
-            grayscale_rgb_bytes::<3>(source.as_raw(), dims, rounding)
-        }
-        DynamicImage::ImageRgba8(source) => {
-            grayscale_rgb_bytes::<4>(source.as_raw(), dims, rounding)
-        }
-        _ => {
-            let rgb = img.to_rgb8();
-            if rgb.as_raw().capacity() != 0 {
-                crate::compute::record_pipeline_allocation(rgb.as_raw().capacity());
-            }
-            grayscale_rgb_bytes::<3>(rgb.as_raw(), dims, rounding)
-        }
-    };
-    // Every branch owns one grayscale Vec, including native L/LA copies.
-    // Record its actual capacity here so RGB paths are counted once and empty
-    // buffers do not manufacture an allocation. The fallback's RGB temporary
-    // is a separate allocation recorded at its creation above.
-    if gray.capacity() != 0 {
-        crate::compute::record_pipeline_allocation(gray.capacity());
-    }
-
-    crate::raster::GrayImage::from_raw(w, h, gray)
-        .ok_or_else(|| PilError::InternalError("pil_grayscale buffer mismatch".to_string()))
-}
-
-pub(crate) fn grayscale_rgb_bytes<const CHANNELS: usize>(
-    source: &[u8],
-    dims: CheckedDims,
-    rounding: u32,
-) -> Vec<u8> {
-    let expected_pixels = dims.total_pixels();
-    let mut gray: Vec<u8> = source
-        .chunks_exact(CHANNELS)
-        .take(expected_pixels)
-        .map(|pixel| grayscale_rgb_pixel(pixel, rounding))
-        .collect();
-    // Valid image buffers yield every pixel and avoid zero-initializing the
-    // output before overwriting it. Keep the former zero-fill behavior if an
-    // internal caller supplies a truncated buffer.
-    gray.resize(expected_pixels, 0);
-    gray
-}
 
 #[inline(always)]
 pub(crate) fn grayscale_rgb_pixel(pixel: &[u8], rounding: u32) -> u8 {
@@ -187,15 +111,10 @@ fn cmyk_to_binary_row(source: &[u8], output: &mut [u8]) {
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub fn cmyk_to_grayscale_truncate(
-    img: &DynamicImage,
+    image: &RgbaImage,
 ) -> Result<crate::raster::GrayImage, PilError> {
-    let (w, h) = (img.width(), img.height());
-    let cmyk = match img {
-        DynamicImage::ImageRgba8(image) | DynamicImage::ImageCmyk8(image) => {
-            Cow::Borrowed(image.as_raw().as_slice())
-        }
-        _ => Cow::Owned(img.to_rgba8().into_raw()),
-    };
+    let (w, h) = image.dimensions();
+    let cmyk = image.as_raw();
     let dims = CheckedDims::new(w, h, 1)?;
     let expected_source_bytes = dims
         .total_pixels()
@@ -219,14 +138,11 @@ pub fn cmyk_to_grayscale_truncate(
 /// This preserves the exact truncated luminance and `>= 128` threshold while
 /// avoiding a grayscale intermediate and a second full-frame pass.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub fn cmyk_to_binary_truncate(img: &DynamicImage) -> Result<crate::raster::GrayImage, PilError> {
-    let (w, h) = (img.width(), img.height());
-    let cmyk = match img {
-        DynamicImage::ImageRgba8(image) | DynamicImage::ImageCmyk8(image) => {
-            Cow::Borrowed(image.as_raw().as_slice())
-        }
-        _ => Cow::Owned(img.to_rgba8().into_raw()),
-    };
+pub fn cmyk_to_binary_truncate(
+    image: &RgbaImage,
+) -> Result<crate::raster::GrayImage, PilError> {
+    let (w, h) = image.dimensions();
+    let cmyk = image.as_raw();
     let dims = CheckedDims::new(w, h, 1)?;
     let expected_source_bytes = dims
         .total_pixels()
