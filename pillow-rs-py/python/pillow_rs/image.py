@@ -1384,7 +1384,7 @@ class Image:
                 size, resample, reducing_gap
             )
 
-    # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     def _thumbnail_with_execution_context(
         self,
         size: Tuple[int, int],
@@ -1441,16 +1441,14 @@ class Image:
             self._rust_image = self._rust_image.resize(
                 plan.output_size, filter_code, None, reducing_gap
             )
-        elif self._has_getdata_views:
-            # Pillow replaces its core during thumbnail; previously returned
-            # getdata sequences keep the old core alive. Detach this wrapper
+        else:
+            # Pillow replaces its core during thumbnail. Existing getdata and
+            # PixelAccess views retain the old core, so detach this wrapper
             # only after the resize branch is reached.
             current = self._rust_image
             replacement = current._clone_handle()
             replacement._thumbnail_apply_prepared(plan, filter_code, reducing_gap)
             self._rust_image = replacement
-        else:
-            self._rust_image._thumbnail_apply_prepared(plan, filter_code, reducing_gap)
         self._rust_image = self._bind_current_execution_context(self._rust_image)
 
     # TODO(pillow-rs#3ptb): verify nested format callbacks, pending-pipeline

@@ -308,11 +308,12 @@ parsing; the adapter then requires a two-element tuple, converts x before y,
 uses `__int__` for other objects, narrows C-long values to C int, and
 checks normalized negative indices against image bounds. Wrong tuple length is
 a TypeError. Stored PixelAccess read and delete run coordinate callbacks
-before borrowing the current image. Their target after a reentrant `__int__`
-callback that replaces the core is unresolved: Pillow's view retains the core
-captured when PixelAccess was created. Freeze callback mutation, output, fault
-order, architecture receipts, and deterministic out-of-range float cases in
-parity.
+before borrowing the current image. Pillow's view retains the core captured
+when PixelAccess was created. Thumbnail now detaches its replacement handle so
+existing PixelAccess objects retain their pre-thumbnail core. PutAlpha mode
+promotion and frame seeking still need the same identity review. Freeze callback
+mutation, output, fault order, architecture receipts, and deterministic
+out-of-range float cases in parity.
 Focused CPU/Default parity against Pillow 13.0.0 passed 23/23 representative
 GetPixel cases from the pinned PostgreSQL snapshot; this is evidence for those
 outputs only. The full size matrix, malformed-coordinate/custom-`__int__`
@@ -11779,3 +11780,14 @@ channel count so an overlong backing suffix cannot cause an unrelated reserve
 or allocation fault. Exact-sized images retain the same threshold and
 capacity. Output and fault parity for raw overlong carriers remains pending;
 no build, formatting, checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+2026-12-04 PixelAccess core identity follow-up (`pillow-rs#3ptb`): Pillow
+`Image.load()` creates PixelAccess from the current `self.im`, and its C object
+retains that ImagingCore reference. `Image.thumbnail()` replaces `self.im` with
+the resized core. The Python wrapper now applies thumbnail to a cloned Rust
+handle and installs that handle after the resize path, so previously returned
+PixelAccess views keep the original core. Public PutAlpha promotion and frame
+seeking can also replace core state and remain in the identity audit. Source:
+[Pillow 13.0 `Image.load` and `Image.thumbnail`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L896-L926),
+[`_imaging.c` PixelAccess retention and reads](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/_imaging.c#L3821-L3864).
+No checks or tests ran.
