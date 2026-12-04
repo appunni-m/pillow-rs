@@ -11739,13 +11739,13 @@ and fault parity, selected/fallback receipts, and latency remain pending in the
 frozen CPU matrix. No build, formatting, checkstyle, lint, test, parity,
 benchmark, or coverage ran.
 
-2026-12-04 I/F Stat logical-extent correction (`pillow-rs#3ptb`):
+2026-12-04 I/F analysis logical-extent correction (`pillow-rs#3ptb`):
 `ImageBuffer::from_raw` permits backing storage longer than its declared
-dimensions, but the scalar I/F Stat reducer previously used the complete byte
-slice as its sample count. It now bounds native four-byte decoding to checked
-`width × height` storage before extrema and histogram work. This also keeps a
-zero-pixel image with a non-empty suffix on the existing `min/max not given`
-error path. No conversion or staging buffer is added. Output parity for
-overlong I/F carriers, including the empty logical case, remains pending as a
-target-only contract; no build, formatting, checkstyle, lint, test, parity,
-benchmark, or coverage ran.
+dimensions. Stat and GetColors now borrow only the logical four-byte I/F
+samples through a shared scalar-storage helper. GetExtrema iterates logical
+pixels directly. This excludes suffix bytes while preserving the existing
+zero-pixel Stat `min/max not given` error path, without conversion or staging
+buffers. Output parity for overlong I/F carriers across Stat, GetColors, and
+GetExtrema, including empty logical images, remains pending as a target-only
+contract; no build, formatting, checkstyle, lint, test, parity, benchmark, or
+coverage ran.

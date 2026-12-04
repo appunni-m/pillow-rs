@@ -36,21 +36,19 @@ pub(crate) fn scalar_f32(image: &RgbaImage) -> Result<Vec<f64>, PilError> {
     scalar_native_samples(image, true)
 }
 
-// TODO(pillow-rs#3ptb): freeze target-only I/F Stat outputs for overlong
-// backing storage, including empty logical images.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn scalar_native_samples(image: &RgbaImage, is_f: bool) -> Result<Vec<f64>, PilError> {
-    let dimensions = crate::checked_dims::CheckedDims::new_allow_empty(
+    let mode = if is_f {
+        crate::raster::Mode::ImageF32
+    } else {
+        crate::raster::Mode::ImageI32
+    };
+    let logical_bytes = super::scalar_storage::logical_scalar_bytes(
+        image.as_raw(),
         image.width(),
         image.height(),
-        4,
+        mode,
     )?;
-    let logical_bytes = image
-        .as_raw()
-        .get(..dimensions.total_bytes())
-        .ok_or_else(|| {
-            PilError::DimensionError("Stat storage is shorter than its logical image".into())
-        })?;
     scalar_materialized(logical_bytes, is_f)
 }
 

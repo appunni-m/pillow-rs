@@ -132,16 +132,28 @@ where
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Counts native I samples and formats them as signed integers.
 pub(crate) fn scalar_i32(maxcolors: u32, image: &RgbaImage) -> Result<GetColorsOutput, PilError> {
-    scalar(maxcolors, Mode::ImageI32, image.as_raw())
+    let bytes = super::scalar_storage::logical_scalar_bytes(
+        image.as_raw(),
+        image.width(),
+        image.height(),
+        Mode::ImageI32,
+    )?;
+    scalar(maxcolors, Mode::ImageI32, bytes)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Counts native F samples and formats their original f32 values.
 pub(crate) fn scalar_f32(maxcolors: u32, image: &RgbaImage) -> Result<GetColorsOutput, PilError> {
-    scalar(maxcolors, Mode::ImageF32, image.as_raw())
+    let bytes = super::scalar_storage::logical_scalar_bytes(
+        image.as_raw(),
+        image.width(),
+        image.height(),
+        Mode::ImageF32,
+    )?;
+    scalar(maxcolors, Mode::ImageF32, bytes)
 }
 
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending

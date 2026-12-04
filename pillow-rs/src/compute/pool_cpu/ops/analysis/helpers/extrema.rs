@@ -82,8 +82,8 @@ where
 /// Reduce Pillow's scalar `I` carrier using signed native samples.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn i32_scalar(image: &crate::raster::RgbaImage) -> FormattedExtrema {
-    let (minimum, maximum) = image
-        .as_raw()
+    let logical_samples = super::extrema_bytes::logical_samples(image);
+    let (minimum, maximum) = logical_samples
         .chunks_exact(4)
         .map(|sample| i32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]))
         .fold(None, |extrema: Option<(i32, i32)>, value| {
@@ -102,10 +102,10 @@ pub(crate) fn i32_scalar(image: &crate::raster::RgbaImage) -> FormattedExtrema {
 /// comparisons so NaN samples have the same behavior as Pillow.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn f32_scalar(image: &crate::raster::RgbaImage) -> FormattedExtrema {
-    let mut samples = image
-        .as_raw()
-        .chunks_exact(4)
-        .map(|sample| f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]));
+    let logical_samples = super::extrema_bytes::logical_samples(image);
+    let mut samples = logical_samples.chunks_exact(4).map(|sample| {
+        f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]])
+    });
     let first = samples
         .next()
         .expect("nonempty F image has at least one scalar sample");
