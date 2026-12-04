@@ -1,9 +1,11 @@
 //! Original typed alpha-mask loops and borrowed prepared dependencies.
 
 use super::alpha_mask::{MaskStrategy, normalize_sample};
+use super::put_alpha::set_default_alpha_output_hidden_lanes;
+use crate::error::PilError;
 use crate::raster::{
-    GrayAlphaImage, GrayImage, ImageBuffer, Luma, LumaA, Pixel, Rgb, Rgb32FImage, RgbImage, Rgba,
-    Rgba32FImage, RgbaImage,
+    GrayAlphaImage, GrayImage, ImageBuffer, Luma, LumaA, Mode, Pixel, Rgb, Rgb32FImage, RgbImage,
+    Rgba, Rgba32FImage, RgbaImage,
 };
 
 pub(crate) struct AlphaDataInput<'a, P: Pixel> {
@@ -40,22 +42,31 @@ pub(crate) fn native_mask<'a, P: Pixel<Subpixel = u8>>(
     .then_some(input.mask)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-pub(crate) fn luma_mask(luma: &GrayImage, mask: MaskStrategy<'_>) -> GrayAlphaImage {
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+pub(crate) fn luma_mask(
+    luma: &GrayImage,
+    mask: MaskStrategy<'_>,
+    output_mode: Mode,
+) -> Result<GrayAlphaImage, PilError> {
     mask.with_samples(
-        |samples| luma_mask_samples::<true>(luma, samples),
-        |samples| luma_mask_samples::<false>(luma, samples),
+        |samples| luma_mask_samples::<true>(luma, samples, output_mode),
+        |samples| luma_mask_samples::<false>(luma, samples, output_mode),
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-fn luma_mask_samples<const ONE: bool>(luma: &GrayImage, mask: &[u8]) -> GrayAlphaImage {
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn luma_mask_samples<const ONE: bool>(
+    luma: &GrayImage,
+    mask: &[u8],
+    output_mode: Mode,
+) -> Result<GrayAlphaImage, PilError> {
     let mut output = GrayAlphaImage::new(luma.width(), luma.height());
     for ((destination, source), alpha) in output.pixels_mut().zip(luma.pixels()).zip(mask) {
         destination[0] = source[0];
         destination[1] = normalize_sample::<ONE>(*alpha);
     }
-    output
+    set_default_alpha_output_hidden_lanes(&mut output, output_mode)?;
+    Ok(output)
 }
 
 // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending

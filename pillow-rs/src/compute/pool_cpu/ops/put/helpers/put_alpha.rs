@@ -1,8 +1,9 @@
 //! Typed dependencies and original scalar alpha-insertion loops.
 
+use crate::error::PilError;
 use crate::raster::{
-    GrayAlphaImage, GrayImage, ImageBuffer, Luma, LumaA, Pixel, Rgb, Rgb32FImage, RgbImage, Rgba,
-    Rgba32FImage, RgbaImage,
+    GrayAlphaImage, GrayImage, ImageBuffer, Luma, LumaA, Mode, Pixel, Rgb, Rgb32FImage, RgbImage,
+    Rgba, Rgba32FImage, RgbaImage,
 };
 
 pub(crate) struct AlphaInput<'a, P: Pixel> {
@@ -23,14 +24,38 @@ pub(crate) fn facts<P: Pixel>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-pub(crate) fn luma_constant(luma: &GrayImage, alpha: u8) -> GrayAlphaImage {
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+pub(crate) fn luma_constant(
+    luma: &GrayImage,
+    alpha: u8,
+    output_mode: Mode,
+) -> Result<GrayAlphaImage, PilError> {
     let mut output = GrayAlphaImage::new(luma.width(), luma.height());
     for (destination, source) in output.pixels_mut().zip(luma.pixels()) {
         destination[0] = source[0];
         destination[1] = alpha;
     }
-    output
+    set_default_alpha_output_hidden_lanes(&mut output, output_mode)?;
+    Ok(output)
+}
+
+/// Leaves LA/PA omitted lanes on their canonical mode fallback.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+pub(crate) fn set_default_alpha_output_hidden_lanes(
+    output: &mut GrayAlphaImage,
+    output_mode: Mode,
+) -> Result<(), PilError> {
+    if !matches!(output_mode, Mode::ImageLumaA8 | Mode::ImagePaletteAlpha8) {
+        return Err(PilError::InternalError(
+            "PutAlpha omitted lanes require an LA or PA output mode".into(),
+        ));
+    }
+    if !output.replace_hidden_pixel_lanes(None) {
+        return Err(PilError::InternalError(
+            "PutAlpha default physical lanes did not match its extent".into(),
+        ));
+    }
+    Ok(())
 }
 
 // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending

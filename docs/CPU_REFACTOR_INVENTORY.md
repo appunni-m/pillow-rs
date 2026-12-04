@@ -23090,3 +23090,11 @@ metadata only after successful materialization. Direct Rust mask errors retain
 the same promotion and palette metadata. No source gap was found in this
 crosswalk; exact palette/info outputs, post-promotion faults, route receipts,
 and latency remain pending. Source: [Pillow 13.0 `Image.putalpha`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1882-L1931).
+
+2026-12-04 PutAlpha LA/PA hidden-lane source review (`pillow-rs#3ptb`): Pillow's
+`1`→LA and L→LA converters seed omitted raw lanes from the source luma. Scalar
+L, One, and P outputs previously kept the zero sidecar from `ImageBuffer::new`,
+while raw-buffer vector outputs use the mode's canonical fallback. Scalar
+outputs now discard that zero override so LA repeats luma and PA repeats its
+index. Pixel/fault/route parity and latency remain pending. Source: [Pillow
+13.0 `Convert.c`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c).

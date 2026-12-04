@@ -15,11 +15,12 @@ pub(crate) fn prepare<'a>(image: &'a Input, mask: MaskStrategy<'a>) -> Kernel<'a
     AlphaDataInput { image, mask }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImagePaletteAlpha8(helpers::luma_mask(
         input.image,
         input.mask,
-    )))
+        crate::raster::Mode::ImagePaletteAlpha8,
+    )?))
 }

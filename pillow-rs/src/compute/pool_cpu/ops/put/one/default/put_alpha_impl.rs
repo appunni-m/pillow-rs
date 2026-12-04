@@ -17,5 +17,5 @@ pub(crate) fn prepare(image: &Input, alpha: u8) -> Kernel<'_> {
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageLumaA8(super::put_alpha_helper::constant(
         input.image, input.alpha,
-    )))
+    )?))
 }

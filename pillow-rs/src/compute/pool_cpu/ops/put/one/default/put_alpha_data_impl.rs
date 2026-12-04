@@ -19,5 +19,5 @@ pub(crate) fn prepare<'a>(image: &'a Input, mask: MaskStrategy<'a>) -> Kernel<'a
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageLumaA8(super::put_alpha_helper::mask(
         input.image, input.mask,
-    )))
+    )?))
 }
