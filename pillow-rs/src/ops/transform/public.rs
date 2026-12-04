@@ -864,6 +864,8 @@ fn empty_transform_output(
             size.1,
             palette_fill.unwrap_or(fill.0),
         );
+        let mut output = output;
+        image.copy_derived_metadata_to(&mut output)?;
         return Ok(output);
     }
     // Transform normalizes two-band fill to `(luma, alpha, 0, 0)` for kernels,
@@ -888,5 +890,6 @@ fn empty_transform_output(
         data.palette = image.palette();
         data.palette_alpha = image.palette_alpha();
     }
+    image.copy_derived_metadata_to(&mut output)?;
     Ok(output)
 }

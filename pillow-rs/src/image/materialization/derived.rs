@@ -6,6 +6,36 @@ use crate::raster::{DynamicImage, Mode};
 use super::{Image, LoadedData, PalettedData, materialization_cache};
 
 impl Image {
+    /// Copies Pillow `_new` metadata onto an already allocated derived image.
+    /// The output's mode-specific palette and pixels remain owned by the
+    /// destination; source-format provenance is intentionally not copied.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    pub(crate) fn copy_derived_metadata_to(&self, result: &mut Image) -> Result<(), PilError> {
+        let info = self.image_info();
+        let exif = self.exif_metadata();
+        let compatibility_icc_profile = self.compatibility_icc_profile().map(Arc::from);
+        match result {
+            Image::Loaded(data) => {
+                data.source_format = None;
+                data.info = info;
+                data.exif = exif;
+                data.compatibility_icc_profile = compatibility_icc_profile;
+            }
+            Image::Paletted(data) => {
+                data.source_format = None;
+                data.info = info;
+                data.exif = exif;
+                data.compatibility_icc_profile = compatibility_icc_profile;
+            }
+            _ => {
+                return Err(PilError::InternalError(
+                    "derived metadata target was not materialized".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Builds a materialized image from a mode-preserving callback result.
     ///
     /// Callback operations retain palette and wrapper metadata while dropping

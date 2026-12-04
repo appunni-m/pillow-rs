@@ -46,9 +46,9 @@ profiles previously lived only on lazy pipeline nodes and disappeared when a
 pipeline materialized. Loaded and paletted images now retain the profile, and
 pipeline loading, materialized branches, mode-changing derived images, instance
 `frombytes`, palette mutation/conversion, crop canvases, GetChannel, Quantize,
-binary and eager mode-changing Convert, scalar Point, the source-derived Color
-degenerate base, UnsharpMask, Draw updates, and GPU result metadata carry it
-forward.
+binary and eager mode-changing Convert, scalar Point, public Transform output,
+the source-derived Color degenerate base, UnsharpMask, Draw updates, and GPU
+result metadata carry it forward.
 Encoded-source ICC extraction/decompression is a separate unresolved
 codec-metadata path. These changes are source-only and remain parity-pending.
 The remaining cross-cutting source review must inventory other eager operation
@@ -507,8 +507,10 @@ x86/AVX-512F execution,
 Stage 5 source and size review, and the CPU benchmark gate remain pending.
 Public `Image.transform` output, mode/filter/fill semantics,
 callback/fault order, palette/metadata changes, and architecture/fallback
-receipts remain frozen-parity work. Its built-in apply and MESH paths use the
-prepared mode/architecture strategies. The separate low-level ImagingCore
+receipts remain frozen-parity work. Rust now copies source `ImageInfo`, EXIF,
+and generated ICC metadata onto the preallocated output before host callbacks;
+palette snapshot parity still needs verification. Its built-in apply and MESH
+paths use the prepared mode/architecture strategies. The separate low-level ImagingCore
 region Transform is an internal boundary; assess it through whichever public
 caller uses it, with no independent parity or benchmark contract. The vector
 affine nearest fallback now treats non-finite mapped coordinates as invalid
