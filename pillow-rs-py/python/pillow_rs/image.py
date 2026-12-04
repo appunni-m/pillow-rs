@@ -1698,8 +1698,30 @@ class Image:
         with _execution_context_scope(self):
             return self._putalpha_with_execution_context(alpha)
 
-    # TODO(pillow-rs#3ptb): verify promotion-before-callback state, partial
-    # mutation on errors, output pixels, and selected/fallback receipts.
+    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    def _putalpha_core_operation(self, operation):
+        """Keep old PixelAccess handles when Pillow replaces the core."""
+        current = self._rust_image
+        if not current._putalpha_core_replacement_required():
+            return operation(current)
+
+        replacement = current._clone_handle()
+        current_mode = current.mode
+        try:
+            result = operation(replacement)
+        except BaseException:
+            # Pillow installs a replacement core before later alpha parsing or
+            # mask faults. Publish that state while retaining the former core
+            # only when the operation actually performed the mode promotion.
+            if replacement.mode != current_mode:
+                self._rust_image = replacement
+            raise
+        self._rust_image = replacement
+        return result
+
+    # TODO(pillow-rs#3ptb): verify promotion-before-callback state, retained
+    # PixelAccess identity by mode, partial mutation on errors, output pixels,
+    # and selected/fallback receipts.
     # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     def _putalpha_with_execution_context(self, alpha):
         """Apply Pillow's alpha contract under the destination's CPU route."""
@@ -1714,7 +1736,11 @@ class Image:
                     # Pillow promotes the destination before inspecting the
                     # mask mode. Aliasing makes that promotion change alpha's
                     # mode too, so preserve it before the core mask check.
-                    self._rust_image.prepare_putalpha_data_input(execution_context)
+                    self._putalpha_core_operation(
+                        lambda image: image.prepare_putalpha_data_input(
+                            execution_context
+                        )
+                    )
                     self._rust_image.load(execution_context)
                     self._rust_image.putalpha_image_input(
                         alpha._rust_image, execution_context
@@ -1727,7 +1753,11 @@ class Image:
                 # Pillow promotes before reading the mask mode or calling its
                 # load method. Make the target mode visible to those callbacks;
                 # PutAlphaData later replaces this provisional alpha.
-                self._rust_image.prepare_putalpha_data_input(execution_context)
+                self._putalpha_core_operation(
+                    lambda image: image.prepare_putalpha_data_input(
+                        execution_context
+                    )
+                )
                 self._rust_image.load(execution_context)
                 if alpha.mode in ("1", "L"):
                     alpha.load()
@@ -1739,7 +1769,11 @@ class Image:
                 if not is_builtin_integer:
                     # Pillow changes the destination mode before checking
                     # whether a non-scalar argument is an Image or coercing it.
-                    self._rust_image.prepare_putalpha_input(execution_context)
+                    self._putalpha_core_operation(
+                        lambda image: image.prepare_putalpha_input(
+                            execution_context
+                        )
+                    )
                     self._rust_image.load(execution_context)
                 if isinstance(alpha, Image):
                     if alpha.mode not in ("1", "L"):
@@ -1752,7 +1786,9 @@ class Image:
                     )
                     return
                 if is_builtin_integer:
-                    self._rust_image.putalpha_input(alpha, execution_context)
+                    self._putalpha_core_operation(
+                        lambda image: image.putalpha_input(alpha, execution_context)
+                    )
                 elif not self._rust_image.putalpha_input_prepared(
                     alpha, execution_context
                 ):

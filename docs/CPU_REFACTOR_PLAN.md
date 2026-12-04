@@ -310,16 +310,16 @@ checks normalized negative indices against image bounds. Wrong tuple length is
 a TypeError. Stored PixelAccess read and delete run coordinate callbacks
 before borrowing the current image. Pillow's view retains the core captured
 when PixelAccess was created. Thumbnail now detaches its replacement handle so
-existing PixelAccess objects retain their pre-thumbnail core. PutAlpha mode
-promotion still updates the existing Rust handle and needs the same identity
-review. Instance `frombytes` replaces the wrapper handle even though Pillow's
-decoder writes into its existing core. The wrapper now updates the PyImage
-captured before buffer conversion, preserving existing view identity; palette,
-metadata, and partial decoder-write parity remain pending. Rust seeking
-currently rejects non-current frames without replacing image state; revisit
-this when multi-frame decoding is added. Freeze callback mutation, output,
-fault order, architecture receipts, and deterministic out-of-range float
-cases in parity.
+existing PixelAccess objects retain their pre-thumbnail core. PutAlpha now
+detaches the wrapper handle when Pillow replaces its core, while preserving
+the existing handle for RGB/RGBX/LA/PA/RGBA paths that mutate that core.
+Instance `frombytes` replaces the wrapper handle even though Pillow's decoder
+writes into its existing core. The wrapper now updates the PyImage captured
+before buffer conversion, preserving existing view identity; palette, metadata,
+and partial decoder-write parity remain pending. Rust seeking currently
+rejects non-current frames without replacing image state; revisit this when
+multi-frame decoding is added. Freeze callback mutation, output, fault order,
+architecture receipts, and deterministic out-of-range float cases in parity.
 Focused CPU/Default parity against Pillow 13.0.0 passed 23/23 representative
 GetPixel cases from the pinned PostgreSQL snapshot; this is evidence for those
 outputs only. The full size matrix, malformed-coordinate/custom-`__int__`
@@ -11792,10 +11792,10 @@ no build, formatting, checkstyle, lint, test, parity, benchmark, or coverage ran
 retains that ImagingCore reference. `Image.thumbnail()` replaces `self.im` with
 the resized core. The Python wrapper now applies thumbnail to a cloned Rust
 handle and installs that handle after the resize path, so previously returned
-PixelAccess views keep the original core. PutAlpha's Python binding currently
-updates the same PyImage handle, while Pillow assigns a converted ImagingCore
-for modes outside `RGB`, `RGBX`, `LA`, `PA`, and `RGBA`; that replacement path
-remains open. Instance `Image.frombytes()` decodes into Pillow's existing
+PixelAccess views keep the original core. PutAlpha now executes replacement
+routes on a cloned PyImage handle when Pillow assigns a converted ImagingCore;
+RGB/RGBX/LA/PA/RGBA routes continue using the current handle because Pillow
+mutates that core. Instance `Image.frombytes()` decodes into Pillow's existing
 ImagingCore; the Rust facade now installs decoded storage through the captured
 PyImage handle so existing views follow the write. Palette/metadata retention
 and partial decoder writes remain open.
@@ -11808,3 +11808,16 @@ core. Revisit it with multi-frame decoding. Source:
 [`_imaging.c` PixelAccess retention and reads](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/_imaging.c#L3821-L3864).
 Rust [`Image::seek`](../pillow-rs/src/image/construction.rs#L136) accepts only the
 active frame. No checks or tests ran.
+
+2026-12-04 PutAlpha core identity source follow-up (`pillow-rs#3ptb`):
+Pillow 13.0 mutates the existing ImagingCore for RGB/RGBX via `setalpha` and
+for LA/PA/RGBA via `fillband`; other modes install a new core converted to
+their alpha-bearing mode before reading or converting the alpha input. The
+Python adapter now runs the target operation on a cloned PyImage handle only
+for those replacement modes, publishes the new handle after successful
+promotion, and preserves promotion if later input validation raises. Older
+PixelAccess objects therefore continue to read the old core for replacement
+modes while following in-place alpha updates for RGB/RGBX/LA/PA/RGBA. Exact
+mode-by-mode view identity, callback/fault order, output bytes, route receipts,
+and latency remain pending. No build, formatting, checkstyle, lint, test,
+parity, benchmark, or coverage ran. Source: [Pillow 13.0 `Image.putalpha`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1892-L1931).
