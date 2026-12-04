@@ -11519,3 +11519,16 @@ benchmark, or coverage ran. Sources: [Pillow 13.0 `Image.resize`](https://github
 [`Convert.c`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L104-L134),
 [`Convert.c` RGBA converters](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L384-L414),
 and [`ImagingUtils.h`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/ImagingUtils.h#L18-L28).
+
+2026-12-04 Convert direct-to-LAB source-route review (`pillow-rs#3ptb`):
+reviewed every non-LAB source-mode caller of `lab_target::execute` and the
+shared sample-to-LAB boundary. Each source owner reads its native raster or
+palette entries and feeds RGB samples directly to the shared kernel without
+materializing another mode. Premultiplied and YCbCr/HSV sources apply their
+mode-specific RGB mapping; RGB/RGBA/RGBX and P/PA preserve their auxiliary
+lane at the owning boundary. LAB target selection has no architecture-specific
+kernel, so other architecture requests fall back through the same source
+mode's Default strategy. The checked sample extent and output allocation are
+explicit.
+Source routing is reviewed; output/fault parity and selected/fallback receipts
+remain pending in the frozen CPU matrix. No checks or tests ran.

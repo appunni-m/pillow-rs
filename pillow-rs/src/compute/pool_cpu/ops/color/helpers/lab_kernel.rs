@@ -71,6 +71,7 @@ pub(crate) fn pixel_count(width: u32, height: u32) -> Result<usize, PilError> {
 ///
 /// Convert mode strategies map their own source pixels to RGB components and
 /// feed them here without materializing an intermediate image mode.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn convert_rgb_samples<I>(
     width: u32,
