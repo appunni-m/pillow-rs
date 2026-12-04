@@ -22957,6 +22957,14 @@ Both preserve the exact DynamicImage mode, and ineligible layouts or
 architectures retain the same mode's Default implementation. This applies to
 the direct Rust `PipelineOp::Invert` contract; the Python `ImageOps.invert` wrapper
 continues to reject the five internal modes, and `ImageChops.invert` is a
-separate operation. Target-only outputs, architecture receipts, native
-AVX-512F execution, and benchmarks remain pending. No build, formatter, lint,
-test, parity, benchmark, or coverage ran.
+separate operation. Direct target-only expected outputs pass 590/590 on
+CPU/Default. A focused 20-case AVX-512F selector corpus for the five typed
+modes passes 20/20; all 20 execution receipts report actual backend CPU,
+selected architecture Default, and `unavailable_hardware` fallback on this
+ARM host. This verifies fallback selection, not native AVX-512F execution.
+Native x86 execution and benchmarks remain pending. The latest focused parity
+run is `migration-parity-d915f67f05e04896a2df8ed3c14eb9a9`; its output and
+execution sidecar remain local under `build/migration-parity/direct-invert/`.
+The run identity is marked dirty only because unrelated local benchmark and
+coverage fixture archives are modified; the direct-invert case input and
+source paths are unchanged. No new data files are part of this checkpoint.
