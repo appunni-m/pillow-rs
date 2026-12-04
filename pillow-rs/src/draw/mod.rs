@@ -125,9 +125,8 @@ fn image_with_draw_output(source: &Image, output: DynamicImage) -> Image {
         data.source_format = source.source_format();
         data.info = source.image_info();
         data.exif = source.exif_metadata();
-        data.compatibility_icc_profile = source
-            .compatibility_icc_profile()
-            .map(std::sync::Arc::from);
+        data.compatibility_icc_profile =
+            source.compatibility_icc_profile().map(std::sync::Arc::from);
     }
     image
 }

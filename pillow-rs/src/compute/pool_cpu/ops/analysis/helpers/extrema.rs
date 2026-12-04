@@ -103,9 +103,9 @@ pub(crate) fn i32_scalar(image: &crate::raster::RgbaImage) -> FormattedExtrema {
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn f32_scalar(image: &crate::raster::RgbaImage) -> FormattedExtrema {
     let logical_samples = super::extrema_bytes::logical_samples(image);
-    let mut samples = logical_samples.chunks_exact(4).map(|sample| {
-        f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]])
-    });
+    let mut samples = logical_samples
+        .chunks_exact(4)
+        .map(|sample| f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]));
     let first = samples
         .next()
         .expect("nonempty F image has at least one scalar sample");

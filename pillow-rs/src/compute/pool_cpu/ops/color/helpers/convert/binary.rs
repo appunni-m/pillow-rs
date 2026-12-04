@@ -179,14 +179,13 @@ fn clip_luma16(sample: u16) -> u8 {
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 // TODO(pillow-rs#3ptb): verify no-dither and Floyd-Steinberg output parity
 // across the exact source modes and benchmark the fused grayscale routes.
-fn binary_luma(
-    source: &DynamicImage,
-    source_mode: Mode,
-) -> Result<GrayImage, PilError> {
+fn binary_luma(source: &DynamicImage, source_mode: Mode) -> Result<GrayImage, PilError> {
     match (source_mode, source) {
-        (Mode::ImageLuma8, DynamicImage::ImageLuma8(image)) => {
-            gray_samples(image.width(), image.height(), image.as_raw().iter().copied())
-        }
+        (Mode::ImageLuma8, DynamicImage::ImageLuma8(image)) => gray_samples(
+            image.width(),
+            image.height(),
+            image.as_raw().iter().copied(),
+        ),
         (Mode::ImageLumaA8, DynamicImage::ImageLumaA8(image)) => gray_samples(
             image.width(),
             image.height(),
@@ -195,17 +194,26 @@ fn binary_luma(
         (Mode::ImageRgb8, DynamicImage::ImageRgb8(image)) => grayscale_rgb_samples(
             image.width(),
             image.height(),
-            image.as_raw().chunks_exact(3).map(|pixel| [pixel[0], pixel[1], pixel[2]]),
+            image
+                .as_raw()
+                .chunks_exact(3)
+                .map(|pixel| [pixel[0], pixel[1], pixel[2]]),
         ),
         (Mode::ImageRgba8, DynamicImage::ImageRgba8(image)) => grayscale_rgb_samples(
             image.width(),
             image.height(),
-            image.as_raw().chunks_exact(4).map(|pixel| [pixel[0], pixel[1], pixel[2]]),
+            image
+                .as_raw()
+                .chunks_exact(4)
+                .map(|pixel| [pixel[0], pixel[1], pixel[2]]),
         ),
         (Mode::ImageRgbx8, DynamicImage::ImageRgbx8(image)) => grayscale_rgb_samples(
             image.width(),
             image.height(),
-            image.as_raw().chunks_exact(4).map(|pixel| [pixel[0], pixel[1], pixel[2]]),
+            image
+                .as_raw()
+                .chunks_exact(4)
+                .map(|pixel| [pixel[0], pixel[1], pixel[2]]),
         ),
         (Mode::ImageCmyk8, DynamicImage::ImageCmyk8(image)) => {
             crate::color::cmyk_to_grayscale_truncate(image)
@@ -213,16 +221,18 @@ fn binary_luma(
         (Mode::ImageHsv8, DynamicImage::ImageHsv8(image)) => grayscale_rgb_samples(
             image.width(),
             image.height(),
-            image.as_raw().chunks_exact(3).map(|pixel| {
-                crate::color::hsv_pixel_to_rgb(pixel[0], pixel[1], pixel[2])
-            }),
+            image
+                .as_raw()
+                .chunks_exact(3)
+                .map(|pixel| crate::color::hsv_pixel_to_rgb(pixel[0], pixel[1], pixel[2])),
         ),
         (Mode::ImageYCbCr8, DynamicImage::ImageYCbCr8(image)) => grayscale_rgb_samples(
             image.width(),
             image.height(),
-            image.as_raw().chunks_exact(3).map(|pixel| {
-                crate::color::ycbcr_pixel_to_rgb(pixel[0], pixel[1], pixel[2])
-            }),
+            image
+                .as_raw()
+                .chunks_exact(3)
+                .map(|pixel| crate::color::ycbcr_pixel_to_rgb(pixel[0], pixel[1], pixel[2])),
         ),
         // I/F conversion clamps or truncates one sample and broadcasts it to
         // RGB. The truncated luma weights sum to 65,536, so the gray result
@@ -250,9 +260,7 @@ fn grayscale_rgb_samples(
     gray_samples(
         width,
         height,
-        pixels.map(|[red, green, blue]| {
-            crate::color::grayscale_rgb_pixel(&[red, green, blue], 0)
-        }),
+        pixels.map(|[red, green, blue]| crate::color::grayscale_rgb_pixel(&[red, green, blue], 0)),
     )
 }
 
@@ -272,9 +280,8 @@ fn gray_samples(
     if gray.capacity() != 0 {
         crate::compute::record_pipeline_allocation(gray.capacity());
     }
-    GrayImage::from_raw(width, height, gray).ok_or_else(|| {
-        PilError::InternalError("Convert binary grayscale buffer mismatch".into())
-    })
+    GrayImage::from_raw(width, height, gray)
+        .ok_or_else(|| PilError::InternalError("Convert binary grayscale buffer mismatch".into()))
 }
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending

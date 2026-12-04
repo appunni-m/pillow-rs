@@ -64,10 +64,7 @@ where
             match image.from_derived_dynamic_with_mode(output, output_mode) {
                 Ok(result) => {
                     crate::compute::finish_eager_cpu_operation_telemetry_with_selection(
-                        telemetry,
-                        output_len,
-                        operation,
-                        selection,
+                        telemetry, output_len, operation, selection,
                     );
                     Ok(result)
                 }

@@ -748,7 +748,8 @@ impl Image {
                     .saturating_add(icc_bytes);
             }
         };
-        4096 + exif.map_or(0, |bytes| bytes.len() as u64) + info.map_or(0, gpu_info_bytes)
+        4096 + exif.map_or(0, |bytes| bytes.len() as u64)
+            + info.map_or(0, gpu_info_bytes)
             + icc_bytes
     }
 

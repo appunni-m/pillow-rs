@@ -15,7 +15,7 @@ pub(crate) fn prepare(image: &Input, alpha: u8) -> Kernel<'_> {
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
-    Ok(DynamicImage::ImageLumaA8(super::put_alpha_helper::constant(
-        input.image, input.alpha,
-    )?))
+    Ok(DynamicImage::ImageLumaA8(
+        super::put_alpha_helper::constant(input.image, input.alpha)?,
+    ))
 }

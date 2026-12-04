@@ -76,11 +76,15 @@ pub(super) fn merge_hidden_region(
     let source_height = source.height() as usize;
     let destination_pixels = destination_width.checked_mul(destination_height)?;
     let source_pixels = source_width.checked_mul(source_height)?;
-    let (Some(right), Some(bottom)) = (x.checked_add(source.width()), y.checked_add(source.height()))
-    else {
+    let (Some(right), Some(bottom)) = (
+        x.checked_add(source.width()),
+        y.checked_add(source.height()),
+    ) else {
         return None;
     };
-    if destination.mode() != source.mode() || right > destination.width() || bottom > destination.height()
+    if destination.mode() != source.mode()
+        || right > destination.width()
+        || bottom > destination.height()
     {
         return None;
     }
@@ -106,7 +110,8 @@ pub(super) fn merge_hidden_region(
             .checked_sub(x as usize)
             .zip(destination_y.checked_sub(y as usize))
             .filter(|(source_x, source_y)| *source_x < source_width && *source_y < source_height);
-        let (image, retained, pixel_index) = if let Some((source_x, source_y)) = source_coordinates {
+        let (image, retained, pixel_index) = if let Some((source_x, source_y)) = source_coordinates
+        {
             (source, source_lanes, source_y * source_width + source_x)
         } else {
             (destination, destination_lanes, destination_index)

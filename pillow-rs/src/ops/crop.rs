@@ -327,9 +327,7 @@ impl Image {
         };
         data.info = self.image_info();
         data.exif = self.exif_metadata();
-        data.compatibility_icc_profile = self
-            .compatibility_icc_profile()
-            .map(std::sync::Arc::from);
+        data.compatibility_icc_profile = self.compatibility_icc_profile().map(std::sync::Arc::from);
         if mode == crate::raster::Mode::ImagePaletteAlpha8 {
             // Pillow carries the source palette through PA crops, including
             // padded crops whose transparent pixels are filled with index 0.

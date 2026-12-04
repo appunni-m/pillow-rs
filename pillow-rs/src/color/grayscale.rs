@@ -75,6 +75,27 @@ pub(super) fn grayscale_rgb_pixel_lookup(pixel: &[u8], rounding: u32) -> u8 {
     (sum >> 16) as u8
 }
 
+/// Converts tightly packed RGB-like pixels to luma using a compile-time lane width.
+///
+/// Mode-owned RGB, RGBA, and RGBX strategies share this scalar arithmetic; the
+/// strategy selects the exact raster mode before calling this helper.
+pub(crate) fn grayscale_rgb_bytes<const CHANNELS: usize>(
+    source: &[u8],
+    dims: CheckedDims,
+    rounding: u32,
+) -> Vec<u8> {
+    let expected_pixels = dims.total_pixels();
+    let mut gray: Vec<u8> = source
+        .chunks_exact(CHANNELS)
+        .take(expected_pixels)
+        .map(|pixel| grayscale_rgb_pixel(pixel, rounding))
+        .collect();
+    // Valid image buffers yield every pixel and avoid zero-initializing the
+    // output before overwriting it. Keep zero-fill behavior for truncated input.
+    gray.resize(expected_pixels, 0);
+    gray
+}
+
 #[inline(always)]
 pub(crate) fn cmyk_muldiv255_byte(channel: u8, ink: u8) -> u8 {
     // For byte inputs, t <= 65,153 and t + (t >> 8) <= 65,407, so Pillow's
@@ -110,9 +131,7 @@ fn cmyk_to_binary_row(source: &[u8], output: &mut [u8]) {
 }
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub fn cmyk_to_grayscale_truncate(
-    image: &RgbaImage,
-) -> Result<crate::raster::GrayImage, PilError> {
+pub fn cmyk_to_grayscale_truncate(image: &RgbaImage) -> Result<crate::raster::GrayImage, PilError> {
     let (w, h) = image.dimensions();
     let cmyk = image.as_raw();
     let dims = CheckedDims::new(w, h, 1)?;
@@ -138,9 +157,7 @@ pub fn cmyk_to_grayscale_truncate(
 /// This preserves the exact truncated luminance and `>= 128` threshold while
 /// avoiding a grayscale intermediate and a second full-frame pass.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub fn cmyk_to_binary_truncate(
-    image: &RgbaImage,
-) -> Result<crate::raster::GrayImage, PilError> {
+pub fn cmyk_to_binary_truncate(image: &RgbaImage) -> Result<crate::raster::GrayImage, PilError> {
     let (w, h) = image.dimensions();
     let cmyk = image.as_raw();
     let dims = CheckedDims::new(w, h, 1)?;

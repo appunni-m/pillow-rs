@@ -3,10 +3,9 @@
 //! Pillow-facing operations use mode-owned strategies rather than these
 //! generic carrier projections.
 
-use super::{luma16_to_u8, DynamicImage};
+use super::{DynamicImage, luma16_to_u8};
 use crate::raster::buffer::{GrayAlphaImage, GrayImage, ImageBuffer, RgbImage, RgbaImage};
 use crate::raster::color::{Luma, LumaA, Rgb, Rgba};
-use crate::raster::traits::GenericImageView;
 
 impl DynamicImage {
     /// Returns a copy of this image as an RGB image.

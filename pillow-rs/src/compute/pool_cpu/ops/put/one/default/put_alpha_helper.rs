@@ -26,10 +26,7 @@ pub(crate) fn constant(image: &GrayImage, alpha: u8) -> Result<GrayAlphaImage, P
 }
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub(crate) fn mask(
-    image: &GrayImage,
-    mask: MaskStrategy<'_>,
-) -> Result<GrayAlphaImage, PilError> {
+pub(crate) fn mask(image: &GrayImage, mask: MaskStrategy<'_>) -> Result<GrayAlphaImage, PilError> {
     mask.with_samples(
         |samples| masked_samples::<true>(image, samples),
         |samples| masked_samples::<false>(image, samples),

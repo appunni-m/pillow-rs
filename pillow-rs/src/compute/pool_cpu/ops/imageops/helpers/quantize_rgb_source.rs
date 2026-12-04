@@ -419,8 +419,7 @@ fn execute_rgba_source<S: RgbaPixelSource + ?Sized>(
         source,
         pixel_count,
     };
-    let (indices, palette, alpha) =
-        quantize_rgba_source(&logical_source, width, height, colors)?;
+    let (indices, palette, alpha) = quantize_rgba_source(&logical_source, width, height, colors)?;
     Ok((indices, palette, Some(alpha)))
 }
 
@@ -535,14 +534,12 @@ where
             Ok((indices, rgba_palette_rgb(&palette), None))
         }
         1 => {
-            let (indices, palette) =
-                maxcoverage_quantize_source(&logical_source, colors, kmeans);
+            let (indices, palette) = maxcoverage_quantize_source(&logical_source, colors, kmeans);
             Ok((indices, flatten_rgb_palette(&palette), None))
         }
         0 => {
             let (indices, mut palette) = median_cut_quantize_source(&logical_source, colors);
-            let indices =
-                refine_median_cut_kmeans(&logical_source, indices, &mut palette, kmeans);
+            let indices = refine_median_cut_kmeans(&logical_source, indices, &mut palette, kmeans);
             Ok((indices, flatten_rgb_palette(&palette), None))
         }
         3 => Err(PilError::ValueError(

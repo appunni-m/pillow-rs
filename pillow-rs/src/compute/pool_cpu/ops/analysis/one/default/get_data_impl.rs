@@ -20,10 +20,7 @@ pub(crate) fn write_band(
     output: &mut [u8],
 ) -> Result<(), PilError> {
     if band == 0 {
-        output.copy_from_slice(logical_storage::logical_byte_storage(
-            image,
-            Mode::One,
-        )?);
+        output.copy_from_slice(logical_storage::logical_byte_storage(image, Mode::One)?);
         Ok(())
     } else {
         Err(helpers::mode_carrier_mismatch(Mode::One))

@@ -1,8 +1,6 @@
 //! Native bilevel-to-LA scalar mask insertion for `Mode::One`.
 
-use super::super::super::helpers::{
-    alpha_mask::MaskStrategy, put_alpha_data::AlphaDataInput,
-};
+use super::super::super::helpers::{alpha_mask::MaskStrategy, put_alpha_data::AlphaDataInput};
 use crate::error::PilError;
 use crate::raster::DynamicImage;
 
@@ -18,6 +16,7 @@ pub(crate) fn prepare<'a>(image: &'a Input, mask: MaskStrategy<'a>) -> Kernel<'a
 #[inline]
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageLumaA8(super::put_alpha_helper::mask(
-        input.image, input.mask,
+        input.image,
+        input.mask,
     )?))
 }

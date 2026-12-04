@@ -800,12 +800,10 @@ impl Image {
                         .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,
                 )
             }
-            FromBytesMode::Hsv | FromBytesMode::YCbCr => {
-                DynamicImage::ImageRgb8(
-                    crate::raster::RgbImage::from_raw(w, h, data.into_owned())
-                        .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,
-                )
-            }
+            FromBytesMode::Hsv | FromBytesMode::YCbCr => DynamicImage::ImageRgb8(
+                crate::raster::RgbImage::from_raw(w, h, data.into_owned())
+                    .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,
+            ),
             FromBytesMode::Mode1 => {
                 let mut pixels = CheckedDims::new(w, h, 1)?.alloc_buffer();
                 unpack_mode1_rows(data.as_ref(), w as usize, &mut pixels);

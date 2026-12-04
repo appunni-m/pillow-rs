@@ -60,13 +60,7 @@ fn finish_frombytes_payload(py: Python<'_>, input: FromBytesInput<'_>) -> PyResu
         FromBytesData::Borrowed(bytes) => {
             let data = bytes.as_bytes();
             py.detach(move || {
-                decode_frombytes_parts(
-                    mode,
-                    size,
-                    &decoder_name,
-                    raw_decoder,
-                    Cow::Borrowed(data),
-                )
+                decode_frombytes_parts(mode, size, &decoder_name, raw_decoder, Cow::Borrowed(data))
             })
         }
         FromBytesData::Owned(data) => py.detach(move || {
@@ -80,7 +74,7 @@ fn finish_frombytes_payload(py: Python<'_>, input: FromBytesInput<'_>) -> PyResu
 fn finish_frombytes_into_payload(
     py: Python<'_>,
     input: FromBytesInput<'_>,
-    destination: pillow_rs::Image,
+    mut destination: pillow_rs::Image,
 ) -> (pillow_rs::Image, Result<(), pillow_rs::PilError>) {
     let FromBytesInput {
         mode,
@@ -234,7 +228,7 @@ fn frombytes_input_from_python<'py>(
             size,
             decoder_name,
             raw_decoder: Some(raw_decoder),
-            data: FromBytesData::Borrowed(bytes),
+            data: FromBytesData::Borrowed(bytes.clone()),
         });
     }
     if data.is_instance_of::<PyByteArray>() {
@@ -276,7 +270,7 @@ fn frombytes_input_from_python<'py>(
         size,
         decoder_name,
         raw_decoder: Some(raw_decoder),
-        data: FromBytesData::Borrowed(decoded_bytes),
+        data: FromBytesData::Borrowed(decoded_bytes.clone()),
     })
 }
 

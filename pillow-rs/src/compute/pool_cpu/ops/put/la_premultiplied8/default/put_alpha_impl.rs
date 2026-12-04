@@ -18,6 +18,5 @@ pub(crate) fn prepare(image: &Input, alpha: u8) -> Kernel<'_> {
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     // Pillow converts La to straight LA before replacing alpha. Fuse both
     // steps while retaining the physical bytes of Pillow's converted carrier.
-    super::put_alpha_helper::replace_alpha(input.image, input.alpha)
-        .map(DynamicImage::ImageLumaA8)
+    super::put_alpha_helper::replace_alpha(input.image, input.alpha).map(DynamicImage::ImageLumaA8)
 }

@@ -131,7 +131,9 @@ fn four_byte_to_rgb(image: &mut DynamicImage) -> Result<(), PilError> {
     let pixel_count = checked_pixel_count(width, height)?;
     let source_byte_count = checked_sample_count(pixel_count, 4)?;
     let source_bytes = source.as_raw().get(..source_byte_count).ok_or_else(|| {
-        PilError::InternalError("ImagingCore four-byte source is shorter than its dimensions".into())
+        PilError::InternalError(
+            "ImagingCore four-byte source is shorter than its dimensions".into(),
+        )
     })?;
     let mut rgb = reserved_bytes(pixel_count, 3)?;
     let mut hidden = Vec::new();

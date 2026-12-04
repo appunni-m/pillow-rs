@@ -59,9 +59,9 @@ pub(crate) fn write_palette_indices_band(
         OperationId::GetDataBandInto,
     )?;
     match architecture {
-        Architecture::Default => get_data_impl::write_palette_indices_band(
-            indices, width, height, band, output,
-        ),
+        Architecture::Default => {
+            get_data_impl::write_palette_indices_band(indices, width, height, band, output)
+        }
         architecture => Err(helpers::missing_architecture(
             Mode::ImagePalette8,
             architecture,

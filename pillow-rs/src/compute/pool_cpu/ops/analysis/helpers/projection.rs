@@ -343,7 +343,12 @@ fn rgb_projection_wide(image: &RgbImage, width: usize, height: usize) -> Project
     let row_bytes = width * 3;
     let mut covered_columns = 0usize;
     let mut all_columns_covered = false;
-    for (y, row) in image.as_raw().chunks_exact(row_bytes).take(height).enumerate() {
+    for (y, row) in image
+        .as_raw()
+        .chunks_exact(row_bytes)
+        .take(height)
+        .enumerate()
+    {
         if all_columns_covered {
             vertical[y] = u32::from(row.iter().any(|sample| *sample != 0));
             continue;

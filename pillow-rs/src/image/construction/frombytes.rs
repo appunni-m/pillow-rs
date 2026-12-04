@@ -8,7 +8,8 @@ use crate::error::PilError;
 use crate::raster::Mode;
 use crate::raster::buffer::HiddenPixelLanes;
 
-use super::{FromBytesMode, Image, PaletteData};
+use super::{FromBytesMode, Image};
+use crate::image::PaletteData;
 
 #[path = "frombytes/layout.rs"]
 mod layout;
@@ -121,7 +122,12 @@ impl RawDecoderPlan {
     /// it reports a short payload. This route preserves the destination's
     /// untouched rows and retained metadata while applying that partial write.
     // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-    pub fn decode_into(self, image: &mut Image, size: (u32, u32), data: &[u8]) -> Result<(), PilError> {
+    pub fn decode_into(
+        self,
+        image: &mut Image,
+        size: (u32, u32),
+        data: &[u8],
+    ) -> Result<(), PilError> {
         image.load()?;
         if image.mode_identity()? != self.mode || image.size()? != size {
             return Err(PilError::ValueError("images do not match".into()));
@@ -135,8 +141,7 @@ impl RawDecoderPlan {
             self.prepare_available_rows(size, Cow::Borrowed(data), true)?;
         if complete_rows != 0 {
             let PreparedRawData { data, hidden_lanes } = prepared;
-            let mut decoded =
-                Image::frombytes_with_data(self.mode, (width, complete_rows), data)?;
+            let mut decoded = Image::frombytes_with_data(self.mode, (width, complete_rows), data)?;
             if let Some(lanes) = hidden_lanes {
                 attach_raw_hidden_lanes(&mut decoded, lanes)?;
             }
@@ -185,7 +190,13 @@ impl RawDecoderPlan {
         allow_partial: bool,
     ) -> Result<(PreparedRawData<'a>, u32), PilError> {
         if width == 0 || height == 0 {
-            return Ok((PreparedRawData { data, hidden_lanes: None }, height));
+            return Ok((
+                PreparedRawData {
+                    data,
+                    hidden_lanes: None,
+                },
+                height,
+            ));
         }
         let input_row_bytes = decoder_input_row_bytes(width, self.input_bits, self.bit_planes)?;
         let output_row_bytes = raw_row_bytes(self.mode, width)?;
@@ -195,16 +206,18 @@ impl RawDecoderPlan {
             return Err(PilError::ValueError("not enough image data".into()));
         }
         if complete_rows == 0 {
-            return Ok((PreparedRawData { data, hidden_lanes: None }, 0));
+            return Ok((
+                PreparedRawData {
+                    data,
+                    hidden_lanes: None,
+                },
+                0,
+            ));
         }
         let dimensions = CheckedDims::new(width, complete_rows, raw_bytes_per_pixel(self.mode))?;
         let packed_bytes = packed_image_bytes(output_row_bytes, complete_rows)?;
-        let hidden_lanes = self.prepare_hidden_lanes(
-            data.as_ref(),
-            dimensions,
-            input_row_bytes,
-            stride,
-        )?;
+        let hidden_lanes =
+            self.prepare_hidden_lanes(data.as_ref(), dimensions, input_row_bytes, stride)?;
         if input_row_bytes == output_row_bytes
             && stride == input_row_bytes
             && self.orientation >= 0
@@ -504,12 +517,7 @@ fn effective_stride(stride: i32, row_bytes: usize) -> Result<usize, PilError> {
 }
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-fn complete_input_rows(
-    data_len: usize,
-    row_bytes: usize,
-    stride: usize,
-    height: u32,
-) -> u32 {
+fn complete_input_rows(data_len: usize, row_bytes: usize, stride: usize, height: u32) -> u32 {
     if row_bytes == 0 || data_len < row_bytes {
         return 0;
     }
