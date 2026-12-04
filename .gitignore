@@ -8,6 +8,7 @@ __pycache__/
 .pytest_cache/
 node_modules/
 dist/
+qemu_rustc_*.core
 *.so
 *.dylib
 *.dll
