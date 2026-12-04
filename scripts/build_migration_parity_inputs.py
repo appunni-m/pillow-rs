@@ -110,6 +110,7 @@ try:
     from migration_parity.target_output_contracts import (
         brightness_target_output_cases,
         brightness_core_only_matrix_cases,
+        f32_to_i32_conversion_target_output_cases,
         chops_invert_core_only_matrix_cases,
         chops_constant_core_only_matrix_cases,
         chops_offset_core_only_matrix_cases,
@@ -164,6 +165,7 @@ except ModuleNotFoundError:
     from scripts.migration_parity.target_output_contracts import (
         brightness_target_output_cases,
         brightness_core_only_matrix_cases,
+        f32_to_i32_conversion_target_output_cases,
         chops_invert_core_only_matrix_cases,
         chops_constant_core_only_matrix_cases,
         chops_offset_core_only_matrix_cases,
@@ -62864,6 +62866,13 @@ def build_inputs(
                 offset_matrix_cases
             )
         if surface_id == "PIL.Image.Image":
+            convert_f32_to_i32_cases = (
+                f32_to_i32_conversion_target_output_cases()
+            )
+            nuanced_cases.extend(convert_f32_to_i32_cases)
+            counts["convert_f32_to_i32_target_output_cases"] = len(
+                convert_f32_to_i32_cases
+            )
             # GetBBox covers every exact Mode; the five internal typed
             # carriers use explicit target-only results and the same varied
             # size matrix as Pillow modes.

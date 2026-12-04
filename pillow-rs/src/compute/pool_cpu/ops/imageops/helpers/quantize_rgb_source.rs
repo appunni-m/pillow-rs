@@ -1,5 +1,6 @@
 //! RGB quantization kernels over statically dispatched native mode samples.
 
+use crate::checked_dims::CheckedDims;
 use crate::compute::pool_cpu::helpers::quantization::{
     RgbPixelSource, RgbaPixelSource, kmeans_refine_source, map_native_to_fixed_palette,
     maxcoverage_quantize_source, median_cut_quantize_source, quantize_octree_rgb_source,
@@ -43,6 +44,46 @@ impl QuantizeSampleToU8 for f32 {
 /// Reads interleaved native mode samples without materializing a converted raster.
 struct InterleavedRgbSamples<'a, T, const CHANNELS: usize> {
     samples: &'a [T],
+}
+
+/// Limits a mode-native accessor to its logical image extent without copying.
+struct LogicalRgbSamples<'a, S: ?Sized> {
+    source: &'a S,
+    pixel_count: usize,
+}
+
+impl<S: RgbPixelSource + ?Sized> RgbPixelSource for LogicalRgbSamples<'_, S> {
+    #[inline(always)]
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    fn pixel_count(&self) -> usize {
+        self.pixel_count
+    }
+
+    #[inline(always)]
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    fn rgb_at(&self, index: usize) -> [u8; 3] {
+        self.source.rgb_at(index)
+    }
+}
+
+/// Limits an alpha-bearing mode-native accessor to its logical image extent.
+struct LogicalRgbaSamples<'a, S: ?Sized> {
+    source: &'a S,
+    pixel_count: usize,
+}
+
+impl<S: RgbaPixelSource + ?Sized> RgbaPixelSource for LogicalRgbaSamples<'_, S> {
+    #[inline(always)]
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    fn pixel_count(&self) -> usize {
+        self.pixel_count
+    }
+
+    #[inline(always)]
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    fn rgba_at(&self, index: usize) -> [u8; 4] {
+        self.source.rgba_at(index)
+    }
 }
 
 /// Runs the exact RGB quantizer over a native interleaved mode buffer.
@@ -351,13 +392,26 @@ impl RgbaPixelSource for PaletteAlphaSamples<'_> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn execute_rgba_source<S: RgbaPixelSource + ?Sized>(
     source: &S,
     width: u32,
     height: u32,
     colors: usize,
 ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), PilError> {
-    let (indices, palette, alpha) = quantize_rgba_source(source, width, height, colors)?;
+    let dimensions = CheckedDims::new_allow_empty(width, height, 1)?;
+    let pixel_count = dimensions.total_pixels();
+    if source.pixel_count() < pixel_count {
+        return Err(PilError::InternalError(
+            "Quantize RGBA source is shorter than its logical image extent".into(),
+        ));
+    }
+    let logical_source = LogicalRgbaSamples {
+        source,
+        pixel_count,
+    };
+    let (indices, palette, alpha) =
+        quantize_rgba_source(&logical_source, width, height, colors)?;
     Ok((indices, palette, Some(alpha)))
 }
 
@@ -432,7 +486,7 @@ impl RgbPixelSource for F32ScalarSamples<'_> {
 }
 
 /// Runs the shared RGB algorithms over one mode's operation-defined samples.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute<S>(
     source: &S,
     width: u32,
@@ -444,18 +498,37 @@ pub(crate) fn execute<S>(
 where
     S: RgbPixelSource + ?Sized,
 {
+    // ImageBuffer::from_raw permits a backing suffix beyond width × height.
+    // Quantize produces one P index per logical pixel, so exclude that suffix
+    // from every reducer and palette decision without staging or conversion.
+    // TODO(pillow-rs#3ptb): freeze overlong direct Rust scalar, interleaved,
+    // and alpha carriers as target-only quantization outputs.
+    let dimensions = CheckedDims::new_allow_empty(width, height, 1)?;
+    let pixel_count = dimensions.total_pixels();
+    if source.pixel_count() < pixel_count {
+        return Err(PilError::InternalError(
+            "Quantize RGB source is shorter than its logical image extent".into(),
+        ));
+    }
+    let logical_source = LogicalRgbSamples {
+        source,
+        pixel_count,
+    };
     match method {
         2 => {
-            let (indices, palette) = quantize_octree_rgb_source(source, width, height, colors)?;
+            let (indices, palette) =
+                quantize_octree_rgb_source(&logical_source, width, height, colors)?;
             Ok((indices, rgba_palette_rgb(&palette), None))
         }
         1 => {
-            let (indices, palette) = maxcoverage_quantize_source(source, colors, kmeans);
+            let (indices, palette) =
+                maxcoverage_quantize_source(&logical_source, colors, kmeans);
             Ok((indices, flatten_rgb_palette(&palette), None))
         }
         0 => {
-            let (indices, mut palette) = median_cut_quantize_source(source, colors);
-            let indices = refine_median_cut_kmeans(source, indices, &mut palette, kmeans);
+            let (indices, mut palette) = median_cut_quantize_source(&logical_source, colors);
+            let indices =
+                refine_median_cut_kmeans(&logical_source, indices, &mut palette, kmeans);
             Ok((indices, flatten_rgb_palette(&palette), None))
         }
         3 => Err(PilError::ValueError(

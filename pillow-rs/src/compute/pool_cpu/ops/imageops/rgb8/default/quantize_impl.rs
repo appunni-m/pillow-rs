@@ -1,5 +1,6 @@
 //! Native RGB8 quantization strategy for the CPU Default architecture.
 
+use crate::checked_dims::CheckedDims;
 use crate::compute::pool_cpu::helpers::quantization::{
     kmeans_refine, map_pixels_to_fixed_palette, maxcoverage_quantize_rgb, median_cut_quantize_rgb,
     quantize_octree_rgb,
@@ -21,7 +22,9 @@ pub(crate) fn execute(
 }
 
 /// Quantizes RGB samples already produced by the source mode's operation path.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): freeze overlong direct Rust RGB carrier outputs across
+// each reducer method as target-only cases.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute_rgb_samples(
     pixels: &[u8],
     width: u32,
@@ -30,6 +33,12 @@ pub(crate) fn execute_rgb_samples(
     kmeans: u32,
     method: u32,
 ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), PilError> {
+    let dimensions = CheckedDims::new_allow_empty(width, height, 3)?;
+    let Some(pixels) = pixels.get(..dimensions.total_bytes()) else {
+        return Err(PilError::InternalError(
+            "RGB quantization source is shorter than its logical image extent".to_owned(),
+        ));
+    };
     match method {
         2 => quantize_octree(pixels, width, height, colors),
         1 => Ok(quantize_maxcoverage(pixels, colors, kmeans)),

@@ -673,19 +673,26 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): add fault-contract parity for partial mutations
+    // followed by errors, then verify subsequent reads use the updated raster.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn mutate_materialized_pixels(
         &mut self,
         operation: impl FnOnce(&mut crate::raster::DynamicImage) -> Result<(), PilError>,
     ) -> Result<(), PilError> {
         match self {
             Image::Loaded(data) => {
-                operation(Arc::make_mut(&mut data.image))?;
+                // The operation can partially write before returning an error.
+                // Invalidate metadata first so later reads never trust stale
+                // zero-fill state for the partially updated raster.
                 data.known_zero_fill = false;
+                operation(Arc::make_mut(&mut data.image))?;
             }
             Image::Paletted(data) => {
-                operation(&mut data.indices)?;
+                // A failed palette-index mutation may still have changed
+                // indices, so discard any cached materialized view first.
                 data.materialized = materialization_cache();
+                operation(&mut data.indices)?;
             }
             _ => {
                 return Err(PilError::InternalError(

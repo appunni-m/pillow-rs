@@ -74,12 +74,16 @@ type PutAlphaExecutionRoute = (
 
 // NO_PILLOW_SUPPORT: the operation declaration includes native high-depth
 // alpha routes that extend Pillow's operation contract.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn validate_putalpha_mode(operation: OperationId, mode: Mode) -> Result<(), PilError> {
     operation.support().for_mode(mode).validate_mode()
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// Pillow 13.0 promotes RGB/RGBX with setalpha and modes outside LA/PA/RGBA via
+// getmodebase(mode) + "A" before it inspects or converts the alpha input. This
+// converts La/RGBa to straight-alpha LA/RGBA before the callback-visible mode
+// change; RGBX replaces its fourth lane during its separate setalpha route.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn promote_putalpha_destination(image: &mut Image, mode: Mode) -> Result<(), PilError> {
     if !matches!(
         mode,
@@ -640,7 +644,7 @@ impl Image {
         self.prepare_putalpha_input_with_route(Some((pinned_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn prepare_putalpha_input_with_route(
         &mut self,
         route: Option<PutAlphaExecutionRoute>,
@@ -680,7 +684,7 @@ impl Image {
         self.putalpha_with_input_and_route(input, Some((pinned_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn putalpha_with_input_and_route(
         &mut self,
         input: PutAlphaInput,

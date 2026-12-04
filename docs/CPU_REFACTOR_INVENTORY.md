@@ -22972,3 +22972,86 @@ source paths are unchanged. No new data files are part of this checkpoint.
 2026-12-04 Invert: AVX-512F passed L/LA/P/RGBA 4/4 on ARM; L→CPU/Default. RGB
 case and native AVX-512F receipt pending. WIP source fixes and 16/16
 CPU/Default parity: [plan](CPU_REFACTOR_PLAN.md). No data staged.
+
+2026-12-04 Entropy follow-up: widen the combined histogram total from `u32` to
+`u64` before converting to `f64`. This prevents cross-band addition overflow
+when individually valid `u32` bins are combined. Per-bin `u32` overflow remains
+possible if callers raise `MAX_PIXELS` beyond the Histogram representation.
+Parity and benchmark evidence for this change remain pending; no checks ran.
+
+2026-12-04 F32-to-I target-output review: the existing finite F32→I conversion
+is already present in the generated public mode-audit parity matrix. The new
+target-only case adds only the Rust-defined NaN, infinity, and out-of-i32-range
+cast results, alongside truncation boundary samples. Its requirement and public
+frombytes/convert/tobytes steps are wired, but the new case is not yet in the
+active corpus or architecture receipts. No data was generated or pushed.
+
+F32→I source crosswalk: `color::ops::classify_mode(ImageF32)` returns the exact
+F32 `ModeSupport`; its `ConvertTarget` contract includes I32 and declares no
+specialized architecture. `prepare()` assesses that support with the injected
+context, `Prepared::execute_mode()` routes the same `DynamicImage::ImageF32`
+to `f32::ops::execute()`, and its only accepted selection is Default. A
+non-default request therefore retains the F32 Default leaf with the declared
+missing-specialization or unavailable-hardware fallback. The leaf writes the
+Rust `f32 as i32` result in the I carrier's little-endian byte order. This is a
+source crosswalk only; freeze the target-only case and receipts after Stage 5.
+
+2026-12-04 ImagingCore mutation-state correction: `mutate_materialized_pixels`
+now invalidates zero-fill and paletted materialization caches before invoking
+the mutator. PutBand, FillBand, and masked-region copy can modify storage before
+failing while restoring hidden lanes; keeping the old cache on that error could
+report stale pixels or take Entropy's zero-fill shortcut. Source review only;
+fault/output parity remains pending, and no checks ran.
+
+The callback-visible compact PutData value-at writer now builds/updates its
+hidden-lane sidecar before writing native bytes, so sidecar validation errors
+cannot leave a partial logical-pixel write. Its Loaded/Paletted cache
+invalidation still happens before the attempt, so a later failure cannot leave
+stale zero-fill or palette-materialization state. The in-place writer checks an
+existing sidecar's pixel extent once before using the shared per-pixel updater;
+batch kernels keep that extent check out of their inner loops.
+An audit of every `known_zero_fill` read/write found that only RGB/CMYK zero-fill
+construction sets it true; the remaining loaded-image writes now invalidate it
+before mutation or create a fresh false-valued image. PixelAccess's remaining
+post-write clear applies only to I/F and I;16 routes.
+
+2026-12-04 PutAlpha promotion source recheck against the pinned Pillow 13.0.0
+oracle (`pillow-rs#3ptb`): `Image.putalpha` promotes RGB/RGBX with `setalpha`
+and modes outside LA/PA/RGBA through `getmodebase(mode) + "A"` before processing
+the alpha input. La/RGBa therefore become straight-alpha LA/RGBA, while LA/PA/
+RGBA skip promotion. The exact-mode Rust PutAlpha route preserves the resulting
+behavior: RGBX replaces its fourth lane, while La/RGBa become straight-alpha
+output before the new alpha is set.
+A focused Pillow-only probe confirmed the documented five rejections for
+YCbCr/LAB/HSV/I/F. Rust parity, callback/fault ordering, selection receipts,
+and latency remain pending. No project tests, parity, benchmark, or checks ran.
+
+2026-12-04 current-worktree CPU boundary audit (`pillow-rs#3ptb`): the
+canonical `for_each_raster_identity!` list generates both `DynamicImage` and
+`Mode`, with `Mode::ALL` declaring 25 identities. Active `pool_cpu` source has
+no legacy or `pool_simd` imports, Rayon APIs, or parallel feature gates. The
+CPU `ops` root contains only its exporter `mod.rs`, with 22 family directories;
+the 285-file legacy tree is unchanged and outside the active module graph.
+This is a source scan, not compiler-backed reachability evidence. No checks or
+tests ran.
+
+The baseline comparison maps all 98 CPU files (96 operation files plus the
+archived `mod.rs` and `batch_execution.rs`) and all 182 SIMD files to
+`3f9dfd4036caa061eabcf2255c9f34a745df9c7e`; all 280 source files match byte
+for byte, with no missing or changed file. The five ignored `.DS_Store` files
+are local metadata, not part of the baseline archive.
+
+2026-12-04 current tracked-source size scan: all 5,748 tracked Rust files were
+counted by physical lines; none exceeds 1,000, and the largest is
+`pillow-rs/src/compute/registry/support/request/guards/core.rs` at 993 lines.
+This does not prove the 100 Clippy-counted function-body limit; that exact gate
+remains for Stage 6 after source closure.
+
+2026-12-04 Quantize logical-extent source review (`pillow-rs#3ptb`):
+`ImageBuffer::from_raw` accepts backing storage longer than the logical image.
+The quantize routes now cap native RGB/RGBA accessors and raw sample slices at
+`width × height`, and fixed-palette mapping writes exactly one index per logical
+pixel. This avoids processing suffix samples, octree shape errors, and
+out-of-range output writes without copying or converting the image. A target-
+only corpus for overlong carriers across scalar, interleaved, alpha, and
+supplied-palette routes remains pending; no checks or tests ran.

@@ -11442,3 +11442,18 @@ boundaries, NaN, and infinities. Keep Rust's deterministic semantics and mark
 these special-value outcomes `NO_PILLOW_SUPPORT`; add target-only expected
 outputs before claiming this path parity-verified. Source:
 [Pillow 13.0 `Convert.c::f2i`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L631-L640).
+
+2026-12-04 F32-to-I target-output coverage: the manifest builder and parity
+input generator now declare one public `Image.convert("I")` target-only case
+covering infinities, a NaN payload, saturation boundaries, and fractional
+truncation. Its recorded bytes follow Rust's defined float-to-integer cast;
+they do not assert an outcome for Pillow's undefined C conversion. The active
+generated corpus and selector receipts remain pending, so this adds no parity
+evidence. Generated fixture data remains local and must not be pushed.
+
+2026-12-04 Quantize source review: mode-native accessors and RGBA/RGB sample
+helpers now limit work to the logical `width × height` pixels when a valid
+Rust image carrier has a trailing storage suffix. Fixed-palette routes also
+limit their output to that extent. The implementation adds no intermediate
+raster or sample conversion. Freeze target-only overlong-carrier outputs and
+fault contracts after Stage 5 source review; no validation has run.

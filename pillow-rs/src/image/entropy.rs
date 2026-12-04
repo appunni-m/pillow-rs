@@ -154,11 +154,11 @@ impl Image {
 // TODO(pillow-rs#3ptb): freeze empty-image and all-zero-mask Entropy NaN parity.
 // TODO(pillow-rs#3ptb): test multi-band values that distinguish the fused
 // update from Pillow's compiled `p * log(p) * M_LOG2E` accumulation.
-// TODO(pillow-rs#3ptb): handle per-bin and cross-band count overflow when
-// callers raise MAX_PIXELS beyond the u32 Histogram representation.
+// TODO(pillow-rs#3ptb): handle per-bin count overflow if callers raise
+// MAX_PIXELS beyond the u32 Histogram representation.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn entropy_from_bins(bins: &[u32]) -> f64 {
-    let total = bins.iter().copied().sum::<u32>() as f64;
+    let total = bins.iter().map(|&count| u64::from(count)).sum::<u64>() as f64;
     if total == 0.0 {
         // Pillow divides zero bins by a zero total; NaN then survives its
         // `p != 0` check and propagates through the logarithm.

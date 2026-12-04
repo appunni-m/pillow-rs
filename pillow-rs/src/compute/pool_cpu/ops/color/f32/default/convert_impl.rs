@@ -98,7 +98,9 @@ fn to_i32(source: &RgbaImage) -> RgbaImage {
         // NO_PILLOW_SUPPORT: Pillow's C float-to-int cast has no portable
         // result for NaN, infinities, or values outside the i32 range. Rust's
         // cast defines deterministic truncation, saturation, and NaN-to-zero.
-        // TODO(pillow-rs#3ptb): freeze these Rust-only outputs in parity.
+        // TODO(pillow-rs#3ptb): freeze
+        // `f32_to_i32_conversion_target_output_cases` and record Default and
+        // requested-architecture fallback receipts in the CPU matrix.
         let value = f32::from_le_bytes(pixel.0) as i32;
         *destination = Rgba(value.to_le_bytes());
     }

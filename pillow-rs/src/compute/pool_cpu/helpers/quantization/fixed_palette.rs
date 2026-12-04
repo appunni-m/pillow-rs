@@ -37,6 +37,7 @@ pub(crate) fn map_pixels_to_fixed_palette(
 }
 
 /// Maps native L samples to an RGB palette without constructing an RGB raster.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn map_luma_to_fixed_palette(
     pixels: &[u8],
     width: u32,
@@ -44,16 +45,19 @@ pub(crate) fn map_luma_to_fixed_palette(
     palette: &[[u8; 3]],
     dither: bool,
 ) -> Result<Vec<u8>, PilError> {
-    let dimensions = CheckedDims::new(width, height, 1)?;
-    if pixels.len() != dimensions.total_pixels() {
+    let dimensions = CheckedDims::new_allow_empty(width, height, 1)?;
+    let Some(pixels) = pixels.get(..dimensions.total_pixels()) else {
         return Err(PilError::InternalError(
-            "fixed palette L input buffer shape mismatch".to_owned(),
+            "fixed palette L input is shorter than its logical image extent".to_owned(),
         ));
-    }
+    };
     map_native_to_fixed_palette(&LumaSamples(pixels), width, height, palette, dither)
 }
 
 /// Maps any statically dispatched native RGB sample source to a fixed palette.
+// TODO(pillow-rs#3ptb): freeze overlong direct Rust supplied-palette carriers
+// with dithering both enabled and disabled as target-only outputs.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn map_native_to_fixed_palette<S>(
     pixels: &S,
     width: u32,
@@ -64,7 +68,13 @@ pub(crate) fn map_native_to_fixed_palette<S>(
 where
     S: RgbPixelSource + ?Sized,
 {
-    let dims = CheckedDims::new(width, height, 1)?;
+    let dims = CheckedDims::new_allow_empty(width, height, 1)?;
+    let pixel_count = dims.total_pixels();
+    if pixels.pixel_count() < pixel_count {
+        return Err(PilError::InternalError(
+            "fixed palette source is shorter than its logical image extent".to_owned(),
+        ));
+    }
     let mut output = dims.alloc_buffer();
     if palette.is_empty() {
         return Ok(output);
@@ -72,7 +82,7 @@ where
     let width = width as usize;
 
     if !dither {
-        for index in 0..pixels.pixel_count() {
+        for index in 0..pixel_count {
             output[index] = nearest_palette_index(pixels.rgb_at(index), palette);
         }
         return Ok(output);

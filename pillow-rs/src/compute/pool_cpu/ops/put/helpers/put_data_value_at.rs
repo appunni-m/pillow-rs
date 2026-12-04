@@ -129,9 +129,10 @@ pub(crate) fn native_f32_components<const CHANNELS: usize>(
 }
 
 // TODO(pillow-rs#3ptb): verify callback-visible partial writes and faults,
-// compact hidden lanes, and selected/fallback receipts for all 20 modes in
-// frozen CPU parity; retain the immediate write-before-next-coercion order.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// including post-error cache invalidation, compact hidden lanes, and
+// selected/fallback receipts for all 20 modes in frozen CPU parity; retain the
+// immediate write-before-next-coercion order.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn write_plain_bytes(
     samples: &mut [u8],
     pixel_index: usize,
@@ -151,7 +152,7 @@ pub(crate) fn write_plain_bytes(
     super::put_pixel::write_native_bytes(samples, pixel_index, bytes)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn write_compact_bytes<P, F, D>(
     image: &mut ImageBuffer<P, Vec<u8>>,
     pixel_index: usize,
@@ -178,7 +179,18 @@ where
 
     let default = default_lanes(bytes);
     let mut retained_lanes = image.hidden_pixel_lanes().cloned();
-    super::put_pixel::write_native_bytes(image.as_mut(), pixel_index, bytes)?;
+    if let Some(lanes) = &retained_lanes {
+        let pixel_count = (image.width() as usize)
+            .checked_mul(image.height() as usize)
+            .ok_or_else(|| PilError::DimensionError("hidden pixel lane extent overflow".into()))?;
+        if lanes.lane_count() != lane_count || lanes.pixel_count() != pixel_count {
+            return Err(PilError::InternalError(
+                "putdata hidden lane payload did not match its image".into(),
+            ));
+        }
+    }
+    // Prepare the sidecar while the logical raster is unchanged. Invalid
+    // hidden-lane state must not leave a partial pixel write behind.
     super::put_pixel::update_hidden_lanes(
         image,
         &mut retained_lanes,
@@ -188,6 +200,7 @@ where
         default,
         &fallback,
     )?;
+    super::put_pixel::write_native_bytes(image.as_mut(), pixel_index, bytes)?;
     if !image.replace_hidden_pixel_lanes(retained_lanes) {
         return Err(PilError::InternalError(
             "putdata hidden lane extent did not match its image".into(),

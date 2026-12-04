@@ -1702,7 +1702,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): verify promotion-before-callback state, partial
     # mutation on errors, output pixels, and selected/fallback receipts.
-    # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     def _putalpha_with_execution_context(self, alpha):
         """Apply Pillow's alpha contract under the destination's CPU route."""
         # Pillow's _ensure_mutable() loads the image before coercing alpha.

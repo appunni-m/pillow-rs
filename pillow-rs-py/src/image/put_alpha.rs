@@ -26,7 +26,7 @@ fn update_core_image<T: Send>(
 
 // TODO(pillow-rs#3ptb): verify scalar and image PutAlpha outputs, promotion and
 // callback fault order, and pinned/selected route receipts across mode pairs.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn putalpha_input_impl(
     slf: Py<PyImage>,
     alpha: &Bound<'_, PyAny>,
@@ -104,7 +104,7 @@ impl PyImage {
     /// Promotes RGB or RGBX storage to RGBA with opaque alpha in place.
     // TODO(pillow-rs#3ptb): verify mode rejection order, RGB/RGBX output bytes,
     // mutable-handle visibility, and active architecture route receipts.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn setalpha(slf: Py<Self>, py: Python<'_>) -> PyResult<()> {
         let route = route_from_context(None, py);
         update_core_image(&slf, py, route, |image, route| {
@@ -128,7 +128,7 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[pyo3(signature = (alpha, execution_context=None))]
     fn putalpha_input(
         slf: Py<Self>,

@@ -2,15 +2,25 @@
 
 use super::RgbaPixelSource;
 use super::octree::{quantize_octree_rgba, quantize_octree_rgba_source};
+use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 
 /// Applies the RGBA FASTOCTREE policy and separates Pillow's palette channels.
+// TODO(pillow-rs#3ptb): freeze overlong direct Rust RGBA carrier outputs as
+// target-only cases, including the palette and alpha planes.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn quantize_rgba_samples(
     samples: &[u8],
     width: u32,
     height: u32,
     colors: usize,
 ) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>), PilError> {
+    let dimensions = CheckedDims::new_allow_empty(width, height, 4)?;
+    let Some(samples) = samples.get(..dimensions.total_bytes()) else {
+        return Err(PilError::InternalError(
+            "RGBA quantization source is shorter than its logical image extent".to_owned(),
+        ));
+    };
     let (indices, palette) = quantize_octree_rgba(samples, width, height, colors, true)?;
     Ok(split_rgba_palette(indices, palette))
 }

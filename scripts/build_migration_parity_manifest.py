@@ -1559,6 +1559,15 @@ def operation_requirements(
                 ["parity", "coverage"],
             )
         )
+    if endpoint.source_path == "PIL.Image.Image.convert":
+        requirements.append(
+            requirement(
+                f"{prefix}.edge.f32-to-i-rust-defined-cast",
+                "boundary",
+                "Rust records defined F32-to-I32 cast outputs for non-finite and out-of-range values; Pillow C leaves these conversions undefined.",
+                ["target_output"],
+            )
+        )
     if benchmark_applicable:
         requirements.append(
             requirement(

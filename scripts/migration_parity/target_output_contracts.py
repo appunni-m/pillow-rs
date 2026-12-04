@@ -2891,6 +2891,104 @@ def _native_bytes_result_record(raw: bytes) -> dict[str, Any]:
     }
 
 
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def f32_to_i32_conversion_target_output_cases() -> list[dict[str, Any]]:
+    """Record Rust's deterministic F32-to-I32 cast on Pillow-undefined inputs."""
+
+    width = 9
+    source = b"".join(
+        (
+            struct.pack("<f", -math.inf),
+            struct.pack("<f", math.inf),
+            struct.pack("<I", 0x7FC12345),
+            struct.pack("<f", -2147483904.0),
+            struct.pack("<f", -2147483648.0),
+            struct.pack("<f", -1.75),
+            struct.pack("<f", -0.75),
+            struct.pack("<f", 2147483520.0),
+            struct.pack("<f", 2147483648.0),
+        )
+    )
+    output = struct.pack(
+        "<9i",
+        -2147483648,
+        2147483647,
+        0,
+        -2147483648,
+        -2147483648,
+        -1,
+        0,
+        2147483520,
+        2147483647,
+    )
+    return [
+        {
+            "case_id": (
+                "PIL.Image.Image.convert.expected-output."
+                "f32-to-i-rust-cast-edges"
+            ),
+            "surface": "PIL.Image.Image",
+            "operation": "convert",
+            "verification": "expected-output",
+            "covers": [
+                "PIL.Image.Image.convert.edge.f32-to-i-rust-defined-cast"
+            ],
+            "assets": [
+                {
+                    "id": "f32-to-i-source",
+                    "kind": "inline",
+                    "encoding": "base64",
+                    "data": base64.b64encode(source).decode("ascii"),
+                    "sha256": hashlib.sha256(source).hexdigest(),
+                    "media_type": "application/octet-stream",
+                }
+            ],
+            "steps": [
+                {
+                    "step_id": "image",
+                    "surface": "PIL.Image",
+                    "operation": "frombytes",
+                    "receiver": None,
+                    "arguments": {
+                        "mode": {"kind": "literal", "value": "F"},
+                        "size": {"kind": "literal", "value": [width, 1]},
+                        "data": {"kind": "asset", "asset_id": "f32-to-i-source"},
+                    },
+                },
+                {
+                    "step_id": "call",
+                    "surface": "PIL.Image.Image",
+                    "operation": "convert",
+                    "receiver": {"kind": "binding", "step_id": "image"},
+                    "arguments": {"mode": {"kind": "literal", "value": "I"}},
+                },
+                {
+                    "step_id": "materialize",
+                    "surface": "PIL.Image.Image",
+                    "operation": "tobytes",
+                    "receiver": {"kind": "binding", "step_id": "call"},
+                    "arguments": {},
+                },
+            ],
+            "observations": ["call", "materialize"],
+            "target_expectation": {
+                "observations": [
+                    {
+                        "step_id": "call",
+                        "value": _native_image_result_record(
+                            "I", output, width, 1
+                        ),
+                    },
+                    {
+                        "step_id": "materialize",
+                        "value": _native_bytes_result_record(output),
+                    },
+                ]
+            },
+        }
+    ]
+
+
 # VERIFY: source=reviewed@2026-11-15; parity=pass@migration-parity-54c98805e1054be395b820ac3ca85406; benchmark=n/a
 def resize_i16_reducing_gap_target_expectation(
     mode: str,

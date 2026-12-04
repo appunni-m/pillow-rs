@@ -656,7 +656,7 @@ impl Image {
     ///
     /// Returns [`PilError::TypeError`] when `value` is incompatible with the
     /// image mode or `pixel_index` is outside the image.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn putdata_value_at(
         &mut self,
         pixel_index: usize,
@@ -673,7 +673,7 @@ impl Image {
     /// The binding creates one context per host sequence and passes it through
     /// each synchronous write after coercing that value without holding the
     /// image borrow. A changed exact mode refreshes the cached mode strategy.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putdata_value_at_with_context(
         &mut self,
@@ -728,15 +728,19 @@ impl Image {
         context.operation_receipts.capture();
         match self {
             Image::Paletted(data) if image_mode == Mode::ImagePalette8 => {
+                // The write may partially update indices before failing.
+                data.materialized = materialization_cache();
                 crate::compute::pool_cpu::ops::put::ops::execute_put_data_value_at(
                     &mut data.indices,
                     pixel_index,
                     input,
                     selection,
                 )?;
-                data.materialized = materialization_cache();
             }
             Image::Loaded(data) => {
+                // Invalidate before writing so a partial failed write cannot
+                // leave stale zero-fill metadata on the mutated raster.
+                data.known_zero_fill = false;
                 let image = Arc::make_mut(&mut data.image);
                 crate::compute::pool_cpu::ops::put::ops::execute_put_data_value_at(
                     image,
@@ -744,7 +748,6 @@ impl Image {
                     input,
                     selection,
                 )?;
-                data.known_zero_fill = false;
             }
             _ => {
                 return Err(PilError::InternalError(
