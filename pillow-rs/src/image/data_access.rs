@@ -18,8 +18,12 @@ pub(crate) enum ScalarImageSamples {
     Float(Vec<f64>),
 }
 
-// TODO(pillow-rs#3ptb): reconcile this exact I/F preflight check with the
-// logical-extent policy used by the direct analysis strategies.
+// Scalar Image storage is canonical at the public boundary: `frombytes`
+// trims overlong payloads to the declared image extent, and Arrow import
+// requires an exact physical byte count. Keep this check as an invariant for
+// operation-produced images; analysis leaves still bound reads to logical
+// samples when called with a raw raster carrier.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(super) fn validate_scalar_storage(image: &DynamicImage, mode: Mode) -> Result<(), PilError> {
     if !matches!(mode, Mode::ImageI32 | Mode::ImageF32) {
         return Ok(());

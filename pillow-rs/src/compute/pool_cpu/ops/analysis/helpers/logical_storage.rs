@@ -5,7 +5,6 @@ use crate::raster::{ImageBuffer, Mode, Pixel};
 
 // TODO(pillow-rs#3ptb): freeze output/fault behavior for overlong carriers,
 // including empty extents, across direct analysis reads.
-// TODO(pillow-rs#3ptb): reconcile the Image layer's exact I/F preflight rule.
 /// Borrow the declared native samples, excluding any backing suffix.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn logical_samples<P>(

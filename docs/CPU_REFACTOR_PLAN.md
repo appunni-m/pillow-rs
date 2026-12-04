@@ -11746,8 +11746,11 @@ I;16 reads, L/1/P direct views, and single-band copies to the logical extent.
 Native I/F Stat and GetColors share the typed logical-storage helper; GetExtrema
 uses the logical raw prefix directly. LAB transfer conversion remains fused
 with its GetData copy. These paths ignore backing suffixes without staging
-images. Output and fault parity for overlong carriers across GetData, Stat,
-GetColors, and GetExtrema, including empty logical images, remains pending as a
-target-only contract. The Image layer still has an exact I/F preflight check
-that rejects the same suffix and needs a consistent policy. No build,
-formatting, checkstyle, lint, test, parity, benchmark, or coverage ran.
+images. The Image layer's exact I/F preflight is an intentional storage
+invariant: public `frombytes` trims surplus bytes to the declared extent and
+Arrow import requires an exact physical byte count. Direct analysis helpers
+still accept a raw raster with a surplus suffix, but public Image calls cannot
+currently supply that state. Output and fault parity for overlong carriers
+across GetData, Stat, GetColors, and GetExtrema, including empty logical
+images, remains pending as a target-only contract. No build, formatting,
+checkstyle, lint, test, parity, benchmark, or coverage ran.
