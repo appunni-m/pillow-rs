@@ -614,14 +614,14 @@ impl Image {
     ///
     /// Returns [`PilError`] when allocation checks fail, the mode is
     /// unsupported, or `data` is shorter than the required mode layout.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn frombytes(mode: Mode, size: (u32, u32), data: &[u8]) -> Result<Self, PilError> {
         Self::frombytes_with_data(mode, size, Cow::Borrowed(data))
     }
 
     /// Builds an image from bytes already extracted into an owned buffer.
     /// Raw byte modes transfer the vector into raster storage without copying.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub(crate) fn frombytes_owned(
         mode: Mode,
         size: (u32, u32),
@@ -630,7 +630,7 @@ impl Image {
         Self::frombytes_with_data(mode, size, Cow::Owned(data))
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn frombytes_with_data(
         mode: Mode,
         size: (u32, u32),
@@ -720,7 +720,7 @@ impl Image {
         Self::decode_frombytes_pixels(mode, frombytes_mode, size, data)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn decode_frombytes_pixels(
         mode: Mode,
         frombytes_mode: FromBytesMode,
@@ -783,7 +783,20 @@ impl Image {
                 crate::raster::RgbaImage::from_raw(w, h, data.into_owned())
                     .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,
             ),
-            FromBytesMode::Lab | FromBytesMode::Hsv | FromBytesMode::YCbCr => {
+            FromBytesMode::Lab => {
+                let mut pixels = data.into_owned();
+                for pixel in pixels.chunks_exact_mut(3) {
+                    // The Rust LAB strategies use centered A/B carrier bytes;
+                    // Pillow raw input supplies the unsigned mode values.
+                    pixel[1] = pixel[1].wrapping_add(128);
+                    pixel[2] = pixel[2].wrapping_add(128);
+                }
+                DynamicImage::ImageRgb8(
+                    crate::raster::RgbImage::from_raw(w, h, pixels)
+                        .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,
+                )
+            }
+            FromBytesMode::Hsv | FromBytesMode::YCbCr => {
                 DynamicImage::ImageRgb8(
                     crate::raster::RgbImage::from_raw(w, h, data.into_owned())
                         .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,

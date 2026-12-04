@@ -87,6 +87,7 @@ fn native_f32_samples(bytes: &[u8]) -> Vec<f32> {
         .collect()
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn raster_to_decoded(image: DynamicImage) -> Result<DecodedImage, PilError> {
     let width = image.width();
     let height = image.height();
@@ -146,8 +147,10 @@ pub(crate) fn raster_to_decoded(image: DynamicImage) -> Result<DecodedImage, Pil
             // with PA × TIFF and PA × PNG, defining each format's output,
             // metadata, and fault contract in the codec. The generic LA
             // mapping cannot preserve PA identity. Append newly found
-            // mode/format cases to the shared list. image-slash-star owns all
-            // encoding; do not add a Pillow-side pixel conversion here.
+            // mode/format cases to the shared list. image-slash-star owns the
+            // encoder; this adapter must still translate Pillow's internal
+            // carrier bytes to codec transfer bytes, including LAB's centered
+            // A/B samples, without sharing Pillow's Mode type with the codec.
             // TODO(pillow-rs#3ptb): update this adapter when those codec
             // contracts land and verify Pillow-visible output and errors.
             Ok(DecodedImage::new(
@@ -270,7 +273,7 @@ pub(crate) fn decoded_pixels_to_raster(d: &DecodedImage) -> Option<DynamicImage>
     Some(img)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(super) fn decoded_to_dynamic(
     decoded: &Decoded<DecodedImage>,
     expected_codec_mode: CodecImageMode,
@@ -329,10 +332,17 @@ pub(super) fn decoded_to_dynamic(
             .ok_or_else(|| PilError::ValueError(format!("unsupported decoded mode {mode:?}"))),
     }?;
     // Codec transfer layouts can be less specific than Pillow identity. Keep
-    // the header-selected mode while reusing only the exact same decoded
-    // carrier; no sample conversion or DynamicImage materialization happens
-    // before this decode boundary.
+    // the header-selected mode while reusing the decoded carrier, then apply
+    // any Pillow-owned representation transform at this boundary.
     let mut image = retag_decoded_image(image, header_mode)?;
+    if let DynamicImage::ImageLab8(buffer) = &mut image {
+        for pixel in buffer.pixels_mut() {
+            // Codec bytes use Pillow's unsigned LAB channels; CPU strategies
+            // retain the established centered A/B carrier representation.
+            pixel.0[1] = pixel.0[1].wrapping_add(128);
+            pixel.0[2] = pixel.0[2].wrapping_add(128);
+        }
+    }
     attach_decoded_hidden_lanes(&mut image, header_mode)?;
     Ok(image)
 }

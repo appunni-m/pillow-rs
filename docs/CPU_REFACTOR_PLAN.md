@@ -11699,13 +11699,13 @@ checks or tests ran. Sources: [Pillow 13.0 public `Image.split`](https://raw.git
 
 2026-12-04 LAB carrier follow-up (`pillow-rs#3ptb`): `Image.new` and
 `putpixel` convert logical LAB A/B values to the centered bytes expected by
-LAB strategies. `Image.frombytes` currently bypasses that conversion for both
-the native `LAB` layout and the planar `L`/`A`/`B` layouts; `ImageLab8` codec
-retagging also preserves decoded channel bytes. Full GetData copies the
-carrier bytes into Python's `Image.getdata()` iterator, but indexed sequence
-reads use GetPixel's A/B bias conversion; an explicit band read has its own
-bias conversion. These routes can therefore disagree even for the same image.
-Normalize all LAB ingress paths or account for their representation
-explicitly, and make full GetData consistent with indexed and band reads,
-before closing LAB Split/GetData source review. Freeze their output/fault cases
-in CPU parity afterward. No behavior changed and no checks or tests ran.
+LAB strategies. Raw `Image.frombytes` preserves the unsigned input through its
+raw-layout step, then applies the carrier bias after decoding; codec
+materialization applies the same bias after mode retagging. Full GetData and
+`tobytes()` now convert the centered carrier back to Pillow's unsigned A/B
+bytes; indexed sequence reads and explicit band reads retain their existing
+bias conversions. Output, fault, and route parity is pending for all ingress
+and egress forms. The encode adapter still lacks exact codec-mode mappings for
+three-byte color spaces; when that work lands, it must convert the internal
+LAB carrier back to transfer bytes without moving Pillow's `Mode` into
+image-slash-star. No tests or checks ran.

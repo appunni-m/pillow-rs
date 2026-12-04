@@ -173,12 +173,9 @@ pub(super) fn raw_layout(
     rawmode: &str,
     native_rawmode: &str,
 ) -> Result<RawDecoderLayout, PilError> {
-    // TODO(pillow-rs#3ptb): normalize LAB's incoming unsigned A/B bytes to
-    // the centered carrier expected by LAB pixel strategies. This early
-    // native-layout path copies "LAB" unchanged, and the planar L/A/B layouts
-    // below also copy their selected samples unchanged. Image.new/putpixel
-    // already apply the carrier bias, so raw construction currently depends
-    // on its ingress path.
+    // LAB layouts preserve Pillow's incoming bytes here. `decode_frombytes_pixels`
+    // applies the carrier bias after the layout has produced its final RGB
+    // triples, including zero-filled lanes for planar L/A/B input.
     if rawmode == native_rawmode {
         return Ok(RawDecoderLayout::new(
             super::native_input_bits(mode),

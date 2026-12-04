@@ -191,8 +191,8 @@ pub(crate) fn rgb(input: CheckedBand<'_, Rgb<u8>>) -> Result<DynamicImage, PilEr
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Converts centered LAB carrier channels to Pillow's unsigned band values.
 ///
-/// This assumes ingress has applied the LAB A/B carrier bias. Raw LAB
-/// `Image.frombytes` normalization remains tracked in `pillow-rs#3ptb`.
+/// This assumes the mode-owned image constructors have applied the LAB A/B
+/// carrier bias; public `Image.frombytes` output parity remains pending.
 pub(crate) fn lab(input: CheckedBand<'_, Rgb<u8>>) -> Result<DynamicImage, PilError> {
     let channel = input.index.min(3);
     let pixel_count = input.dimensions.total_pixels();

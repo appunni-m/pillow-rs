@@ -104,18 +104,18 @@ impl RawDecoderPlan {
     }
 
     /// Decodes an immutable input buffer using this prepared row layout.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn decode(self, size: (u32, u32), data: &[u8]) -> Result<Image, PilError> {
         self.decode_prepared(size, Cow::Borrowed(data))
     }
 
     /// Decodes an owned input buffer, preserving ownership when rows are tight.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn decode_owned(self, size: (u32, u32), data: Vec<u8>) -> Result<Image, PilError> {
         self.decode_prepared(size, Cow::Owned(data))
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn decode_prepared<'a>(
         self,
         (width, height): (u32, u32),

@@ -139,11 +139,12 @@ impl Image {
     ///
     /// Returns [`PilError`] when materialization or mode-specific byte packing
     /// fails.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn tobytes(&self) -> Result<Vec<u8>, PilError> {
         self.tobytes_mode(self.mode_identity()?)
     }
 
-    // VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=n/a
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
     fn tobytes_mode(&self, mode: Mode) -> Result<Vec<u8>, PilError> {
         let palette_bytes = match self {
             Image::Loaded(data) => data.palette.as_deref().map(<[u8]>::len),
@@ -182,6 +183,14 @@ impl Image {
                 image.height() as usize,
             ));
         }
+        if mode == Mode::ImageLab8 {
+            let mut output = image.as_bytes().to_vec();
+            for pixel in output.chunks_exact_mut(3) {
+                pixel[1] = pixel[1].wrapping_add(128);
+                pixel[2] = pixel[2].wrapping_add(128);
+            }
+            return Ok(output);
+        }
         Ok(image.as_bytes().to_vec())
     }
 
@@ -211,7 +220,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when materialization or mode-specific byte packing
     /// fails.
-    // VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn tobytes_formatted(&self, mode: Mode) -> Result<Vec<u8>, PilError> {
         self.tobytes_mode(mode)
     }
@@ -226,6 +235,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when materialization or mode-specific byte packing
     /// fails.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn tobytes_encoded(
         &self,
         mode: Mode,
@@ -283,14 +293,16 @@ impl Image {
     /// Native default raw layouts share immutable materialized storage, so a
     /// binding can copy directly into its host byte object without an
     /// intermediate buffer. Packed bits, palette indices, endian conversion,
-    /// and explicit encoder arguments retain [`Image::tobytes_encoded`]'s
-    /// packing behavior. The view remains valid after this image is changed or
-    /// dropped; host bindings must still copy it for independent byte objects.
+    /// LAB's centered chroma carrier, and explicit encoder arguments retain
+    /// [`Image::tobytes_encoded`]'s packing behavior. The view remains valid
+    /// after this image is changed or dropped; host bindings must still copy
+    /// it for independent byte objects.
     ///
     /// # Errors
     ///
     /// Returns the same materialization and packing errors as
     /// [`Image::tobytes_encoded`].
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn tobytes_encoded_shared(
         &self,
         mode: Mode,
@@ -301,6 +313,7 @@ impl Image {
             || !args.is_empty()
             || matches!(self, Image::Paletted(_))
             || mode == Mode::One
+            || mode == Mode::ImageLab8
             || (is_l16_identity(mode)
                 && cfg!(target_endian = "big") != l16_identity_uses_big_endian(mode))
         {

@@ -3,12 +3,14 @@ use crate::error::PilError;
 use crate::raster::RgbImage;
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-// TODO(pillow-rs#3ptb): make full-mode GetData expose logical unsigned LAB
-// A/B values consistently with GetPixel and the explicit band path. Python's
-// Image.getdata iterator materializes this raw result, while indexed reads use
-// GetPixel's LAB bias conversion; freeze both access forms after correction.
+/// Converts full LAB carrier storage into Pillow's unsigned mode bytes.
 pub(crate) fn get_data(image: &RgbImage) -> Result<Vec<u8>, PilError> {
-    Ok(image.as_raw().clone())
+    let mut output = image.as_raw().clone();
+    for pixel in output.chunks_exact_mut(3) {
+        pixel[1] = pixel[1].wrapping_add(128);
+        pixel[2] = pixel[2].wrapping_add(128);
+    }
+    Ok(output)
 }
 
 // VERIFY: source=reviewed@2026-12-03; parity=pass@migration-parity-5edff8802d3a4f77b0188cec96e38125; benchmark=pending
