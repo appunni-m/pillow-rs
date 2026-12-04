@@ -13,6 +13,7 @@ pub(crate) fn prepare<'a>(image: &'a Input, mask: MaskStrategy<'a>) -> Kernel<'a
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     super::put_alpha_helper::replace_alpha_mask(input.image, input.mask)
         .map(DynamicImage::ImageLumaA8)

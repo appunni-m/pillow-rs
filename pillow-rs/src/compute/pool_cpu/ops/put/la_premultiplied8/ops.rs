@@ -31,14 +31,14 @@ declare_data_strategies! {
 
 use super::super::helpers::put_alpha_strategy::declare_strategies as declare_alpha_strategies;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 declare_alpha_strategies! {
     ImageLaPremultiplied8, ImageLumaA8, 2, 8;
 }
 
 use super::super::helpers::put_alpha_data_strategy::declare_strategies as declare_alpha_data_strategies;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 declare_alpha_data_strategies! {
     ImageLaPremultiplied8, ImageLumaA8, 0, 4;
 }

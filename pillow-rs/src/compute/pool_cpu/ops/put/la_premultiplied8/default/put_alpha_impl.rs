@@ -13,10 +13,10 @@ pub(crate) fn prepare(image: &Input, alpha: u8) -> Kernel<'_> {
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     // Pillow converts La to straight LA before replacing alpha. Fuse both
     // steps while retaining the physical bytes of Pillow's converted carrier.
-    let pixel_count = input.image.as_raw().len() / 2;
-    let alpha = std::iter::repeat(input.alpha).take(pixel_count);
-    super::put_alpha_helper::replace_alpha(input.image, alpha).map(DynamicImage::ImageLumaA8)
+    super::put_alpha_helper::replace_alpha(input.image, input.alpha)
+        .map(DynamicImage::ImageLumaA8)
 }

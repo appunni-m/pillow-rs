@@ -23108,3 +23108,7 @@ vector routes retain existing hidden lanes. These are source-selection and
 kernel checks only: output/fault parity, actual architecture receipts, and
 latency remain pending. Pillow's matching physical lane initialization is
 documented by [`p2pa`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L845-L854).
+
+2026-12-04 PutAlpha La: logical extent now ignores Rust storage suffixes;
+Pillow's integer `la2lA` arithmetic is preserved. Parity/receipts pending.
+[Source](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L119-L133).

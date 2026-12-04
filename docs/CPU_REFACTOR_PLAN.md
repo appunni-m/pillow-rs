@@ -825,8 +825,11 @@ preflight fallbacks when that context is available.
 PutAlpha/PutAlphaData now have a source-only mode-owner and kernel crosscheck:
 accepted and rejected modes, output identities, One-mask normalization,
 premultiplied inputs, indexed palette retention, typed CoreOnly output, and
-Default/vector mask routes were reconciled. Their runtime parity, receipts,
-and latency remain pending.
+Default/vector mask routes were reconciled. The La→LA fused PutAlpha path uses
+Pillow's integer unpremultiplication and only processes the logical
+`width × height` prefix; a direct Rust backing suffix no longer changes alpha
+iterator length or hidden-lane extent. Runtime parity, receipts, and latency
+remain pending.
 PutData now has a caller-to-kernel source pass across the Python sequence
 adapter, payload/mode matrix, injected architecture selection, byte prefix
 leaves, hidden-lane restoration, and native CoreOnly writes. Its callback,
