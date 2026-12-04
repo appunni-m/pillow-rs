@@ -125,6 +125,7 @@ try:
         CHOPS_CONSTANT_PILLOW_MODES,
         CHOPS_INVERT_PILLOW_MODES,
         CHOPS_INVERT_CORE_ONLY_MODES,
+        CORE_ONLY_RAW_MODES,
         chops_invert_target_output_cases,
         chops_invert_avx512f_core_only_boundary_cases,
         chops_invert_avx512f_core_only_material_cases,
@@ -144,6 +145,10 @@ try:
         core_only_l1_rawmode_cases,
         get_child_images_target_output_cases,
         direct_posterize_target_output_cases,
+        direct_invert_target_output_cases,
+        direct_invert_core_only_matrix_cases,
+        direct_invert_avx512f_boundary_cases,
+        direct_invert_avx512f_benchmark_workloads,
         direct_stat_target_output_cases,
         rotate_direct_target_output_cases,
         putdata_core_only_matrix_cases,
@@ -174,6 +179,7 @@ except ModuleNotFoundError:
         CHOPS_CONSTANT_PILLOW_MODES,
         CHOPS_INVERT_PILLOW_MODES,
         CHOPS_INVERT_CORE_ONLY_MODES,
+        CORE_ONLY_RAW_MODES,
         chops_invert_target_output_cases,
         chops_invert_avx512f_core_only_boundary_cases,
         chops_invert_avx512f_core_only_material_cases,
@@ -193,6 +199,10 @@ except ModuleNotFoundError:
         core_only_l1_rawmode_cases,
         get_child_images_target_output_cases,
         direct_posterize_target_output_cases,
+        direct_invert_target_output_cases,
+        direct_invert_core_only_matrix_cases,
+        direct_invert_avx512f_boundary_cases,
+        direct_invert_avx512f_benchmark_workloads,
         direct_stat_target_output_cases,
         rotate_direct_target_output_cases,
         putdata_core_only_matrix_cases,
@@ -246,6 +256,9 @@ AVX512F_STRATEGY_SURFACES = frozenset(
     }
 )
 AVX512F_STRATEGY_INPUT = "inputs/parity/avx512f-strategy-cases.json"
+DIRECT_INVERT_AVX512F_STRATEGY_INPUT = (
+    "inputs/parity/direct-invert-avx512f-strategy-cases.json"
+)
 TARGET_PROFILE = "python-cpu"
 BENCHMARK_TARGET_PROFILES = ("python-cpu", "python-simd", "python-gpu")
 FILTER_BLUR_RGB_NOISE_CASE_ID = (
@@ -53912,7 +53925,12 @@ def expand_mode_size_parity_cases(
             if ".mode." in requirement_id
         }
         explicit_matrix_case = (
-            ".mode." in case_id or mode_size_matrix or resize_mode_matrix
+            (
+                ".mode." in case_id
+                and case.get("verification") != "expected-output"
+            )
+            or mode_size_matrix
+            or resize_mode_matrix
         )
         if explicit_matrix_case:
             selected_case_ids.add(case_id)
@@ -62652,6 +62670,7 @@ def build_inputs(
     }
     indexed_parity_case_count = 0
     avx512_strategy_cases_all: list[dict[str, Any]] = []
+    direct_invert_avx512f_strategy_cases_all: list[dict[str, Any]] = []
     crash_quarantine_cases = build_crash_quarantine_cases(
         manifest,
         operations,
@@ -62900,6 +62919,22 @@ def build_inputs(
             direct_stat_cases = direct_stat_target_output_cases()
             nuanced_cases.extend(direct_stat_cases)
             counts["direct_stat_target_output_cases"] = len(direct_stat_cases)
+            direct_invert_cases = direct_invert_target_output_cases()
+            nuanced_cases.extend(direct_invert_cases)
+            direct_invert_matrix = direct_invert_core_only_matrix_cases(
+                active_assets_root
+            )
+            nuanced_cases.extend(direct_invert_matrix)
+            counts["direct_invert_core_only_mode_size_matrix_cases"] = len(
+                direct_invert_matrix
+            )
+            direct_invert_avx512f_boundaries = (
+                direct_invert_avx512f_boundary_cases(active_assets_root)
+            )
+            nuanced_cases.extend(direct_invert_avx512f_boundaries)
+            counts["direct_invert_avx512f_boundary_cases"] = len(
+                direct_invert_avx512f_boundaries
+            )
             nuanced_cases.extend(get_child_images_target_output_cases())
             crop_generic_mode_ids = {
                 case["case_id"] for case in crop_cases_by_requirement.values()
@@ -63298,20 +63333,37 @@ def build_inputs(
 
         surface_parity_case_count = len(parity_cases)
         avx512_strategy_cases: list[dict[str, Any]] = []
+        direct_invert_avx512f_strategy_cases: list[dict[str, Any]] = []
         if surface_id in AVX512F_STRATEGY_SURFACES:
+            direct_invert_avx512f_strategy_cases = [
+                case
+                for case in parity_cases
+                if case.get("operation") == "_migration_direct_invert"
+                and "avx512f" in case["case_id"].lower()
+            ]
             avx512_strategy_cases = [
                 case
                 for case in parity_cases
-                if "avx512f" in case["case_id"].lower()
+                if (
+                    "avx512f" in case["case_id"].lower()
+                    and case.get("operation") != "_migration_direct_invert"
+                )
                 or case.get("operation") == "_migration_direct_posterize"
             ]
             avx512_case_ids = {
-                case["case_id"] for case in avx512_strategy_cases
+                case["case_id"]
+                for case in [
+                    *avx512_strategy_cases,
+                    *direct_invert_avx512f_strategy_cases,
+                ]
             }
             parity_cases = [
                 case for case in parity_cases if case["case_id"] not in avx512_case_ids
             ]
             avx512_strategy_cases_all.extend(avx512_strategy_cases)
+            direct_invert_avx512f_strategy_cases_all.extend(
+                direct_invert_avx512f_strategy_cases
+            )
 
         matrix_cases = [
             case
@@ -63505,6 +63557,10 @@ def build_inputs(
         workloads: list[dict[str, Any]] = []
         members: list[dict[str, Any]] = []
         for operation, requirement in benchmark_requirements:
+            if operation["id"] == "_migration_direct_invert":
+                # Its target-only 1024x768 material case is held in the
+                # dedicated AVX-512F input shard and is benchmarked below.
+                continue
             if (
                 requirement.get("dimension") == "mode"
                 and "target_output" in requirement.get("lanes", [])
@@ -65358,6 +65414,17 @@ def build_inputs(
                 {"workload_id": workload["workload_id"], "weight": 1}
                 for workload in avx512f_reduce_workloads
             )
+            direct_invert_workloads = direct_invert_avx512f_benchmark_workloads(
+                operations,
+                direct_invert_avx512f_strategy_cases_all,
+                workflow_benchmark_context=_workflow_benchmark_context,
+                target_only_benchmark_subjects=target_only_benchmark_subjects,
+            )
+            workloads.extend(direct_invert_workloads)
+            members.extend(
+                {"workload_id": workload["workload_id"], "weight": 1}
+                for workload in direct_invert_workloads
+            )
         if surface_id == "PIL.ImageChops":
             avx512f_chops_workloads = avx512f_chops_invert_benchmark_workloads(
                 operations,
@@ -65461,6 +65528,7 @@ def build_inputs(
                     "boundary": (
                         "observed_steps"
                         if operation["id"] == "putdata"
+                        or operation["id"] == "_migration_direct_invert"
                         or operation["id"] in {
                             "getbbox",
                             "getdata",
@@ -65475,6 +65543,8 @@ def build_inputs(
                     "step_ids": (
                         ["call", "observe-receiver"]
                         if operation["id"] == "putdata"
+                        else ["inverted"]
+                        if operation["id"] == "_migration_direct_invert"
                         else ["call"]
                         if operation["id"] in {
                             "getbbox",
@@ -65608,6 +65678,15 @@ def build_inputs(
     )
     generated["parity"].add(AVX512F_STRATEGY_INPUT)
     indexed_parity_case_count += len(avx512_strategy_cases_all)
+    write_json(
+        output_root / DIRECT_INVERT_AVX512F_STRATEGY_INPUT,
+        {
+            "schema": "migration-parity/parity-input@3",
+            "cases": direct_invert_avx512f_strategy_cases_all,
+        },
+    )
+    generated["parity"].add(DIRECT_INVERT_AVX512F_STRATEGY_INPUT)
+    indexed_parity_case_count += len(direct_invert_avx512f_strategy_cases_all)
 
     if indexed_parity_case_count != counts["parity_cases"]:
         raise ValueError(

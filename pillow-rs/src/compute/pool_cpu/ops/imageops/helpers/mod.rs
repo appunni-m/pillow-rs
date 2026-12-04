@@ -1,6 +1,8 @@
 //! Reusable imageops kernels and strategy declarations.
 
 pub(crate) mod autocontrast;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub(crate) mod avx512f_typed_invert;
 pub(crate) mod colorize;
 pub(crate) mod crop_border;
 pub(crate) mod equalize;

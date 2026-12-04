@@ -168,6 +168,7 @@ TARGET_OUTPUT_MATRIX_OPERATIONS = {
     },
     "PIL.Image.Image": {
         "crop": ("",),
+        "_migration_direct_invert": ("",),
         "getbbox": ("",),
         "getdata": ("",),
         "get_flattened_data": ("",),
@@ -194,6 +195,9 @@ TARGET_OUTPUT_MATRIX_MODES = {
     },
     "PIL.Image.Image": {
         "crop": tuple(mode_id for _mode, mode_id, *_ in CROP_CORE_ONLY_MODES),
+        "_migration_direct_invert": tuple(
+            mode_id for _mode, mode_id, _raw in CORE_ONLY_RAW_MODES
+        ),
         "getbbox": tuple(mode_id for _mode, mode_id, *_ in CORE_ONLY_RAW_MODES),
         "getdata": tuple(mode_id for _mode, mode_id, *_ in CORE_ONLY_RAW_MODES),
         "get_flattened_data": tuple(
@@ -657,6 +661,8 @@ def target_candidates(endpoint: Endpoint) -> list[str]:
             return ["pillow_rs._core.Image._migration_direct_rotate"]
         if endpoint.operation == "_migration_direct_posterize":
             return ["pillow_rs._core.Image._migration_direct_posterize"]
+        if endpoint.operation == "_migration_direct_invert":
+            return ["pillow_rs._core.Image._migration_direct_invert"]
         if endpoint.operation == "get_child_images":
             return ["pillow_rs.Image.get_child_images"]
         if endpoint.kind == "type":
@@ -765,6 +771,7 @@ def result_shape(
     if endpoint.operation in {
         "_migration_direct_rotate",
         "_migration_direct_posterize",
+        "_migration_direct_invert",
     }:
         return "image", ["image"]
     if endpoint.source_path == "PIL.ImageText.Text":
@@ -1579,6 +1586,7 @@ def component_for(endpoint: Endpoint) -> str:
             "_migration_direct_stat",
             "_migration_direct_rotate",
             "_migration_direct_posterize",
+            "_migration_direct_invert",
         }:
             return "image-core"
         return "gpu-batch"
@@ -1887,6 +1895,100 @@ def operation_contract(
                 "fault_contract": {
                     "applicability": "not_applicable",
                     "reason": "The direct Posterize hook has no injected fault contract.",
+                },
+            }
+        if endpoint.operation == "_migration_direct_invert":
+            for parameter in parameters:
+                if parameter["id"] == "data":
+                    # PyO3's unannotated Vec<u8> signature is otherwise inferred
+                    # from the generic `data` name as a JSON sequence.
+                    parameter["value_types"] = ["bytes"]
+            result = result_contract(endpoint, target_signature)
+            requirements = [
+                requirement(
+                    "PIL.Image.Image._migration_direct_invert.behavior.default",
+                    "success_path",
+                    "Run Rust PipelineOp::Invert and preserve the exact mode.",
+                    ["target_output", "coverage"],
+                ),
+                *[
+                    requirement(
+                        f"PIL.Image.Image._migration_direct_invert.mode.{mode_id}",
+                        "mode",
+                        f"Direct Rust Invert complements native samples in {mode} mode.",
+                        ["target_output", "benchmark", "coverage"],
+                    )
+                    for mode, mode_id, _raw in CORE_ONLY_RAW_MODES
+                ],
+                requirement(
+                    "PIL.Image.Image._migration_direct_invert.avx512f.full-block",
+                    "boundary",
+                    "AVX-512F handles a complete typed vector block for each CoreOnly mode.",
+                    ["target_output", "coverage"],
+                ),
+                requirement(
+                    "PIL.Image.Image._migration_direct_invert.avx512f.scalar-tail",
+                    "boundary",
+                    "AVX-512F handles a complete vector block and typed scalar tail for each CoreOnly mode.",
+                    ["target_output", "coverage"],
+                ),
+                requirement(
+                    "PIL.Image.Image._migration_direct_invert.avx512f.fallback",
+                    "boundary",
+                    "AVX-512F requests below the typed block threshold select the same-mode Default strategy.",
+                    ["target_output", "coverage"],
+                ),
+                requirement(
+                    "PIL.Image.Image._migration_direct_invert.avx512f.material",
+                    "success_path",
+                    "AVX-512F produces the recorded output for 1024x768 typed mode inputs.",
+                    ["target_output", "coverage"],
+                ),
+                requirement(
+                    "PIL.Image.Image._migration_direct_invert.performance.standard",
+                    "performance",
+                    "Measure full typed Invert calls and materialization for every CoreOnly mode across CPU architecture selectors.",
+                    ["benchmark", "coverage"],
+                ),
+            ]
+            return {
+                "id": endpoint.operation,
+                "kind": endpoint.kind,
+                "classification": endpoint.classification,
+                "lifecycle": {"status": "current"},
+                "source": {
+                    "oracle_id": None,
+                    "path": endpoint.source_path,
+                    "signature": signature_text(endpoint, target_signature),
+                    "parameters": parameters,
+                    "result": result,
+                },
+                "targets": [
+                    {
+                        "target_id": TARGET_ID,
+                        "path": target_path,
+                        "signature": signature_text(endpoint, target_signature),
+                        "support": {"status": "supported"},
+                    }
+                ],
+                "requirements": requirements,
+                "parity": {
+                    "applicability": "not_applicable",
+                    "reason": "Pillow has no direct Rust PipelineOp entry point for CoreOnly modes.",
+                },
+                "coverage": {
+                    "applicability": "required",
+                    "target_profiles": [TARGET_PROFILE],
+                    "component_ids": [component_for(endpoint)],
+                },
+                "benchmark": {
+                    "applicability": "required",
+                    "target_profiles": ["python-cpu"],
+                    "metrics": ["latency", "throughput"],
+                },
+                "fault_contract": {
+                    "applicability": "not_applicable",
+                    "reason": "The direct Invert hook has no injected fault contract.",
                 },
             }
         if endpoint.operation == "get_child_images":
@@ -2372,6 +2474,13 @@ def build_manifest() -> dict[str, Any]:
                     f"{width}x{height}"
                 )
                 for operation, factors in TARGET_OUTPUT_MATRIX_OPERATIONS[surface].items():
+                    if (
+                        surface == "PIL.Image.Image"
+                        and operation == "_migration_direct_invert"
+                        and (width, height) == (1024, 768)
+                    ):
+                        # This material input is indexed in its dedicated AVX-512F shard.
+                        continue
                     mode_ids = TARGET_OUTPUT_MATRIX_MODES[surface][operation]
                     for mode_id in mode_ids:
                         for factor in factors:
@@ -2405,6 +2514,9 @@ def build_manifest() -> dict[str, Any]:
         )
 
     input_index["parity"].append("inputs/parity/avx512f-strategy-cases.json")
+    input_index["parity"].append(
+        "inputs/parity/direct-invert-avx512f-strategy-cases.json"
+    )
 
     # The input builder emits the cross-surface PipelineOp benchmark document
     # after the per-surface documents. Keep that maintained artifact in the

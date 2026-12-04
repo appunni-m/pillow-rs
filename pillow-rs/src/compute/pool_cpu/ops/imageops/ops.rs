@@ -447,22 +447,17 @@ macro_rules! declare_invert_modes {
             $($mode(super::$module::ops::Strategy<'a>),)+
         }
 
-        // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
         fn classify_mode(mode: Mode) -> ModeSupport {
             match mode {
                 $(Mode::$mode => super::$module::ops::SUPPORT,)+
                 Mode::ImageI32 | Mode::ImageF32
                 | Mode::ImageI16 | Mode::ImageI16L | Mode::ImageI16B | Mode::ImageI16N =>
                     rejected(mode, "invert L buffer shape mismatch"),
-                Mode::ImageLumaA16 => rejected(mode, "invert LA buffer shape mismatch"),
-                Mode::ImageRgb16 | Mode::ImageRgb32F =>
-                    rejected(mode, "invert RGB buffer shape mismatch"),
-                Mode::ImageRgba16 | Mode::ImageRgba32F =>
-                    rejected(mode, "invert RGBA buffer shape mismatch"),
             }
         }
 
-        // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
         fn prepare_mode<'a>(
             image: &'a DynamicImage,
             ctx: &ExecutionContext,
@@ -472,21 +467,18 @@ macro_rules! declare_invert_modes {
                     super::$module::ops::prepare(image, ctx).map(PreparedInvert::$mode),)+
                 DynamicImage::ImageI32(_) | DynamicImage::ImageF32(_)
                 | DynamicImage::ImageI16(_) | DynamicImage::ImageI16L(_)
-                | DynamicImage::ImageI16B(_) | DynamicImage::ImageI16N(_)
-                | DynamicImage::ImageLumaA16(_) => Err(rejection_error(image.mode())),
-                DynamicImage::ImageRgb16(_) | DynamicImage::ImageRgb32F(_)
-                | DynamicImage::ImageRgba16(_) | DynamicImage::ImageRgba32F(_) =>
+                | DynamicImage::ImageI16B(_) | DynamicImage::ImageI16N(_) =>
                     Err(rejection_error(image.mode())),
             }
         }
 
         impl PreparedInvert<'_> {
-            // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$mode(strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 let mut output = match self {
                     $(Self::$mode(strategy) => super::$module::ops::execute(strategy),)+
@@ -513,6 +505,11 @@ declare_invert_modes! {
     ImageYCbCr8 => ycbcr8,
     ImageLab8 => lab8,
     ImageHsv8 => hsv8,
+    ImageLumaA16 => luma_a16,
+    ImageRgb16 => rgb16,
+    ImageRgba16 => rgba16,
+    ImageRgb32F => rgb32f,
+    ImageRgba32F => rgba32f,
 }
 
 // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
@@ -534,7 +531,10 @@ fn rejection_error(mode: Mode) -> PilError {
     }
 }
 
-/// Exact-mode support contract for ImageOps Invert and its CoreOnly routes.
+/// Exact-mode support for `PipelineOp::Invert`, including CoreOnly routes.
+// TODO(pillow-rs#3ptb): run target-only outputs, verify architecture receipts,
+// and benchmark each typed mode before marking this strategy complete.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) static INVERT_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::Invert, &[], classify_mode);
 
@@ -546,9 +546,7 @@ pub(crate) static INVERT_SUPPORT: OperationSupport =
 // TODO(pillow-rs#3ptb): freeze wrapper callback faults, Python mode overrides,
 // palette len/index/equality and get/put fault order, output parity, and
 // selection/fallback receipts.
-// TODO(pillow-rs#3ptb): implement exact-mode native Invert strategies for the
-// five internal high-depth modes before removing their declared rejection.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) static IMAGEOPS_INVERT_SUPPORT: OperationSupport = OperationSupport::routed(
     OperationId::ImageOpsInvert,
     &[],

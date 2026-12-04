@@ -74,17 +74,26 @@ public output/fault parity, actual selection/fallback receipts, and latency
 remain open.
 Expand and CropBorder now have exact-mode crosswalks; the shared ImageOps
 strategy module's generated Quantize, Expand, and Invert support/dispatch is
-also source-reviewed. ImageOps native Invert now has a source crosswalk from
+also source-reviewed. Rust's `PipelineOp::Invert` now has a source crosswalk from
 eight exact byte modes through Default, SSE2, NEON, Wasm SIMD128, and eligible
 AVX-512F leaves. Default and vector routes preserve overlong backing suffixes;
-AVX-512F requires a full 64-byte row block and handles its remainder per
-channel. Other byte modes remain Default-only. The wrapper route also rejects
-five internal high-depth modes with `NotImplementedError` until their native
-sample rules and strategies are defined. The 2026-12-03 leaf audit reviewed all
-14 byte-mode owners and 32 architecture declarations: the eight specialized
-owners keep their exact carrier and invert-alpha policy, while six CoreOnly
-identities remain Default-only; the 11 nonbyte identities reject through the
-direct Rust contract. This closes Invert's concrete-leaf source review only.
+byte-mode AVX-512F requires a full 64-byte row block and handles its remainder
+per channel. The five internal high-depth modes have typed Default fallbacks
+and declare guarded AVX-512F strategies for exact storage of at least 64 bytes.
+The u16 strategy reuses the existing typed XOR kernel; the f32 strategy
+computes the `1.0 - sample` operation directly. Other byte modes remain
+Default-only. The Python `ImageOps.invert` wrapper continues to reject five
+internal high-depth modes; direct Rust `PipelineOp::Invert` has typed CoreOnly
+strategies for those modes. `ImageChops.invert` uses a separate operation.
+The 2026-12-03 leaf
+audit reviewed all 14 byte-mode owners and 32 architecture declarations: the
+eight specialized owners keep their exact carrier and invert-alpha policy,
+while six CoreOnly byte identities remain Default-only. The five new
+high-depth modes have mode-owned Default leaves and x86 AVX-512F leaves, with
+Default fallback for ineligible storage and architectures. Six numeric/I;16
+identities remain rejected through the direct Rust contract. This closes
+Invert's concrete-leaf source review only; parity, selected/fallback receipts,
+AVX-512F execution, and latency remain pending.
 Wrapper callback/fault evidence, Invert parity and receipts, other ImageOps
 leaves, and the full manual size proof remain open, as recorded in the
 inventory. Put mode leaves and Enhance Contrast route tracing have source
@@ -605,7 +614,7 @@ decide the implementation.
 
 | Operation family | Exact AVX-512F strategies | Suitability decision / remaining work |
 | --- | --- | --- |
-| ImageOps Invert | One, L, LA, P, PA, RGB, RGBA, CMYK | Implemented with guarded 64-byte XOR blocks and native tails for the exact Rust child modes. The AVX-512 selector slice currently verifies only L and RGB boundary cases; One and other mode-specific selector cases remain open. |
+| Rust `PipelineOp::Invert` | One, L, LA, P, PA, RGB, RGBA, CMYK; CoreOnly LA16, RGB16, RGBA16, RGB32F, RGBA32F | Byte modes use guarded 64-byte XOR blocks and native tails. CoreOnly u16 modes reuse the typed XOR kernel; f32 modes use vector `1.0 - sample`. The five typed modes require exact storage and at least one complete 64-byte block, otherwise Default handles the request. Typed target outputs, AVX-512F selection/fallback receipts, native execution, and latency remain pending. The existing selector slice verifies only L and RGB byte-mode boundaries; One and other mode-specific selectors remain open. The Python `ImageOps.invert` wrapper still rejects these CoreOnly modes, and `ImageChops.invert` uses a separate operation. |
 | ImageChops Invert | One, L, LA, La, P, PA, RGB, RGBA, RGBa, RGBX, CMYK, YCbCr, LAB, HSV; I, F, I;16, I;16L, I;16B, I;16N, ImageLumaA16, ImageRgb16, ImageRgba16, ImageRgb32F, ImageRgba32F | Implemented with per-mode AVX-512F adapters. Byte samples use guarded 64-byte dword XOR blocks; typed u16/f32 samples use guarded raw-bit XOR blocks. All 25 modes have boundary and material cases, and the complete 25-mode slice passed under QEMU fallback; native AVX-512F execution and latency remain pending. |
 | ImageOps Posterize | L, RGB, P indices | L and RGB use repeated dword masks on complete 64-byte blocks and scalar tails. P declares the same leaf for the CoreOnly `NO_PILLOW_SUPPORT` index contract. Rust-only L/P/RGB boundary and material outputs passed under QEMU fallback. Public Python ImageOps transforms palette entries, so keep the direct Rust contract separate from Pillow parity. Native route proof and latency remain pending. |
 | Reduce | F32, I32, RGBA, RGBa, RGBX, CMYK | Implemented for complete 16-output 2x2 rows; these six selected mode paths passed parity under QEMU fallback. Other modes retain declared lower routes. |
@@ -2021,11 +2030,12 @@ support/build/selection/arm reconciliation before closing the TODO in
 `pool_cpu/ops/mod.rs`.
 Recent WIP source audits include complete Transpose mode/architecture
 declarations, ImageOps Invert mode scope, and the ImageOps point/histogram
-strategies. Invert now declares Pillow's P and high-depth rejection contracts
-in operation support, records Rust-only modes as CoreOnly, and leaves
-output/fault parity pending. Posterize/Solarize/Autocontrast's P paths are
-CoreOnly, while Equalize's P-to-RGB transition is Pillow-defined. The
-Expand also has an exhaustive 25-mode strategy map with mode-owned fill rules.
+strategies. Invert now declares direct Rust CoreOnly P-index and native
+high-depth sample-complement strategies; the public ImageOps wrapper retains
+Pillow's high-depth rejection contract. Output/fault parity remains pending.
+Posterize/Solarize/Autocontrast's P paths are
+CoreOnly, while Equalize's P-to-RGB transition is Pillow-defined. Expand also
+has an exhaustive 25-mode strategy map with mode-owned fill rules.
 The instruction-free wrapper and all-family prepared-selection audits remain open.
 Draw's shared mode contract now reports the five internal high-depth identities
 as rejected, matching their absent Bitmap/Text strategy folders and the
@@ -9196,8 +9206,6 @@ architecture receipts, parity, and performance remain open. No build,
 formatter, checkstyle, lint, test, parity, benchmark, or coverage command ran.
 
 
-
-
 2026-11-13 Chops Default strategy review: manually reviewed all 25 mode-owned
 `default/ops.rs` files and their 93 functions. Each entry validates the exact
 primary `DynamicImage` variant and returns the matching mode identity; binary
@@ -11386,3 +11394,16 @@ selectable and need their own receipts. This is source inspection only: public
 oracle outcomes, source-empty inputs, fill and palette/info state,
 callbacks/fault order, and architecture receipts remain pending. No build,
 formatter, checkstyle, lint, test, parity, benchmark, or coverage command ran.
+
+2026-12-04 direct Rust `PipelineOp::Invert` high-depth source follow-up
+(`pillow-rs#3ptb`): ImageLumaA16, ImageRgb16, ImageRgba16, ImageRgb32F, and
+ImageRgba32F now have exact-mode CoreOnly strategies with typed Default leaves.
+The u16 leaves complement every stored sample with `u16::MAX - sample`; the
+f32 leaves use `1.0 - sample`. They preserve backing suffixes and retain their
+exact DynamicImage identity. No sample casts or cross-mode conversions are
+used. A request for an architecture without a declared high-depth kernel
+selects that mode's Default strategy. The Python ImageOps wrapper continues to
+reject these internal raster modes before its Eval child. Target-only expected
+outputs and selection/fallback receipts remain pending; the broader CPU Stage 5
+source review is still open. No formatter, build, lint, test, parity, benchmark,
+or coverage command ran.

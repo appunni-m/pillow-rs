@@ -12,6 +12,7 @@ import copy
 import hashlib
 import math
 import struct
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -70,6 +71,14 @@ DIRECT_POSTERIZE_MODES = (
     ("P", "p", 1, 65),
     ("RGB", "rgb", 3, 22),
 )
+
+DIRECT_INVERT_SAMPLE_KINDS = {
+    "ImageLumaA16": "u16n",
+    "ImageRgb16": "u16n",
+    "ImageRgba16": "u16n",
+    "ImageRgb32F": "f32n",
+    "ImageRgba32F": "f32n",
+}
 
 # Native result bands include RGB32F's synthesized opaque-alpha histogram band.
 DIRECT_STAT_BANDS = {
@@ -697,6 +706,260 @@ def chops_invert_target_output_cases() -> list[dict[str, Any]]:
     return cases
 
 
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def _direct_invert_raw(source: bytes, sample_kind: str) -> bytes:
+    if sample_kind == "u16n":
+        values = np.frombuffer(source, dtype=np.dtype("=u2")).copy()
+        np.subtract(np.uint16(0xFFFF), values, out=values)
+    elif sample_kind == "f32n":
+        values = np.frombuffer(source, dtype=np.dtype("=f4")).copy()
+        np.subtract(np.float32(1.0), values, out=values)
+    else:
+        raise ValueError(f"unsupported direct Invert sample kind: {sample_kind}")
+    return values.tobytes()
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def _direct_invert_steps(
+    mode_id: str, size: tuple[int, int], asset_id: str
+) -> list[dict[str, Any]]:
+    return [
+        {
+            "step_id": "image",
+            "surface": "PIL.Image",
+            "operation": "new",
+            "receiver": None,
+            "arguments": {
+                "mode": {"kind": "literal", "value": "L"},
+                "size": {"kind": "literal", "value": [1, 1]},
+            },
+        },
+        {
+            "step_id": "handle",
+            "surface": "PIL.Image.Image",
+            "operation": "getim",
+            "receiver": {"kind": "binding", "step_id": "image"},
+            "arguments": {},
+        },
+        {
+            "step_id": "inverted",
+            "surface": "PIL.Image.Image",
+            "operation": "_migration_direct_invert",
+            "receiver": {"kind": "binding", "step_id": "handle"},
+            "arguments": {
+                "mode": {"kind": "literal", "value": mode_id},
+                "size": {"kind": "literal", "value": list(size)},
+                "data": {"kind": "asset", "asset_id": asset_id},
+            },
+        }
+    ]
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def _direct_invert_expected_case(
+    mode: str,
+    mode_id: str,
+    source: bytes,
+    sample_kind: str,
+    size: tuple[int, int],
+    suffix: str,
+    covers: list[str],
+    asset: dict[str, str],
+) -> dict[str, Any]:
+    output = _direct_invert_raw(source, sample_kind)
+    width, height = size
+    return {
+        "case_id": f"PIL.Image.Image._migration_direct_invert.expected-output.{mode_id}.{suffix}",
+        "surface": "PIL.Image.Image",
+        "operation": "_migration_direct_invert",
+        "verification": "expected-output",
+        "covers": covers,
+        "assets": [asset],
+        "steps": _direct_invert_steps(mode_id, size, asset["id"]),
+        "observations": ["inverted"],
+        "target_expectation": {
+            "observations": [
+                {
+                    "step_id": "inverted",
+                    "value": _native_image_result_record(
+                        mode, output, width, height, info=None
+                    ),
+                }
+            ]
+        },
+    }
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def direct_invert_target_output_cases() -> list[dict[str, Any]]:
+    """Record native typed outputs for direct Rust PipelineOp::Invert."""
+    cases = []
+    for mode, mode_id, source in CORE_ONLY_RAW_MODES:
+        encoded = base64.b64encode(source).decode("ascii")
+        asset = {
+            "id": "invert-source",
+            "kind": "inline",
+            "encoding": "base64",
+            "data": encoded,
+            "sha256": hashlib.sha256(source).hexdigest(),
+            "media_type": "application/octet-stream",
+        }
+        cases.append(
+            _direct_invert_expected_case(
+                mode,
+                mode_id,
+                source,
+                DIRECT_INVERT_SAMPLE_KINDS[mode],
+                (1, 1),
+                "native-1x1",
+                [
+                    "PIL.Image.Image._migration_direct_invert.behavior.default",
+                    f"PIL.Image.Image._migration_direct_invert.mode.{mode_id}",
+                ],
+                asset,
+            )
+        )
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def direct_invert_core_only_matrix_cases(assets_root: Path) -> list[dict[str, Any]]:
+    """Expand direct Rust Invert across typed patterns and image dimensions."""
+    cases = []
+    for mode, mode_id, _initial in CORE_ONLY_RAW_MODES:
+        sample_kind = DIRECT_INVERT_SAMPLE_KINDS[mode]
+        for variant, width, height in _core_only_matrix_points():
+            source = _core_only_matrix_input(mode, sample_kind, width, height, variant)
+            asset = _write_target_only_matrix_asset(
+                source, assets_root, "invert-source"
+            )
+            covers = [
+                "PIL.Image.Image._migration_direct_invert.behavior.default",
+                f"PIL.Image.Image._migration_direct_invert.mode.{mode_id}",
+            ]
+            suffix = f"matrix-input-{variant}.matrix-size-{width}x{height}"
+            if variant == "varied" and (width, height) == (1024, 768):
+                suffix = f"avx512f-material.{suffix}"
+                covers.extend(
+                    [
+                        "PIL.Image.Image._migration_direct_invert.avx512f.material",
+                        "PIL.Image.Image._migration_direct_invert.performance.standard",
+                    ]
+                )
+            cases.append(
+                _direct_invert_expected_case(
+                    mode,
+                    mode_id,
+                    source,
+                    sample_kind,
+                    (width, height),
+                    suffix,
+                    covers,
+                    asset,
+                )
+            )
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+def direct_invert_avx512f_boundary_cases(assets_root: Path) -> list[dict[str, Any]]:
+    """Cover AVX-512F full blocks, typed tails, and below-block fallback."""
+    cases = []
+    for mode, mode_id, _initial in CORE_ONLY_RAW_MODES:
+        sample_kind = DIRECT_INVERT_SAMPLE_KINDS[mode]
+        sample_bytes = 2 if sample_kind == "u16n" else 4
+        bytes_per_pixel = CORE_ONLY_CHANNELS[mode] * sample_bytes
+        vector_samples = 64 // sample_bytes
+        channels = CORE_ONLY_CHANNELS[mode]
+        vector_pixels = vector_samples // math.gcd(vector_samples, channels)
+        layouts = (
+            ("fallback-below-block", max(1, 63 // bytes_per_pixel), "fallback"),
+            ("full-block", vector_pixels, "full-block"),
+            ("scalar-tail", vector_pixels + 1, "scalar-tail"),
+        )
+        for suffix, width, branch in layouts:
+            source = _core_only_matrix_input(mode, sample_kind, width, 1, "boundary")
+            asset = _write_target_only_matrix_asset(
+                source, assets_root, "invert-source"
+            )
+            cases.append(
+                _direct_invert_expected_case(
+                    mode,
+                    mode_id,
+                    source,
+                    sample_kind,
+                    (width, 1),
+                    f"avx512f-{suffix}-{width}x1",
+                    [
+                        f"PIL.Image.Image._migration_direct_invert.mode.{mode_id}",
+                        f"PIL.Image.Image._migration_direct_invert.avx512f.{branch}",
+                    ],
+                    asset,
+                )
+            )
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+def direct_invert_avx512f_benchmark_workloads(
+    operations: dict[tuple[str, str], dict[str, Any]],
+    strategy_cases: list[dict[str, Any]],
+    *,
+    workflow_benchmark_context: Callable[..., dict[str, Any]],
+    target_only_benchmark_subjects: Callable[..., list[dict[str, str]]],
+) -> list[dict[str, Any]]:
+    """Measure typed Invert and materialization on AVX-512F material cases."""
+    surface = "PIL.Image.Image"
+    operation_name = "_migration_direct_invert"
+    operation = operations[(surface, operation_name)]
+    requirement_id = f"{surface}.{operation_name}.performance.standard"
+    cases_by_id = {case["case_id"]: case for case in strategy_cases}
+    workloads = []
+    for _mode, mode_id, _raw in CORE_ONLY_RAW_MODES:
+        case_id = (
+            f"{surface}.{operation_name}.expected-output.{mode_id}."
+            "avx512f-material.matrix-input-varied.matrix-size-1024x768"
+        )
+        case = cases_by_id.get(case_id)
+        if case is None:
+            raise ValueError(f"direct Invert benchmark case is missing: {case_id}")
+        context = workflow_benchmark_context(
+            case,
+            variant=f"avx512f-direct-invert-{mode_id}-1024x768",
+            surface=surface,
+            operation=operation_name,
+        )
+        context["chain_length"] = 1
+        context["operation_class"] = "point"
+        workloads.append(
+            {
+                "workload_id": (
+                    f"pipeline-op.direct-invert.avx512f-{mode_id}.1024x768"
+                ),
+                "covers": [
+                    requirement_id,
+                    f"{surface}.{operation_name}.mode.{mode_id}",
+                ],
+                "subjects": target_only_benchmark_subjects(operation, case),
+                "input": {"kind": "parity_case", "case_id": case_id},
+                "measurement": {
+                    "boundary": "observed_steps",
+                    "step_ids": ["inverted"],
+                    "metrics": operation["benchmark"]["metrics"],
+                    "warmup_iterations": 5,
+                    "measurement_iterations": 20,
+                    "samples": 5,
+                    "concurrency": 1,
+                    "cache_state": "warm",
+                    "correctness_gate": "parity_pass",
+                },
+                "context": context,
+            }
+        )
+    return workloads
+
+
+# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 def chops_duplicate_target_output_cases() -> list[dict[str, Any]]:
     """Return fixed identity outputs for the five internal raster modes."""
 

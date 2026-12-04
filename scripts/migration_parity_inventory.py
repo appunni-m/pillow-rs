@@ -47,7 +47,7 @@ EXPECTED_MODULES = (
 )
 EXPECTED_LEGACY_ROWS = 199
 EXPECTED_LEGACY_UNIQUE_ENDPOINTS = 197
-EXPECTED_ENDPOINT_COUNT = 219
+EXPECTED_ENDPOINT_COUNT = 220
 
 @dataclass(frozen=True, order=True)
 class LegacyRef:
@@ -331,6 +331,19 @@ CORRECTIONS: tuple[Endpoint, ...] = (
         correction_reason=(
             "A test-api-only binding exercises the direct Rust Posterize route; "
             "the public Python ImageOps path transforms palette entries."
+        ),
+    ),
+    Endpoint(
+        surface="PIL.Image.Image",
+        operation="_migration_direct_invert",
+        kind="method",
+        source_path="PIL.Image.Image._migration_direct_invert",
+        classification="endpoint",
+        authority="target-only-contract",
+        legacy_refs=(),
+        correction_reason=(
+            "A test-api-only binding exercises Rust PipelineOp::Invert for "
+            "CoreOnly typed modes that the Pillow ImageOps wrapper rejects."
         ),
     ),
     Endpoint(

@@ -232,9 +232,10 @@ fn invert_for_mode(image: &Image, mode: Mode) -> Result<Image, PilError> {
 /// # Errors
 ///
 /// Returns [`PilError::OsError`] for alpha modes that Pillow does not support,
-/// [`PilError::NotImplementedError`] for internal high-depth modes without a
-/// native strategy, or another [`PilError`] when mode detection fails.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+/// [`PilError::NotImplementedError`] for internal high-depth modes rejected by
+/// this Pillow-compatible wrapper, or another [`PilError`] when mode detection
+/// fails. Direct Rust `PipelineOp::Invert` has separate CoreOnly support.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub fn invert_ops(image: &Image) -> Result<Image, PilError> {
     let mode = image.mode_identity()?;
     invert_for_mode(image, mode)

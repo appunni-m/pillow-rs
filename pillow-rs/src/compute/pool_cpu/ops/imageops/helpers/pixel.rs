@@ -25,3 +25,35 @@ pub(crate) fn invert_bytes(
     }
     Ok(output)
 }
+
+/// Inverts only the declared typed samples and retains any backing suffix.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+#[inline]
+pub(crate) fn invert_typed_samples<T: Copy>(
+    source: &[T],
+    width: u32,
+    height: u32,
+    bytes_per_pixel: u8,
+    mut invert: impl FnMut(T) -> T,
+) -> Result<Vec<T>, crate::error::PilError> {
+    let dimensions =
+        crate::checked_dims::CheckedDims::new_allow_empty(width, height, bytes_per_pixel)?;
+    let sample_size = std::mem::size_of::<T>();
+    let total_bytes = dimensions.total_bytes();
+    if sample_size == 0 || total_bytes % sample_size != 0 {
+        return Err(crate::error::PilError::InternalError(
+            "invert typed dimensions are not sample-aligned".into(),
+        ));
+    }
+    let sample_count = total_bytes / sample_size;
+    if source.len() < sample_count {
+        return Err(crate::error::PilError::InternalError(
+            "invert native typed prefix is short".into(),
+        ));
+    }
+    let mut output = source.to_vec();
+    for value in &mut output[..sample_count] {
+        *value = invert(*value);
+    }
+    Ok(output)
+}

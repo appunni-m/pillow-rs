@@ -288,6 +288,43 @@ impl PyImage {
         Ok(PyImage { inner })
     }
 
+    /// Exercise direct Rust PipelineOp::Invert with a typed Rust mode.
+    ///
+    /// NO_PILLOW_SUPPORT: Rust-only high-depth modes are accepted here so the
+    /// target-output contract can exercise their native sample strategies.
+    // VERIFY: source=reviewed@2026-12-04; parity=pass@direct-invert-default-avx512f-fallback-20261204; benchmark=n/a
+    #[cfg(feature = "test-api")]
+    fn _migration_direct_invert(
+        slf: Py<Self>,
+        mode: String,
+        size: &Bound<'_, PyAny>,
+        data: Vec<u8>,
+        py: Python<'_>,
+    ) -> PyResult<PyImage> {
+        let _keep_self_alive = slf;
+        // These stable fixture IDs name the Rust-only raster variants used by
+        // the target-output matrix. Resolve them at this test-only boundary.
+        let mode = match mode.as_str() {
+            "core-only-luma-a16" => Some(pillow_rs::Mode::ImageLumaA16),
+            "core-only-rgb16" => Some(pillow_rs::Mode::ImageRgb16),
+            "core-only-rgba16" => Some(pillow_rs::Mode::ImageRgba16),
+            "core-only-rgb32f" => Some(pillow_rs::Mode::ImageRgb32F),
+            "core-only-rgba32f" => Some(pillow_rs::Mode::ImageRgba32F),
+            _ => pillow_rs::Mode::from_rust_name(&mode),
+        }
+        .ok_or_else(|| {
+            pyo3::exceptions::PyValueError::new_err("unsupported Rust-only raster mode")
+        })?;
+        let size = size.extract::<(u32, u32)>()?;
+        let route = route_from_context(None, py);
+        let source = py
+            .detach(move || pillow_rs::image_frombytes(mode, size, &data, "raw"))
+            .map_err(map_error)?;
+        let output = pillow_rs::Image::push_op(&source, pillow_rs::PipelineOp::Invert);
+        let output = route_pending_image(output, route);
+        Ok(PyImage { inner: output })
+    }
+
     // VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=n/a
     #[cfg(feature = "test-api")]
     fn _migration_direct_equalize(slf: Py<Self>, py: Python<'_>) -> PyResult<PyImage> {

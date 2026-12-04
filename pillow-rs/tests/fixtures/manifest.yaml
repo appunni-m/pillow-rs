@@ -457,6 +457,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgba16-getbbox.json
@@ -505,6 +510,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgba16-getbbox.json
@@ -553,6 +563,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgba16-getbbox.json
@@ -601,6 +616,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgba16-getbbox.json
@@ -649,6 +669,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgba16-getbbox.json
@@ -697,6 +722,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgba16-getbbox.json
@@ -745,6 +775,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgba16-getbbox.json
@@ -793,6 +828,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgba16-getbbox.json
@@ -841,6 +881,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgba16-getbbox.json
@@ -889,6 +934,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgba16-getbbox.json
@@ -985,6 +1035,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgba16-getbbox.json
@@ -1033,6 +1088,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgba16-getbbox.json
@@ -1081,6 +1141,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgba16-getbbox.json
@@ -1129,6 +1194,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgba16-getbbox.json
@@ -1177,6 +1247,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgba16-getbbox.json
@@ -1225,6 +1300,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgba16-getbbox.json
@@ -1273,6 +1353,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgba16-getbbox.json
@@ -1321,6 +1406,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgba16-getbbox.json
@@ -1369,6 +1459,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgba16-getbbox.json
@@ -1417,6 +1512,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgba16-getbbox.json
@@ -1465,6 +1565,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgba16-getbbox.json
@@ -1513,6 +1618,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgba16-getbbox.json
@@ -1561,6 +1671,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgba16-getbbox.json
@@ -1609,6 +1724,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgba16-getbbox.json
@@ -1657,6 +1777,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgba16-getbbox.json
@@ -1705,6 +1830,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgba16-getbbox.json
@@ -1753,6 +1883,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgba16-getbbox.json
@@ -1801,6 +1936,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgba16-getbbox.json
@@ -1849,6 +1989,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgba16-getbbox.json
@@ -1897,6 +2042,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgba16-getbbox.json
@@ -1945,6 +2095,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgba16-getbbox.json
@@ -1993,6 +2148,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgba16-getbbox.json
@@ -2041,6 +2201,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgba16-getbbox.json
@@ -2089,6 +2254,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgba16-getbbox.json
@@ -2137,6 +2307,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgba16-getbbox.json
@@ -2185,6 +2360,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgba16-getbbox.json
@@ -2233,6 +2413,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgba16-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgb32f-crop.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgba32f-crop.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-luma-a16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgb16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgba16-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgb32f-_migration_direct_invert.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgba32f-_migration_direct_invert.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-luma-a16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgb16-getbbox.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgba16-getbbox.json
@@ -5309,6 +5494,7 @@ input_index:
   - inputs/parity/pil-imagetext-text.json
   - inputs/parity/pil-imagetext-text-mode-size-matrix.json
   - inputs/parity/avx512f-strategy-cases.json
+  - inputs/parity/direct-invert-avx512f-strategy-cases.json
   coverage:
   - inputs/coverage/pil.json
   - inputs/coverage/pil-gpubatchexecutor.json
@@ -7985,6 +8171,161 @@ surfaces:
   source_path: PIL.Image.Image
   storage_slug: pil-image-image
   operations:
+  - id: _migration_direct_invert
+    kind: method
+    classification: endpoint
+    lifecycle:
+      status: current
+    source:
+      oracle_id: null
+      path: PIL.Image.Image._migration_direct_invert
+      signature: _migration_direct_invert(self, /, mode, size, data)
+      parameters:
+      - id: self
+        style: receiver
+        value_types:
+        - handle
+        omission:
+          kind: required
+      - id: mode
+        style: positional_or_keyword
+        value_types:
+        - string
+        omission:
+          kind: required
+      - id: size
+        style: positional_or_keyword
+        value_types:
+        - sequence
+        omission:
+          kind: required
+      - id: data
+        style: positional_or_keyword
+        value_types:
+        - bytes
+        omission:
+          kind: required
+      result:
+        shape: image
+        observations:
+        - path: value
+          value_types:
+          - image
+          comparison:
+            kind: image
+            pixel_mode: exact
+            maximum_channel_delta: 0
+            metadata_mode: exact
+            reason: null
+        error:
+          fields:
+          - class
+          - kind
+          - message
+          - stage
+          - code
+          message:
+            mode: exact
+            transforms: []
+            reason: null
+    targets:
+    - target_id: pillow-rs-python
+      path: pillow_rs._core.Image._migration_direct_invert
+      signature: _migration_direct_invert(self, /, mode, size, data)
+      support:
+        status: supported
+    requirements:
+    - id: PIL.Image.Image._migration_direct_invert.behavior.default
+      dimension: success_path
+      description: Run Rust PipelineOp::Invert and preserve the exact mode.
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.mode.core-only-luma-a16
+      dimension: mode
+      description: Direct Rust Invert complements native samples in ImageLumaA16 mode.
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.mode.core-only-rgb16
+      dimension: mode
+      description: Direct Rust Invert complements native samples in ImageRgb16 mode.
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.mode.core-only-rgba16
+      dimension: mode
+      description: Direct Rust Invert complements native samples in ImageRgba16 mode.
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.mode.core-only-rgb32f
+      dimension: mode
+      description: Direct Rust Invert complements native samples in ImageRgb32F mode.
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.mode.core-only-rgba32f
+      dimension: mode
+      description: Direct Rust Invert complements native samples in ImageRgba32F mode.
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.avx512f.full-block
+      dimension: boundary
+      description: AVX-512F handles a complete typed vector block for each CoreOnly mode.
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.avx512f.scalar-tail
+      dimension: boundary
+      description: AVX-512F handles a complete vector block and typed scalar tail for each CoreOnly mode.
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.avx512f.fallback
+      dimension: boundary
+      description: AVX-512F requests below the typed block threshold select the same-mode Default strategy.
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.avx512f.material
+      dimension: success_path
+      description: AVX-512F produces the recorded output for 1024x768 typed mode inputs.
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.performance.standard
+      dimension: performance
+      description: Measure full typed Invert calls and materialization for every CoreOnly mode across
+        CPU architecture selectors.
+      lanes:
+      - benchmark
+      - coverage
+    parity:
+      applicability: not_applicable
+      reason: Pillow has no direct Rust PipelineOp entry point for CoreOnly modes.
+    coverage:
+      applicability: required
+      target_profiles:
+      - python-cpu
+      component_ids:
+      - image-core
+    benchmark:
+      applicability: required
+      target_profiles:
+      - python-cpu
+      metrics:
+      - latency
+      - throughput
+    fault_contract:
+      applicability: not_applicable
+      reason: The direct Invert hook has no injected fault contract.
   - id: _migration_direct_posterize
     kind: method
     classification: endpoint

@@ -229,7 +229,7 @@ pipeline receipts in this batch; parity pass does not close that evidence gap.
 | `pillow-rs/src/raster/dynamic.rs` | 978 | DynamicImage/Mode identity, layout, and hidden-lane source reviewed 2026-11-30; I/F convenience conversion and parity evidence remain pending |
 | `pillow-rs/src/draw/text.rs` | 933 | reviewed |
 | `pillow-rs-js/src/image_io.rs` | 933 | pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 948 | family routing reviewed 11/30; Equalize, Colorize, Expand, CropBorder, Autocontrast, and native Invert source crosswalks reviewed; Invert's 14 byte-mode dispatch and concrete leaves reviewed 12/03; Posterize's L/P/RGB dispatch and AVX-512F admission reviewed 12/03; Solarize's direct L/P/RGB support, prepared dispatch, and Default/SSE2/NEON/Wasm leaves reviewed 12/03; wrapper routes and owner dispatch reviewed; other mode helpers/kernels and size proof pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 946 | family routing reviewed 11/30; Equalize, Colorize, Expand, CropBorder, Autocontrast, and native Invert source crosswalks reviewed; Invert's byte-mode dispatch/concrete leaves reviewed 12/03; Solarize and Posterize routes reviewed 12/03; five high-depth Invert mode/AVX-512F adapters reviewed 12/04; other mode helpers/kernels and size proof pending |
 | `pillow-rs/src/compute/pool_cpu/ops/enhance/ops.rs` | 937 | Enhance: Contrast/LAB, typed Brightness, ColorSaturation lanes, Sharpness routes/kernels reviewed; size/runtime pending |
 | `pillow-rs/src/compute/registry/support/request.rs` | 934 | contracts/guards reviewed 11/30; `NativePointwiseBytesAtLeast` added for Equalize's 4,097-byte architecture threshold; public fault/parity pending |
 | `pillow-rs/src/ops/paste/operations.rs` | 924 | Paste wrapper/input and 25-mode dispatch reviewed 2026-12-01; parity, receipts, and size pending |
@@ -246,7 +246,7 @@ pipeline receipts in this batch; parity pass does not close that evidence gap.
 | `pillow-rs/src/ops/imageops/geometry.rs` | 857 | reviewed |
 | `pillow-rs/src/compute/pool_cpu/ops/transpose/helpers/strategy.rs` | 855 | reviewed |
 | `pillow-rs-py/src/inputs/ops.rs` | 888 | input adapters reviewed 2026-12-01; public fault/output and receipt parity pending |
-| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/strategy.rs` | 855 | support/selection, Posterize AVX-512F declaration, and generated Quantize, Expand, and Invert mode dispatch reviewed 12/02; other concrete kernel leaves, function-size proof, and runtime evidence remain pending |
+| `pillow-rs/src/compute/pool_cpu/ops/imageops/helpers/strategy.rs` | 939 | support/selection, Posterize AVX-512F declaration, generated Quantize/Expand/Invert dispatch, and typed high-depth AVX-512F support/dispatch reviewed 12/04; other concrete kernel leaves, function-size proof, and runtime evidence remain pending |
 | `pillow-rs/src/ops/convert/input.rs` | 848 | reviewed |
 | `pillow-rs/src/compute/pool_cpu/ops/transform/helpers/scalar.rs` | 833 | reviewed |
 | `pillow-rs/src/ops/convert/transparency.rs` | 831 | reviewed |
@@ -4559,9 +4559,9 @@ Remaining put-family work includes typed wrapper boundaries and complete caller 
 ### ImageOps source progress: public routes reviewed; mode leaves and parity incomplete
 
 - Public ImageOps mode admission in `ops/imageops/point.rs` now matches typed `Mode` identities rather than Pillow strings. Exact mode lookup uses the wrapper's cached identity. `Image::mode_identity()` reads encoded header modes and follows operation-declared output transitions without decoding or materializing pixels when those facts suffice. The remaining materialization fallback is limited to palette-dependent P/PA expansion without palette facts, rejected raw descriptors without a declared output identity, and operations with no raster result; it preserves the existing expansion and execution-error timing and is tracked for CPU parity rather than as blanket mode inference.
-- `imageops/ops.rs` owns an exhaustive classifier for all 25 exact modes. The byte modes have per-mode strategy owners and preserve their exact mode identity. Numeric I/F and internal high-depth carriers retain their existing shape-error behavior for bytewise Invert, Posterize, and Solarize. Invert's P, LA, PA, RGBA, and CMYK routes are explicitly CoreOnly because the Pillow wrapper rejects those identities; each owner has a nearby `NO_PILLOW_SUPPORT` comment. The P/PA routes invert native samples and keep attached palette metadata, so indexed materialization must not expand them before prepared dispatch.
+- `imageops/ops.rs` owns an exhaustive classifier for all 25 exact modes. The byte modes have per-mode strategy owners and preserve their exact mode identity. Numeric I/F and Pillow I;16 carriers retain their declared rejection behavior for Invert, Posterize, and Solarize. The five internal high-depth carriers now have typed CoreOnly Invert strategies; Posterize and Solarize still reject them. Invert's P, LA, PA, RGBA, and CMYK routes are explicitly CoreOnly because the Pillow wrapper rejects those identities; each owner has a nearby `NO_PILLOW_SUPPORT` comment. The P/PA routes invert native samples and keep attached palette metadata, so indexed materialization must not expand them before prepared dispatch.
 - CropBorder declares CoreOnly support for the five internal high-depth identities with nearby `NO_PILLOW_SUPPORT` comments and preserves each exact raster mode. Colorize declares Pillow support only for exact `ImageLuma8`; its other 24 mode identities are explicitly rejected with Pillow's `ValueError` mode message. This removes the legacy non-L-to-L projection from the prepared path and keeps Colorize native to its actual Pillow input mode.
-- Each mode's `default/invert_impl.rs` performs the same `255 - byte` transform as `legacy/ops/imageops/pixel.rs::op_invert`; the scalar byte loop is shared in `imageops/helpers/pixel.rs`. Strategy preparation receives `ExecutionContext`, and registry preparation now returns the closed `PreparedOperation` plan.
+- Byte-mode `default/invert_impl.rs` leaves perform the same `255 - byte` transform as `legacy/ops/imageops/pixel.rs::op_invert`; the scalar byte loop is shared in `imageops/helpers/pixel.rs`. The five internal high-depth leaves instead complement native u16 samples with `u16::MAX - sample` and f32 samples with `1.0 - sample`, preserving suffix storage and exact mode identity. Strategy preparation receives `ExecutionContext`, and registry preparation now returns the closed `PreparedOperation` plan.
 - Named Expand and Pad colors now stay on the typed `Mode` path through `color::getcolor_for_mode`; they no longer format a Pillow spelling only to resolve the same mode again. The shared resolver marks its internal high-depth color results `NO_PILLOW_SUPPORT`; operation support still decides whether a core-only route can execute.
 - Source review compared the archived native-byte adapter's exact One/L/P, LA/PA, RGB, and RGBA/CMYK admissions and its SSE2/NEON/Wasm SIMD128 wide-kernel path. Maintained mode owners retain native-byte inversion and same-mode output. The Pillow wrapper rejects P/LA/PA/RGBA/CMYK, so their explicit `NO_PILLOW_SUPPORT` routes are CoreOnly. P/PA now stay indexed, invert their native samples, and retain attached palette metadata. Maintained LA/PA/RGBA strategies invert every stored byte; the archived ImageOps SIMD adapter preserved alpha in those modes. CMYK inverts all four bytes in both paths. The separate SIMD registration is no longer active.
 - The public Invert wrapper and point-run fusion callers have been source-reviewed; fusion composes LUTs through prepared Eval under the same exact mode and injected context. The archived owned-buffer in-place Invert path is restored for Invert and InvertChops: exact-mode support and injected context select the architecture before the owned intermediate is mutated in place; caller-owned input remains untouched. Operation × exact Mode × Architecture parity remains pending, including CoreOnly routes through target-side parity cases.
@@ -15093,7 +15093,7 @@ parity remain pending. Source: [Pillow 13.0.0 `_putdata_impl`](https://github.co
   remains in progress.
 
 - Public ImageOps mode admission in `ops/imageops/point.rs` now matches typed `Mode` identities rather than Pillow strings. Exact mode lookup uses the wrapper's cached identity. `Image::mode_identity()` reads encoded header modes and follows operation-declared output transitions without decoding or materializing pixels when those facts suffice. The remaining materialization fallback is limited to palette-dependent P/PA expansion without palette facts, rejected raw descriptors without a declared output identity, and operations with no raster result; it preserves the existing expansion and execution-error timing and is tracked for CPU parity rather than as blanket mode inference.
-- `imageops/ops.rs` owns an exhaustive classifier for all 25 exact modes. The byte modes have per-mode strategy owners and preserve their exact mode identity. Numeric I/F and internal high-depth carriers retain their existing shape-error behavior for bytewise Invert, Posterize, and Solarize. Invert's P, LA, PA, RGBA, and CMYK routes are explicitly CoreOnly because the Pillow wrapper rejects those identities; each owner has a nearby `NO_PILLOW_SUPPORT` comment. The P/PA routes invert native samples and keep attached palette metadata, so indexed materialization must not expand them before prepared dispatch.
+- `imageops/ops.rs` owns an exhaustive classifier for all 25 exact modes. The byte modes have per-mode strategy owners and preserve their exact mode identity. Numeric I/F and Pillow I;16 carriers retain their declared rejection behavior for Invert, Posterize, and Solarize. The five internal high-depth carriers now have typed CoreOnly Invert strategies; Posterize and Solarize still reject them. Invert's P, LA, PA, RGBA, and CMYK routes are explicitly CoreOnly because the Pillow wrapper rejects those identities; each owner has a nearby `NO_PILLOW_SUPPORT` comment. The P/PA routes invert native samples and keep attached palette metadata, so indexed materialization must not expand them before prepared dispatch.
 - CropBorder declares CoreOnly support for the five internal high-depth identities with nearby `NO_PILLOW_SUPPORT` comments and preserves each exact raster mode. Colorize declares Pillow support only for exact `ImageLuma8`; its other 24 mode identities are explicitly rejected with Pillow's `ValueError` mode message. This removes the legacy non-L-to-L projection from the prepared path and keeps Colorize native to its actual Pillow input mode.
 - Each mode's `default/invert_impl.rs` performs the same `255 - byte` transform as `legacy/ops/imageops/pixel.rs::op_invert`; the scalar byte loop is shared in `imageops/helpers/pixel.rs`. Strategy preparation receives `ExecutionContext`, and registry preparation now returns the closed `PreparedOperation` plan.
 - Named Expand and Pad colors now stay on the typed `Mode` path through `color::getcolor_for_mode`; they no longer format a Pillow spelling only to resolve the same mode again. The shared resolver marks its internal high-depth color results `NO_PILLOW_SUPPORT`; operation support still decides whether a core-only route can execute.
@@ -22934,3 +22934,29 @@ generator defines 32 target-only cases across all 25 exact modes, L/1 masks,
 zero masks, unsupported I/F masks, and mask mode/size errors. A temporary
 CPU/Default run passed 32/32; freezing those cases in the active input corpus
 and architecture selection/fallback receipts remain pending.
+
+2026-12-04 direct Rust high-depth Invert source follow-up (`pillow-rs#3ptb`):
+ImageLumaA16, ImageRgb16, ImageRgba16, ImageRgb32F, and ImageRgba32F now have
+exact-mode CoreOnly support declarations and typed Default leaves. The u16
+leaves complement each stored sample with `u16::MAX - sample`; the f32 leaves
+use `1.0 - sample`. Both preserve overlong backing suffixes and exact
+DynamicImage identity without sample casts or mode conversion. Modes without a
+declared high-depth kernel select the same mode's Default strategy. The public
+ImageOps wrapper still rejects these internal modes before its Eval child.
+Target-only expected outputs and selected/fallback receipts remain pending;
+the 2026-12-03 direct-Rust leaf audit is superseded only for these five modes.
+No build, formatter, lint, test, parity, benchmark, or coverage ran.
+
+2026-12-04 direct Rust `PipelineOp::Invert` high-depth AVX-512F source follow-up
+(`pillow-rs#3ptb`): the five typed CoreOnly mode owners now declare x86
+AVX-512F strategies when storage is exact and contains at least one complete
+64-byte block. The u16 adapters reuse the existing `ImageChops` typed XOR
+kernel because bitwise complement equals `u16::MAX - sample`; f32 has a
+separate vector subtraction leaf for the `1.0 - sample` contract.
+Both preserve the exact DynamicImage mode, and ineligible layouts or
+architectures retain the same mode's Default implementation. This applies to
+the direct Rust `PipelineOp::Invert` contract; the Python `ImageOps.invert` wrapper
+continues to reject the five internal modes, and `ImageChops.invert` is a
+separate operation. Target-only outputs, architecture receipts, native
+AVX-512F execution, and benchmarks remain pending. No build, formatter, lint,
+test, parity, benchmark, or coverage ran.

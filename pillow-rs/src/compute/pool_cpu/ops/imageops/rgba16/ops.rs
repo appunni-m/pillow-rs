@@ -1,4 +1,17 @@
-use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_quantize_native_mode;
+use crate::compute::pool_cpu::ops::imageops::helpers::strategy::{
+    declare_invert_typed_avx512_mode, declare_quantize_native_mode,
+};
+
+pub(crate) type Input = crate::raster::ImageBuffer<crate::raster::Rgba<u16>, Vec<u16>>;
+
+// NO_PILLOW_SUPPORT: direct Rust Invert complements every native RGBA16 sample.
+declare_invert_typed_avx512_mode!(
+    ImageRgba16,
+    Input,
+    8,
+    2,
+    "native high-depth Invert is a core-only mode extension",
+);
 
 // NO_PILLOW_SUPPORT: Pillow quantizes only L, P, RGB, and RGBA; this adds
 // native RGBA16 color/alpha reduction as a Rust-only strategy.

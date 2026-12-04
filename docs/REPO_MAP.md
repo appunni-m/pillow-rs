@@ -4303,6 +4303,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- helpers/
 |   |   |   |       |   |   |-- autocontrast.rs
+|   |   |   |       |   |   |-- avx512f_typed_invert.rs
 |   |   |   |       |   |   |-- colorize.rs
 |   |   |   |       |   |   |-- crop_border.rs
 |   |   |   |       |   |   |-- equalize.rs
@@ -4429,8 +4430,12 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- posterize_impl.rs
 |   |   |   |       |   |       `-- solarize_impl.rs
 |   |   |   |       |   |-- luma_a16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- invert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- expand_impl.rs
+|   |   |   |       |   |   |   |-- invert_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- quantize_impl.rs
 |   |   |   |       |   |   |-- expand.rs
@@ -4540,16 +4545,24 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- invert_impl.rs
 |   |   |   |       |   |       `-- mod.rs
 |   |   |   |       |   |-- rgb16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- invert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- expand_impl.rs
+|   |   |   |       |   |   |   |-- invert_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- quantize_impl.rs
 |   |   |   |       |   |   |-- expand.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgb32f/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- invert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- expand_impl.rs
+|   |   |   |       |   |   |   |-- invert_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- quantize_impl.rs
 |   |   |   |       |   |   |-- expand.rs
@@ -4600,16 +4613,24 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgba16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- invert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- expand_impl.rs
+|   |   |   |       |   |   |   |-- invert_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- quantize_impl.rs
 |   |   |   |       |   |   |-- expand.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgba32f/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- invert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- expand_impl.rs
+|   |   |   |       |   |   |   |-- invert_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- quantize_impl.rs
 |   |   |   |       |   |   |-- expand.rs
