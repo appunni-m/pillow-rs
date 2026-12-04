@@ -226,7 +226,7 @@ pipeline receipts in this batch; parity pass does not close that evidence gap.
 | `pillow-rs/src/raster/buffer.rs` | 970 | `ImageBuffer`, hidden-lane storage, iterator extents, and DynamicImage mutation boundaries reviewed 2026-11-30; public behavior evidence remains pending |
 | `pillow-rs/src/compute/pool_cpu/ops/put/ops.rs` | 966 | Family-entry support and shared helpers reviewed 2026-11-30; all 25 Put mode support owners reviewed; function-size proof remains pending |
 | `pillow-rs/src/lib.rs` | 950 | reviewed |
-| `pillow-rs/src/raster/dynamic.rs` | 978 | DynamicImage/Mode identity, layout, and hidden-lane source reviewed 2026-11-30; I/F convenience conversion and parity evidence remain pending |
+| `pillow-rs/src/raster/dynamic.rs` | 916 | DynamicImage/Mode and hidden lanes reviewed 2026-12-04; projections moved to child module; I/F parity TODO |
 | `pillow-rs/src/draw/text.rs` | 933 | reviewed |
 | `pillow-rs-js/src/image_io.rs` | 933 | pending |
 | `pillow-rs/src/compute/pool_cpu/ops/imageops/ops.rs` | 946 | family routing reviewed 11/30; Equalize, Colorize, Expand, CropBorder, Autocontrast, and native Invert source crosswalks reviewed; Invert's byte-mode dispatch/concrete leaves reviewed 12/03; Solarize and Posterize routes reviewed 12/03; five high-depth Invert mode/AVX-512F adapters reviewed 12/04; other mode helpers/kernels and size proof pending |

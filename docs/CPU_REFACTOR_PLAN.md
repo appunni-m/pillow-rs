@@ -11856,15 +11856,27 @@ the replacement. Encoded-source ICC extraction remains a separate open path.
 Callback reentrancy, partial decoder writes, exact fault order, retained-view
 behavior, and output parity remain pending. No checks or tests ran.
 
-2026-12-04 raw decoder short-input source review (`pillow-rs#3ptb`): Pillow's
-raw decoder writes one complete row at a time, skips stride padding only when
-all padding bytes are present, and maps successive rows bottom-up for negative
-orientation. If input ends partway through a row, that row remains untouched;
-earlier complete rows stay written, then public `Image.frombytes` raises
-`ValueError("not enough image data")`. Rust `RawDecoderPlan::prepare_data`
-currently rejects the total short buffer before decoding, so it cannot preserve
-those partial writes. Implement an incremental row decoder against existing
-pixels and freeze complete-row, incomplete-row, stride, orientation, and
-post-error PixelAccess contracts before validation. No checks or tests ran.
+2026-12-04 raw decoder short-input implementation correction
+(`pillow-rs#3ptb`): the earlier note incorrectly concluded that the
+instance path still rejected short input before decoding. The instance route
+now uses `RawDecoderPlan::decode_into` and `prepare_available_rows`: it decodes
+and copies the complete row prefix into the existing image, leaves an
+incomplete row unchanged, maps an available prefix to the bottom rows for
+negative orientation, then reports `ValueError("not enough image data")`.
+Inter-row stride is accounted for when locating later rows. The class-level
+constructor still validates the full payload before constructing an image;
+that behavior does not expose partial pixels. Exact short-input, padding,
+orientation, post-error PixelAccess, and fault-order parity remain pending.
 Sources: [Pillow 13.0 `RawDecode.c`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/RawDecode.c#L18-L89),
-[`Image.frombytes`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L874-L894).
+[`Image.frombytes`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L874-L894),
+and the current `pillow-rs/src/image/construction/frombytes.rs` instance path.
+No new validation was run for this correction.
+
+2026-12-04 DynamicImage file-size extraction (`pillow-rs#3ptb`): moved the
+five generic pixel projection convenience methods into
+`raster/dynamic/pixel_projection.rs`, keeping them as inherent `DynamicImage`
+methods and preserving their implementations. Pillow operation routes continue
+to use mode-owned strategies. `raster/dynamic.rs` is now 916 physical lines;
+the `ImageI32`/`ImageF32` carrier projection expected outputs remain an
+actionable target-only parity TODO. No build, formatting, checkstyle, lint,
+test, parity, benchmark, or coverage ran.
