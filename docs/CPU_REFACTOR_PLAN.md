@@ -11599,3 +11599,16 @@ ran. Sources: [Pillow 13.0 `Image.putalpha`](https://raw.githubusercontent.com/p
 [`ImageMode.py` base modes](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/ImageMode.py#L40-L57),
 [`Convert.c` conversion table and unsupported-pair error](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L1331-L1428),
 [`Convert.c` ValueError path](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L1517-L1532).
+
+2026-12-04 PutAlpha premultiplied-mode source review (`pillow-rs#3ptb`): La
+promotes to LA and RGBa promotes to RGBA before replacing alpha. Pillow's La to
+LA and RGBa to RGBA conversions unpremultiply each color channel using the
+zero/full-alpha special case and floor/clamp division; Rust fuses that mapping
+with the alpha write into the one required output allocation. One masks
+normalize to 0 or 255. Both operations select Default-only mode strategies.
+Mode declarations, mask admission, typed owners, and the shared unpremultiply
+helper were source-reviewed. Output/fault parity and selection receipts remain
+pending; no checks or tests ran. Sources: [Pillow 13.0 `Image.putalpha`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L1892-L1931),
+[`ImageMode.py` La/RGBa base modes](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/ImageMode.py#L54-L57),
+[`Convert.c` La-to-LA conversion](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L119-L133),
+[`Convert.c` RGBa-to-RGBA conversion](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L395-L414).

@@ -8,6 +8,7 @@ pub(crate) type Input = crate::raster::GrayAlphaImage;
 pub(crate) type Kernel<'a> = AlphaInput<'a, crate::raster::LumaA<u8>>;
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn prepare(image: &Input, alpha: u8) -> Kernel<'_> {
     AlphaInput { image, alpha }
 }
