@@ -50,9 +50,9 @@ binary and eager mode-changing Convert, scalar Point, public Transform output,
 the source-derived Color degenerate base, UnsharpMask, Draw updates, and GPU
 result metadata carry it forward.
 Encoded-source ICC extraction/decompression is a separate unresolved
-codec-metadata path. These changes are source-only and remain parity-pending.
-The remaining cross-cutting source review must inventory other eager operation
-constructors that may drop wrapper metadata before this area is closed.
+codec-metadata path. The live eager-result constructor inventory is now source
+reviewed: source-derived outputs retain their metadata, while generated blank
+and fill images keep fresh metadata. These changes remain parity-pending.
 
 Static quality checks passed except the parity-input recipe
 lock audit, which detects local corpus edits excluded from the source push.
