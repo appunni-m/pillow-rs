@@ -11831,3 +11831,16 @@ transfers those fields to decoded pixel storage instead of replacing them with
 constructor defaults. ICC compatibility state, callback reentrancy, partial
 decoder writes, exact fault order, retained-view behavior, and output parity
 remain pending. No checks or tests ran.
+
+2026-12-04 raw decoder short-input source review (`pillow-rs#3ptb`): Pillow's
+raw decoder writes one complete row at a time, skips stride padding only when
+all padding bytes are present, and maps successive rows bottom-up for negative
+orientation. If input ends partway through a row, that row remains untouched;
+earlier complete rows stay written, then public `Image.frombytes` raises
+`ValueError("not enough image data")`. Rust `RawDecoderPlan::prepare_data`
+currently rejects the total short buffer before decoding, so it cannot preserve
+those partial writes. Implement an incremental row decoder against existing
+pixels and freeze complete-row, incomplete-row, stride, orientation, and
+post-error PixelAccess contracts before validation. No checks or tests ran.
+Sources: [Pillow 13.0 `RawDecode.c`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/RawDecode.c#L18-L89),
+[`Image.frombytes`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L874-L894).
