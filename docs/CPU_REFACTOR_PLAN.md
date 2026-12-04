@@ -11612,3 +11612,14 @@ pending; no checks or tests ran. Sources: [Pillow 13.0 `Image.putalpha`](https:/
 [`ImageMode.py` La/RGBa base modes](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/ImageMode.py#L54-L57),
 [`Convert.c` La-to-LA conversion](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L119-L133),
 [`Convert.c` RGBa-to-RGBA conversion](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L395-L414).
+
+2026-12-04 PutAlpha top-level dispatch source review (`pillow-rs#3ptb`): the
+exhaustive mode map routes each accepted identity into its mode owner's
+prepared strategy, and the five unsupported identities return their declared
+ValueError without placeholder kernels. `prepare_alpha_pipeline` verifies the
+queued mode against DynamicImage before dispatch. The image-mask route validates
+source mode first, then exact mask identity and dimensions, then selects the
+mode/architecture strategy through the injected ExecutionContext; prepared
+wrappers retain the selected strategy for receipt reporting. Output/fault
+parity, palette retention, callback ordering, and selection/fallback receipts
+remain pending. No checks or tests ran.

@@ -34,8 +34,10 @@
 //! premultiplied samples. One-mask-to-L normalization is fused into exact-mode
 //! Default and vector PutAlphaData loops; L mask samples stay borrowed directly.
 //! Same-carrier alpha outputs keep their single required result copy,
-//! and ExtractBand reads native channels directly. Source review remains
-//! unvalidated for mode, palette, callback-fault, and architecture receipts.
+//! and ExtractBand reads native channels directly. Source review now covers
+//! the mode-owned PutAlpha routes and injected strategy selection. Public
+//! output/fault parity, palette retention, callback ordering, and architecture
+//! receipts remain pending.
 // NO_PILLOW_SUPPORT: Internal high-depth raster identities have declared
 // core-only band, GetChannel, and mutation routes; ExtractBand preserves u16
 // and f32 samples in their native scalar output modes.
@@ -743,7 +745,7 @@ pub(crate) static PUT_ALPHA_SUPPORT: OperationSupport =
 pub(crate) static PUT_ALPHA_DATA_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::PutAlphaData, &[], classify_alpha_data_mode);
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn prepare_alpha_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -761,7 +763,7 @@ pub(crate) fn prepare_alpha_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_put_alpha)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn prepare_alpha_data_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

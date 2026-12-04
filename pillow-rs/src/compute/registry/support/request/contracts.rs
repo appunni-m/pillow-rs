@@ -746,7 +746,7 @@ fn assess_byte_data_payload(
         _ => Err(wrong_request("PutData")),
     }
 }
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn assess_alpha_mask(
     contract: InputContract,
     input: StrategyInputs,
