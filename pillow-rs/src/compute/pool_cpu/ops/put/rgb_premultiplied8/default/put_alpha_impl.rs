@@ -9,14 +9,17 @@ pub(crate) type Input = crate::raster::RgbaImage;
 pub(crate) type Kernel<'a> = AlphaInput<'a, crate::raster::Rgba<u8>>;
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn prepare(image: &Input, alpha: u8) -> Kernel<'_> {
     AlphaInput { image, alpha }
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     // Pillow converts RGBa to straight RGBA before replacing its alpha band.
-    // Fuse that conversion with the required output write; do not stage RGBA.
+    // Fuse the conversion with alpha replacement. Output dimensions bound both
+    // slices, so any direct Rust backing suffix is ignored.
     let mut output = crate::raster::RgbaImage::new(input.image.width(), input.image.height());
     for (destination, source) in output
         .as_mut()

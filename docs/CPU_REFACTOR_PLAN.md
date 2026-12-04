@@ -829,7 +829,10 @@ Default/vector mask routes were reconciled. The La→LA fused PutAlpha path uses
 Pillow's integer unpremultiplication and only processes the logical
 `width × height` prefix; a direct Rust backing suffix no longer changes alpha
 iterator length or hidden-lane extent. Runtime parity, receipts, and latency
-remain pending.
+remain pending. RGBa's Default constant/mask owners likewise fuse Pillow's
+integer RGBa→RGBA conversion with alpha replacement, with output dimensions
+bounding reads of source and mask storage. No archived SIMD adapter supported
+this mode, so its current strategy remains Default-only.
 PutData now has a caller-to-kernel source pass across the Python sequence
 adapter, payload/mode matrix, injected architecture selection, byte prefix
 leaves, hidden-lane restoration, and native CoreOnly writes. Its callback,
