@@ -2320,7 +2320,8 @@ class Image:
         - im.frombytes(data) → replaces pixel data in-place (instance method)
         """
         # TODO(pillow-rs#3ptb): verify class/instance faults, retained-view
-        # updates, palette/metadata retention, and partial decoder writes.
+        # updates, retained metadata, reentrant buffer callbacks, and partial
+        # decoder writes.
         from ._core import Image as RustImage
 
         # Detect class method: Image.frombytes(mode, size, data, ...)

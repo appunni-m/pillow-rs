@@ -8,7 +8,7 @@ use crate::error::PilError;
 use crate::raster::Mode;
 use crate::raster::buffer::HiddenPixelLanes;
 
-use super::{FromBytesMode, Image};
+use super::{FromBytesMode, Image, PaletteData};
 
 #[path = "frombytes/layout.rs"]
 mod layout;
@@ -213,6 +213,62 @@ impl RawDecoderPlan {
         HiddenPixelLanes::per_pixel(1, pixel_count, lanes)
             .map(Some)
             .ok_or_else(|| PilError::InternalError("invalid raw hidden lane layout".into()))
+    }
+}
+
+impl Image {
+    /// Replaces pixels decoded by `frombytes` while retaining this image's
+    /// Pillow-visible palette and source metadata.
+    ///
+    /// The decoded replacement must have the same mode and dimensions. This
+    /// keeps `Image.frombytes`' instance route from dropping state owned by the
+    /// existing image wrapper when it installs new raster storage.
+    // TODO(pillow-rs#3ptb): verify palette, format, info, EXIF, ICC, and
+    // decoder-fault retention through the public instance frombytes matrix.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    #[doc(hidden)]
+    pub fn replace_frombytes_payload(&mut self, mut replacement: Image) -> Result<(), PilError> {
+        if self.mode_identity()? != replacement.mode_identity()?
+            || self.size()? != replacement.size()?
+        {
+            return Err(PilError::ValueError("images do not match".into()));
+        }
+
+        let palette_attached = self.has_attached_palette();
+        let palette = self.palette();
+        let palette_data = self.palette_data().cloned();
+        let palette_alpha = self.palette_alpha();
+        let source_format = self.source_format();
+        let info = self.image_info();
+        let exif = self.exif_metadata();
+
+        match &mut replacement {
+            Image::Loaded(data) => {
+                data.palette = palette;
+                data.palette_data = palette_data;
+                data.palette_alpha = palette_alpha;
+                data.source_format = source_format;
+                data.info = info;
+                data.exif = exif;
+            }
+            Image::Paletted(data) => {
+                data.palette_attached = palette_attached;
+                data.palette = palette.unwrap_or_default();
+                data.palette_data = palette_data.unwrap_or(PaletteData::Rgb);
+                data.palette_alpha = palette_alpha.unwrap_or_default();
+                data.source_format = source_format;
+                data.info = info;
+                data.exif = exif;
+            }
+            Image::Bytes { .. } | Image::Pipeline { .. } => {
+                return Err(PilError::InternalError(
+                    "frombytes replacement was not materialized".into(),
+                ));
+            }
+        }
+
+        *self = replacement;
+        Ok(())
     }
 }
 

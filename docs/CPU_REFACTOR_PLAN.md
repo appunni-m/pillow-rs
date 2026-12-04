@@ -315,8 +315,10 @@ detaches the wrapper handle when Pillow replaces its core, while preserving
 the existing handle for RGB/RGBX/LA/PA/RGBA paths that mutate that core.
 Instance `frombytes` replaces the wrapper handle even though Pillow's decoder
 writes into its existing core. The wrapper now updates the PyImage captured
-before buffer conversion, preserving existing view identity; palette, metadata,
-and partial decoder-write parity remain pending. Rust seeking currently
+before buffer conversion, preserving existing view identity. The core now
+replaces only raster payload while carrying forward palette, format, ImageInfo,
+and EXIF state; ICC, callback ordering, partial decoder writes, and public
+parity remain pending. Rust seeking currently
 rejects non-current frames without replacing image state; revisit this when
 multi-frame decoding is added. Freeze callback mutation, output, fault order,
 architecture receipts, and deterministic out-of-range float cases in parity.
@@ -11821,3 +11823,11 @@ modes while following in-place alpha updates for RGB/RGBX/LA/PA/RGBA. Exact
 mode-by-mode view identity, callback/fault order, output bytes, route receipts,
 and latency remain pending. No build, formatting, checkstyle, lint, test,
 parity, benchmark, or coverage ran. Source: [Pillow 13.0 `Image.putalpha`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1892-L1931).
+
+2026-12-04 instance frombytes metadata source follow-up (`pillow-rs#3ptb`):
+Pillow writes decoded samples through its existing core, so palette, source
+format, info, and EXIF state remain attached. The Rust instance route now
+transfers those fields to decoded pixel storage instead of replacing them with
+constructor defaults. ICC compatibility state, callback reentrancy, partial
+decoder writes, exact fault order, retained-view behavior, and output parity
+remain pending. No checks or tests ran.

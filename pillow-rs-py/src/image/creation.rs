@@ -662,8 +662,8 @@ impl PyImage {
     }
 
     /// Decodes into the existing image handle so retained views follow the write.
-    // TODO(pillow-rs#3ptb): verify palette/metadata retention and decoder
-    // partial-write behavior for instance frombytes.
+    // TODO(pillow-rs#3ptb): verify retained palette/format/info/EXIF/ICC,
+    // decoder partial writes, reentrant buffer callbacks, and fault order.
     // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[pyo3(signature = (mode, size, data, decoder_name="raw", *args))]
     fn _frombytes_in_place(
@@ -676,8 +676,11 @@ impl PyImage {
         py: Python<'_>,
     ) -> PyResult<()> {
         let replacement = frombytes_from_python(mode, size, data, decoder_name, args, py)?;
-        slf.bind(py).borrow_mut().inner = replacement.inner;
-        Ok(())
+        slf.bind(py)
+            .borrow_mut()
+            .inner
+            .replace_frombytes_payload(replacement.inner)
+            .map_err(map_error)
     }
 
     fn close(&self) -> PyResult<()> {
