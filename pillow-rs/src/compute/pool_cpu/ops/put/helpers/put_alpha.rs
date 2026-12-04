@@ -104,18 +104,18 @@ pub(crate) fn replace_rgba_alpha(mut rgba: RgbaImage, alpha: u8) -> RgbaImage {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn alpha_u8_to_u16(alpha: u8) -> u16 {
     u16::from(alpha) * 257
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn alpha_u8_to_f32(alpha: u8) -> f32 {
     f32::from(alpha) / 255.0
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn luma16_with_alpha(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     alpha: u16,
@@ -140,7 +140,7 @@ pub(crate) fn replace_luma_alpha16(
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn rgb16_with_alpha(
     image: &ImageBuffer<Rgb<u16>, Vec<u16>>,
     alpha: u16,
@@ -165,7 +165,7 @@ pub(crate) fn rgba16_with_alpha(
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn rgb32f_with_alpha(image: &Rgb32FImage, alpha: f32) -> Rgba32FImage {
     let mut output = Rgba32FImage::new(image.width(), image.height());
     for (destination, source) in output.pixels_mut().zip(image.pixels()) {

@@ -143,7 +143,7 @@ fn replace_rgba_mask<const ONE: bool>(output: &mut RgbaImage, mask: &[u8]) {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn luma16_mask(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     mask: MaskStrategy<'_>,
@@ -154,7 +154,7 @@ pub(crate) fn luma16_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn luma16_mask_samples<const ONE: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     mask: &[u8],
@@ -167,7 +167,7 @@ fn luma16_mask_samples<const ONE: bool>(
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn replace_luma_alpha16_mask(
     image: &ImageBuffer<LumaA<u16>, Vec<u16>>,
     mask: MaskStrategy<'_>,
@@ -196,7 +196,7 @@ fn replace_luma_alpha16_mask_samples<const ONE: bool>(
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn rgb16_mask(
     image: &ImageBuffer<Rgb<u16>, Vec<u16>>,
     mask: MaskStrategy<'_>,
@@ -207,7 +207,7 @@ pub(crate) fn rgb16_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn rgb16_mask_samples<const ONE: bool>(
     image: &ImageBuffer<Rgb<u16>, Vec<u16>>,
     mask: &[u8],
@@ -224,7 +224,7 @@ fn rgb16_mask_samples<const ONE: bool>(
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn rgba16_mask(
     image: &ImageBuffer<Rgba<u16>, Vec<u16>>,
     mask: MaskStrategy<'_>,
@@ -252,7 +252,7 @@ fn rgba16_mask_samples<const ONE: bool>(
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn rgb32f_mask(image: &Rgb32FImage, mask: MaskStrategy<'_>) -> Rgba32FImage {
     mask.with_samples(
         |samples| rgb32f_mask_samples::<true>(image, samples),
@@ -260,7 +260,7 @@ pub(crate) fn rgb32f_mask(image: &Rgb32FImage, mask: MaskStrategy<'_>) -> Rgba32
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn rgb32f_mask_samples<const ONE: bool>(image: &Rgb32FImage, mask: &[u8]) -> Rgba32FImage {
     let mut output = Rgba32FImage::new(image.width(), image.height());
     for ((destination, source), alpha) in output.pixels_mut().zip(image.pixels()).zip(mask) {
@@ -274,7 +274,7 @@ fn rgb32f_mask_samples<const ONE: bool>(image: &Rgb32FImage, mask: &[u8]) -> Rgb
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn rgba32f_mask(image: &Rgba32FImage, mask: MaskStrategy<'_>) -> Rgba32FImage {
     mask.with_samples(
         |samples| rgba32f_mask_samples::<true>(image, samples),

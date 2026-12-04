@@ -11574,3 +11574,16 @@ parity and strategy-selection receipts remain pending. No checks or tests ran.
 Sources: [Pillow 13.0 `Image.putalpha`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L1882-L1931),
 [`Convert.c` CMYK conversion](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L495-L506),
 [`ImagingUtils.h` MULDIV255](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/ImagingUtils.h#L18-L28).
+
+2026-12-04 PutAlpha native high-depth mode-owner source review
+(`pillow-rs#3ptb`): I;16, I;16L, I;16B, and I;16N each select their own
+Default owner and preserve native u16 luma samples into internal LumaA16.
+ImageLumaA16, ImageRgba16, and ImageRgba32F stay in their modes and replace
+alpha; RGB16 and RGB32F promote to RGBA16 and RGBA32F. Same-mode leaves clone
+and update only logical pixels, while promotion leaves copy native samples into
+typed new outputs. Constant alpha scales `u8` to `u16` by 257 and to `f32`
+by division by 255; One masks normalize to 0 or 255 before scaling. These
+modes have no architecture-specialized leaves and carry `NO_PILLOW_SUPPORT`.
+Mode declarations, Default leaves, shared typed kernels, and the core-only
+support scope were source-reviewed. Target-only output, fault, and selection/fallback
+receipts remain pending; no checks or tests ran.

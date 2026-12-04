@@ -11,11 +11,13 @@ pub(crate) type Input = crate::raster::ImageBuffer<crate::raster::Rgba<u16>, Vec
 pub(crate) type Kernel<'a> = AlphaDataInput<'a, crate::raster::Rgba<u16>>;
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(image: &'a Input, mask: MaskStrategy<'a>) -> Kernel<'a> {
     AlphaDataInput { image, mask }
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageRgba16(helpers::rgba16_mask(
         input.image,
