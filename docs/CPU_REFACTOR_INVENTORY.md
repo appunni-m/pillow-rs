@@ -23077,3 +23077,16 @@ normalization. Noncanonical direct Rust `One` carriers are marked
 `NO_PILLOW_SUPPORT` and have an actionable target-only output TODO in the
 helper. Output, fault, route-receipt, and latency evidence remains pending.
 Source: [Pillow 13.0 `Convert.c::bit2rgb`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L48-L57).
+
+2026-12-04 PutAlpha P/PA palette and wrapper source crosswalk (`pillow-rs#3ptb`):
+Pillow 13.0 loads before promotion, converts P to PA before checking the alpha
+input, and writes band 1. Its `putalpha` wrapper does not replace the palette
+object or edit `Image.info`. The Python adapter preserves that order: it keeps
+the wrapper palette object, materializes any staged promotion in `finally`,
+and synchronizes an already-observed `info` mapping after both success and
+failure. The typed pipeline declares P→PA, splits the palette mode boundary,
+carries palette bytes, alpha, and color model, and publishes preserved palette
+metadata only after successful materialization. Direct Rust mask errors retain
+the same promotion and palette metadata. No source gap was found in this
+crosswalk; exact palette/info outputs, post-promotion faults, route receipts,
+and latency remain pending. Source: [Pillow 13.0 `Image.putalpha`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1882-L1931).

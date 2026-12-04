@@ -664,7 +664,7 @@ fn pipeline_output_mode(
 
 // TODO(pillow-rs#3ptb): parity-check P/PA PutAlpha palette and wrapper
 // metadata retention, including errors after Python promotion.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn pipeline_output_palette(
     source: &Image,
     op: &PipelineOp,
