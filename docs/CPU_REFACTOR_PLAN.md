@@ -11751,6 +11751,11 @@ invariant: public `frombytes` trims surplus bytes to the declared extent and
 Arrow import requires an exact physical byte count. Direct analysis helpers
 still accept a raw raster with a surplus suffix, but public Image calls cannot
 currently supply that state. Output and fault parity for overlong carriers
-across GetData, Stat, GetColors, and GetExtrema, including empty logical
-images, remains pending as a target-only contract. No build, formatting,
+across GetData, Stat, GetColors, GetExtrema, GetBBox, and GetProjection,
+including empty logical images, remains pending as a target-only contract.
+GetBBox's RGB and typed scans, GetExtrema's I;16 scan, and GetProjection's
+serial and SIMD readers have been reviewed. GetBBox and GetProjection now stop
+at the declared extent; insufficient storage retains each helper's existing
+error or empty-bound behavior. GetExtrema's I;16 raw scan still needs a logical
+prefix and a frozen empty-image fault contract. No build, formatting,
 checkstyle, lint, test, parity, benchmark, or coverage ran.

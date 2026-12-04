@@ -76,7 +76,7 @@ fn rgb_block_has_nonzero(block: &[u8], zero: u8x16) -> (bool, u64) {
 /// Preserve the archived RGB 48-byte block scan and scalar remainder.
 // TODO(pillow-rs#3ptb): verify RGB GetProjection selected receipts after
 // counting only scalar tail pixels the vector strategy actually scans.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn rgb_projection(image: &RgbImage) -> VectorProjection {
     let (width, height) = (image.width() as usize, image.height() as usize);
     let mut horizontal = vec![0; width];
@@ -97,6 +97,7 @@ pub(crate) fn rgb_projection(image: &RgbImage) -> VectorProjection {
     for (y, row) in image
         .as_raw()
         .chunks_exact(width.saturating_mul(3))
+        .take(height)
         .enumerate()
     {
         let mut blocks = row.chunks_exact(48);

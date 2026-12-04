@@ -180,14 +180,17 @@ pub(crate) fn luma_alpha8(
     bounds.finish()
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
+// TODO(pillow-rs#3ptb): freeze overlong carrier outputs and fault behavior
+// through the target-only analysis contract.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Pillow's byte RGB scan keeps a grouped early blank test and row-bound scan.
 pub(crate) fn rgb8(image: &RgbImage) -> BBox {
     if image.width() == 0 || image.height() == 0 {
         return None;
     }
-    let row_stride = image.width() as usize * 3;
-    let raw = image.as_raw();
+    let row_stride = (image.width() as usize).checked_mul(3)?;
+    let logical_bytes = row_stride.checked_mul(image.height() as usize)?;
+    let raw = image.as_raw().get(..logical_bytes)?;
     let is_nonzero = |pixel: &[u8]| pixel.iter().any(|&sample| sample != 0);
     let has_nonzero = raw[..3].iter().any(|&sample| sample != 0) || {
         let (words, remainder) = raw[3..].as_chunks::<8>();
@@ -273,14 +276,15 @@ pub(crate) fn four_byte8(image: &RgbaImage) -> BBox {
     bounds.finish()
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Pillow's `I` mode treats each stored four-byte signed sample as one word.
 pub(crate) fn i32_carrier(raw: &[u8], width: u32, height: u32) -> BBox {
     let (width, height) = (width as usize, height as usize);
     if width == 0 || height == 0 {
         return None;
     }
-    let rows = raw.chunks_exact(width * 4);
+    let row_bytes = width.checked_mul(4)?;
+    let rows = raw.chunks_exact(row_bytes).take(height);
     let mut bounds = Bounds::new(width as u32, height as u32);
     for (y, row) in rows.clone().enumerate() {
         if let Some((left, right)) = i32_row_bounds(row) {
@@ -324,17 +328,17 @@ fn i32_row_bounds(row: &[u8]) -> Option<(u32, u32)> {
     Some((coordinate(left), coordinate(right)))
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Pillow's `F` mode predicate observes the stored word, including negative zero.
 pub(crate) fn f32_carrier(raw: &[u8], width: u32, height: u32) -> BBox {
     let (width, height) = (width as usize, height as usize);
     if width == 0 || height == 0 {
         return None;
     }
-    let row_bytes = width * 4;
+    let row_bytes = width.checked_mul(4)?;
     let mut bounds = Bounds::new(width as u32, height as u32);
     let mut full_width = false;
-    for (y, row) in raw.chunks_exact(row_bytes).enumerate() {
+    for (y, row) in raw.chunks_exact(row_bytes).take(height).enumerate() {
         if let Some((left, right)) = f32_row_bounds(row) {
             bounds.include_row(coordinate(y), left, right);
             if bounds.left == 0 && bounds.right == width as u32 - 1 {
@@ -344,7 +348,7 @@ pub(crate) fn f32_carrier(raw: &[u8], width: u32, height: u32) -> BBox {
         }
     }
     if full_width {
-        for (y, row) in raw.chunks_exact(row_bytes).enumerate().rev() {
+        for (y, row) in raw.chunks_exact(row_bytes).take(height).enumerate().rev() {
             if f32_row_bounds(row).is_some() {
                 bounds.bottom = coordinate(y);
                 break;
@@ -431,7 +435,7 @@ pub(crate) fn f32_samples<const CHANNELS: usize>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn scan_samples<T, const CHANNELS: usize, F>(
     samples: &[T],
     width: u32,
@@ -445,15 +449,16 @@ where
     if width == 0 || height == 0 || CHANNELS == 0 {
         return None;
     }
+    let pixel_count = (width as usize).checked_mul(height as usize)?;
     let mut bounds = Bounds::new(width, height);
     if let Some(channel) = selected_channel {
-        for (index, pixel) in samples.chunks_exact(CHANNELS).enumerate() {
+        for (index, pixel) in samples.chunks_exact(CHANNELS).take(pixel_count).enumerate() {
             if is_nonzero(&pixel[channel]) {
                 bounds.include_index(index);
             }
         }
     } else {
-        for (index, pixel) in samples.chunks_exact(CHANNELS).enumerate() {
+        for (index, pixel) in samples.chunks_exact(CHANNELS).take(pixel_count).enumerate() {
             if pixel.iter().any(|sample| is_nonzero(sample)) {
                 bounds.include_index(index);
             }

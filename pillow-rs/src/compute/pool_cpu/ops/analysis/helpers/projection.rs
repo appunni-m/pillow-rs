@@ -60,7 +60,9 @@ pub(crate) fn storage_error(mode: Mode) -> crate::error::PilError {
         "GetProjection mode {mode:?} did not match its exact raster variant"
     ))
 }
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): freeze overlong-carrier output/fault behavior through
+// the target-only GetProjection mode and architecture matrix.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Project native samples without changing their mode or pixel representation.
 pub(crate) fn project_native_bytes(
     bytes: &[u8],
@@ -76,11 +78,16 @@ pub(crate) fn project_native_bytes(
     let expected_bytes = sample_count.checked_mul(bytes_per_pixel).ok_or_else(|| {
         crate::error::PilError::DimensionError("getprojection byte count overflow".into())
     })?;
-    if bytes_per_pixel == 0 || bytes.len() != expected_bytes {
+    if bytes_per_pixel == 0 {
         return Err(crate::error::PilError::InternalError(
             "GetProjection native byte storage did not match its mode dimensions".into(),
         ));
     }
+    let bytes = bytes.get(..expected_bytes).ok_or_else(|| {
+        crate::error::PilError::InternalError(
+            "GetProjection native byte storage did not match its mode dimensions".into(),
+        )
+    })?;
 
     let mut horizontal = vec![0; width];
     let mut vertical = vec![0; height];
@@ -97,7 +104,7 @@ pub(crate) fn project_native_bytes(
 }
 
 /// Project LA, La, and PA pixels using their complete four-byte storage word.
-// VERIFY: source=reviewed@2026-11-30; parity=pass@focused-getprojection-hidden-lanes-2026-11-30; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 // TODO(pillow-rs#3ptb): import the generated cases into the frozen input snapshot and run every selector.
 pub(crate) fn project_two_band_bytes(
     bytes: &[u8],
@@ -113,11 +120,11 @@ pub(crate) fn project_two_band_bytes(
     let expected_bytes = sample_count.checked_mul(2).ok_or_else(|| {
         crate::error::PilError::DimensionError("getprojection byte count overflow".into())
     })?;
-    if bytes.len() != expected_bytes {
-        return Err(crate::error::PilError::InternalError(
+    let bytes = bytes.get(..expected_bytes).ok_or_else(|| {
+        crate::error::PilError::InternalError(
             "GetProjection two-band storage did not match its dimensions".into(),
-        ));
-    }
+        )
+    })?;
     if hidden_lanes
         .is_some_and(|lanes| lanes.lane_count() != 2 || lanes.pixel_count() != sample_count)
     {
@@ -141,7 +148,7 @@ pub(crate) fn project_two_band_bytes(
 }
 
 /// Project LAB pixels after accounting for the stored neutral a/b offsets.
-// VERIFY: source=reviewed@2026-11-27; parity=pass@cpu-default-closure-2026-11-27; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn project_lab_bytes(
     bytes: &[u8],
     width: u32,
@@ -155,11 +162,11 @@ pub(crate) fn project_lab_bytes(
     let expected_bytes = sample_count.checked_mul(3).ok_or_else(|| {
         crate::error::PilError::DimensionError("getprojection byte count overflow".into())
     })?;
-    if bytes.len() != expected_bytes {
-        return Err(crate::error::PilError::InternalError(
+    let bytes = bytes.get(..expected_bytes).ok_or_else(|| {
+        crate::error::PilError::InternalError(
             "GetProjection LAB storage did not match its dimensions".into(),
-        ));
-    }
+        )
+    })?;
 
     let mut horizontal = vec![0; width];
     let mut vertical = vec![0; height];
@@ -172,7 +179,7 @@ pub(crate) fn project_lab_bytes(
     Ok((horizontal, vertical))
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 /// Preserve Pillow's I/F stored-word test, including F negative-zero bits.
 pub(crate) fn project_stored_words(
     bytes: &[u8],
@@ -187,11 +194,11 @@ pub(crate) fn project_stored_words(
     let expected_bytes = row_bytes.checked_mul(height).ok_or_else(|| {
         crate::error::PilError::DimensionError("getprojection byte count overflow".into())
     })?;
-    if bytes.len() != expected_bytes {
-        return Err(crate::error::PilError::InternalError(
+    let bytes = bytes.get(..expected_bytes).ok_or_else(|| {
+        crate::error::PilError::InternalError(
             "GetProjection I/F storage did not match its dimensions".into(),
-        ));
-    }
+        )
+    })?;
 
     let mut horizontal = vec![0; width];
     let mut vertical = vec![0; height];
@@ -329,14 +336,14 @@ pub(crate) fn rgb_projection(image: &RgbImage) -> (Vec<u32>, Vec<u32>) {
     }
     (horizontal, vertical)
 }
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn rgb_projection_wide(image: &RgbImage, width: usize, height: usize) -> ProjectionAxes {
     let mut horizontal = vec![0; width];
     let mut vertical = vec![0; height];
     let row_bytes = width * 3;
     let mut covered_columns = 0usize;
     let mut all_columns_covered = false;
-    for (y, row) in image.as_raw().chunks_exact(row_bytes).enumerate() {
+    for (y, row) in image.as_raw().chunks_exact(row_bytes).take(height).enumerate() {
         if all_columns_covered {
             vertical[y] = u32::from(row.iter().any(|sample| *sample != 0));
             continue;
