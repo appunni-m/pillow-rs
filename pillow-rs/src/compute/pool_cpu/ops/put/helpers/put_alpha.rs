@@ -24,6 +24,13 @@ pub(crate) fn facts<P: Pixel>(
     }
 }
 
+/// Counts logical pixels for a valid typed image, excluding backing suffixes.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+#[inline]
+pub(crate) fn logical_pixel_count(width: u32, height: u32) -> usize {
+    (width as usize) * (height as usize)
+}
+
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn luma_constant(
     luma: &GrayImage,
@@ -62,7 +69,8 @@ pub(crate) fn set_default_alpha_output_hidden_lanes(
 pub(crate) fn replace_luma_alpha(source: &GrayAlphaImage, alpha: u8) -> GrayAlphaImage {
     let mut output = source.clone();
     let hidden_lanes = output.take_hidden_pixel_lanes();
-    for pixel in output.as_mut().chunks_exact_mut(2) {
+    let pixel_count = logical_pixel_count(output.width(), output.height());
+    for pixel in output.as_mut().chunks_exact_mut(2).take(pixel_count) {
         pixel[1] = alpha;
     }
     // Pillow updates only the alpha band in its four-byte LA-family storage.
@@ -86,9 +94,10 @@ pub(crate) fn rgb_constant(rgb: &RgbImage, alpha: u8) -> RgbaImage {
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn replace_rgba_alpha(mut rgba: RgbaImage, alpha: u8) -> RgbaImage {
-    for pixel in rgba.pixels_mut() {
+    let pixel_count = logical_pixel_count(rgba.width(), rgba.height());
+    for pixel in rgba.pixels_mut().take(pixel_count) {
         pixel[3] = alpha;
     }
     rgba
@@ -118,13 +127,14 @@ pub(crate) fn luma16_with_alpha(
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn replace_luma_alpha16(
     image: &ImageBuffer<LumaA<u16>, Vec<u16>>,
     alpha: u16,
 ) -> ImageBuffer<LumaA<u16>, Vec<u16>> {
     let mut output = image.clone();
-    for pixel in output.pixels_mut() {
+    let pixel_count = logical_pixel_count(output.width(), output.height());
+    for pixel in output.pixels_mut().take(pixel_count) {
         pixel[1] = alpha;
     }
     output
@@ -142,13 +152,14 @@ pub(crate) fn rgb16_with_alpha(
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn rgba16_with_alpha(
     image: &ImageBuffer<Rgba<u16>, Vec<u16>>,
     alpha: u16,
 ) -> ImageBuffer<Rgba<u16>, Vec<u16>> {
     let mut output = image.clone();
-    for pixel in output.pixels_mut() {
+    let pixel_count = logical_pixel_count(output.width(), output.height());
+    for pixel in output.pixels_mut().take(pixel_count) {
         pixel[3] = alpha;
     }
     output
@@ -163,10 +174,11 @@ pub(crate) fn rgb32f_with_alpha(image: &Rgb32FImage, alpha: f32) -> Rgba32FImage
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn rgba32f_with_alpha(image: &Rgba32FImage, alpha: f32) -> Rgba32FImage {
     let mut output = image.clone();
-    for pixel in output.pixels_mut() {
+    let pixel_count = logical_pixel_count(output.width(), output.height());
+    for pixel in output.pixels_mut().take(pixel_count) {
         pixel[3] = alpha;
     }
     output

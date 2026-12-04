@@ -1,7 +1,7 @@
 //! Original typed alpha-mask loops and borrowed prepared dependencies.
 
 use super::alpha_mask::{MaskStrategy, normalize_sample};
-use super::put_alpha::set_default_alpha_output_hidden_lanes;
+use super::put_alpha::{logical_pixel_count, set_default_alpha_output_hidden_lanes};
 use crate::error::PilError;
 use crate::raster::{
     GrayAlphaImage, GrayImage, ImageBuffer, Luma, LumaA, Mode, Pixel, Rgb, Rgb32FImage, RgbImage,
@@ -81,7 +81,13 @@ pub(crate) fn luma_alpha_mask(luma: &GrayAlphaImage, mask: MaskStrategy<'_>) -> 
 fn luma_alpha_mask_samples<const ONE: bool>(luma: &GrayAlphaImage, mask: &[u8]) -> GrayAlphaImage {
     let mut output = luma.clone();
     let hidden_lanes = output.take_hidden_pixel_lanes();
-    for (pixel, alpha) in output.as_mut().chunks_exact_mut(2).zip(mask) {
+    let pixel_count = logical_pixel_count(output.width(), output.height());
+    for (pixel, alpha) in output
+        .as_mut()
+        .chunks_exact_mut(2)
+        .take(pixel_count)
+        .zip(mask.iter().take(pixel_count))
+    {
         pixel[1] = normalize_sample::<ONE>(*alpha);
     }
     // putband changes the visible alpha band and leaves Pillow's other raw
@@ -124,9 +130,15 @@ fn native_rgba_mask_samples<const ONE: bool>(source: &RgbaImage, mask: &[u8]) ->
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn replace_rgba_mask<const ONE: bool>(output: &mut RgbaImage, mask: &[u8]) {
-    for (pixel, alpha) in output.as_mut().chunks_exact_mut(4).zip(mask) {
+    let pixel_count = logical_pixel_count(output.width(), output.height());
+    for (pixel, alpha) in output
+        .as_mut()
+        .chunks_exact_mut(4)
+        .take(pixel_count)
+        .zip(mask.iter().take(pixel_count))
+    {
         pixel[3] = normalize_sample::<ONE>(*alpha);
     }
 }
@@ -166,13 +178,18 @@ pub(crate) fn replace_luma_alpha16_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn replace_luma_alpha16_mask_samples<const ONE: bool>(
     image: &ImageBuffer<LumaA<u16>, Vec<u16>>,
     mask: &[u8],
 ) -> ImageBuffer<LumaA<u16>, Vec<u16>> {
     let mut output = image.clone();
-    for (pixel, alpha) in output.pixels_mut().zip(mask) {
+    let pixel_count = logical_pixel_count(output.width(), output.height());
+    for (pixel, alpha) in output
+        .pixels_mut()
+        .take(pixel_count)
+        .zip(mask.iter().take(pixel_count))
+    {
         let alpha = normalize_sample::<ONE>(*alpha);
         pixel[1] = super::put_alpha::alpha_u8_to_u16(alpha);
     }
@@ -218,13 +235,18 @@ pub(crate) fn rgba16_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn rgba16_mask_samples<const ONE: bool>(
     image: &ImageBuffer<Rgba<u16>, Vec<u16>>,
     mask: &[u8],
 ) -> ImageBuffer<Rgba<u16>, Vec<u16>> {
     let mut output = image.clone();
-    for (pixel, alpha) in output.pixels_mut().zip(mask) {
+    let pixel_count = logical_pixel_count(output.width(), output.height());
+    for (pixel, alpha) in output
+        .pixels_mut()
+        .take(pixel_count)
+        .zip(mask.iter().take(pixel_count))
+    {
         pixel[3] = super::put_alpha::alpha_u8_to_u16(normalize_sample::<ONE>(*alpha));
     }
     output
@@ -260,10 +282,15 @@ pub(crate) fn rgba32f_mask(image: &Rgba32FImage, mask: MaskStrategy<'_>) -> Rgba
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn rgba32f_mask_samples<const ONE: bool>(image: &Rgba32FImage, mask: &[u8]) -> Rgba32FImage {
     let mut output = image.clone();
-    for (pixel, alpha) in output.pixels_mut().zip(mask) {
+    let pixel_count = logical_pixel_count(output.width(), output.height());
+    for (pixel, alpha) in output
+        .pixels_mut()
+        .take(pixel_count)
+        .zip(mask.iter().take(pixel_count))
+    {
         pixel[3] = super::put_alpha::alpha_u8_to_f32(normalize_sample::<ONE>(*alpha));
     }
     output

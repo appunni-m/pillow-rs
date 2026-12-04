@@ -23113,3 +23113,5 @@ documented by [`p2pa`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/l
 unpremultiplication and processes logical extents, ignoring Rust suffixes.
 Parity/receipts pending. [La](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L119-L133),
 [RGBa](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L2904-L2934).
+
+2026-12-04 PutAlpha clone-in-place preserves Rust suffixes; receipts pending.

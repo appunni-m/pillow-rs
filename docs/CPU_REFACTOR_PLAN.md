@@ -833,6 +833,11 @@ remain pending. RGBa's Default constant/mask owners likewise fuse Pillow's
 integer RGBa→RGBA conversion with alpha replacement, with output dimensions
 bounding reads of source and mask storage. No archived SIMD adapter supported
 this mode, so its current strategy remains Default-only.
+Same-mode LA/PA/RGBA/RGBX and CoreOnly u16/f32 Default owners now limit cloned
+buffer writes to logical pixels, preserving extra Rust backing samples.
+New-output paths were already bounded by their logical output allocations.
+Add direct Rust suffix cases to the CPU expected-output receipts; parity remains
+pending.
 PutData now has a caller-to-kernel source pass across the Python sequence
 adapter, payload/mode matrix, injected architecture selection, byte prefix
 leaves, hidden-lane restoration, and native CoreOnly writes. Its callback,
