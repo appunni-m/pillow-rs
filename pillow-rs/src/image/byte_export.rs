@@ -185,10 +185,7 @@ impl Image {
         }
         if mode == Mode::ImageLab8 {
             let mut output = image.as_bytes().to_vec();
-            for pixel in output.chunks_exact_mut(3) {
-                pixel[1] = pixel[1].wrapping_add(128);
-                pixel[2] = pixel[2].wrapping_add(128);
-            }
+            super::lab_carrier::shift_packed_chroma(&mut output);
             return Ok(output);
         }
         Ok(image.as_bytes().to_vec())

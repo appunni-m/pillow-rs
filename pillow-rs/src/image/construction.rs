@@ -785,12 +785,9 @@ impl Image {
             ),
             FromBytesMode::Lab => {
                 let mut pixels = data.into_owned();
-                for pixel in pixels.chunks_exact_mut(3) {
-                    // The Rust LAB strategies use centered A/B carrier bytes;
-                    // Pillow raw input supplies the unsigned mode values.
-                    pixel[1] = pixel[1].wrapping_add(128);
-                    pixel[2] = pixel[2].wrapping_add(128);
-                }
+                // Pillow raw input uses unsigned A/B; the raster carrier is
+                // centered for the mode-owned CPU strategies.
+                super::lab_carrier::shift_packed_chroma(&mut pixels);
                 DynamicImage::ImageRgb8(
                     crate::raster::RgbImage::from_raw(w, h, pixels)
                         .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,

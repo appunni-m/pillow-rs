@@ -152,7 +152,7 @@ fn layout_for_mode(mode: Mode) -> Result<ArrowLayout, PilError> {
     Ok(layout)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn expanded_multiband_bytes(
     image: &DynamicImage,
     mode: Mode,
@@ -207,7 +207,7 @@ fn validate_hidden_lanes(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn copy_visible_lanes(
     source: &[u8],
     expanded: &mut [u8],
@@ -220,7 +220,11 @@ fn copy_visible_lanes(
             let physical_lane = mode.byte_carrier_physical_offset(lane).ok_or_else(|| {
                 PilError::InternalError("Arrow mode has an invalid byte carrier".into())
             })?;
-            expanded[pixel * 4 + physical_lane] = source[pixel * carrier_width + lane];
+            let mut sample = source[pixel * carrier_width + lane];
+            if mode == Mode::ImageLab8 && lane > 0 {
+                sample = super::lab_carrier::shift_chroma_sample(sample);
+            }
+            expanded[pixel * 4 + physical_lane] = sample;
         }
     }
     Ok(())
@@ -313,7 +317,7 @@ impl ArrowExportBuffer {
     }
 
     /// Immutable contiguous bytes retained for the Arrow array lifetime.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         self.expanded
@@ -333,7 +337,9 @@ impl Image {
     /// # Errors
     ///
     /// Returns materialization, memory, or invalid mode/storage errors.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): freeze Arrow import/export contracts for all
+    // Pillow modes, including LAB carrier round-trips and hidden physical lanes.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn arrow_export_buffer(&self) -> Result<ArrowExportBuffer, PilError> {
         let mode = self.mode_identity()?;
         let layout = layout_for_mode(mode)?;
@@ -372,7 +378,7 @@ impl Image {
     /// storage and copies omitted lanes into the raster sidecar before the
     /// producer's Arrow capsule can be released.
     #[doc(hidden)]
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     pub fn from_arrow_buffer(
         mode: Mode,
         size: (i32, i32),
@@ -565,12 +571,16 @@ fn unpack_compact_arrow_carrier(
     Ok((compact, Some(hidden)))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn raster_from_arrow_carrier(
     mode: Mode,
     (width, height): (u32, u32),
-    carrier: Vec<u8>,
+    mut carrier: Vec<u8>,
 ) -> Result<DynamicImage, PilError> {
+    if mode == Mode::ImageLab8 {
+        // Arrow input carries unsigned A/B; the raster carrier is centered.
+        super::lab_carrier::shift_packed_chroma(&mut carrier);
+    }
     let raster = match mode {
         Mode::One | Mode::ImageLuma8 | Mode::ImagePalette8 => {
             let image = GrayImage::from_raw(width, height, carrier).ok_or_else(|| {

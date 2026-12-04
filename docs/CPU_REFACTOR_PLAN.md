@@ -11709,3 +11709,16 @@ and egress forms. The encode adapter still lacks exact codec-mode mappings for
 three-byte color spaces; when that work lands, it must convert the internal
 LAB carrier back to transfer bytes without moving Pillow's `Mode` into
 image-slash-star. No tests or checks ran.
+
+2026-12-04 LAB Arrow boundary follow-up (`pillow-rs#3ptb`): Pillow 13's
+`Image.fromarrow` passes the supplied mode and Arrow capsules directly to the
+core. The core borrows matching input bytes as image storage, while Arrow
+export points at the image's raw storage; neither boundary changes LAB A/B
+samples. The Rust Arrow adapter now shifts unsigned external A/B samples to
+the centered compact carrier on import, then writes unsigned A/B samples into
+the expanded four-byte Arrow lanes on export. The hidden X lane remains
+separate and is copied as before. Arrow contract parity is still unfrozen,
+including LAB round-trips and hidden lanes; no checks or tests ran. Sources:
+[Pillow 13.0 `Image.fromarrow`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L3186-L3232),
+[`Storage.c` borrowed Arrow input](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Storage.c#L622-L705),
+and [`Arrow.c` raw-storage export](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Arrow.c#L286-L408).

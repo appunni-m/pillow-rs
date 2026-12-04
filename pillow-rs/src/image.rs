@@ -59,6 +59,7 @@ pub(crate) use data_access::ScalarImageSamples;
 #[path = "image/encode.rs"]
 mod encode;
 mod entropy;
+mod lab_carrier;
 mod materialization;
 mod metadata;
 pub(crate) mod mode_boundary;

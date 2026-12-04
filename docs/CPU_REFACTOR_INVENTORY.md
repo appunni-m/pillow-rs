@@ -23116,4 +23116,4 @@ Parity/receipts pending. [La](https://github.com/python-pillow/Pillow/blob/13.0.
 Tall boxed Resize child modes/context and Pillow alpha arithmetic are source-
 reviewed; output/receipts pending. Details: `CPU_REFACTOR_PLAN.md`.
 
-2026-12-04 LAB carrier changes; parity pending. Details: `CPU_REFACTOR_PLAN.md`.
+2026-12-04 LAB and Arrow carrier changes; parity pending. Details: `CPU_REFACTOR_PLAN.md`.

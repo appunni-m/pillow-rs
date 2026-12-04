@@ -339,8 +339,7 @@ pub(super) fn decoded_to_dynamic(
         for pixel in buffer.pixels_mut() {
             // Codec bytes use Pillow's unsigned LAB channels; CPU strategies
             // retain the established centered A/B carrier representation.
-            pixel.0[1] = pixel.0[1].wrapping_add(128);
-            pixel.0[2] = pixel.0[2].wrapping_add(128);
+            super::lab_carrier::shift_packed_chroma(&mut pixel.0);
         }
     }
     attach_decoded_hidden_lanes(&mut image, header_mode)?;
