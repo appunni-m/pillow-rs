@@ -11759,3 +11759,14 @@ at the declared extent; insufficient storage retains each helper's existing
 error or empty-bound behavior. GetExtrema's I;16 raw scan still needs a logical
 prefix and a frozen empty-image fault contract. No build, formatting,
 checkstyle, lint, test, parity, benchmark, or coverage ran.
+
+2026-12-04 I;16 GetExtrema extent follow-up (`pillow-rs#3ptb`): Pillow 13.0's
+`ImagingGetExtrema` returns zero status before type dispatch when either image
+dimension is zero. `_getextrema_impl` maps that status to `None`, and the
+single-band `Image.getextrema()` returns the result directly. The Rust public
+path already returns `FormattedExtrema::Empty` before strategy dispatch, which
+the Python facade maps to `None`; the scalar reducer is therefore only called
+for nonempty images. It now reduces the shared logical sample prefix and
+ignores overlong backing suffixes. Empty-image behavior is settled by source
+review; overlong-carrier output/fault parity remains a target-only TODO. No
+build, formatting, checkstyle, lint, test, parity, benchmark, or coverage ran.

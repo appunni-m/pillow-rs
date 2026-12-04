@@ -120,15 +120,13 @@ pub(crate) fn f32_scalar(image: &crate::raster::RgbaImage) -> FormattedExtrema {
     FormattedExtrema::Float((f64::from(minimum), f64::from(maximum)))
 }
 
-/// Reduce native unsigned 16-bit single-band samples.
-// TODO(pillow-rs#3ptb): limit this raw scan to width × height and freeze the
-// empty-logical-image fault contract before changing the reducer.
+/// Reduce the declared native unsigned 16-bit single-band samples.
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn u16_scalar(
     image: &crate::compute::pool_cpu::ops::analysis::helpers::get_data::Luma16Image,
 ) -> FormattedExtrema {
-    let (minimum, maximum) = image
-        .as_raw()
+    let logical_samples = super::extrema_bytes::logical_samples(image);
+    let (minimum, maximum) = logical_samples
         .iter()
         .copied()
         .fold(None, |extrema: Option<(u16, u16)>, value| {
