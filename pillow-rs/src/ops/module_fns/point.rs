@@ -27,7 +27,7 @@ fn cpu_point_context(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn execute_scalar_point<F>(
     image: &Image,
     operation: &'static str,
@@ -35,7 +35,7 @@ fn execute_scalar_point<F>(
     execute: F,
 ) -> Result<Image, PilError>
 where
-    F: FnOnce(scalar::PreparedScalarPoint) -> Result<Image, PilError>,
+    F: FnOnce(scalar::PreparedScalarPoint) -> Result<crate::raster::DynamicImage, PilError>,
 {
     let mut operation_receipts = PipelineOperationTelemetryCapture::begin();
     let declared_mode = image.known_mode_identity();
@@ -50,29 +50,33 @@ where
     let prepared = scalar::prepare(input, &context)?;
     operation_receipts.capture();
     let selection = prepared.selection();
+    let output_mode = mode;
     if !Backend::pipeline_telemetry_enabled() {
-        return execute(prepared);
+        return image.from_derived_dynamic_with_mode(execute(prepared)?, output_mode);
     }
 
     let telemetry =
         crate::compute::begin_eager_cpu_operation_telemetry(operation, requested_backend);
     operation_receipts.restore();
     match execute(prepared) {
-        Ok(result) => match result.materialized_shared() {
-            Ok(output) => {
-                crate::compute::finish_eager_cpu_operation_telemetry_with_selection(
-                    telemetry,
-                    output.as_bytes().len(),
-                    operation,
-                    selection,
-                );
-                Ok(result)
+        Ok(output) => {
+            let output_len = output.as_bytes().len();
+            match image.from_derived_dynamic_with_mode(output, output_mode) {
+                Ok(result) => {
+                    crate::compute::finish_eager_cpu_operation_telemetry_with_selection(
+                        telemetry,
+                        output_len,
+                        operation,
+                        selection,
+                    );
+                    Ok(result)
+                }
+                Err(error) => {
+                    crate::compute::cancel_eager_cpu_operation_telemetry(telemetry);
+                    Err(error)
+                }
             }
-            Err(error) => {
-                crate::compute::cancel_eager_cpu_operation_telemetry(telemetry);
-                Err(error)
-            }
-        },
+        }
         Err(error) => {
             crate::compute::cancel_eager_cpu_operation_telemetry(telemetry);
             Err(error)

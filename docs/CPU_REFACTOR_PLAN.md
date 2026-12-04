@@ -46,10 +46,12 @@ profiles previously lived only on lazy pipeline nodes and disappeared when a
 pipeline materialized. Loaded and paletted images now retain the profile, and
 pipeline loading, materialized branches, mode-changing derived images, instance
 `frombytes`, palette mutation/conversion, crop canvases, GetChannel, Quantize,
-filtering, Draw updates, and GPU result metadata carry it forward. This is
-source-only and remains parity-pending. The remaining cross-cutting source
-review must inventory other eager operation constructors that may drop wrapper
-metadata before this area is closed.
+binary and eager mode-changing Convert, scalar Point, enhancement degenerate
+bases, UnsharpMask, Draw updates, and GPU result metadata carry it forward.
+Encoded-source ICC extraction/decompression is a separate unresolved
+codec-metadata path. These changes are source-only and remain parity-pending.
+The remaining cross-cutting source review must inventory other eager operation
+constructors that may drop wrapper metadata before this area is closed.
 
 Static quality checks passed except the parity-input recipe
 lock audit, which detects local corpus edits excluded from the source push.
@@ -11846,9 +11848,10 @@ parity, benchmark, or coverage ran. Source: [Pillow 13.0 `Image.putalpha`](https
 Pillow writes decoded samples through its existing core, so palette, source
 format, info, and EXIF state remain attached. The Rust instance route now
 transfers those fields to decoded pixel storage instead of replacing them with
-constructor defaults. ICC compatibility state, callback reentrancy, partial
-decoder writes, exact fault order, retained-view behavior, and output parity
-remain pending. No checks or tests ran.
+constructor defaults. Generated ICC compatibility state is also carried through
+the replacement. Encoded-source ICC extraction remains a separate open path.
+Callback reentrancy, partial decoder writes, exact fault order, retained-view
+behavior, and output parity remain pending. No checks or tests ran.
 
 2026-12-04 raw decoder short-input source review (`pillow-rs#3ptb`): Pillow's
 raw decoder writes one complete row at a time, skips stride padding only when

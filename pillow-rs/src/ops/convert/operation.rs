@@ -386,7 +386,7 @@ fn execute_matrix_conversion(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn execute_matrix_conversion_from_source(
     image: &Image,
     materialized: &DynamicImage,
@@ -445,5 +445,5 @@ fn execute_matrix_conversion_from_source(
             prepared.execute().map(|output| (output, selection))
         },
     )?;
-    Image::from_dynamic_with_mode(result, Some(target_mode))
+    image.from_mode_changed_dynamic_with_mode(result, target_mode)
 }

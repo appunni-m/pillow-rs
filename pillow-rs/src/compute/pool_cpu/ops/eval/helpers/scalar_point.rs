@@ -6,7 +6,6 @@ use crate::compute::registry::support::{
     ModeSupport, OperationId, OperationSupport, RejectionKind, StrategySelection,
 };
 use crate::error::PilError;
-use crate::image::Image;
 use crate::raster::{DynamicImage, Mode};
 
 // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
@@ -77,12 +76,12 @@ impl PreparedScalarPoint {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute_affine(
     prepared: PreparedScalarPoint,
     scale: f64,
     offset: f64,
-) -> Result<Image, PilError> {
+) -> Result<DynamicImage, PilError> {
     let PreparedScalarPoint {
         mut image,
         selection,
@@ -96,14 +95,14 @@ pub(crate) fn execute_affine(
             )));
         }
     }
-    Image::from_dynamic_with_mode(image, Some(mode))
+    Ok(image)
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute_callable<F>(
     prepared: PreparedScalarPoint,
     mut callback: F,
-) -> Result<Image, PilError>
+) -> Result<DynamicImage, PilError>
 where
     F: FnMut(f64) -> Result<f64, PilError>,
 {
@@ -120,7 +119,7 @@ where
             )));
         }
     }
-    Image::from_dynamic_with_mode(image, Some(mode))
+    Ok(image)
 }
 
 // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending

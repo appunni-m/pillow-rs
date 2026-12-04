@@ -7,7 +7,7 @@ use crate::image::Image;
 use crate::pipeline::PipelineOp;
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(super) fn try_convert_scalar_to_rgbx(
     image: &Image,
     source_mode: Mode,
@@ -63,7 +63,9 @@ pub(super) fn try_convert_scalar_to_rgbx(
             Ok((prepared.execute()?, selection))
         },
     )?;
-    Image::from_dynamic_with_mode(raster, Some(Mode::ImageRgbx8)).map(Some)
+    image
+        .from_mode_changed_dynamic_with_mode(raster, Mode::ImageRgbx8)
+        .map(Some)
 }
 
 // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending

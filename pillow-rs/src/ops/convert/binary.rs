@@ -5,7 +5,7 @@ use crate::image::Image;
 use crate::pipeline::{DitherMethod, PipelineOp};
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(super) fn convert_to_binary(
     image: &Image,
     dither: Option<DitherMethod>,
@@ -53,5 +53,5 @@ pub(super) fn convert_to_binary(
             prepared.execute().map(|output| (output, selection))
         },
     )?;
-    Ok(Image::from_dynamic(output))
+    image.from_mode_changed_dynamic(output)
 }

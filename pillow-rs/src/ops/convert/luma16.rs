@@ -43,7 +43,7 @@ pub(super) fn try_convert_to_luma16(
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn execute_declared_source_strategy(
     image: &Image,
     target_mode: Mode,
@@ -90,5 +90,5 @@ fn execute_declared_source_strategy(
             prepared.execute().map(|output| (output, selection))
         },
     )?;
-    Image::from_dynamic_with_mode(output, Some(target_mode))
+    image.from_mode_changed_dynamic_with_mode(output, target_mode)
 }

@@ -603,7 +603,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn unsharp_mask_with_optional_execution_route(
         &self,
         radius: f32,
@@ -638,7 +638,7 @@ impl Image {
                 },
             )?;
 
-        Ok(Image::from_dynamic_with_mode(result, Some(mode))?)
+        self.from_derived_dynamic_with_mode(result, mode)
     }
 
     /// Applies a maximum filter over an odd neighborhood.

@@ -340,7 +340,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn imaging_core_convert_transparent_with_route(
         &self,
         target: Mode,
@@ -395,7 +395,7 @@ impl Image {
                     prepared.execute().map(|result| (result, selection))
                 },
             )?;
-        Image::from_dynamic_with_mode(output, Some(target))
+        self.from_mode_changed_dynamic_with_mode(output, target)
     }
 
     /// Changes the Rust ImagingCore mode through its declared same-mode,

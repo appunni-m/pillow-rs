@@ -21,6 +21,18 @@ impl Image {
         self.from_mode_changed_dynamic(image)
     }
 
+    /// Builds a mode-preserving derived result after assigning its declared
+    /// carrier identity.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    pub(crate) fn from_derived_dynamic_with_mode(
+        &self,
+        image: DynamicImage,
+        mode: Mode,
+    ) -> Result<Image, PilError> {
+        let image = retag_dynamic_image(image, mode)?;
+        self.from_derived_dynamic(image)
+    }
+
     /// Builds a materialized result with a new mode and Pillow `_new` metadata.
     /// Preserve `info`, EXIF, and a palette only for indexed P/PA outputs;
     /// operation-created images do not retain the encoded source format.
@@ -78,4 +90,25 @@ impl Image {
             compatibility_icc_profile,
         }))
     }
+
+    /// Builds a mode-changing derived result after assigning its declared
+    /// carrier identity.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    pub(crate) fn from_mode_changed_dynamic_with_mode(
+        &self,
+        image: DynamicImage,
+        mode: Mode,
+    ) -> Result<Image, PilError> {
+        self.from_mode_changed_dynamic(retag_dynamic_image(image, mode)?)
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn retag_dynamic_image(image: DynamicImage, mode: Mode) -> Result<DynamicImage, PilError> {
+    image.with_mode(mode).map_err(|image| {
+        PilError::InternalError(format!(
+            "dynamic {:?} samples cannot represent requested mode {mode:?}",
+            image.mode()
+        ))
+    })
 }

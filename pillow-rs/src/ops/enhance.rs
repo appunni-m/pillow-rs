@@ -126,7 +126,7 @@ impl Image {
             .map(|image| image.with_execution_context(context))
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn color_degenerate_with_context(
         &self,
         context: crate::compute::ExecutionContext,
@@ -191,7 +191,7 @@ impl Image {
                 bytes,
                 4,
             )?;
-            return Ok(Image::from_dynamic_with_mode(image, Some(mode))?);
+            return self.from_derived_dynamic_with_mode(image, mode);
         }
         // The declared composed ColorSaturation routes (YCbCr, LAB, and HSV)
         // append both Convert children before this eager load. The pipeline is
@@ -258,7 +258,7 @@ impl Image {
             .map(|image| image.with_execution_context(context))
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn contrast_degenerate_with_context(
         &self,
         context: crate::compute::ExecutionContext,
@@ -303,7 +303,7 @@ impl Image {
             }
             // TODO(pillow-rs#3ptb): verify the resulting compact-mode bytes
             // through same-pixel-size Paste in the frozen CPU parity matrix.
-            return Ok(Image::from_dynamic_with_mode(image, Some(source_mode))?);
+            return self.from_derived_dynamic_with_mode(image, source_mode);
         }
 
         let gray = self
