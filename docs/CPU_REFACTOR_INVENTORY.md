@@ -22968,3 +22968,7 @@ execution sidecar remain local under `build/migration-parity/direct-invert/`.
 The run identity is marked dirty only because unrelated local benchmark and
 coverage fixture archives are modified; the direct-invert case input and
 source paths are unchanged. No new data files are part of this checkpoint.
+
+2026-12-04 ImageOps Invert: L/LA/P/RGBA pass 4/4 on AVX-512F selection
+(ARM); L falls back to CPU/Default. The manifest's RGB requirement has no
+frozen case. RGB/native AVX-512F receipts remain pending. No data staged.
