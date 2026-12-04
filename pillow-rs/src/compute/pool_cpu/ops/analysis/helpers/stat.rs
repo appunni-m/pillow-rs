@@ -25,15 +25,33 @@ pub(crate) fn histogram(request: StatRequest<'_>) -> Result<StatOutput, PilError
 }
 
 /// Computes Pillow's scaled I-mode statistics from native four-byte samples.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn scalar_i32(image: &RgbaImage) -> Result<Vec<f64>, PilError> {
-    scalar_materialized(image.as_raw(), false)
+    scalar_native_samples(image, false)
 }
 
 /// Computes Pillow's scaled F-mode statistics from native four-byte samples.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn scalar_f32(image: &RgbaImage) -> Result<Vec<f64>, PilError> {
-    scalar_materialized(image.as_raw(), true)
+    scalar_native_samples(image, true)
+}
+
+// TODO(pillow-rs#3ptb): freeze target-only I/F Stat outputs for overlong
+// backing storage, including empty logical images.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn scalar_native_samples(image: &RgbaImage, is_f: bool) -> Result<Vec<f64>, PilError> {
+    let dimensions = crate::checked_dims::CheckedDims::new_allow_empty(
+        image.width(),
+        image.height(),
+        4,
+    )?;
+    let logical_bytes = image
+        .as_raw()
+        .get(..dimensions.total_bytes())
+        .ok_or_else(|| {
+            PilError::DimensionError("Stat storage is shorter than its logical image".into())
+        })?;
+    scalar_materialized(logical_bytes, is_f)
 }
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
