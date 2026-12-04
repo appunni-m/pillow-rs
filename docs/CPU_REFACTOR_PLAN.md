@@ -11722,3 +11722,19 @@ including LAB round-trips and hidden lanes; no checks or tests ran. Sources:
 [Pillow 13.0 `Image.fromarrow`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L3186-L3232),
 [`Storage.c` borrowed Arrow input](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Storage.c#L622-L705),
 and [`Arrow.c` raw-storage export](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Arrow.c#L286-L408).
+
+2026-12-04 PutAlphaData owner and prepared-route source follow-up
+(`pillow-rs#3ptb`): checked the exact-mode dispatch against the declared 20
+accepted source modes and five explicit rejections. Every accepted source mode
+enters its own Default owner; only the declared byte layouts add SSE2, NEON, or
+Wasm SIMD128 leaves. The typed `MaskStrategy` keeps `1` distinct from `L`,
+normalizes nonzero `1` samples at the destination writer, and rejects other
+mask modes. Prepared selection receives the same mode, mask facts, dimension,
+and storage lengths used by its guard, and execution dispatches the retained
+strategy. Native CMYK-to-RGBA writes fuse color conversion and alpha insertion;
+same-layout alpha replacement keeps hidden lanes, while promotion routes
+allocate the declared output layout. No source support-to-kernel mismatch was
+found in this pass. Python callback order, palette/info behavior, exact output
+and fault parity, selected/fallback receipts, and latency remain pending in the
+frozen CPU matrix. No build, formatting, checkstyle, lint, test, parity,
+benchmark, or coverage ran.
