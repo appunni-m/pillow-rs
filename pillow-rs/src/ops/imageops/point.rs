@@ -153,7 +153,7 @@ pub(super) fn imageops_lut_non_palette<C: ImageOpsLutCallbacks>(
 
 /// Runs ImageOps Invert through its public mode, point, and palette paths.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub fn invert_with_callbacks<C: ImageOpsInvertCallbacks>(
     callbacks: &mut C,
     image: C::Image,
@@ -219,7 +219,7 @@ pub fn solarize_with_callbacks<C: ImageOpsSolarizeCallbacks>(
     imageops_lut_with_palette_callbacks(callbacks, &image, lut, OperationId::ImageOpsSolarize)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn invert_for_mode(image: &Image, mode: Mode) -> Result<Image, PilError> {
     // The public ImageOps guard differs from the exact-mode prepared Invert
     // child. Keep both contracts visible while preserving lazy child errors.

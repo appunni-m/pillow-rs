@@ -579,7 +579,7 @@ pub(crate) static IMAGEOPS_SOLARIZE_SUPPORT: OperationSupport = OperationSupport
     IMAGEOPS_LUT_CHILDREN,
 );
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn validate_imageops_invert_mode(mode: Mode) -> Result<(), PilError> {
     match IMAGEOPS_INVERT_SUPPORT.route_for_mode(mode) {
         OperationModeRoute::ComposedFallback {

@@ -188,7 +188,7 @@ fn classify_imageops_palette_lut_route(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn classify_imageops_invert_route(mode: Mode) -> OperationModeRoute {
     if let Some(route) = classify_imageops_palette_lut_route(mode, OperationId::ImageOpsInvert) {
         return route;

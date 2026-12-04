@@ -202,7 +202,7 @@ impl<'py> pillow_rs::ImageOpsPaletteLutCallbacks for PythonImageOpsCallbacks<'py
 }
 
 impl<'py> pillow_rs::ImageOpsInvertCallbacks for PythonImageOpsCallbacks<'py> {
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn invert_lut(&mut self) -> Result<Self::Lut, Self::Error> {
         let list = imageops_global_or_builtin(self.py, "list")?;
         let range = imageops_global_or_builtin(self.py, "range")?;
@@ -210,7 +210,7 @@ impl<'py> pillow_rs::ImageOpsInvertCallbacks for PythonImageOpsCallbacks<'py> {
         list.call1((values,)).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     fn image_mode_is_one(&mut self, image: &Self::Image) -> Result<bool, Self::Error> {
         let mode = image.getattr("mode")?;
         imageops_mode_equals(self.py, &mode, "1").map_err(Into::into)
@@ -341,7 +341,7 @@ pub(super) fn map_imageops_callback_error(error: ImageOpsCallbackError) -> PyErr
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 #[pyfunction]
 fn ops_invert(py: Python<'_>, image: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
     let mut callbacks = PythonImageOpsCallbacks { py };
