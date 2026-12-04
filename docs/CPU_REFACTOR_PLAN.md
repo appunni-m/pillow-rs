@@ -11476,3 +11476,18 @@ samples Pillow cannot represent, so those cases are a documented Rust-only
 extension. Freeze target-only outputs for zero, one, and a midrange nonzero
 sample under constant and `1`/`L` masks; parity, route receipts, and latency
 remain pending. No checks or tests ran.
+
+2026-12-04 PutAlpha P/PA source follow-up (`pillow-rs#3ptb`): Pillow 13.0's
+`p2pa` initializes the hidden PA lanes from the palette index; `bit2rgb` and
+`l2rgb` do the same from bilevel/luma samples. Scalar P/L/One outputs now clear
+the zero sidecar so their omitted lanes resolve through the same canonical
+fallback as vector outputs. The P owner declares SSE2, NEON, and Wasm SIMD128
+for exact one-byte storage and at least eight pixels; image-mask admission also
+requires an exact, same-sized One/L mask. PA remains in PA, preserves its index,
+and only replaces the visible alpha band; its mask vectors retain existing
+hidden lanes. The support declarations, guards, owners, and interleave leaves
+were source-reviewed. Broader PutAlpha mode-leaf review, exact output/fault
+parity, selection receipts, and latency remain open. No checks or tests ran.
+Sources: [Pillow `bit2rgb`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L48-L57),
+[`l2rgb`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L136-L145),
+[`p2pa`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L845-L854).

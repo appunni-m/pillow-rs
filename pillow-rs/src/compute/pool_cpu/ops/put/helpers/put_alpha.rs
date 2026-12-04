@@ -11,7 +11,7 @@ pub(crate) struct AlphaInput<'a, P: Pixel> {
     pub(crate) alpha: u8,
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn facts<P: Pixel>(
     input: &AlphaInput<'_, P>,
 ) -> crate::compute::registry::support::StrategyInputs {
@@ -58,7 +58,7 @@ pub(crate) fn set_default_alpha_output_hidden_lanes(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn replace_luma_alpha(source: &GrayAlphaImage, alpha: u8) -> GrayAlphaImage {
     let mut output = source.clone();
     let hidden_lanes = output.take_hidden_pixel_lanes();

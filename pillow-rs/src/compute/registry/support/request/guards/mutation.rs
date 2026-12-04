@@ -6,7 +6,7 @@ use crate::compute::registry::support::PUT_ALPHA_DATA_MASK_MODES;
 use crate::pipeline::TransposeMethod;
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn put_alpha_bytes_guard(
     input: StrategyInputs,
     channels: u8,
@@ -133,7 +133,7 @@ pub(crate) fn expand_vector_guard(input: StrategyInputs, channels: u8) -> GuardA
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn alpha_mask_guard(
     input: StrategyInputs,
     channels: u8,

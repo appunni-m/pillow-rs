@@ -23096,5 +23096,15 @@ and latency remain pending. Source: [Pillow 13.0 `Image.putalpha`](https://githu
 L, One, and P outputs previously kept the zero sidecar from `ImageBuffer::new`,
 while raw-buffer vector outputs use the mode's canonical fallback. Scalar
 outputs now discard that zero override so LA repeats luma and PA repeats its
-index. Pixel/fault/route parity and latency remain pending. Source: [Pillow
-13.0 `Convert.c`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c).
+index. `p2pa` seeds the same repeated index lanes. Pixel/fault/route parity and
+latency remain pending. Sources: [Pillow 13.0 `bit2rgb`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L48-L57), [`l2rgb`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L136-L145), [`p2pa`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L845-L854).
+
+2026-12-04 PutAlpha P/PA strategy-to-kernel source review (`pillow-rs#3ptb`):
+P declares PA output plus SSE2, NEON, and Wasm SIMD128 for exact one-byte
+storage with an eight-pixel guard; masked paths also require same-sized exact
+One/L masks. Their interleave kernels process eight pixels and normalize One
+mask samples before the scalar tail. PA keeps its mode and indices; its masked
+vector routes retain existing hidden lanes. These are source-selection and
+kernel checks only: output/fault parity, actual architecture receipts, and
+latency remain pending. Pillow's matching physical lane initialization is
+documented by [`p2pa`](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/Convert.c#L845-L854).

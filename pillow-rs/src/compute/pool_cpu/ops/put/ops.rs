@@ -95,11 +95,11 @@ macro_rules! declare_modes {
         fn classify_data_mode(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::PUT_DATA_SUPPORT,)+ }
         }
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
         fn classify_alpha_mode(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::PUT_ALPHA_SUPPORT,)+ }
         }
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
         fn classify_alpha_data_mode(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::PUT_ALPHA_DATA_SUPPORT,)+ }
         }
@@ -149,7 +149,7 @@ macro_rules! declare_modes {
         }
 
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
         pub(crate) fn prepare_put_alpha<'a>(
             image: &'a DynamicImage, alpha: u8, ctx: &ExecutionContext,
         ) -> Result<PreparedPutAlpha<'a>, PilError> {
@@ -162,7 +162,7 @@ macro_rules! declare_modes {
         }
 
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
         pub(crate) fn prepare_put_alpha_data<'a>(
             image: &'a DynamicImage, mask: &'a DynamicImage, ctx: &ExecutionContext,
         ) -> Result<PreparedPutAlphaData<'a>, PilError> {
@@ -228,24 +228,24 @@ macro_rules! declare_modes {
         }
 
         impl PreparedPutAlpha<'_> {
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$alpha_mode(strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self { $(Self::$alpha_mode(strategy) => strategy.execute(),)+ }
             }
         }
 
         impl PreparedPutAlphaData<'_> {
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$alpha_mode(strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self { $(Self::$alpha_mode(strategy) => strategy.execute(),)+ }
             }
@@ -313,7 +313,7 @@ declare_modes! {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn rejected_alpha_mode_error(mode: Mode) -> PilError {
     classify_alpha_mode(mode)
         .validate_mode()
@@ -321,7 +321,7 @@ fn rejected_alpha_mode_error(mode: Mode) -> PilError {
         .unwrap_or_else(|| PilError::InternalError("PutAlpha support has no mode strategy".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn rejected_alpha_data_mode_error(mode: Mode) -> PilError {
     classify_alpha_data_mode(mode)
         .validate_mode()

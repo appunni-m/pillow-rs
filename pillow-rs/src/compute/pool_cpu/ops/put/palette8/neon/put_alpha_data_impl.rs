@@ -7,11 +7,13 @@ use crate::raster::DynamicImage;
 
 pub(crate) type Kernel<'a> = NativeInput<'a, crate::raster::Luma<u8>>;
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn prepare(input: scalar::Kernel<'_>) -> Result<Kernel<'_>, PilError> {
     NativeInput::new(input)
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     put_alpha_data_vector::native_mask::<1, 2, false, _, _>(input)

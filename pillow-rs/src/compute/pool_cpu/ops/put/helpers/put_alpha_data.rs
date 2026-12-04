@@ -13,7 +13,7 @@ pub(crate) struct AlphaDataInput<'a, P: Pixel> {
     pub(crate) mask: MaskStrategy<'a>,
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn facts<P: Pixel>(
     input: &AlphaDataInput<'_, P>,
 ) -> crate::compute::registry::support::StrategyInputs {
@@ -28,7 +28,7 @@ pub(crate) fn facts<P: Pixel>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn native_mask<'a, P: Pixel<Subpixel = u8>>(
     input: &AlphaDataInput<'a, P>,
 ) -> Option<MaskStrategy<'a>> {
@@ -69,7 +69,7 @@ fn luma_mask_samples<const ONE: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn luma_alpha_mask(luma: &GrayAlphaImage, mask: MaskStrategy<'_>) -> GrayAlphaImage {
     mask.with_samples(
         |samples| luma_alpha_mask_samples::<true>(luma, samples),
@@ -77,7 +77,7 @@ pub(crate) fn luma_alpha_mask(luma: &GrayAlphaImage, mask: MaskStrategy<'_>) -> 
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn luma_alpha_mask_samples<const ONE: bool>(luma: &GrayAlphaImage, mask: &[u8]) -> GrayAlphaImage {
     let mut output = luma.clone();
     let hidden_lanes = output.take_hidden_pixel_lanes();
