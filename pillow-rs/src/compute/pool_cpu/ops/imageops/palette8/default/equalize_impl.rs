@@ -6,13 +6,25 @@
 
 use crate::compute::registry::support::PaletteInput;
 use crate::error::PilError;
-use crate::raster::{DynamicImage, GrayImage, RgbImage};
+use crate::raster::{DynamicImage, GrayImage, Rgb, RgbImage};
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// Equalize returns RGB for P input and drops palette transparency; map indices
+// directly to that result instead of allocating an RGBA intermediate.
 pub(crate) fn expand_to_rgb(indices: &GrayImage, palette: PaletteInput<'_>) -> RgbImage {
     match palette.rgb {
-        Some(colors) => crate::image::expand_palette(indices, colors, palette.alpha).to_rgb8(),
-        None => DynamicImage::ImagePalette8(indices.clone()).to_rgb8(),
+        Some(colors) => RgbImage::from_fn(indices.width(), indices.height(), |x, y| {
+            let base = usize::from(indices.get_pixel(x, y)[0]) * 3;
+            Rgb([
+                colors.get(base).copied().unwrap_or(0),
+                colors.get(base + 1).copied().unwrap_or(0),
+                colors.get(base + 2).copied().unwrap_or(0),
+            ])
+        }),
+        None => RgbImage::from_fn(indices.width(), indices.height(), |x, y| {
+            let sample = indices.get_pixel(x, y)[0];
+            Rgb([sample, sample, sample])
+        }),
     }
 }
 
