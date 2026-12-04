@@ -91,12 +91,14 @@ fn hsv(source: &RgbaImage) -> RgbImage {
     output
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn to_i32(source: &RgbaImage) -> RgbaImage {
     let mut output = RgbaImage::new(source.width(), source.height());
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
-        // TODO(pillow-rs#3ptb): compare NaN and out-of-i32-range values with
-        // Pillow 12.2 on supported hosts; its C float-to-int cast has no
-        // portable result when the value cannot be represented as i32.
+        // NO_PILLOW_SUPPORT: Pillow's C float-to-int cast has no portable
+        // result for NaN, infinities, or values outside the i32 range. Rust's
+        // cast defines deterministic truncation, saturation, and NaN-to-zero.
+        // TODO(pillow-rs#3ptb): freeze these Rust-only outputs in parity.
         let value = f32::from_le_bytes(pixel.0) as i32;
         *destination = Rgba(value.to_le_bytes());
     }

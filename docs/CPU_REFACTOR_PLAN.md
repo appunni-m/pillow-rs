@@ -11433,3 +11433,12 @@ not close malformed manually constructed Color3DLUT payloads, the full
 Thumbnail matrix, hidden-lane allocation faults, or ImagingCore callback
 behavior. No benchmark or coverage ran; Stage 5 remains open. Generated case
 lists, fixture data, and parity reports remain local and are excluded from Git.
+
+2026-12-04 F32-to-I source contract follow-up: Pillow 13.0 `f2i` directly
+casts each C float to `INT32`; C does not define conversion outcomes for NaN,
+infinity, or values outside the target range. The local Pillow 13.0.0 ARM64
+oracle probe matched Rust's defined cast results for fractional values,
+boundaries, NaN, and infinities. Keep Rust's deterministic semantics and mark
+these special-value outcomes `NO_PILLOW_SUPPORT`; add target-only expected
+outputs before claiming this path parity-verified. Source:
+[Pillow 13.0 `Convert.c::f2i`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L631-L640).
