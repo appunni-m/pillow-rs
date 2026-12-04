@@ -72,6 +72,102 @@ fn raw_decoder_plan_from_python(
     pillow_rs::RawDecoderPlan::new(mode, rawmode.as_deref(), stride, orientation).map_err(map_error)
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+fn frombytes_from_python(
+    mode: &Bound<'_, PyAny>,
+    size: &Bound<'_, PyAny>,
+    data: &Bound<'_, PyAny>,
+    decoder_name: &str,
+    args: &Bound<'_, PyTuple>,
+    py: Python<'_>,
+) -> PyResult<PyImage> {
+    let (width, height) = nonnegative_output_size_items_from_python(size)?;
+    let mode_name = mode.extract::<String>()?;
+    // NO_PILLOW_SUPPORT: accept Rust-only mode names only for typed raw input.
+    let mode = pillow_rs::Mode::from_pillow_name(&mode_name)
+        .or_else(|| pillow_rs::Mode::from_rust_name(&mode_name))
+        .ok_or_else(|| {
+            map_error(pillow_rs::PilError::ValueError(
+                "unrecognized image mode".into(),
+            ))
+        })?;
+    let size = frombytes_size_from_python(&width, &height)?;
+    // TODO(pillow-rs#3ptb): verify empty-size decoder validation and
+    // buffer-access order against Pillow before changing this shortcut.
+    if size.0 == 0 || size.1 == 0 {
+        return finish_frombytes_payload(
+            py,
+            mode,
+            size,
+            "raw".to_owned(),
+            None,
+            Cow::Borrowed(&[]),
+        );
+    }
+    if decoder_name != "raw" {
+        return Err(map_error(pillow_rs::PilError::IOError(format!(
+            "decoder {decoder_name} not available"
+        ))));
+    }
+    let decoder_name = decoder_name.to_owned();
+    // Pillow creates and validates the selected decoder before asking the
+    // input object for a buffer. Keep rawmode errors at that boundary.
+    let raw_decoder = raw_decoder_plan_from_python(mode, args)?;
+    if let Ok(bytes) = data.cast::<PyBytes>() {
+        return finish_frombytes_payload(
+            py,
+            mode,
+            size,
+            decoder_name,
+            Some(raw_decoder),
+            Cow::Borrowed(bytes.as_bytes()),
+        );
+    }
+    if data.is_instance_of::<PyByteArray>() {
+        return finish_frombytes_payload(
+            py,
+            mode,
+            size,
+            decoder_name,
+            Some(raw_decoder),
+            Cow::Owned(data.extract::<Vec<u8>>()?),
+        );
+    }
+    let memoryview = PyMemoryView::from(data).map_err(|error| {
+        if error.is_instance_of::<PyTypeError>(py) {
+            if let Ok(message) = error
+                .value(py)
+                .str()
+                .and_then(|value| value.extract::<String>())
+            {
+                if let Some(message) = message.strip_prefix("memoryview: ") {
+                    return PyTypeError::new_err(message.to_owned());
+                }
+            }
+        }
+        error
+    })?;
+    // Pillow 13's `_imaging.c::PyImaging_GetBuffer` requests PyBUF_SIMPLE
+    // (https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L2519-L2522),
+    // which requires C-contiguous storage; do not flatten strided views.
+    let c_contiguous = memoryview.getattr("c_contiguous")?.extract::<bool>()?;
+    if !c_contiguous {
+        return Err(PyBufferError::new_err(
+            "memoryview: underlying buffer is not C-contiguous",
+        ));
+    }
+    let decoded_bytes = memoryview.call_method0("tobytes")?;
+    let decoded_bytes = decoded_bytes.cast::<PyBytes>()?;
+    finish_frombytes_payload(
+        py,
+        mode,
+        size,
+        decoder_name,
+        Some(raw_decoder),
+        Cow::Borrowed(decoded_bytes.as_bytes()),
+    )
+}
+
 struct SaveTarget<'py> {
     path: Option<HostPath>,
     filename_path: Option<HostPath>,
@@ -562,92 +658,26 @@ impl PyImage {
         args: &Bound<'_, PyTuple>,
         py: Python<'_>,
     ) -> PyResult<PyImage> {
-        let (width, height) = nonnegative_output_size_items_from_python(size)?;
-        let mode_name = mode.extract::<String>()?;
-        // NO_PILLOW_SUPPORT: accept Rust-only mode names only for typed raw input.
-        let mode = pillow_rs::Mode::from_pillow_name(&mode_name)
-            .or_else(|| pillow_rs::Mode::from_rust_name(&mode_name))
-            .ok_or_else(|| {
-                map_error(pillow_rs::PilError::ValueError(
-                    "unrecognized image mode".into(),
-                ))
-            })?;
-        let size = frombytes_size_from_python(&width, &height)?;
-        // TODO(pillow-rs#3ptb): verify empty-size decoder validation and
-        // buffer-access order against Pillow before changing this shortcut.
-        if size.0 == 0 || size.1 == 0 {
-            return finish_frombytes_payload(
-                py,
-                mode,
-                size,
-                "raw".to_owned(),
-                None,
-                Cow::Borrowed(&[]),
-            );
-        }
-        if decoder_name != "raw" {
-            return Err(map_error(pillow_rs::PilError::IOError(format!(
-                "decoder {decoder_name} not available"
-            ))));
-        }
-        let decoder_name = decoder_name.to_owned();
-        // Pillow creates and validates the selected decoder before asking the
-        // input object for a buffer. Keep rawmode errors at that boundary.
-        let raw_decoder = raw_decoder_plan_from_python(mode, args)?;
-        if let Ok(bytes) = data.cast::<PyBytes>() {
-            return finish_frombytes_payload(
-                py,
-                mode,
-                size,
-                decoder_name,
-                Some(raw_decoder),
-                Cow::Borrowed(bytes.as_bytes()),
-            );
-        }
-        if data.is_instance_of::<PyByteArray>() {
-            return finish_frombytes_payload(
-                py,
-                mode,
-                size,
-                decoder_name,
-                Some(raw_decoder),
-                Cow::Owned(data.extract::<Vec<u8>>()?),
-            );
-        }
-        let memoryview = PyMemoryView::from(data).map_err(|error| {
-            if error.is_instance_of::<PyTypeError>(py) {
-                if let Ok(message) = error
-                    .value(py)
-                    .str()
-                    .and_then(|value| value.extract::<String>())
-                {
-                    if let Some(message) = message.strip_prefix("memoryview: ") {
-                        return PyTypeError::new_err(message.to_owned());
-                    }
-                }
-            }
-            error
-        })?;
-        // Pillow 13's `_imaging.c::PyImaging_GetBuffer` requests
-        // `PyBUF_SIMPLE` (https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L2519-L2522),
-        // which requires C-contiguous storage. `memoryview.tobytes()` alone
-        // would flatten a strided view and accept input that Pillow rejects.
-        let c_contiguous = memoryview.getattr("c_contiguous")?.extract::<bool>()?;
-        if !c_contiguous {
-            return Err(PyBufferError::new_err(
-                "memoryview: underlying buffer is not C-contiguous",
-            ));
-        }
-        let decoded_bytes = memoryview.call_method0("tobytes")?;
-        let decoded_bytes = decoded_bytes.cast::<PyBytes>()?;
-        finish_frombytes_payload(
-            py,
-            mode,
-            size,
-            decoder_name,
-            Some(raw_decoder),
-            Cow::Borrowed(decoded_bytes.as_bytes()),
-        )
+        frombytes_from_python(mode, size, data, decoder_name, args, py)
+    }
+
+    /// Decodes into the existing image handle so retained views follow the write.
+    // TODO(pillow-rs#3ptb): verify palette/metadata retention and decoder
+    // partial-write behavior for instance frombytes.
+    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    #[pyo3(signature = (mode, size, data, decoder_name="raw", *args))]
+    fn _frombytes_in_place(
+        slf: Py<Self>,
+        mode: &Bound<'_, PyAny>,
+        size: &Bound<'_, PyAny>,
+        data: &Bound<'_, PyAny>,
+        decoder_name: &str,
+        args: &Bound<'_, PyTuple>,
+        py: Python<'_>,
+    ) -> PyResult<()> {
+        let replacement = frombytes_from_python(mode, size, data, decoder_name, args, py)?;
+        slf.bind(py).borrow_mut().inner = replacement.inner;
+        Ok(())
     }
 
     fn close(&self) -> PyResult<()> {

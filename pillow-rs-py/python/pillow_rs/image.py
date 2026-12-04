@@ -2275,7 +2275,7 @@ class Image:
         _QImage, _qRgb, QPixmap = self._qt_imports()
         return QPixmap.fromImage(self.toqimage())
 
-    # VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     def frombytes(self, data, decoder_name="raw", *args):
         """Create image from raw pixel bytes or replace in-place.
 
@@ -2283,8 +2283,8 @@ class Image:
         - Image.frombytes(mode, size, data) → creates new image (class method)
         - im.frombytes(data) → replaces pixel data in-place (instance method)
         """
-        # TODO(pillow-rs#3ptb): rerun the focused class/instance frombytes
-        # contracts after the argument-forwarding and empty-size changes.
+        # TODO(pillow-rs#3ptb): verify class/instance faults, retained-view
+        # updates, palette/metadata retention, and partial decoder writes.
         from ._core import Image as RustImage
 
         # Detect class method: Image.frombytes(mode, size, data, ...)
@@ -2296,10 +2296,9 @@ class Image:
             if size[0] == 0 or size[1] == 0:
                 return None
             mode = self.mode
-            rust_image = RustImage.frombytes(
+            self._rust_image._frombytes_in_place(
                 mode, size, data, decoder_name, *args
             )
-            self._rust_image = rust_image
             self._native_info_known_empty = False
             return None
 

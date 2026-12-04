@@ -313,11 +313,13 @@ when PixelAccess was created. Thumbnail now detaches its replacement handle so
 existing PixelAccess objects retain their pre-thumbnail core. PutAlpha mode
 promotion still updates the existing Rust handle and needs the same identity
 review. Instance `frombytes` replaces the wrapper handle even though Pillow's
-decoder writes into its existing core, so retained views also need coverage
-there. Rust seeking currently rejects non-current frames without replacing
-image state; revisit this when multi-frame decoding is added. Freeze callback
-mutation, output, fault order, architecture receipts, and deterministic
-out-of-range float cases in parity.
+decoder writes into its existing core. The wrapper now updates the PyImage
+captured before buffer conversion, preserving existing view identity; palette,
+metadata, and partial decoder-write parity remain pending. Rust seeking
+currently rejects non-current frames without replacing image state; revisit
+this when multi-frame decoding is added. Freeze callback mutation, output,
+fault order, architecture receipts, and deterministic out-of-range float
+cases in parity.
 Focused CPU/Default parity against Pillow 13.0.0 passed 23/23 representative
 GetPixel cases from the pinned PostgreSQL snapshot; this is evidence for those
 outputs only. The full size matrix, malformed-coordinate/custom-`__int__`
@@ -11794,8 +11796,9 @@ PixelAccess views keep the original core. PutAlpha's Python binding currently
 updates the same PyImage handle, while Pillow assigns a converted ImagingCore
 for modes outside `RGB`, `RGBX`, `LA`, `PA`, and `RGBA`; that replacement path
 remains open. Instance `Image.frombytes()` decodes into Pillow's existing
-ImagingCore, while the Rust facade currently assigns a newly constructed
-PyImage; retained-view behavior remains open there too.
+ImagingCore; the Rust facade now installs decoded storage through the captured
+PyImage handle so existing views follow the write. Palette/metadata retention
+and partial decoder writes remain open.
 Rust seeking accepts only the active frame and does not currently replace the
 core. Revisit it with multi-frame decoding. Source:
 [Pillow 13.0 `Image.load`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L896-L926),

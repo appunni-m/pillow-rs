@@ -531,9 +531,9 @@ impl PyImage {
     /// Read through a stored PixelAccess view with Pillow's tuple parser.
     // TODO(pillow-rs#3ptb): verify read/write/delete views after reentrant
     // callbacks replace the image core; Pillow's PixelAccess retains its core.
-    // Thumbnail now detaches. PutAlpha promotion updates this inner handle,
-    // while instance frombytes replaces the wrapper handle; audit both against
-    // Pillow's retained core. Rust seek is current-frame-only until multiframe.
+    // Thumbnail detaches; instance frombytes updates the captured PyImage
+    // handle. Audit PutAlpha's mode-dependent core replacement. Rust seek is
+    // current-frame-only until multiframe support exists.
     // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
     #[pyo3(signature = (xy, execution_context=None))]
     fn pixel_access_getpixel(
