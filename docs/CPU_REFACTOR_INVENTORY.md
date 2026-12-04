@@ -23118,4 +23118,4 @@ reviewed; output/receipts pending. Details: `CPU_REFACTOR_PLAN.md`.
 
 2026-12-04 LAB and Arrow carrier changes; parity pending. Details: `CPU_REFACTOR_PLAN.md`.
 
-2026-12-04 Convert-One: fused HSV/YCbCr/I/F, CMYK borrowed; rest/parity/latency pending.
+2026-12-04 Convert-One: L/LA/RGB/RGBA/RGBX native; HSV/YCbCr/I/F fused; CMYK borrowed.

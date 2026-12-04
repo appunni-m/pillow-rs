@@ -174,64 +174,67 @@ fn clip_luma16(sample: u16) -> u8 {
 }
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-// TODO(pillow-rs#3ptb): verify native HSV/YCbCr/I/F grayscale routes against
-// the frozen Convert-to-One parity cases and measure their allocation change.
+// TODO(pillow-rs#3ptb): verify no-dither and Floyd-Steinberg output parity
+// across the exact source modes and benchmark the fused grayscale routes.
 fn binary_luma(
     source: &DynamicImage,
     source_mode: Mode,
 ) -> Result<GrayImage, PilError> {
-    match source_mode {
-        Mode::ImageCmyk8 => crate::color::cmyk_to_grayscale_truncate(source),
-        Mode::ImageHsv8 => {
-            let DynamicImage::ImageHsv8(image) = source else {
-                return Err(binary_source_mode_error());
-            };
-            grayscale_rgb_samples(
-                image.width(),
-                image.height(),
-                image.as_raw().chunks_exact(3).map(|pixel| {
-                    crate::color::hsv_pixel_to_rgb(pixel[0], pixel[1], pixel[2])
-                }),
-            )
+    match (source_mode, source) {
+        (Mode::ImageLuma8, DynamicImage::ImageLuma8(image)) => {
+            gray_samples(image.width(), image.height(), image.as_raw().iter().copied())
         }
-        Mode::ImageYCbCr8 => {
-            let DynamicImage::ImageYCbCr8(image) = source else {
-                return Err(binary_source_mode_error());
-            };
-            grayscale_rgb_samples(
-                image.width(),
-                image.height(),
-                image.as_raw().chunks_exact(3).map(|pixel| {
-                    crate::color::ycbcr_pixel_to_rgb(pixel[0], pixel[1], pixel[2])
-                }),
-            )
+        (Mode::ImageLumaA8, DynamicImage::ImageLumaA8(image)) => gray_samples(
+            image.width(),
+            image.height(),
+            image.as_raw().chunks_exact(2).map(|pixel| pixel[0]),
+        ),
+        (Mode::ImageRgb8, DynamicImage::ImageRgb8(image)) => grayscale_rgb_samples(
+            image.width(),
+            image.height(),
+            image.as_raw().chunks_exact(3).map(|pixel| [pixel[0], pixel[1], pixel[2]]),
+        ),
+        (Mode::ImageRgba8, DynamicImage::ImageRgba8(image)) => grayscale_rgb_samples(
+            image.width(),
+            image.height(),
+            image.as_raw().chunks_exact(4).map(|pixel| [pixel[0], pixel[1], pixel[2]]),
+        ),
+        (Mode::ImageRgbx8, DynamicImage::ImageRgbx8(image)) => grayscale_rgb_samples(
+            image.width(),
+            image.height(),
+            image.as_raw().chunks_exact(4).map(|pixel| [pixel[0], pixel[1], pixel[2]]),
+        ),
+        (Mode::ImageCmyk8, DynamicImage::ImageCmyk8(_)) => {
+            crate::color::cmyk_to_grayscale_truncate(source)
         }
-        Mode::ImageI32 => {
-            // I/F-to-RGB clamps or truncates one sample and broadcasts it to
-            // all three channels. Pillow's truncated luma weights sum to
-            // 65,536, so the gray sample is identical without an RGB frame.
-            let DynamicImage::ImageI32(image) = source else {
-                return Err(binary_source_mode_error());
-            };
-            gray_samples(
-                image.width(),
-                image.height(),
-                image.as_raw().chunks_exact(4).map(i32_sample_to_luma),
-            )
-        }
-        Mode::ImageF32 => {
-            let DynamicImage::ImageF32(image) = source else {
-                return Err(binary_source_mode_error());
-            };
-            gray_samples(
-                image.width(),
-                image.height(),
-                image.as_raw().chunks_exact(4).map(f32_sample_to_luma),
-            )
-        }
-        // TODO(pillow-rs#3ptb): finish native grayscale paths for the other
-        // exact modes before removing this shared projection fallback.
-        _ => crate::color::pil_grayscale_truncate(source),
+        (Mode::ImageHsv8, DynamicImage::ImageHsv8(image)) => grayscale_rgb_samples(
+            image.width(),
+            image.height(),
+            image.as_raw().chunks_exact(3).map(|pixel| {
+                crate::color::hsv_pixel_to_rgb(pixel[0], pixel[1], pixel[2])
+            }),
+        ),
+        (Mode::ImageYCbCr8, DynamicImage::ImageYCbCr8(image)) => grayscale_rgb_samples(
+            image.width(),
+            image.height(),
+            image.as_raw().chunks_exact(3).map(|pixel| {
+                crate::color::ycbcr_pixel_to_rgb(pixel[0], pixel[1], pixel[2])
+            }),
+        ),
+        // I/F conversion clamps or truncates one sample and broadcasts it to
+        // RGB. The truncated luma weights sum to 65,536, so the gray result
+        // equals that scalar byte without a full RGB frame.
+        (Mode::ImageI32, DynamicImage::ImageI32(image)) => gray_samples(
+            image.width(),
+            image.height(),
+            image.as_raw().chunks_exact(4).map(i32_sample_to_luma),
+        ),
+        (Mode::ImageF32, DynamicImage::ImageF32(image)) => gray_samples(
+            image.width(),
+            image.height(),
+            image.as_raw().chunks_exact(4).map(f32_sample_to_luma),
+        ),
+        _ => Err(binary_source_mode_error()),
     }
 }
 
