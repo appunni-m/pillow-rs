@@ -11587,3 +11587,15 @@ modes have no architecture-specialized leaves and carry `NO_PILLOW_SUPPORT`.
 Mode declarations, Default leaves, shared typed kernels, and the core-only
 support scope were source-reviewed. Target-only output, fault, and selection/fallback
 receipts remain pending; no checks or tests ran.
+
+2026-12-04 PutAlpha unsupported-mode source review (`pillow-rs#3ptb`): Pillow's
+`putalpha` derives an alpha-bearing target from each source's base mode. LAB,
+YCbCr, and HSV require RGB-to-RGBA conversion, while I and F require L-to-LA;
+Pillow 13.0 has no matching core conversion entries and raises ValueError.
+Rust declares the same five operation/mode pairs rejected and emits no kernel
+placeholder. Source routing and error classification were reviewed; exact
+public fault parity and selection receipts remain pending. No checks or tests
+ran. Sources: [Pillow 13.0 `Image.putalpha`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L1892-L1910),
+[`ImageMode.py` base modes](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/ImageMode.py#L40-L57),
+[`Convert.c` conversion table and unsupported-pair error](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L1331-L1428),
+[`Convert.c` ValueError path](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L1517-L1532).

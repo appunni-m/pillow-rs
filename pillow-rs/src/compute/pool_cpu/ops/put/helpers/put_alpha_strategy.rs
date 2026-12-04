@@ -148,6 +148,7 @@ pub(crate) use declare_strategies;
 
 // Rejected mode/operation pairs retain only their typed support declarations;
 // they do not compile placeholder kernels that can never be selected.
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 macro_rules! declare_rejected_strategies {
     ($mode:ident, $output:ident $(,)? $(;)?) => {
         pub(crate) const PUT_ALPHA_SUPPORT: crate::compute::registry::support::ModeSupport =

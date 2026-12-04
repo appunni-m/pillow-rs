@@ -34,7 +34,7 @@ declare_data_strategies! {
 
 use super::super::helpers::put_alpha_strategy::declare_rejected_strategies;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 declare_rejected_strategies! { ImageI32, ImageRgba8; }
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 super::super::helpers::scalar_write_support::declare_scalar_write_support!(
