@@ -7,11 +7,13 @@ use crate::raster::DynamicImage;
 pub(crate) type Input = crate::raster::GrayAlphaImage;
 pub(crate) type Kernel<'a> = AlphaInput<'a, crate::raster::LumaA<u8>>;
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn prepare(image: &Input, alpha: u8) -> Kernel<'_> {
     AlphaInput { image, alpha }
 }
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageLumaA8(helpers::replace_luma_alpha(

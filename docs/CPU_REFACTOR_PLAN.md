@@ -11532,3 +11532,18 @@ mode's Default strategy. The checked sample extent and output allocation are
 explicit.
 Source routing is reviewed; output/fault parity and selected/fallback receipts
 remain pending in the frozen CPU matrix. No checks or tests ran.
+
+2026-12-04 PutAlpha L/LA mode-owner source review (`pillow-rs#3ptb`): Pillow
+promotes L to LA, while existing LA stays in LA and replaces only alpha. The
+L Default and vector routes write native luma plus normalized alpha; 1-mask
+samples map zero to 0 and any nonzero sample to 255. LA's Default and vector
+mask routes replace only the alpha sample and retain hidden physical lanes.
+L declares SSE2, NEON, and Wasm SIMD128 for constant and image alpha. LA
+constant alpha is Default-only; LA image-alpha declares those three vector
+architectures and falls back to the same LA Default route. Direct Rust storage
+suffixes are ignored for new L output; existing LA clones preserve suffixes
+while changing only logical pixels, and the LA vector admission requires exact
+storage. No source gap was found. Output/fault and selection/fallback receipts
+remain pending. Sources: [Pillow 13.0 `Image.putalpha`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L1882-L1931),
+[`Convert.c` L conversion](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Convert.c#L43-L57),
+[`Bands.c` band writes](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Bands.c#L188-L264).
