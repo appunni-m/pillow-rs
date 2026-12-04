@@ -2,7 +2,11 @@ use crate::compute::pool_cpu::ops::analysis::helpers::get_data as helpers;
 use crate::error::PilError;
 use crate::raster::RgbImage;
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): make full-mode GetData expose logical unsigned LAB
+// A/B values consistently with GetPixel and the explicit band path. Python's
+// Image.getdata iterator materializes this raw result, while indexed reads use
+// GetPixel's LAB bias conversion; freeze both access forms after correction.
 pub(crate) fn get_data(image: &RgbImage) -> Result<Vec<u8>, PilError> {
     Ok(image.as_raw().clone())
 }

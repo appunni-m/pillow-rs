@@ -167,12 +167,18 @@ impl RawDecoderLayout {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(super) fn raw_layout(
     mode: Mode,
     rawmode: &str,
     native_rawmode: &str,
 ) -> Result<RawDecoderLayout, PilError> {
+    // TODO(pillow-rs#3ptb): normalize LAB's incoming unsigned A/B bytes to
+    // the centered carrier expected by LAB pixel strategies. This early
+    // native-layout path copies "LAB" unchanged, and the planar L/A/B layouts
+    // below also copy their selected samples unchanged. Image.new/putpixel
+    // already apply the carrier bias, so raw construction currently depends
+    // on its ingress path.
     if rawmode == native_rawmode {
         return Ok(RawDecoderLayout::new(
             super::native_input_bits(mode),
@@ -441,7 +447,7 @@ fn ycbcr_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn lab_raw_layout(rawmode: &str) -> Option<RawDecoderLayout> {
     match rawmode {
         "L" => Some(channel_band_layout(8, 0, 3, false, 0)),

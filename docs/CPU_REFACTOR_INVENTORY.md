@@ -23115,3 +23115,6 @@ Parity/receipts pending. [La](https://github.com/python-pillow/Pillow/blob/13.0.
 
 Tall boxed Resize child modes/context and Pillow alpha arithmetic are source-
 reviewed; output/receipts pending. Details: `CPU_REFACTOR_PLAN.md`.
+
+2026-12-04 LAB ingress/GetData discrepancy; tracked in `CPU_REFACTOR_PLAN.md`
+and TODOs under pillow-rs#3ptb; parity pending.

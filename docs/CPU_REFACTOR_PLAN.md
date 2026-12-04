@@ -11696,3 +11696,16 @@ The Rust `Image::split` and exhaustive route classifier now record this
 review. Output/fault and selected/fallback receipt parity remain pending; no
 checks or tests ran. Sources: [Pillow 13.0 public `Image.split`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/PIL/Image.py#L2549-L2565),
 [`ImagingSplit`](https://raw.githubusercontent.com/python-pillow/Pillow/13.0.0/src/libImaging/Bands.c#L82-L95).
+
+2026-12-04 LAB carrier follow-up (`pillow-rs#3ptb`): `Image.new` and
+`putpixel` convert logical LAB A/B values to the centered bytes expected by
+LAB strategies. `Image.frombytes` currently bypasses that conversion for both
+the native `LAB` layout and the planar `L`/`A`/`B` layouts; `ImageLab8` codec
+retagging also preserves decoded channel bytes. Full GetData copies the
+carrier bytes into Python's `Image.getdata()` iterator, but indexed sequence
+reads use GetPixel's A/B bias conversion; an explicit band read has its own
+bias conversion. These routes can therefore disagree even for the same image.
+Normalize all LAB ingress paths or account for their representation
+explicitly, and make full GetData consistent with indexed and band reads,
+before closing LAB Split/GetData source review. Freeze their output/fault cases
+in CPU parity afterward. No behavior changed and no checks or tests ran.
