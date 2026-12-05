@@ -40,6 +40,7 @@ coverage/report.json
 /.claude/settings.json
 venv/
 .venv/
+.venv310/
 .venv-docs/
 .oracle-venv/
 /.venv-oracle-pillow/
