@@ -6,6 +6,7 @@ use crate::compute::pool_cpu::ops::resize::ops::PreparedResize;
 use crate::error::PilError;
 use crate::raster::{Mode, RgbaImage};
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn resize_into_canvas(
     image: &RgbaImage,
     frame: PadFrame,
@@ -27,8 +28,10 @@ pub(crate) fn resize_into_canvas(
         .map_err(|_| PilError::DimensionError("Pad vertical offset overflow".into()))?;
     let window = pad_dimensions::resize_window(canvas, content, offset_y, Mode::ImageRgbx8)?;
     let fill = super::super::default::pad_impl::fill(frame.color);
-    let mut output = fill.repeat(canvas.width as usize);
-    output = output.repeat(canvas.height as usize);
+    let mut output = crate::compute::pool_cpu::ops::geometry::helpers::pad_samples::repeat_fill(
+        &fill,
+        canvas.total_bytes() / fill.len(),
+    )?;
     if !resize.execute_into_pad_window(&mut output[window])? {
         return Ok(None);
     }

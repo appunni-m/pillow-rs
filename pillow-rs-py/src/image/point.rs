@@ -353,7 +353,7 @@ impl PyImage {
     // without consulting the supplied mode. Rust additionally supports native
     // u16 transforms for I;16L/B/N. Byte LUTs compare with "F" after callable
     // evaluation and extract the typed mode after optional round.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[pyo3(signature = (input, mode=None, execution_context=None))]
     fn point(
         slf: Py<Self>,

@@ -5,6 +5,7 @@ use crate::compute::pool_cpu::ops::composite::helpers::alpha_composite_vector;
 use crate::error::PilError;
 
 /// Vector-composites and mirrors full-frame RGBA inputs without an intermediate image.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &[u8],
     destination: &[u8],
@@ -28,7 +29,7 @@ pub(crate) fn execute(
     let row_stride = dimensions.row_stride();
     let vector_pixels = width / 8 * 8;
     let vector_groups_per_row = vector_pixels / 8;
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     let mut mirror_vector_blocks = 0u64;
     for row in 0..height {
         let row_start = row * row_stride;

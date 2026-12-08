@@ -4,9 +4,9 @@ use crate::error::PilError;
 use crate::image::ScalarImageSamples;
 use crate::raster::{Mode, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn get_data(image: &RgbaImage) -> Result<Vec<u8>, PilError> {
-    Ok(logical_storage::logical_byte_storage(image, Mode::ImageF32)?.to_vec())
+    logical_storage::copy_logical_byte_storage(image, Mode::ImageF32)
 }
 
 // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
@@ -19,12 +19,12 @@ pub(crate) fn write_band(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn scalar_samples(image: &RgbaImage) -> Result<ScalarImageSamples, PilError> {
     let logical_bytes = logical_storage::logical_byte_storage(image, Mode::ImageF32)?;
-    let values = logical_bytes
-        .chunks_exact(4)
-        .map(|sample| f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]) as f64)
-        .collect();
+    let values =
+        helpers::try_collect_exact(logical_bytes.chunks_exact(4).map(|sample| {
+            f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]) as f64
+        }))?;
     Ok(ScalarImageSamples::Float(values))
 }

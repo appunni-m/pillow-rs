@@ -7,7 +7,7 @@ use crate::image::Image;
 use crate::pipeline::PipelineOp;
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(super) fn try_convert_scalar_to_rgbx(
     image: &Image,
     source_mode: Mode,
@@ -68,7 +68,7 @@ pub(super) fn try_convert_scalar_to_rgbx(
         .map(Some)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(super) fn try_convert_early_modes(
     image: &Image,
     source_mode: Mode,
@@ -146,8 +146,8 @@ pub(super) fn try_convert_early_modes(
     Ok(None)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-fn execute_target_composition(
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+pub(super) fn execute_target_composition(
     image: &Image,
     dither: Option<&str>,
     composition: OperationTargetComposition,
@@ -177,13 +177,21 @@ fn execute_target_composition(
             context,
             route,
         ),
+        OperationTargetCompositionKind::ConvertLab => {
+            super::operation::execute_convert_lab_composition(image, composition, context, route)
+        }
+        // This branch needs Convert's typed palette size and is executed by
+        // `ConvertInputPlan::AdaptiveQuantize`, where the child is Quantize.
+        OperationTargetCompositionKind::ConvertAdaptiveQuantize => Err(PilError::InternalError(
+            "adaptive Convert quantization requires its typed palette-size route".into(),
+        )),
         OperationTargetCompositionKind::ConvertGuard => Err(PilError::InternalError(
             "Convert guard route unexpectedly declared a successful composition".into(),
         )),
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn with_execution_context(
     image: Image,
     context: Option<crate::compute::ExecutionContext>,

@@ -1,4 +1,5 @@
 use super::{PreparedTransformFill, TransformData, TransformFill};
+use crate::checked_dims::try_vec_with_capacity;
 use crate::compute::pool_cpu::ops::transform::ops::{self, TransformRequest};
 use crate::compute::{Architecture, ExecutionContext};
 use crate::error::PilError;
@@ -87,8 +88,9 @@ pub fn transform_resample_public_error(code: Option<i32>, display: &str) -> PilE
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn flatten_mesh_data(items: &[(Vec<f64>, Vec<f64>)]) -> Result<Vec<f64>, PilError> {
-    let mut flat = Vec::with_capacity(items.len().saturating_mul(12));
+    let mut flat = try_vec_with_capacity(items.len().saturating_mul(12))?;
     for (bbox, quad) in items {
         if bbox.len() != 4 {
             return Err(PilError::IndexError("tuple index out of range".into()));
@@ -102,8 +104,9 @@ fn flatten_mesh_data(items: &[(Vec<f64>, Vec<f64>)]) -> Result<Vec<f64>, PilErro
     Ok(flat)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn flatten_raw_mesh_data(items: &[Vec<Vec<f64>>]) -> Result<Vec<f64>, PilError> {
-    let mut flat = Vec::with_capacity(items.len().saturating_mul(12));
+    let mut flat = try_vec_with_capacity(items.len().saturating_mul(12))?;
     for item in items {
         if item.len() != 2 {
             let message = if item.len() < 2 {
@@ -260,10 +263,10 @@ fn validate_mesh_pair(bbox: &[f64], quad: &[f64]) -> Result<(), PilError> {
 /// Reusable output and routing state for Pillow's per-record MESH execution.
 #[doc(hidden)]
 pub struct TransformMeshAccumulator {
-    output: Image,
+    pub(super) output: Image,
     prepared: PreparedTransformFill,
     size: (u32, u32),
-    context: ExecutionContext,
+    pub(super) context: ExecutionContext,
     source_scratch: Vec<u8>,
     source_lanes: Vec<u8>,
     output_lanes: Option<Vec<u8>>,
@@ -273,15 +276,24 @@ pub struct TransformMeshAccumulator {
 /// Exact-mode destination allocated before the host evaluates method data.
 #[doc(hidden)]
 pub struct PreparedTransformOutput {
-    output: Image,
+    pub(super) output: Image,
     prepared: PreparedTransformFill,
     size: (u32, u32),
-    context: ExecutionContext,
+    pub(super) context: ExecutionContext,
+}
+
+impl PreparedTransformOutput {
+    /// Clears the constructor palette after Python copied a source palette object.
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    #[doc(hidden)]
+    pub fn clear_palette_for_wrapper_copy(&mut self) -> Result<(), PilError> {
+        self.output.clear_indexed_output_palette()
+    }
 }
 
 impl TransformMeshAccumulator {
     /// Returns the allocated destination image after the streamed records run.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub fn finish(mut self) -> Result<Image, PilError> {
         let mode = self.prepared.mode;
         let data = [0.0; 12];
@@ -301,9 +313,6 @@ impl TransformMeshAccumulator {
         };
         let output = output_dynamic_mut(&mut self.output)?;
         ops::finish_mesh_records(mode, output, request, self.i16_output_plane.as_deref())?;
-        if mode == crate::raster::Mode::ImageLab8 {
-            crate::compute::pool_cpu::ops::transform::lab8::default::transform_impl::remove_output_chroma_bias(output)?;
-        }
         crate::compute::pool_cpu::ops::transform::helpers::hidden_lanes::attach_mesh_output(
             output,
             self.output_lanes,
@@ -312,10 +321,10 @@ impl TransformMeshAccumulator {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=pending; parity=pending; benchmark=pending
 fn output_dynamic_mut(image: &mut Image) -> Result<&mut DynamicImage, PilError> {
     match image {
-        Image::Loaded(data) => Ok(std::sync::Arc::make_mut(&mut data.image)),
+        Image::Loaded(data) => crate::image::try_make_dynamic_image_mut(&mut data.image),
         Image::Paletted(data) => Ok(&mut data.indices),
         _ => Err(PilError::InternalError(
             "Transform MESH destination was not allocated as a raster".into(),
@@ -335,7 +344,7 @@ impl Image {
     /// Pillow's `fill` argument is unused for these built-in transform methods;
     /// `fillcolor` controls pixels outside the transformed area. Keep `_fill`
     /// at this boundary because the host binding forwards Pillow's signature.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub fn transform_public(
         &self,
         size: (u32, u32),
@@ -352,7 +361,7 @@ impl Image {
 
     /// Resolves a transform destination fill after the wrapper has captured
     /// the output mode and before it evaluates method data callbacks.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_transform_fill_for_mode(
         &self,
@@ -360,17 +369,18 @@ impl Image {
         fillcolor: Option<TransformFill>,
     ) -> Result<PreparedTransformFill, PilError> {
         let fill_is_none = fillcolor.is_none();
-        let (fill, palette_fill, _) = super::fill::public_transform_fill(fillcolor, mode)?;
+        let (fill, palette_fill, palette) = super::fill::public_transform_fill(fillcolor, mode)?;
         Ok(PreparedTransformFill {
             mode,
             fill,
             palette_fill,
+            palette,
             fill_is_none,
         })
     }
 
     /// Allocates the MESH destination and captures its backend and architecture route.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_transform_mesh_public(
         &self,
@@ -393,7 +403,7 @@ impl Image {
     }
 
     /// Allocates a Transform destination with the host wrapper's captured route.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_transform_output_public_with_context(
         &self,
@@ -401,16 +411,22 @@ impl Image {
         size: (u32, u32),
         execution_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<PreparedTransformOutput, PilError> {
-        if self.mode_identity()? != prepared.mode {
-            return Err(PilError::InternalError(
-                "Transform destination fill mode differs from the source mode".into(),
-            ));
-        }
+        // The Pillow wrapper supplies its visible output mode. A source/output
+        // mismatch is observable only when a nonempty transform reaches the
+        // kernel; empty MESH therefore still returns this allocated mode.
         // Pillow's public Image.new contract permits zero-sized images. The
         // wrapper calls a method object's getdata() first; allocate here before
         // built-in method-data shaping and let the prepared strategy handle it.
         crate::checked_dims::CheckedDims::new_allow_empty(size.0, size.1, 1)?;
-        let output = empty_transform_output(self, size, prepared.fill, prepared.palette_fill)?;
+        let output = empty_transform_output(
+            self,
+            prepared.mode,
+            size,
+            prepared.fill,
+            prepared.palette_fill,
+            prepared.palette.as_deref(),
+            false,
+        )?;
         let (_, routed_context) = self.cpu_arch_execution_route_advisory();
         let context = execution_context.unwrap_or(routed_context);
         Ok(PreparedTransformOutput {
@@ -422,17 +438,14 @@ impl Image {
     }
 
     /// Starts a MESH accumulator from the destination allocated before callbacks.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_transform_mesh_from_output_public(
         &self,
         destination: PreparedTransformOutput,
     ) -> Result<TransformMeshAccumulator, PilError> {
-        if self.mode_identity()? != destination.prepared.mode {
-            return Err(PilError::InternalError(
-                "Transform MESH destination mode differs from the source mode".into(),
-            ));
-        }
+        // Defer source/output mode comparison until a record is executed.
+        // Pillow does not call its core transform for an empty MESH iterable.
         let mut output = destination.output;
         let output_lanes = {
             let output = output_dynamic_mut(&mut output)?;
@@ -520,7 +533,7 @@ impl Image {
     }
 
     /// Executes the built-in Transform method with a previously resolved fill.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn transform_prepared_public(
         &self,
@@ -551,6 +564,8 @@ impl Image {
         // and P after it validates the requested filter. Keep the operation
         // palette-safe so materializing P does not expand it into RGB first.
         let filter = public_transform_filter(mode, requested_filter);
+        let fill_palette = prepared.palette;
+        let source_palette_attached = self.has_attached_palette();
         let output = self.apply_public_transform_method(
             size,
             method,
@@ -560,6 +575,18 @@ impl Image {
             filter,
             prepared.fill_is_none,
         )?;
+        if mode == Mode::ImagePalette8
+            && !source_palette_attached
+            && let Some(palette) = fill_palette
+        {
+            let mut output = output;
+            output.set_indexed_output_palette(
+                palette,
+                None,
+                Some(crate::image::PaletteData::Rgb),
+            )?;
+            return Ok(output);
+        }
         Ok(output)
     }
 
@@ -707,6 +734,7 @@ impl Image {
     }
 
     // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=removed; parity=pending; benchmark=pending
     fn transform_public_extent_method(
         &self,
         size: (u32, u32),
@@ -733,7 +761,7 @@ impl Image {
         // Pillow's EXTENT method maps each destination pixel back into the
         // requested source rectangle. Express that mapping through the same
         // affine pipeline so mode, fill, and lazy execution remain shared.
-        let matrix = vec![
+        let matrix = [
             (x1 - x0) / f64::from(size.0),
             0.0,
             *x0,
@@ -797,7 +825,18 @@ impl Image {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+fn empty_transform_output_for_source(
+    image: &Image,
+    size: (u32, u32),
+    fill: (u8, u8, u8, u8),
+    palette_fill: Option<u8>,
+) -> Result<Image, PilError> {
+    let mode = image.mode_identity()?;
+    empty_transform_output(image, mode, size, fill, palette_fill, None, true)
+}
+
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn transform_public_mesh(
     image: &Image,
     size: (u32, u32),
@@ -809,15 +848,15 @@ fn transform_public_mesh(
 ) -> Result<Image, PilError> {
     let data = match data {
         Some(TransformData::Mesh(items)) if items.is_empty() => {
-            return empty_transform_output(image, size, fill, palette_fill);
+            return empty_transform_output_for_source(image, size, fill, palette_fill);
         }
         Some(TransformData::Mesh(items)) => flatten_mesh_data(&items)?,
         Some(TransformData::RawMesh(items)) if items.is_empty() => {
-            return empty_transform_output(image, size, fill, palette_fill);
+            return empty_transform_output_for_source(image, size, fill, palette_fill);
         }
         Some(TransformData::RawMesh(items)) => flatten_raw_mesh_data(&items)?,
         Some(TransformData::Affine(items)) if items.is_empty() => {
-            return empty_transform_output(image, size, fill, palette_fill);
+            return empty_transform_output_for_source(image, size, fill, palette_fill);
         }
         Some(TransformData::Affine(_)) => {
             return Err(PilError::TypeError(
@@ -825,7 +864,7 @@ fn transform_public_mesh(
             ));
         }
         Some(TransformData::Text(value)) if value.is_empty() => {
-            return empty_transform_output(image, size, fill, palette_fill);
+            return empty_transform_output_for_source(image, size, fill, palette_fill);
         }
         Some(TransformData::Mapping) => {
             return Err(PilError::ValueError(
@@ -847,24 +886,48 @@ fn transform_public_mesh(
     image.transform_mesh_with_filter(size, data, fill, filter, fill_is_none)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn empty_transform_output(
     image: &Image,
+    mode: crate::raster::Mode,
     size: (u32, u32),
     fill: (u8, u8, u8, u8),
     palette_fill: Option<u8>,
+    fill_palette: Option<&[u8]>,
+    copy_source_palette: bool,
 ) -> Result<Image, PilError> {
-    let mode = image.mode_identity()?;
     if mode == crate::raster::Mode::ImagePalette8 {
-        // Pillow copies P's source palette immediately after allocating its
-        // output, before method-data callbacks can mutate the source.
-        let output = Image::new_palette_index_from_source(
-            image,
-            size.0,
-            size.1,
-            palette_fill.unwrap_or(fill.0),
-        );
-        let mut output = output;
+        let source_palette_attached = copy_source_palette && image.has_attached_palette();
+        if source_palette_attached {
+            let mut output = Image::new_palette_index_from_source(
+                image,
+                size.0,
+                size.1,
+                palette_fill.unwrap_or(fill.0),
+            )?;
+            image.copy_derived_metadata_to(&mut output)?;
+            return Ok(output);
+        }
+        if let Some(fill_palette) = fill_palette {
+            if fill_palette.len() != 3 || palette_fill.unwrap_or(fill.0) != 0 {
+                return Err(PilError::InternalError(
+                    "Transform P fill palette did not resolve to one RGB entry".into(),
+                ));
+            }
+            let index = palette_fill.unwrap_or(fill.0);
+            let mut output = Image::try_new_palette_index(size.0, size.1, index)?;
+            let mut palette = try_vec_with_capacity(3)?;
+            palette.extend_from_slice(fill_palette);
+            output.set_indexed_output_palette(
+                palette,
+                None,
+                Some(crate::image::PaletteData::Rgb),
+            )?;
+            image.copy_derived_metadata_to(&mut output)?;
+            return Ok(output);
+        }
+        let mut output =
+            Image::try_new_palette_index(size.0, size.1, palette_fill.unwrap_or(fill.0))?;
         image.copy_derived_metadata_to(&mut output)?;
         return Ok(output);
     }
@@ -881,13 +944,14 @@ fn empty_transform_output(
         fill
     };
     let mut output = Image::new(size.0, size.1, mode, image_fill)?;
-    if mode == crate::raster::Mode::ImagePaletteAlpha8
+    if copy_source_palette
+        && mode == crate::raster::Mode::ImagePaletteAlpha8
         && let Image::Loaded(data) = &mut output
     {
         // PA stores its alpha with each pixel but keeps the RGB palette as
         // image metadata. Transform allocates a fresh raster and retains that
         // metadata just as Pillow's Image.transform does.
-        data.palette = image.palette();
+        data.palette = image.try_palette()?;
         data.palette_alpha = image.palette_alpha();
     }
     image.copy_derived_metadata_to(&mut output)?;

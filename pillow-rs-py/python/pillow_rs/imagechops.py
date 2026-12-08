@@ -13,7 +13,7 @@ def _rust_chop_method(operation: str) -> str:
     }.get(operation, operation.replace("chops_", "chop_", 1))
 
 
-# VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 def _load_pair(image1: Image, image2: Image) -> None:
     """Load Chops inputs in Pillow's observable order."""
     image1.load()
@@ -22,7 +22,7 @@ def _load_pair(image1: Image, image2: Image) -> None:
 
 # TODO(pillow-rs#3ptb): freeze eager Chops output/fault order, mode
 # compatibility, and selected/fallback receipts in the CPU matrix.
-# VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 def _binary(image1: Image, image2: Image, operation: str, *args) -> Image:
     """Run a binary Chops entry with one route across both loads and output."""
     with _execution_context_scope(image1):

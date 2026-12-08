@@ -10,12 +10,28 @@ pub(super) struct BinaryMask {
 }
 
 impl BinaryMask {
-    fn new(width: u32, height: u32) -> Self {
-        Self {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    fn try_new(width: u32, height: u32) -> Result<Self, crate::error::PilError> {
+        let pixel_count = usize::try_from(width)
+            .ok()
+            .and_then(|width| {
+                usize::try_from(height)
+                    .ok()
+                    .and_then(|height| width.checked_mul(height))
+            })
+            .ok_or_else(|| {
+                crate::error::PilError::DimensionError("Draw mask extent overflow".into())
+            })?;
+        let mut pixels = Vec::new();
+        pixels
+            .try_reserve_exact(pixel_count)
+            .map_err(|error| crate::error::PilError::MemoryError(error.to_string()))?;
+        pixels.resize(pixel_count, false);
+        Ok(Self {
             width,
             height,
-            pixels: vec![false; width as usize * height as usize],
-        }
+            pixels,
+        })
     }
 
     fn contains(&self, x: u32, y: u32) -> bool {
@@ -58,8 +74,8 @@ impl<C: DrawCanvas> DrawCanvas for MaskedCanvas<'_, C> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 /// Draw a polygon directly on a canvas.
-// VERIFY: source=reviewed@2026-11-12; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pass@regular-polygon-standard-default-neon/pil-imagedraw-imagedraw.regular-polygon.standard
 pub(super) fn draw_polygon_on_canvas<C: DrawCanvas>(
     canvas: &mut C,
     points: &[(i32, i32)],
@@ -67,20 +83,20 @@ pub(super) fn draw_polygon_on_canvas<C: DrawCanvas>(
     outline: Option<(u8, u8, u8, u8)>,
     width: u32,
     outline_width: Option<i32>,
-) {
+) -> Result<(), crate::error::PilError> {
     let (img_w, img_h) = (canvas.width(), canvas.height());
     if points.is_empty() {
-        return;
+        return Ok(());
     }
 
     if let Some(fc) = fill {
-        scanline_polygon_fill(canvas, points, fc, img_w, img_h, false);
+        scanline_polygon_fill(canvas, points, fc, img_w, img_h, false)?;
     }
 
     let Some(outline_color) =
         outline.filter(|color| Some(*color) != fill && (width != 0 || outline_width.is_some()))
     else {
-        return;
+        return Ok(());
     };
     if let Some(outline_width) = outline_width {
         draw_polygon_outline_with_signed_width(
@@ -90,8 +106,8 @@ pub(super) fn draw_polygon_on_canvas<C: DrawCanvas>(
             outline_width,
             img_w,
             img_h,
-        );
-        return;
+        )?;
+        return Ok(());
     }
     if width == 1 {
         for index in 0..points.len() {
@@ -99,13 +115,13 @@ pub(super) fn draw_polygon_on_canvas<C: DrawCanvas>(
             let (x1, y1) = points[(index + 1) % points.len()];
             bresenham_line(canvas, x0, y0, x1, y1, outline_color, img_w, img_h, false);
         }
-        return;
+        return Ok(());
     }
 
     // ImageDraw.polygon masks a double-width outline with the filled polygon
     // so the requested stroke grows inward instead of expanding the shape.
-    let mut mask = BinaryMask::new(img_w, img_h);
-    scanline_polygon_fill(&mut mask, points, (255, 255, 255, 255), img_w, img_h, false);
+    let mut mask = BinaryMask::try_new(img_w, img_h)?;
+    scanline_polygon_fill(&mut mask, points, (255, 255, 255, 255), img_w, img_h, false)?;
     let stroke_width = width.saturating_mul(2).saturating_sub(1);
     for index in 0..points.len() {
         let (x0, y0) = points[index];
@@ -118,10 +134,12 @@ pub(super) fn draw_polygon_on_canvas<C: DrawCanvas>(
             canvas,
             mask: &mask,
         };
-        draw_line_on_canvas(&mut masked, x0, y0, x1, y1, outline_color, stroke_width);
+        draw_line_on_canvas(&mut masked, x0, y0, x1, y1, outline_color, stroke_width)?;
     }
+    Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn draw_polygon_outline_with_signed_width<C: DrawCanvas>(
     canvas: &mut C,
     points: &[(i32, i32)],
@@ -129,7 +147,7 @@ fn draw_polygon_outline_with_signed_width<C: DrawCanvas>(
     width: i32,
     image_width: u32,
     image_height: u32,
-) {
+) -> Result<(), crate::error::PilError> {
     if width == 1 {
         for index in 0..points.len() {
             let (x0, y0) = points[index];
@@ -146,10 +164,10 @@ fn draw_polygon_outline_with_signed_width<C: DrawCanvas>(
                 false,
             );
         }
-        return;
+        return Ok(());
     }
 
-    let mut mask = BinaryMask::new(image_width, image_height);
+    let mut mask = BinaryMask::try_new(image_width, image_height)?;
     scanline_polygon_fill(
         &mut mask,
         points,
@@ -157,7 +175,7 @@ fn draw_polygon_outline_with_signed_width<C: DrawCanvas>(
         image_width,
         image_height,
         false,
-    );
+    )?;
     for index in 0..points.len() {
         let (x0, y0) = points[index];
         let (x1, y1) = points[(index + 1) % points.len()];
@@ -176,6 +194,7 @@ fn draw_polygon_outline_with_signed_width<C: DrawCanvas>(
             image_width,
             image_height,
             false,
-        );
+        )?;
     }
+    Ok(())
 }

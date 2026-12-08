@@ -1,5 +1,6 @@
 //! Archived native vector path for RGBA-to-RGBX opaque padding.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::RgbaImage;
 use wide::u8x16;
@@ -20,6 +21,7 @@ fn opaque_alpha(input: u8x16, channels: usize) -> u8x16 {
         .select(u8x16::splat(u8::MAX), input)
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     let pixels = (source.width() as usize)
         .checked_mul(source.height() as usize)
@@ -34,7 +36,7 @@ pub(crate) fn execute(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     }
 
     let input = source.as_raw();
-    let mut output = Vec::with_capacity(pixels.saturating_mul(4));
+    let mut output = try_buffer_with_capacity(expected_bytes)?;
     let mut vector_blocks = 0u64;
     for start in (0..input.len()).step_by(16) {
         let active_bytes = (input.len() - start).min(16);

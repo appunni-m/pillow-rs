@@ -1,12 +1,17 @@
 //! Original NEON structure-load extraction of the Y channel.
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+use crate::error::PilError;
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-pub(crate) fn execute(source: &[u8]) -> (Vec<u8>, u64, u64) {
+pub(crate) fn execute(source: &[u8]) -> Result<(Vec<u8>, u64, u64), PilError> {
     let pixels = source.len() / 3;
     let vector_pixels = pixels / 16 * 16;
     let input = source;
-    let mut output = Vec::<u8>::with_capacity(pixels);
+    let mut output = Vec::<u8>::new();
+    output
+        .try_reserve_exact(pixels)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     // SAFETY: The complete-pixel count is bounded by source.len() / 3.
     // Each structure load reads 48 bytes from a complete sixteen-
     // pixel RGB block, and each store initializes sixteen reserved output
@@ -42,9 +47,9 @@ pub(crate) fn execute(source: &[u8]) -> (Vec<u8>, u64, u64) {
             .chunks_exact(3)
             .map(|pixel| pixel[0]),
     );
-    (
+    Ok((
         output,
         (vector_pixels / 16) as u64,
         (pixels - vector_pixels) as u64,
-    )
+    ))
 }

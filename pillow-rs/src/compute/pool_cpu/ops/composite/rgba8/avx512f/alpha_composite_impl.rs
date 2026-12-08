@@ -1,7 +1,7 @@
 use crate::error::PilError;
 use crate::raster::RgbaImage;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, destination: &RgbaImage) -> Result<RgbaImage, PilError> {
     let pixels =
         crate::compute::pool_cpu::ops::composite::helpers::alpha_composite_avx512f::apply_rgba(

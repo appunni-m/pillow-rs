@@ -4,7 +4,7 @@ use super::super::{
     CheckedDims, DynamicImage, FilterCoeffsF64, GPU_BUFFER_CAPACITY, GenericImageView, Mode,
     PipelineOp, ResampleFilter, filter_from_resample, gpu_f_resize_f64_coefficients_fit_binding,
     gpu_f_resize_f64_pass_bits, gpu_f_resize_nearest_pass_words, gpu_f_resize_relocate_words,
-    gpu_f64_integer_parts, gpu_resize_coefficients, precompute_coeffs_f64,
+    gpu_f64_integer_parts, gpu_resize_coefficients, try_precompute_coeffs_f64,
 };
 
 /// Admit one or more filtered F resizes to marker 9 when every f64 coefficient
@@ -129,6 +129,7 @@ fn gpu_f_resize_f64_resize_is_exact(
     gpu_f_resize_f64_filtered_is_exact(width, height, filter, bytes, source_dimensions, changed_any)
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn gpu_f_resize_f64_nearest_is_exact(
     width: u32,
     height: u32,
@@ -138,8 +139,11 @@ fn gpu_f_resize_f64_nearest_is_exact(
     let horizontal_changed = width != source_dimensions.0;
     let vertical_changed = height != source_dimensions.1;
     if horizontal_changed {
-        let coefficients =
-            gpu_resize_coefficients(width, source_dimensions.0, ResampleFilter::Nearest);
+        let Ok(coefficients) =
+            gpu_resize_coefficients(width, source_dimensions.0, ResampleFilter::Nearest)
+        else {
+            return false;
+        };
         let Some(words) =
             gpu_f_resize_nearest_pass_words(bytes, *source_dimensions, &coefficients, true)
         else {
@@ -152,8 +156,11 @@ fn gpu_f_resize_f64_nearest_is_exact(
         source_dimensions.0 = width;
     }
     if vertical_changed {
-        let coefficients =
-            gpu_resize_coefficients(height, source_dimensions.1, ResampleFilter::Nearest);
+        let Ok(coefficients) =
+            gpu_resize_coefficients(height, source_dimensions.1, ResampleFilter::Nearest)
+        else {
+            return false;
+        };
         let Some(words) =
             gpu_f_resize_nearest_pass_words(bytes, *source_dimensions, &coefficients, false)
         else {
@@ -168,6 +175,7 @@ fn gpu_f_resize_f64_nearest_is_exact(
     true
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn gpu_f_resize_f64_filtered_is_exact(
     width: u32,
     height: u32,
@@ -177,8 +185,14 @@ fn gpu_f_resize_f64_filtered_is_exact(
     changed_any: &mut bool,
 ) -> bool {
     let (kernel, support) = filter_from_resample(filter);
-    let horizontal = precompute_coeffs_f64(width, source_dimensions.0, kernel, support);
-    let vertical = precompute_coeffs_f64(height, source_dimensions.1, kernel, support);
+    let Ok(horizontal) = try_precompute_coeffs_f64(width, source_dimensions.0, kernel, support)
+    else {
+        return false;
+    };
+    let Ok(vertical) = try_precompute_coeffs_f64(height, source_dimensions.1, kernel, support)
+    else {
+        return false;
+    };
     if !gpu_f_resize_f64_coefficients_are_supported(&horizontal)
         || !gpu_f_resize_f64_coefficients_are_supported(&vertical)
     {

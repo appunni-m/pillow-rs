@@ -3,6 +3,20 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage, LumaA, Mode, Rgb, RgbImage, Rgba, RgbaImage};
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn execute_binary(
+    source: &GrayAlphaImage,
+    dither: Option<&crate::pipeline::DitherMethod>,
+) -> Result<DynamicImage, PilError> {
+    crate::compute::pool_cpu::ops::color::helpers::convert::binary::gray_stream_to_binary(
+        source.width(),
+        source.height(),
+        source.pixels().map(|pixel| pixel[0]),
+        dither,
+    )
+}
+
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &GrayAlphaImage, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(
@@ -21,7 +35,7 @@ pub(crate) fn execute(source: &GrayAlphaImage, target: Mode) -> Result<DynamicIm
             .map(DynamicImage::ImageLuma8)
         }
         Mode::ImageLaPremultiplied8 => {
-            let mut output = GrayAlphaImage::new(width, height);
+            let mut output = GrayAlphaImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 *destination = LumaA([
                     crate::compute::pool_cpu::ops::color::helpers::convert::pixel::premultiply_byte(
@@ -33,28 +47,28 @@ pub(crate) fn execute(source: &GrayAlphaImage, target: Mode) -> Result<DynamicIm
             Ok(DynamicImage::ImageLaPremultiplied8(output))
         }
         Mode::ImageRgb8 => {
-            let mut output = RgbImage::new(width, height);
+            let mut output = RgbImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 *destination = Rgb([pixel[0], pixel[0], pixel[0]]);
             }
             Ok(DynamicImage::ImageRgb8(output))
         }
         Mode::ImageRgba8 => {
-            let mut output = RgbaImage::new(width, height);
+            let mut output = RgbaImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 *destination = Rgba([pixel[0], pixel[0], pixel[0], pixel[1]]);
             }
             Ok(DynamicImage::ImageRgba8(output))
         }
         Mode::ImageRgbx8 => {
-            let mut output = RgbaImage::new(width, height);
+            let mut output = RgbaImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 *destination = Rgba([pixel[0], pixel[0], pixel[0], pixel[1]]);
             }
             Ok(DynamicImage::ImageRgbx8(output))
         }
         Mode::ImageCmyk8 => {
-            let mut output = RgbaImage::new(width, height);
+            let mut output = RgbaImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 *destination = Rgba([0, 0, 0, u8::MAX.wrapping_sub(pixel[0])]);
             }
@@ -62,28 +76,28 @@ pub(crate) fn execute(source: &GrayAlphaImage, target: Mode) -> Result<DynamicIm
         }
         // Pillow's LA-to-YCbCr conversion emits opaque padding, not source alpha.
         Mode::ImageYCbCr8 => {
-            let mut output = RgbImage::new(width, height);
+            let mut output = RgbImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 *destination = Rgb([pixel[0], 128, 128]);
             }
             Ok(DynamicImage::ImageYCbCr8(output))
         }
         Mode::ImageHsv8 => {
-            let mut output = RgbImage::new(width, height);
+            let mut output = RgbImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 *destination = Rgb([0, 0, pixel[0]]);
             }
             Ok(DynamicImage::ImageHsv8(output))
         }
         Mode::ImageI32 => {
-            let mut output = RgbaImage::new(width, height);
+            let mut output = RgbaImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 *destination = Rgba(i32::from(pixel[0]).to_le_bytes());
             }
             Ok(DynamicImage::ImageI32(output))
         }
         Mode::ImageF32 => {
-            let mut output = RgbaImage::new(width, height);
+            let mut output = RgbaImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 *destination = Rgba(f32::from(pixel[0]).to_le_bytes());
             }

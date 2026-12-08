@@ -5,7 +5,7 @@ use crate::compute::pool_cpu::ops::resize::helpers::native_nearest::nearest_indi
 use crate::error::PilError;
 use crate::raster::RgbaImage;
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &[i32],
     source_size: (u32, u32),
@@ -13,14 +13,18 @@ pub(crate) fn execute(
 ) -> Result<RgbaImage, PilError> {
     let (width, height) = destination_size;
     let dims = CheckedDims::new(width, height, 4)?;
-    let mut output = vec![0_i32; dims.total_pixels()];
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(dims.total_pixels())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output.resize(dims.total_pixels(), 0_i32);
     ordinary_samples(source, source_size, destination_size, &mut output)?;
-    let bytes = encode(&output, dims.total_bytes());
+    let bytes = encode(&output, dims.total_bytes())?;
     RgbaImage::from_raw(width, height, bytes)
         .ok_or_else(|| PilError::ValueError("resize_i: failed to create output buffer".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_boxed(
     input: &RgbaImage,
     destination_size: (u32, u32),
@@ -31,7 +35,7 @@ pub(crate) fn execute_boxed(
     if source_width == 0 || source_height == 0 || destination_width == 0 || destination_height == 0
     {
         let output_dims = CheckedDims::new_allow_empty(destination_width, destination_height, 4)?;
-        let output = output_dims.alloc_buffer();
+        let output = output_dims.try_alloc_buffer()?;
         return RgbaImage::from_raw(destination_width, destination_height, output).ok_or_else(
             || PilError::ValueError("resize_i: failed to create output buffer".into()),
         );
@@ -49,11 +53,11 @@ pub(crate) fn execute_boxed(
         && right == source_width as f32
         && bottom == source_height as f32
     {
-        return Ok(input.clone());
+        return input.try_clone_owned();
     }
 
     let output_dims = CheckedDims::new_allow_empty(destination_width, destination_height, 4)?;
-    let mut output = output_dims.alloc_buffer();
+    let mut output = output_dims.try_alloc_buffer()?;
     let scale_x = f64::from(right - left) / f64::from(destination_width);
     let scale_y = f64::from(bottom - top) / f64::from(destination_height);
     let source = input.as_raw();
@@ -83,16 +87,16 @@ pub(crate) fn execute_boxed(
         .ok_or_else(|| PilError::ValueError("resize_i: failed to create output buffer".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn ordinary_samples(
     source: &[i32],
     source_size: (u32, u32),
     destination_size: (u32, u32),
     output: &mut [i32],
 ) -> Result<(), PilError> {
-    let x_indices = nearest_indices(source_size.0, destination_size.0)
+    let x_indices = nearest_indices(source_size.0, destination_size.0)?
         .ok_or_else(|| PilError::InternalError("resize_i: invalid nearest width".into()))?;
-    let y_indices = nearest_indices(source_size.1, destination_size.1)
+    let y_indices = nearest_indices(source_size.1, destination_size.1)?
         .ok_or_else(|| PilError::InternalError("resize_i: invalid nearest height".into()))?;
     let source_width = source_size.0 as usize;
     let output_width = destination_size.0 as usize;
@@ -106,11 +110,15 @@ fn ordinary_samples(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-fn encode(samples: &[i32], byte_count: usize) -> Vec<u8> {
-    let mut bytes = vec![0_u8; byte_count];
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+fn encode(samples: &[i32], byte_count: usize) -> Result<Vec<u8>, PilError> {
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(byte_count)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    bytes.resize(byte_count, 0_u8);
     for (sample, output) in samples.iter().zip(bytes.chunks_exact_mut(4)) {
         output.copy_from_slice(&sample.to_le_bytes());
     }
-    bytes
+    Ok(bytes)
 }

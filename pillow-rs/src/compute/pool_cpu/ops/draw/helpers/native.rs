@@ -4,7 +4,7 @@ use crate::raster::{ImageBuffer, Luma, Pixel};
 
 use super::{Luma16Canvas, NativeByteCanvas, draw_op_on_canvas};
 
-// VERIFY: source=reviewed@2026-11-12; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pass@regular-polygon-standard-default-neon/pil-imagedraw-imagedraw.regular-polygon.standard
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn execute_byte_buffer<P, const CHANNELS: usize, const HIDDEN_LANES: usize>(
     image: &ImageBuffer<P, Vec<u8>>,
     ops: &[PipelineOp],
@@ -15,7 +15,7 @@ where
     execute_native_buffer::<P, CHANNELS, HIDDEN_LANES>(image, ops)
 }
 
-// VERIFY: source=reviewed@2026-11-12; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn execute_float_buffer<P, const CHANNELS: usize, const HIDDEN_LANES: usize>(
     image: &ImageBuffer<P, Vec<u8>>,
     ops: &[PipelineOp],
@@ -26,7 +26,7 @@ where
     execute_native_buffer::<P, CHANNELS, HIDDEN_LANES>(image, ops)
 }
 
-// VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn execute_native_buffer<P, const CHANNELS: usize, const HIDDEN_LANES: usize>(
     image: &ImageBuffer<P, Vec<u8>>,
     ops: &[PipelineOp],
@@ -34,7 +34,7 @@ fn execute_native_buffer<P, const CHANNELS: usize, const HIDDEN_LANES: usize>(
 where
     P: Pixel<Subpixel = u8>,
 {
-    let mut output = image.clone();
+    let mut output = image.try_clone_owned()?;
     let mut hidden_lanes = output.take_hidden_pixel_lanes();
     let mut hidden_lane_update_error = None;
     {
@@ -47,11 +47,14 @@ where
             &mut hidden_lane_update_error,
         );
         for op in ops {
-            draw_op_on_canvas(&mut canvas, op)?;
+            let result = draw_op_on_canvas(&mut canvas, op);
+            // Canvas writes report sidecar allocation failures out of band.
+            // Surface one before a later primitive error can replace it.
+            if let Some(error) = canvas.take_hidden_lane_update_error() {
+                return Err(error);
+            }
+            result?;
         }
-    }
-    if let Some(error) = hidden_lane_update_error {
-        return Err(error);
     }
     if !output.replace_hidden_pixel_lanes(hidden_lanes) {
         return Err(PilError::InternalError(
@@ -61,12 +64,12 @@ where
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-12; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn execute_luma16_buffer<const DECLARED_BIG_ENDIAN: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     ops: &[PipelineOp],
 ) -> Result<ImageBuffer<Luma<u16>, Vec<u16>>, PilError> {
-    let mut output = image.clone();
+    let mut output = image.try_clone_owned()?;
     {
         let mut canvas = Luma16Canvas::<DECLARED_BIG_ENDIAN>::new(&mut output);
         for op in ops {

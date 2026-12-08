@@ -25,7 +25,7 @@ pub(crate) fn execute(
     super::super::helpers::vector::execute(input, x_factor, y_factor)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pass@f32-reduce-neon-pillow; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn reduce_even_two_by_two(
     input: &RgbaImage,
     output_width: u32,
@@ -37,7 +37,10 @@ fn reduce_even_two_by_two(
     })?;
     let output_capacity =
         super::super::helpers::storage::output_capacity(output_width, output_height)?;
-    let mut output = Vec::with_capacity(output_capacity);
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(output_capacity)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for output_y in 0..output_height as usize {
         let source_top = output_y * 2 * source_width;
         let source_bottom = source_top + source_width;

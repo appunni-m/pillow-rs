@@ -1,6 +1,7 @@
 //! Archived CMYK ink arithmetic, with no color-space guessing or scheduling.
 
 use super::super::super::helpers::luma::Checked;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::registry::support::{InputContract, PaletteKnowledge, StrategyInputs};
 use crate::error::PilError;
 use crate::raster::{GrayImage, Rgba, RgbaImage};
@@ -35,7 +36,7 @@ pub(crate) fn prepare(input: &Input) -> Result<Kernel<'_>, PilError> {
     Ok(prepared)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<GrayImage, PilError> {
     let source = input.input;
     let (w, h) = source.dimensions();
@@ -43,25 +44,22 @@ pub(crate) fn execute(input: Kernel<'_>) -> Result<GrayImage, PilError> {
     // The validated source contains exactly one four-byte sample per output
     // pixel. Collecting writes the final grayscale bytes once and avoids
     // zero-initializing a buffer that is immediately overwritten.
-    let gray: Vec<u8> = cmyk
-        .chunks_exact(4)
-        .map(|p| {
-            let c = p[0];
-            let m = p[1];
-            let y_ = p[2];
-            let nk = u8::MAX - p[3];
-            // For byte inks, rounded `muldiv255(ink, nk)` is bounded by `nk`, so
-            // reconstructed RGB channels remain in [0, 255]. Pillow's luma
-            // weights sum to 65,536; substituting the channel conversions fuses
-            // three rounded CMYK components into one exact luma subtraction.
-            let weighted_ink = 19_595
-                * u32::from(crate::color::grayscale_cmyk_muldiv255_byte(c, nk))
-                + 38_470 * u32::from(crate::color::grayscale_cmyk_muldiv255_byte(m, nk))
-                + 7_471 * u32::from(crate::color::grayscale_cmyk_muldiv255_byte(y_, nk));
-            let luma_ink = (weighted_ink + 32_767) >> 16;
-            (u32::from(nk) - luma_ink) as u8
-        })
-        .collect();
+    let mut gray = try_buffer_with_capacity(cmyk.len() / 4)?;
+    gray.extend(cmyk.chunks_exact(4).map(|pixel| {
+        let c = pixel[0];
+        let m = pixel[1];
+        let y_ = pixel[2];
+        let nk = u8::MAX - pixel[3];
+        // For byte inks, rounded `muldiv255(ink, nk)` is bounded by `nk`, so
+        // reconstructed RGB channels remain in [0, 255]. Pillow's luma
+        // weights sum to 65,536; substituting the channel conversions fuses
+        // three rounded CMYK components into one exact luma subtraction.
+        let weighted_ink = 19_595 * u32::from(crate::color::grayscale_cmyk_muldiv255_byte(c, nk))
+            + 38_470 * u32::from(crate::color::grayscale_cmyk_muldiv255_byte(m, nk))
+            + 7_471 * u32::from(crate::color::grayscale_cmyk_muldiv255_byte(y_, nk));
+        let luma_ink = (weighted_ink + 32_767) >> 16;
+        (u32::from(nk) - luma_ink) as u8
+    }));
     if !gray.is_empty() {
         crate::compute::record_pipeline_allocation(gray.len());
     }

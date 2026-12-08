@@ -676,8 +676,8 @@ impl Image {
     }
     #[wasm_bindgen(js_name = "paletteRgba")]
     /// Returns the palette expanded to RGBA entries when available.
-    pub fn palette_rgba(&self) -> Option<Vec<u8>> {
-        self.inner.getpalette_rgba()
+    pub fn palette_rgba(&self) -> Result<Option<Vec<u8>>, JsValue> {
+        self.inner.getpalette_rgba().map_err(err)
     }
     #[wasm_bindgen(js_name = "pendingTransparencyIndex")]
     /// Returns a pending palette transparency index, if one is present.

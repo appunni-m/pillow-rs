@@ -1,6 +1,7 @@
 //! Pillow-compatible open-addressed color-count table.
 
 use super::super::FormattedPixelValue;
+use crate::error::PilError;
 
 /// Pillow's `ImagingGetColors` hash-table sizes and associated probing
 /// polynomials, indexed by the first table size greater than `maxcolors`.
@@ -64,26 +65,39 @@ pub(crate) enum PillowColorCounts {
 }
 
 impl PillowColorCounts {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    pub(crate) fn new(code_mask: u32, sparse_capacity: usize, pixel_count: usize) -> Self {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+    pub(crate) fn new(
+        code_mask: u32,
+        sparse_capacity: usize,
+        pixel_count: usize,
+    ) -> Result<Self, PilError> {
         // Keep large tables sparse for small images or memory-heavy limits.
         // Dense slots avoid a second randomized hash probe per input pixel
         // when a bounded table is well amortized by the scan.
         if let Some(slot_count) = pillow_color_direct_table_slots(code_mask, pixel_count) {
-            if slot_count <= 1024 {
-                return Self::Direct(vec![0; slot_count]);
-            }
-
             let mut slots = Vec::new();
             if slots.try_reserve_exact(slot_count).is_ok() {
                 slots.extend(std::iter::repeat_n(0, slot_count));
-                return Self::Direct(slots);
+                return Ok(Self::Direct(slots));
             }
         }
-        Self::Sparse(std::collections::HashMap::with_capacity(sparse_capacity))
+        let mut table = std::collections::HashMap::new();
+        table
+            .try_reserve(sparse_capacity)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+        Ok(Self::Sparse(table))
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    pub(crate) fn sparse(capacity: usize) -> Result<Self, PilError> {
+        let mut table = std::collections::HashMap::new();
+        table
+            .try_reserve(capacity)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+        Ok(Self::Sparse(table))
+    }
+
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
     pub(crate) fn count(
         &mut self,
         colors: &mut usize,
@@ -91,16 +105,16 @@ impl PillowColorCounts {
         maxcolors: usize,
         code_mask: u32,
         code_polynomial: u32,
-    ) -> bool {
+    ) -> Result<bool, PilError> {
         match self {
-            Self::Direct(slots) => count_pillow_color_direct(
+            Self::Direct(slots) => Ok(count_pillow_color_direct(
                 slots,
                 colors,
                 pixel,
                 maxcolors,
                 code_mask,
                 code_polynomial,
-            ),
+            )),
             Self::Sparse(table) => count_pillow_color_sparse(
                 table,
                 colors,
@@ -112,7 +126,7 @@ impl PillowColorCounts {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
     pub(crate) fn count_repeated(
         &mut self,
         colors: &mut usize,
@@ -121,13 +135,17 @@ impl PillowColorCounts {
         maxcolors: usize,
         code_mask: u32,
         code_polynomial: u32,
-    ) -> Option<bool> {
+    ) -> Result<Option<bool>, PilError> {
         if repetitions <= 1 {
-            return Some(self.count(colors, pixel, maxcolors, code_mask, code_polynomial));
+            return self
+                .count(colors, pixel, maxcolors, code_mask, code_polynomial)
+                .map(Some);
         }
-        let repetitions = u32::try_from(repetitions).ok()?;
+        let Ok(repetitions) = u32::try_from(repetitions) else {
+            return Ok(None);
+        };
         match self {
-            Self::Direct(slots) => count_pillow_color_direct_repeated(
+            Self::Direct(slots) => Ok(count_pillow_color_direct_repeated(
                 slots,
                 colors,
                 pixel,
@@ -135,7 +153,7 @@ impl PillowColorCounts {
                 maxcolors,
                 code_mask,
                 code_polynomial,
-            ),
+            )),
             Self::Sparse(table) => count_pillow_color_sparse_repeated(
                 table,
                 colors,
@@ -148,20 +166,30 @@ impl PillowColorCounts {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    pub(crate) fn into_slot_order(self, distinct_colors: usize) -> Vec<(u32, (u32, u32))> {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+    pub(crate) fn into_slot_order(
+        self,
+        distinct_colors: usize,
+    ) -> Result<Vec<(u32, (u32, u32))>, PilError> {
         match self {
             Self::Direct(slots) => {
-                let mut result = Vec::with_capacity(distinct_colors);
+                let mut result = Vec::new();
+                result
+                    .try_reserve_exact(distinct_colors)
+                    .map_err(|error| PilError::MemoryError(error.to_string()))?;
                 result.extend(slots.into_iter().enumerate().filter_map(|(slot, packed)| {
                     (packed != 0).then_some((slot as u32, (packed as u32, (packed >> 32) as u32)))
                 }));
-                result
+                Ok(result)
             }
             Self::Sparse(table) => {
-                let mut result: Vec<_> = table.into_iter().collect();
-                result.sort_unstable_by_key(|(slot, _)| *slot);
+                let mut result = Vec::new();
                 result
+                    .try_reserve_exact(table.len())
+                    .map_err(|error| PilError::MemoryError(error.to_string()))?;
+                result.extend(table);
+                result.sort_unstable_by_key(|(slot, _)| *slot);
+                Ok(result)
             }
         }
     }
@@ -214,7 +242,7 @@ fn count_pillow_color_direct(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Insert one Pillow-packed pixel using the exact probe sequence used by
 /// `ImagingGetColors`. Sparse storage avoids allocations proportional to
 /// large `maxcolors` values.
@@ -225,27 +253,30 @@ fn count_pillow_color_sparse(
     maxcolors: usize,
     code_mask: u32,
     code_polynomial: u32,
-) -> bool {
+) -> Result<bool, PilError> {
     let mut slot = (!pixel) & code_mask;
     let mut increment = 0u32;
     let mut first_conflict = true;
 
     loop {
-        match table.entry(slot) {
-            std::collections::hash_map::Entry::Occupied(mut entry) => {
-                let (stored_pixel, count) = entry.get_mut();
-                if *stored_pixel == pixel {
-                    *count += 1;
-                    return true;
-                }
+        match table.get_mut(&slot) {
+            Some((stored_pixel, count)) if *stored_pixel == pixel => {
+                *count += 1;
+                return Ok(true);
             }
-            std::collections::hash_map::Entry::Vacant(entry) => {
+            Some(_) => {}
+            None => {
                 if *colors == maxcolors {
-                    return false;
+                    return Ok(false);
                 }
-                entry.insert((pixel, 1));
+                // Reserve before insertion so allocation failure is returned
+                // through the GetColors Result instead of aborting in HashMap.
+                table
+                    .try_reserve(1)
+                    .map_err(|error| PilError::MemoryError(error.to_string()))?;
+                table.insert(slot, (pixel, 1));
                 *colors += 1;
-                return true;
+                return Ok(true);
             }
         }
 
@@ -265,7 +296,7 @@ fn count_pillow_color_sparse(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Count scalar pixels after the prefix check has ruled out adjacent runs.
 /// Match the storage representation once instead of redispatching through the
 /// enum for every sample.
@@ -276,7 +307,7 @@ pub(crate) fn count_pillow_color_scalar_samples(
     maxcolors: usize,
     code_mask: u32,
     code_polynomial: u32,
-) -> bool {
+) -> Result<bool, PilError> {
     match counts {
         PillowColorCounts::Direct(slots) => {
             for sample in bytes.chunks_exact(4) {
@@ -289,7 +320,7 @@ pub(crate) fn count_pillow_color_scalar_samples(
                     code_mask,
                     code_polynomial,
                 ) {
-                    return false;
+                    return Ok(false);
                 }
             }
         }
@@ -303,13 +334,13 @@ pub(crate) fn count_pillow_color_scalar_samples(
                     maxcolors,
                     code_mask,
                     code_polynomial,
-                ) {
-                    return false;
+                )? {
+                    return Ok(false);
                 }
             }
         }
     }
-    true
+    Ok(true)
 }
 
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
@@ -362,7 +393,7 @@ fn count_pillow_color_direct_repeated(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Count an adjacent run in sparse Pillow slots without changing slot order.
 /// `None` asks the caller to replay the run through `count` on counter overflow.
 fn count_pillow_color_sparse_repeated(
@@ -373,7 +404,7 @@ fn count_pillow_color_sparse_repeated(
     maxcolors: usize,
     code_mask: u32,
     code_polynomial: u32,
-) -> Option<bool> {
+) -> Result<Option<bool>, PilError> {
     let mut slot = (!pixel) & code_mask;
     let mut increment = 0u32;
     let mut first_conflict = true;
@@ -381,17 +412,23 @@ fn count_pillow_color_sparse_repeated(
     loop {
         match table.get_mut(&slot) {
             Some((stored_pixel, count)) if *stored_pixel == pixel => {
-                *count = count.checked_add(repetitions)?;
-                return Some(true);
+                let Some(next_count) = count.checked_add(repetitions) else {
+                    return Ok(None);
+                };
+                *count = next_count;
+                return Ok(Some(true));
             }
             Some(_) => {}
             None => {
                 if *colors == maxcolors {
-                    return Some(false);
+                    return Ok(Some(false));
                 }
+                table
+                    .try_reserve(1)
+                    .map_err(|error| PilError::MemoryError(error.to_string()))?;
                 table.insert(slot, (pixel, repetitions));
                 *colors += 1;
-                return Some(true);
+                return Ok(Some(true));
             }
         }
 

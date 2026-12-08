@@ -72,26 +72,37 @@ pub(crate) fn round_to_i32(value: f64) -> i32 {
     (value + 0.5_f64.copysign(value)) as i32
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn contiguous_eight_tap_weights(
     coefficients: &[Vec<f64>],
-) -> Option<(usize, Vec<[f64; 8]>)> {
-    let first = coefficients.iter().position(|weights| weights.len() == 8)?;
-    let last = coefficients
-        .iter()
-        .rposition(|weights| weights.len() == 8)?
-        .checked_add(1)?;
-    let spans = coefficients.get(first..last)?;
+) -> Result<Option<(usize, Vec<[f64; 8]>)>, PilError> {
+    let Some(first) = coefficients.iter().position(|weights| weights.len() == 8) else {
+        return Ok(None);
+    };
+    let Some(last_position) = coefficients.iter().rposition(|weights| weights.len() == 8) else {
+        return Ok(None);
+    };
+    let Some(last) = last_position.checked_add(1) else {
+        return Ok(None);
+    };
+    let Some(spans) = coefficients.get(first..last) else {
+        return Ok(None);
+    };
     if spans.iter().any(|weights| weights.len() != 8) {
-        return None;
+        return Ok(None);
     }
 
-    let mut fixed_width = Vec::with_capacity(spans.len());
+    let mut fixed_width = Vec::new();
+    fixed_width
+        .try_reserve_exact(spans.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for weights in spans {
-        let fixed: &[f64; 8] = weights.as_slice().try_into().ok()?;
+        let Ok(fixed) = <&[f64; 8]>::try_from(weights.as_slice()) else {
+            return Ok(None);
+        };
         fixed_width.push(*fixed);
     }
-    Some((first, fixed_width))
+    Ok(Some((first, fixed_width)))
 }
 
 // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
@@ -197,7 +208,7 @@ fn vertical_pass<H: F64MulAdd, V: F64MulAdd>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute<H: F64MulAdd, V: F64MulAdd>(
     source: &[i32],
     source_width: u32,
@@ -217,11 +228,14 @@ pub(crate) fn execute<H: F64MulAdd, V: F64MulAdd>(
     let ring_samples = ring_rows
         .checked_mul(destination_width as usize)
         .ok_or_else(|| PilError::ValueError("resize_i: vertical ring is too large".into()))?;
-    let mut ring = vec![0_i32; ring_samples];
+    let mut ring = Vec::new();
+    ring.try_reserve_exact(ring_samples)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    ring.resize(ring_samples, 0_i32);
     let output_dims = CheckedDims::new(destination_width, destination_height, 4)?;
     let output_stride = output_dims.row_stride();
-    let mut output_bytes = output_dims.alloc_buffer();
-    let fixed_horizontal_weights = contiguous_eight_tap_weights(&horizontal.weights);
+    let mut output_bytes = output_dims.try_alloc_buffer()?;
+    let fixed_horizontal_weights = contiguous_eight_tap_weights(&horizontal.weights)?;
     vertical_pass(
         source,
         source_width as usize,
@@ -241,7 +255,7 @@ pub(crate) fn execute<H: F64MulAdd, V: F64MulAdd>(
 }
 
 /// Resample only the horizontal axis, leaving unchanged rows untouched.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_horizontal_only<F: F64MulAdd>(
     source: &[i32],
     source_size: (u32, u32),
@@ -257,8 +271,12 @@ pub(crate) fn execute_horizontal_only<F: F64MulAdd>(
     }
     let output_dims = CheckedDims::new(destination_size.0, destination_size.1, 4)?;
     let output_stride = output_dims.row_stride();
-    let mut output_bytes = output_dims.alloc_buffer();
-    let mut output_row = vec![0_i32; destination_size.0 as usize];
+    let mut output_bytes = output_dims.try_alloc_buffer()?;
+    let mut output_row = Vec::new();
+    output_row
+        .try_reserve_exact(destination_size.0 as usize)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output_row.resize(destination_size.0 as usize, 0_i32);
     let source_width = source_size.0 as usize;
     for y in 0..destination_size.1 as usize {
         let source_start = y * source_width;
@@ -282,7 +300,7 @@ pub(crate) fn execute_horizontal_only<F: F64MulAdd>(
 }
 
 /// Resample only the vertical axis, reading native I32 rows directly.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_vertical_only<F: F64MulAdd>(
     source: &[i32],
     source_size: (u32, u32),
@@ -298,7 +316,7 @@ pub(crate) fn execute_vertical_only<F: F64MulAdd>(
     }
     let output_dims = CheckedDims::new(destination_size.0, destination_size.1, 4)?;
     let output_stride = output_dims.row_stride();
-    let mut output_bytes = output_dims.alloc_buffer();
+    let mut output_bytes = output_dims.try_alloc_buffer()?;
     let source_width = source_size.0 as usize;
     for (y, output_row) in output_bytes.chunks_exact_mut(output_stride).enumerate() {
         let first = vertical.xmin[y] as usize;
@@ -360,12 +378,12 @@ pub(crate) fn execute_vertical_first<H: F64MulAdd, V: F64MulAdd>(
         destination_size.0,
         destination_size.1,
         output_dims,
-    );
+    )?;
     RgbaImage::from_raw(destination_size.0, destination_size.1, output)
         .ok_or_else(|| PilError::ValueError("resize_i: failed to create output buffer".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn transpose_samples(source: &[i32], source_size: (u32, u32)) -> Result<Vec<i32>, PilError> {
     let (source_width, source_height) = source_size;
     let dimensions = CheckedDims::new(source_width, source_height, 1)?;
@@ -376,7 +394,11 @@ fn transpose_samples(source: &[i32], source_size: (u32, u32)) -> Result<Vec<i32>
     }
     let width = source_width as usize;
     let height = source_height as usize;
-    let mut transposed = vec![0_i32; dimensions.total_pixels()];
+    let mut transposed = Vec::new();
+    transposed
+        .try_reserve_exact(dimensions.total_pixels())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    transposed.resize(dimensions.total_pixels(), 0_i32);
     for y in 0..height {
         for x in 0..width {
             transposed[x * height + y] = source[y * width + x];

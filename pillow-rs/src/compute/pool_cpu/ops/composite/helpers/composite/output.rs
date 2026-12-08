@@ -6,7 +6,7 @@ use crate::raster::{
     DynamicImage, ImageBuffer, Luma, LumaA, Mode, Rgb, Rgb32FImage, Rgba, Rgba32FImage,
 };
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn u16_image(
     width: u32,
     height: u32,
@@ -18,10 +18,12 @@ pub(super) fn u16_image(
     if bytes.len() != dimensions.total_bytes() || bytes.len() % 2 != 0 {
         return Err(invalid_shape("u16"));
     }
-    let samples = bytes
-        .chunks_exact(2)
-        .map(|pair| u16::from_ne_bytes([pair[0], pair[1]]))
-        .collect::<Vec<_>>();
+    let mut samples = crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity::<u16>(
+        bytes.len() / 2,
+    )?;
+    for pair in bytes.chunks_exact(2) {
+        samples.push(u16::from_ne_bytes([pair[0], pair[1]]));
+    }
     match mode {
         Mode::ImageI16 | Mode::ImageI16L | Mode::ImageI16B | Mode::ImageI16N => {
             let image = ImageBuffer::<Luma<u16>, Vec<u16>>::from_raw(width, height, samples)
@@ -47,7 +49,7 @@ pub(super) fn u16_image(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn f32_image(
     width: u32,
     height: u32,
@@ -59,10 +61,14 @@ pub(super) fn f32_image(
     if bytes.len() != dimensions.total_bytes() || bytes.len() % 4 != 0 {
         return Err(invalid_shape("f32"));
     }
-    let samples = bytes
-        .chunks_exact(4)
-        .map(|sample| f32::from_ne_bytes([sample[0], sample[1], sample[2], sample[3]]))
-        .collect::<Vec<_>>();
+    let mut samples = crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity::<f32>(
+        bytes.len() / 4,
+    )?;
+    for sample in bytes.chunks_exact(4) {
+        samples.push(f32::from_ne_bytes([
+            sample[0], sample[1], sample[2], sample[3],
+        ]));
+    }
     match mode {
         Mode::ImageRgb32F => Rgb32FImage::from_raw(width, height, samples)
             .map(DynamicImage::ImageRgb32F)

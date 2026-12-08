@@ -35,6 +35,7 @@ fn palette_to_text(palette: Vec<u8>, mode: &str) -> String {
     pillow_rs::palette_to_text(&palette, mode)
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 #[pyfunction]
 fn getcolor(color: &str, mode: &str) -> PyResult<Py<PyAny>> {
     let (r, g, b, a) = pillow_rs::parse_color_str_unclamped(color).map_err(map_error)?;

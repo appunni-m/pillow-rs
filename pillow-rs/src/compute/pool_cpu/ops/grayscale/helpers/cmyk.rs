@@ -1,6 +1,8 @@
 //! Shared serial traversal of the original wide CMYK vector algorithm.
 
 use super::interleaved::{gather_interleaved_channel, simd_pack_u16x16};
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
+use crate::error::PilError;
 use wide::{u8x16, u16x16};
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
@@ -37,9 +39,9 @@ fn block(source: &[u8]) -> [u8; 16] {
     simd_pack_u16x16((base + (residual >> 8u32)) >> 8u32).to_array()
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-pub(crate) fn execute(source: &[u8]) -> (Vec<u8>, u64, u64) {
-    let mut output = vec![0u8; source.len() / 4];
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn execute(source: &[u8]) -> Result<(Vec<u8>, u64, u64), PilError> {
+    let mut output = try_filled_buffer(source.len() / 4, 0u8)?;
     let mut vector_blocks = 0u64;
     let mut input_blocks = source.chunks_exact(64);
     let mut output_blocks = output.chunks_exact_mut(16);
@@ -54,5 +56,5 @@ pub(crate) fn execute(source: &[u8]) -> (Vec<u8>, u64, u64) {
         tail.copy_from_slice(&block(&padded)[..tail.len()]);
         vector_blocks = vector_blocks.saturating_add(1);
     }
-    (output, vector_blocks, 0)
+    Ok((output, vector_blocks, 0))
 }

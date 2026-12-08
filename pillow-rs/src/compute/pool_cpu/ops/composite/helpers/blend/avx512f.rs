@@ -8,7 +8,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[allow(unsafe_code)]
 pub(crate) fn execute(
     source: &DynamicImage,
@@ -17,6 +17,11 @@ pub(crate) fn execute(
     channels: u8,
     alpha: f64,
 ) -> Result<DynamicImage, PilError> {
+    if !std::is_x86_feature_detected!("avx512f") {
+        return Err(PilError::InternalError(
+            "Blend AVX-512F strategy is unavailable on this CPU".into(),
+        ));
+    }
     super::execute_vector_avx512f(
         source,
         other,
@@ -33,7 +38,7 @@ pub(crate) fn execute(
 #[allow(unsafe_code)]
 #[inline]
 #[target_feature(enable = "avx512f")]
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 unsafe fn blend_block(left: [u8; 64], right: [u8; 64], alpha: f32) -> [u8; 64] {
     // SAFETY: the prepared AVX-512F strategy guarantees the target feature;
     // these arrays provide exactly 64 initialized input and output bytes.

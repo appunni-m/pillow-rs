@@ -135,11 +135,10 @@ const FILTER5X5_ARCHITECTURES: &[ImplementationSupport] = &[
     ),
 ];
 
-// TODO(pillow-rs#3ptb): freeze I32 Filter3x3/Filter5x5 architecture and
-// fallback receipts, including the guarded AVX/FMA Filter5x5 route. For
-// Filter3x3, the guard admits nonempty shapes with no complete four-lane
-// interior block; verify whether AVX2/FMA scalar-tail and no-interior identity
-// paths are intended, including identity-sharing receipts and latency.
+// TODO(pillow-rs#3ptb): verify I32 Filter3x3/Filter5x5 outputs and fallback
+// receipts on every declared architecture, including the x86 operation order
+// in AVX2/AVX-512F blocks, exact-binomial AVX/FMA, and identity paths. Compare
+// each route to the pinned Pillow oracle; retain identity-sharing and latency.
 // TODO(pillow-rs#fvsp): verify AVX-512F I32 rank/convolution outputs and fallback receipts.
 
 fn rejected() -> ModeSupport {
@@ -150,7 +149,7 @@ fn rejected() -> ModeSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId) -> ModeSupport {
     match operation {
         OperationId::Filter3x3 => {
@@ -196,7 +195,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId)
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn rank_window(request: &super::super::ops::FilterRequest) -> Option<(u32, u32, OperationId)> {
     match request {
@@ -220,6 +219,7 @@ fn rank_window(request: &super::super::ops::FilterRequest) -> Option<(u32, u32, 
     }
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn has_no_interior(request: &super::super::ops::FilterRequest, width: u32, height: u32) -> bool {
     match request {
         super::super::ops::FilterRequest::Filter3x3 { .. } => width <= 2 || height <= 2,
@@ -228,6 +228,7 @@ fn has_no_interior(request: &super::super::ops::FilterRequest, width: u32, heigh
     }
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn execute_no_interior_identity(image: &DynamicImage) -> Result<DynamicImage, PilError> {
     let DynamicImage::ImageI32(source) = image else {
         return Err(PilError::InternalError(
@@ -244,7 +245,7 @@ fn execute_no_interior_identity(image: &DynamicImage) -> Result<DynamicImage, Pi
     Ok(DynamicImage::ImageI32(output))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,

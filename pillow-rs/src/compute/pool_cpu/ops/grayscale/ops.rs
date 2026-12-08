@@ -20,22 +20,13 @@ pub(crate) use crate::compute::registry::support::OperationInputs as GrayscaleIn
 
 const LA_REJECTION: &str = "conversion from La to L not supported";
 
-macro_rules! grayscale_result {
-    (fallible, $output:expr) => {
-        $output
-    };
-    (infallible, $output:expr) => {
-        Ok($output)
-    };
-}
-
 macro_rules! declare_grayscale_modes {
     ($palette:ident; $($mode:ident => $module:ident [$($dependency:ident),*] $result:ident),+ $(,)?) => {
         pub(crate) enum PreparedGrayscale<'a> {
             $($mode(super::$module::ops::Strategy<'a>),)+
         }
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
         fn classify_mode(mode: Mode) -> ModeSupport {
             match mode {
                 $(Mode::$mode => super::$module::ops::SUPPORT,)+
@@ -47,7 +38,7 @@ macro_rules! declare_grayscale_modes {
         }
 
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(input: GrayscaleInputs<'a>, ctx: &ExecutionContext)
             -> Result<PreparedGrayscale<'a>, PilError> {
             let GrayscaleInputs { image, palette: $palette } = input;
@@ -60,14 +51,14 @@ macro_rules! declare_grayscale_modes {
         }
 
         impl PreparedGrayscale<'_> {
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$mode(strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
-                match self { $(Self::$mode(strategy) => grayscale_result!($result, super::$module::ops::execute(strategy)),)+ }
+                match self { $(Self::$mode(strategy) => super::$module::ops::execute(strategy),)+ }
             }
         }
     };
@@ -75,7 +66,7 @@ macro_rules! declare_grayscale_modes {
 
 declare_grayscale_modes! {
     palette;
-    One => one [] infallible,
+    One => one [] fallible,
     ImageLuma8 => luma8 [] fallible,
     ImageLumaA8 => luma_a8 [] fallible,
     ImagePalette8 => palette8 [palette] fallible,
@@ -88,8 +79,8 @@ declare_grayscale_modes! {
     ImageYCbCr8 => ycbcr8 [] fallible,
     ImageLab8 => lab8 [] fallible,
     ImageHsv8 => hsv8 [] fallible,
-    ImageI32 => i32 [] infallible,
-    ImageF32 => f32 [] infallible,
+    ImageI32 => i32 [] fallible,
+    ImageF32 => f32 [] fallible,
     ImageI16 => i16 [] fallible,
     ImageI16L => i16l [] fallible,
     ImageI16B => i16b [] fallible,
@@ -105,7 +96,7 @@ pub(crate) static SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::Grayscale, &[], classify_mode)
         .with_rejected_output(OutputModeRule::Fixed(Mode::ImageLuma8));
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     input: GrayscaleInputs<'a>,
     op: &'a PipelineOp,

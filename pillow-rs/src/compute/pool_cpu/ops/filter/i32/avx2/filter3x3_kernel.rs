@@ -3,7 +3,7 @@
 use super::super::helpers::filter_i32_3x3_scalar;
 use wide::{f32x4, i32x4};
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 #[inline]
 fn load_i32x4(raw: &[u8], width: usize, y: usize, x: usize) -> f32x4 {
     let start = (y * width + x) * 4;
@@ -11,7 +11,7 @@ fn load_i32x4(raw: &[u8], width: usize, y: usize, x: usize) -> f32x4 {
     i32x4::new(samples.map(i32::from_le)).round_float()
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 #[inline]
 fn filter_i32x4(
     raw: &[u8],
@@ -26,9 +26,10 @@ fn filter_i32x4(
         let left = load_i32x4(raw, width, source_y, x - 1);
         let middle = load_i32x4(raw, width, source_y, x);
         let right = load_i32x4(raw, width, source_y, x + 1);
-        let sum = middle * f32x4::splat(kernel[kernel_start + 1]);
-        let sum = left.mul_add(f32x4::splat(kernel[kernel_start]), sum);
-        right.mul_add(f32x4::splat(kernel[kernel_start + 2]), sum)
+        let left = left * f32x4::splat(kernel[kernel_start]);
+        let middle = middle * f32x4::splat(kernel[kernel_start + 1]);
+        let sum = left + middle;
+        sum + right * f32x4::splat(kernel[kernel_start + 2])
     };
     let mut total = f32x4::splat(rounding_bias);
     total += row(1, 0);
@@ -41,7 +42,7 @@ fn filter_i32x4(
         .to_array()
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 #[inline]
 fn filter_i32_scalar(
     raw: &[u8],
@@ -55,7 +56,7 @@ fn filter_i32_scalar(
 }
 
 /// Apply the exact I-mode 3x3 convolution and return block/tail counts.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn filter_3x3_i32_rows(
     raw: &[u8],
     output: &mut [u8],

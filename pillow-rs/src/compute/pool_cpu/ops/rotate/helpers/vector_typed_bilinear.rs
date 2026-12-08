@@ -8,7 +8,7 @@ use crate::error::PilError;
 use crate::raster::{Rgba, RgbaImage};
 use wide::{f32x8, f64x8, i32x8};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute<const FLOAT: bool>(
     image: &RgbaImage,
     request: RotateRequest,
@@ -41,7 +41,7 @@ pub(crate) fn execute<const FLOAT: bool>(
     } else {
         i32::from_le_bytes(fill_bytes) as f64
     };
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     let destination_width = geometry.width as usize;
     let destination_height = geometry.height as usize;
     let mut vector_blocks = 0_u64;

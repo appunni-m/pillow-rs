@@ -1,9 +1,10 @@
 //! Serial Equalize implementation for Pillow's native RGB mode.
 
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbImage};
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(input: &RgbImage, lut: &[u8]) -> Result<DynamicImage, PilError> {
     let (width, height) = input.dimensions();
     let source = super::super::super::helpers::histogram::logical_byte_prefix(
@@ -14,9 +15,9 @@ pub(crate) fn execute(input: &RgbImage, lut: &[u8]) -> Result<DynamicImage, PilE
     )
     .ok_or_else(|| PilError::InternalError("histogram RGB buffer shape mismatch".into()))?;
     if super::super::super::helpers::histogram::lut_is_identity(lut, 3) {
-        return Ok(DynamicImage::ImageRgb8(input.clone()));
+        return Ok(DynamicImage::ImageRgb8(input.try_clone_owned()?));
     }
-    let mut output = vec![0; input.as_raw().len()];
+    let mut output = try_filled_buffer(input.as_raw().len(), 0u8)?;
     for (source, destination) in source
         .chunks_exact(3)
         .zip(output[..source.len()].chunks_exact_mut(3))

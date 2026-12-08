@@ -1,6 +1,7 @@
 //! Pillow-compatible FASTOCTREE quantization.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::{try_buffer_with_capacity, try_filled_buffer};
 use crate::error::PilError;
 
 use super::{RgbPixelSource, RgbaPixelSource};
@@ -81,7 +82,8 @@ struct OctreeCube {
 }
 
 impl OctreeCube {
-    fn new(bits: [u32; 4]) -> Self {
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    fn new(bits: [u32; 4]) -> Result<Self, PilError> {
         debug_assert!(bits.iter().all(|&value| value < usize::BITS));
         debug_assert!(bits.iter().copied().sum::<u32>() < usize::BITS);
         let widths = bits.map(|value| 1usize << value);
@@ -91,13 +93,17 @@ impl OctreeCube {
             bits[3],
             0,
         ];
-        let size = widths.into_iter().product();
-        Self {
+        let size = widths
+            .into_iter()
+            .try_fold(1usize, usize::checked_mul)
+            .ok_or_else(|| PilError::InternalError("FASTOCTREE cube size overflow".into()))?;
+        let buckets = try_filled_buffer(size, OctreeBucket::default())?;
+        Ok(Self {
             bits,
             widths,
             offsets,
-            buckets: vec![OctreeBucket::default(); size],
-        }
+            buckets,
+        })
     }
 
     fn offset_position(&self, values: [usize; 4]) -> usize {
@@ -152,8 +158,9 @@ impl OctreeCube {
     }
 }
 
-fn copy_octree_cube(cube: &OctreeCube, bits: [u32; 4]) -> OctreeCube {
-    let mut result = OctreeCube::new(bits);
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
+fn copy_octree_cube(cube: &OctreeCube, bits: [u32; 4]) -> Result<OctreeCube, PilError> {
+    let mut result = OctreeCube::new(bits)?;
     let mut source_reduce = [0u32; 4];
     let mut destination_reduce = [0u32; 4];
     let widths: [usize; 4] = std::array::from_fn(|channel| {
@@ -181,7 +188,7 @@ fn copy_octree_cube(cube: &OctreeCube, bits: [u32; 4]) -> OctreeCube {
             }
         }
     }
-    result
+    Ok(result)
 }
 
 fn octree_bucket_order(left: &OctreeBucket, right: &OctreeBucket) -> std::cmp::Ordering {
@@ -427,10 +434,12 @@ fn scan_equal_right(
     }
 }
 
-fn sorted_octree_buckets(cube: &OctreeCube) -> Vec<OctreeBucket> {
-    let mut buckets = cube.buckets.clone();
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn sorted_octree_buckets(cube: &OctreeCube) -> Result<Vec<OctreeBucket>, PilError> {
+    let mut buckets = try_buffer_with_capacity(cube.buckets.len())?;
+    buckets.extend_from_slice(&cube.buckets);
     apple_qsort_octree_buckets(&mut buckets);
-    buckets
+    Ok(buckets)
 }
 
 fn subtract_octree_buckets(cube: &mut OctreeCube, buckets: &[OctreeBucket]) {
@@ -456,6 +465,7 @@ fn add_octree_lookup(cube: &mut OctreeCube, palette: &[OctreeBucket], offset: us
 ///
 /// `pixels` is flat RGBA byte data (4 bytes per pixel).
 /// Returns (palette_indices, palette_bytes_rgba).
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn quantize_octree_rgba(
     pixels: &[u8],
     w: u32,
@@ -486,6 +496,7 @@ pub(crate) fn quantize_octree_rgba(
 }
 
 /// Quantizes an exact-mode RGBA view without materializing RGBA storage.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn quantize_octree_rgba_source<S>(
     source: &S,
     w: u32,
@@ -510,6 +521,7 @@ where
 }
 
 /// Quantize tightly packed RGB samples without widening them to RGBA.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn quantize_octree_rgb(
     pixels: &[u8],
     w: u32,
@@ -532,6 +544,7 @@ pub(crate) fn quantize_octree_rgb(
 }
 
 /// Quantizes an exact-mode RGB view without materializing RGB or RGBA storage.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn quantize_octree_rgb_source<S>(
     source: &S,
     w: u32,
@@ -560,6 +573,7 @@ where
 ///
 /// The accessor constructs one stack color at a time, so RGB callers do not
 /// allocate a four-byte-per-pixel staging image or a second color array.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn quantize_octree_pixels(
     pixel_count: usize,
     n_colors: usize,
@@ -599,7 +613,7 @@ fn quantize_octree_pixels(
         }
         color
     };
-    let mut fine = OctreeCube::new(fine_bits);
+    let mut fine = OctreeCube::new(fine_bits)?;
     if with_alpha {
         for index in 0..pixel_count {
             fine.add_color(normalize_transparent(color_at(index)));
@@ -610,10 +624,10 @@ fn quantize_octree_pixels(
             fine.add_rgb_color([color[0], color[1], color[2]]);
         }
     }
-    let mut coarse = copy_octree_cube(&fine, coarse_bits);
+    let mut coarse = copy_octree_cube(&fine, coarse_bits)?;
     let mut coarse_count = coarse.used().min(n_colors);
     let mut fine_count = n_colors.saturating_sub(coarse_count);
-    let fine_palette = sorted_octree_buckets(&fine);
+    let fine_palette = sorted_octree_buckets(&fine)?;
     subtract_octree_buckets(&mut coarse, &fine_palette[..fine_count]);
     while coarse_count > coarse.used() {
         let already_subtracted = fine_count;
@@ -621,35 +635,40 @@ fn quantize_octree_pixels(
         fine_count = n_colors.saturating_sub(coarse_count);
         subtract_octree_buckets(&mut coarse, &fine_palette[already_subtracted..fine_count]);
     }
-    let coarse_palette = sorted_octree_buckets(&coarse);
-    let mut palette = coarse_palette[..coarse_count].to_vec();
+    let coarse_palette = sorted_octree_buckets(&coarse)?;
+    let palette_count = coarse_count
+        .checked_add(fine_count)
+        .ok_or_else(|| PilError::InternalError("FASTOCTREE palette size overflow".into()))?;
+    let mut palette = try_buffer_with_capacity(palette_count)?;
+    palette.extend_from_slice(&coarse_palette[..coarse_count]);
     palette.extend_from_slice(&fine_palette[..fine_count]);
 
-    let mut coarse_lookup = OctreeCube::new(coarse_bits);
+    let mut coarse_lookup = OctreeCube::new(coarse_bits)?;
     add_octree_lookup(&mut coarse_lookup, &palette[..coarse_count], 0);
-    let mut lookup = copy_octree_cube(&coarse_lookup, fine_bits);
+    let mut lookup = copy_octree_cube(&coarse_lookup, fine_bits)?;
     add_octree_lookup(&mut lookup, &palette, coarse_count);
 
-    let indices = if with_alpha {
-        (0..pixel_count)
-            .map(|index| {
-                let color = normalize_transparent(color_at(index));
-                lookup.buckets[lookup.offset(color)].count as u8
-            })
-            .collect()
+    let mut indices = try_buffer_with_capacity(pixel_count)?;
+    if with_alpha {
+        for index in 0..pixel_count {
+            let color = normalize_transparent(color_at(index));
+            indices.push(lookup.buckets[lookup.offset(color)].count as u8);
+        }
     } else {
-        (0..pixel_count)
-            .map(|index| {
-                let color = color_at(index);
-                let rgb = [color[0], color[1], color[2]];
-                lookup.buckets[lookup.offset_rgb(rgb)].count as u8
-            })
-            .collect()
-    };
-    let palette_bytes = palette
-        .iter()
-        .flat_map(OctreeBucket::average)
-        .collect::<Vec<_>>();
+        for index in 0..pixel_count {
+            let color = color_at(index);
+            let rgb = [color[0], color[1], color[2]];
+            indices.push(lookup.buckets[lookup.offset_rgb(rgb)].count as u8);
+        }
+    }
+    let palette_byte_count = palette
+        .len()
+        .checked_mul(4)
+        .ok_or_else(|| PilError::InternalError("FASTOCTREE palette byte size overflow".into()))?;
+    let mut palette_bytes = try_buffer_with_capacity(palette_byte_count)?;
+    for bucket in &palette {
+        palette_bytes.extend_from_slice(&bucket.average());
+    }
     Ok((indices, palette_bytes))
 }
 

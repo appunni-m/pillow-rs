@@ -3,7 +3,7 @@
 use crate::error::PilError;
 use crate::raster::{ImageBuffer, Rgb};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_value_at(
     image: &mut ImageBuffer<Rgb<f32>, Vec<f32>>,
     pixel_index: usize,
@@ -16,7 +16,7 @@ pub(crate) fn execute_value_at(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_values(
     image: &mut ImageBuffer<Rgb<f32>, Vec<f32>>,
     values: &[crate::image::PutDataValue],

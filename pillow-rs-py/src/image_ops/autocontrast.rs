@@ -52,12 +52,12 @@ impl<'py> pillow_rs::ImageOpsAutocontrastSourceCallbacks
     type PreserveTone = Bound<'py, PyAny>;
     type Error = AutocontrastCallbackError;
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn convert_to_luma(&mut self, image: &Self::Image) -> Result<Self::Image, Self::Error> {
         image.call_method1("convert", ("L",)).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn histogram(
         &mut self,
         image: &Self::Image,
@@ -77,32 +77,32 @@ impl<'py> pillow_rs::ImageOpsAutocontrastResultCallbacks for PythonAutocontrastC
     type Output = Bound<'py, PyAny>;
     type Error = AutocontrastCallbackError;
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn image_mode_is_palette(&mut self) -> Result<bool, Self::Error> {
         let mode = self.image.getattr("mode")?;
         imageops_mode_equals(self.py, &mode, "P").map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn image_mode_is_luma_or_rgb(&mut self) -> Result<bool, Self::Error> {
         let mode = self.image.getattr("mode")?;
         imageops_mode_is_luma_or_rgb(self.py, &mode).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn image_mode_is_rgb(&mut self) -> Result<bool, Self::Error> {
         let mode = self.image.getattr("mode")?;
         imageops_mode_equals(self.py, &mode, "RGB").map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn palette_mode_error(&mut self) -> Result<Self::Error, Self::Error> {
         Ok(AutocontrastCallbackError::Python(
             pyo3::exceptions::PyNotImplementedError::new_err("mode P support coming soon"),
         ))
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn unsupported_mode_error(&mut self) -> Result<Self::Error, Self::Error> {
         let mode = self.image.getattr("mode")?;
         Ok(AutocontrastCallbackError::Python(
@@ -124,7 +124,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastResultCallbacks for PythonAutocontrastC
         doubled.add(&lut).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn point(&mut self, lut: Self::Lut) -> Result<Self::Output, Self::Error> {
         self.image.call_method1("point", (lut,)).map_err(Into::into)
     }
@@ -576,7 +576,7 @@ impl<'py> pillow_rs::ImageOpsAutocontrastCallbacks for PythonAutocontrastLutCall
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[pyfunction]
 fn ops_autocontrast_with_callbacks(
     py: Python<'_>,

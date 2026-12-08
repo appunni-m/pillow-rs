@@ -45,10 +45,13 @@ pub trait ImageOpsPadRouteCallbacks:
     /// Realize the current public wrapper's pending palette mutation.
     fn realize_dirty_palette(&mut self) -> Result<(), <Self as ImageOpsPadCallbacks>::Error>;
     /// Adapt the fill after palette realization and exact-mode selection.
+    /// `palette_histogram_image` is the lazy contain result used for full
+    /// palette slot selection.
     fn fill_input(
         &mut self,
         mode: Mode,
         color: &<Self as ImageOpsPadCallbacks>::Value,
+        palette_histogram_image: Option<crate::image::Image>,
     ) -> Result<ImageOpsColor, <Self as ImageOpsPadCallbacks>::Error>;
     /// Parse centering only after fill validation succeeds.
     fn centering_input(
@@ -63,6 +66,9 @@ pub trait ImageOpsPadRouteCallbacks:
     ) -> Result<<Self as ImageOpsPadCallbacks>::Image, <Self as ImageOpsPadCallbacks>::Error>;
 }
 
+// TODO(pillow-rs#3ptb): freeze parity for custom contain/new/paste mappings
+// and their exception order before claiming the callback fallback is fully
+// Pillow-compatible.
 // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
 /// Select typed Pad or its host-protocol fallback from one core route.
 ///
@@ -90,7 +96,7 @@ pub fn pad_with_route_callbacks<C: ImageOpsPadRouteCallbacks>(
     super::pad_fallback_with_callbacks(callbacks, size, method, color, centering)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn native_pad_with_callbacks<C: ImageOpsPadRouteCallbacks>(
     callbacks: &mut C,
     dimensions: (u32, u32),
@@ -119,10 +125,15 @@ fn native_pad_with_callbacks<C: ImageOpsPadRouteCallbacks>(
     }
 
     let fill_input = if needs_padding {
-        callbacks.fill_input(image.mode_identity()?, color)?
+        let palette_histogram_image = callbacks.run_core({
+            let image = image.clone();
+            move || super::pad::pad_palette_histogram_image(&image, preflight)
+        })?;
+        callbacks.fill_input(image.mode_identity()?, color, palette_histogram_image)?
     } else {
         ImageOpsColor::None
     };
+    image = callbacks.native_image_snapshot()?;
     let fill_image = image.clone();
     let fill = callbacks
         .run_core(move || super::pad_fill_preflight(&fill_image, preflight, fill_input))?;

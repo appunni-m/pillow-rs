@@ -812,6 +812,8 @@ pub use crate::ops::transform::TransformFill;
 #[doc(hidden)]
 pub use crate::ops::transform::TransformMeshAccumulator;
 #[doc(hidden)]
+pub use crate::ops::transform::TransformPaletteAction;
+#[doc(hidden)]
 pub use crate::ops::transform::transform_resample_public_error;
 pub use crate::ops::transpose::TransposeInput;
 pub use crate::ops::transpose::normalize_transpose_input;

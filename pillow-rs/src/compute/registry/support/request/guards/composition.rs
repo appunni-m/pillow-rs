@@ -4,7 +4,7 @@ use super::super::{GuardAssessment, RequestFacts, StrategyInputs};
 use super::checked_native_bytes_guard;
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn alpha_composite_avx512f_guard(
     input: StrategyInputs,
     channels: u8,
@@ -21,6 +21,7 @@ pub(crate) fn alpha_composite_avx512f_guard(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn alpha_composite_vector_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     if channels != 2 && channels != 4 {
         return GuardAssessment::Ineligible;
@@ -146,7 +147,7 @@ fn clipped_paste_size(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn merge_rgb_interleave_guard(input: StrategyInputs) -> GuardAssessment {
     let RequestFacts::MergeBands {
         target_mode: Mode::ImageRgb8,
@@ -246,7 +247,7 @@ pub(crate) fn merge_avx512f_interleave_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn blend_native_vector_guard(
     input: StrategyInputs,
     channels: u8,
@@ -287,7 +288,7 @@ pub(crate) fn blend_native_vector_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn blend_native_avx512f_guard(
     input: StrategyInputs,
     channels: u8,

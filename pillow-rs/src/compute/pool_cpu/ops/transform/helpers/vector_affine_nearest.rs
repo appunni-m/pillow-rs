@@ -1,5 +1,6 @@
 //! Existing fixed-point and floating-point SIMD affine-nearest samplers.
 
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::compute::pool_cpu::ops::transform::helpers::{
     affine::nearest_sample_coordinate, scalar::affine_nearest_fixed, vector_samples,
 };
@@ -9,6 +10,7 @@ use wide::{i64x8, u8x16};
 const VECTOR_PIXELS: usize = 8;
 const VECTOR_BYTES: usize = 16;
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute<const CHANNELS: usize>(
     source: &[u8],
     source_dimensions: (u32, u32),
@@ -25,7 +27,7 @@ pub(crate) fn execute<const CHANNELS: usize>(
         return Ok(Vec::new());
     }
     let output_len = byte_len::<CHANNELS>(output_dimensions.0, output_dimensions.1)?;
-    let mut output = vec![0; output_len];
+    let mut output = try_filled_buffer(output_len, 0)?;
     execute_into::<CHANNELS>(
         source,
         source_dimensions,

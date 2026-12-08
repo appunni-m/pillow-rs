@@ -1,11 +1,12 @@
 //! NEON LA-mode implementation and retained binomial fast path for Filter3x3.
 
 use crate::compute::helpers::filters::binomial3x3_parameters_match;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::compute::pool_cpu::ops::filter::ops::FilterRequest;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &DynamicImage,
     request: FilterRequest,
@@ -40,7 +41,7 @@ pub(crate) fn execute(
         );
     }
 
-    let mut output = source.as_raw().to_vec();
+    let mut output = try_copy_bytes(source.as_raw())?;
     let (vector_blocks, scalar_tail) = super::binomial3x3_kernel::filter_3x3_binomial_la_rows(
         source.as_raw(),
         &mut output,

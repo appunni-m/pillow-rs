@@ -3,7 +3,7 @@ use crate::error::PilError;
 use super::plan::{NativeF32Plan, NativeU16Plan};
 
 /// Executes an internal native u16 Paste extension without mode conversion.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_u16<const CHANNELS: usize>(
     plan: NativeU16Plan<'_>,
     source: &[u16],
@@ -19,7 +19,11 @@ pub(crate) fn execute_u16<const CHANNELS: usize>(
             "native u16 Paste storage did not match dimensions".into(),
         ));
     }
-    let mut output = plan.destination.to_vec();
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(plan.destination.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output.extend_from_slice(plan.destination);
     if plan.region.is_empty() {
         return Ok(output);
     }
@@ -72,7 +76,7 @@ pub(crate) fn execute_u16<const CHANNELS: usize>(
 }
 
 /// Executes an internal native f32 Paste extension without mode conversion.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_f32<const CHANNELS: usize>(
     plan: NativeF32Plan<'_>,
     source: &[f32],
@@ -88,7 +92,11 @@ pub(crate) fn execute_f32<const CHANNELS: usize>(
             "native f32 Paste storage did not match dimensions".into(),
         ));
     }
-    let mut output = plan.destination.to_vec();
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(plan.destination.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output.extend_from_slice(plan.destination);
     if plan.region.is_empty() {
         return Ok(output);
     }

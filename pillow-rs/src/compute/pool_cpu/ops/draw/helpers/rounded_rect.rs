@@ -3,6 +3,7 @@ use super::ellipse::draw_ellipse_on_canvas;
 use super::primitives::draw_rect_on_canvas;
 use crate::draw::DrawCanvas;
 
+// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
 /// Draw a rounded rectangle into an already-owned native canvas.
 ///
 /// Keeping the canvas ownership outside this routine is what lets a run of
@@ -40,11 +41,13 @@ pub(super) fn draw_rounded_rect_on_canvas<C: DrawCanvas>(
     }
 
     let radius = (diameter / 2.0).floor() as i32;
-    let corners = rounded_rect_corners(x0, y0, x1, y1, diameter, full_x, full_y);
+    let (corner_storage, corner_count) =
+        rounded_rect_corners(x0, y0, x1, y1, diameter, full_x, full_y);
+    let corners = &corner_storage[..corner_count];
 
     if let Some(fill_color) = fill {
         draw_rounded_rect_fill(
-            canvas, x0, y0, x1, y1, radius, full_x, full_y, &corners, fill_color,
+            canvas, x0, y0, x1, y1, radius, full_x, full_y, corners, fill_color,
         );
     }
     if let Some(outline_color) = outline.filter(|color| Some(*color) != fill && width != 0) {
@@ -57,7 +60,7 @@ pub(super) fn draw_rounded_rect_on_canvas<C: DrawCanvas>(
             radius,
             full_x,
             full_y,
-            &corners,
+            corners,
             outline_color,
             width,
         );
@@ -65,7 +68,9 @@ pub(super) fn draw_rounded_rect_on_canvas<C: DrawCanvas>(
 }
 
 type RoundedCorner = (i32, i32, i32, i32, f64, f64);
+const EMPTY_CORNER: RoundedCorner = (0, 0, 0, 0, 0.0, 0.0);
 
+// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
 fn rounded_rect_corners(
     x0: i32,
     y0: i32,
@@ -74,80 +79,93 @@ fn rounded_rect_corners(
     diameter: f64,
     full_x: bool,
     full_y: bool,
-) -> Vec<RoundedCorner> {
+) -> ([RoundedCorner; 4], usize) {
     if full_x {
-        vec![
-            (
-                x0,
-                y0,
-                (f64::from(x0) + diameter) as i32,
-                (f64::from(y0) + diameter) as i32,
-                180.0,
-                360.0,
-            ),
-            (
-                x0,
-                (f64::from(y1) - diameter) as i32,
-                (f64::from(x0) + diameter) as i32,
-                y1,
-                0.0,
-                180.0,
-            ),
-        ]
+        (
+            [
+                (
+                    x0,
+                    y0,
+                    (f64::from(x0) + diameter) as i32,
+                    (f64::from(y0) + diameter) as i32,
+                    180.0,
+                    360.0,
+                ),
+                (
+                    x0,
+                    (f64::from(y1) - diameter) as i32,
+                    (f64::from(x0) + diameter) as i32,
+                    y1,
+                    0.0,
+                    180.0,
+                ),
+                EMPTY_CORNER,
+                EMPTY_CORNER,
+            ],
+            2,
+        )
     } else if full_y {
-        vec![
-            (
-                x0,
-                y0,
-                (f64::from(x0) + diameter) as i32,
-                (f64::from(y0) + diameter) as i32,
-                90.0,
-                270.0,
-            ),
-            (
-                (f64::from(x1) - diameter) as i32,
-                y0,
-                x1,
-                (f64::from(y0) + diameter) as i32,
-                270.0,
-                90.0,
-            ),
-        ]
+        (
+            [
+                (
+                    x0,
+                    y0,
+                    (f64::from(x0) + diameter) as i32,
+                    (f64::from(y0) + diameter) as i32,
+                    90.0,
+                    270.0,
+                ),
+                (
+                    (f64::from(x1) - diameter) as i32,
+                    y0,
+                    x1,
+                    (f64::from(y0) + diameter) as i32,
+                    270.0,
+                    90.0,
+                ),
+                EMPTY_CORNER,
+                EMPTY_CORNER,
+            ],
+            2,
+        )
     } else {
-        vec![
-            (
-                x0,
-                y0,
-                (f64::from(x0) + diameter) as i32,
-                (f64::from(y0) + diameter) as i32,
-                180.0,
-                270.0,
-            ),
-            (
-                (f64::from(x1) - diameter) as i32,
-                y0,
-                x1,
-                (f64::from(y0) + diameter) as i32,
-                270.0,
-                360.0,
-            ),
-            (
-                (f64::from(x1) - diameter) as i32,
-                (f64::from(y1) - diameter) as i32,
-                x1,
-                y1,
-                0.0,
-                90.0,
-            ),
-            (
-                x0,
-                (f64::from(y1) - diameter) as i32,
-                (f64::from(x0) + diameter) as i32,
-                y1,
-                90.0,
-                180.0,
-            ),
-        ]
+        (
+            [
+                (
+                    x0,
+                    y0,
+                    (f64::from(x0) + diameter) as i32,
+                    (f64::from(y0) + diameter) as i32,
+                    180.0,
+                    270.0,
+                ),
+                (
+                    (f64::from(x1) - diameter) as i32,
+                    y0,
+                    x1,
+                    (f64::from(y0) + diameter) as i32,
+                    270.0,
+                    360.0,
+                ),
+                (
+                    (f64::from(x1) - diameter) as i32,
+                    (f64::from(y1) - diameter) as i32,
+                    x1,
+                    y1,
+                    0.0,
+                    90.0,
+                ),
+                (
+                    x0,
+                    (f64::from(y1) - diameter) as i32,
+                    (f64::from(x0) + diameter) as i32,
+                    y1,
+                    90.0,
+                    180.0,
+                ),
+            ],
+            4,
+        )
     }
 }
 

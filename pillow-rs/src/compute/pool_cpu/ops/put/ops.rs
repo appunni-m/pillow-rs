@@ -24,9 +24,10 @@
 //! sequence-scoped routed CPU context; a missing architecture specialization
 //! selects the native Default implementation.
 //! GetData's direct output-buffer route uses the prepared ExtractBand strategy.
-//! Source review confirmed PutData's cross-carrier ConvertBuffer routes are
-//! semantic: they construct the requested 1/2/3/4-channel payload carrier
-//! before applying the byte prefix, matching the archived operation. Same-
+//! Source review confirmed PutData's cross-carrier conversions are semantic:
+//! they construct the requested 1/2/3/4-channel payload carrier through the
+//! fallible `ImageBuffer::try_convert` loop before applying the byte prefix.
+//! It uses the same `copy_from_color` operation as ConvertBuffer. Same-
 //! carrier paths write the exact source carrier directly and preserve its mode.
 //! PutAlpha, PutAlphaData, and ExtractBand conversion routes were compared with
 //! the archive. RGBa and La alpha replacement convert to straight alpha before
@@ -92,37 +93,37 @@ macro_rules! declare_modes {
             $($alpha_mode(super::$alpha_module::ops::AlphaDataStrategy<'a>),)+
         }
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn classify_mode(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::SUPPORT,)+ }
         }
-        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn classify_data_mode(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::PUT_DATA_SUPPORT,)+ }
         }
-        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn classify_alpha_mode(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::PUT_ALPHA_SUPPORT,)+ }
         }
-        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn classify_alpha_data_mode(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::PUT_ALPHA_DATA_SUPPORT,)+ }
         }
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn classify_data_value_at_mode(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::PUT_DATA_VALUE_AT_SUPPORT,)+ }
         }
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn classify_pixel_value_at_mode(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::PUT_PIXEL_VALUE_AT_SUPPORT,)+ }
         }
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
         fn classify_put_data_l16_bytes_mode(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::PUT_DATA_L16_BYTES_SUPPORT,)+ }
         }
 
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(image: &'a DynamicImage, index: u8, ctx: &ExecutionContext)
             -> Result<PreparedExtractBand<'a>, PilError> {
             match image {
@@ -132,7 +133,7 @@ macro_rules! declare_modes {
         }
 
 
-        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         pub(crate) fn prepare_put_data<'a>(
             image: &'a DynamicImage,
             data: &'a [u8],
@@ -154,7 +155,7 @@ macro_rules! declare_modes {
         }
 
 
-        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         pub(crate) fn prepare_put_alpha<'a>(
             image: &'a DynamicImage, alpha: u8, ctx: &ExecutionContext,
         ) -> Result<PreparedPutAlpha<'a>, PilError> {
@@ -167,7 +168,7 @@ macro_rules! declare_modes {
         }
 
 
-        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         pub(crate) fn prepare_put_alpha_data<'a>(
             image: &'a DynamicImage, mask: &'a DynamicImage, ctx: &ExecutionContext,
         ) -> Result<PreparedPutAlphaData<'a>, PilError> {
@@ -182,17 +183,17 @@ macro_rules! declare_modes {
         }
 
         impl PreparedExtractBand<'_> {
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$mode(strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self { $(Self::$mode(strategy) => super::$module::ops::execute(strategy),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn execute_into(
                 self,
                 output: &mut [u8],
@@ -209,18 +210,33 @@ macro_rules! declare_modes {
                     Self::ImageCmyk8(strategy) => super::cmyk8::ops::execute_into(strategy, output).map(Some),
                     Self::ImageHsv8(strategy) => super::hsv8::ops::execute_into(strategy, output).map(Some),
                     Self::ImageYCbCr8(strategy) => super::ycbcr8::ops::execute_into(strategy, output).map(Some),
-                    _ => Ok(None),
+                    Self::One(_)
+                    | Self::ImageLuma8(_)
+                    | Self::ImageLaPremultiplied8(_)
+                    | Self::ImagePalette8(_)
+                    | Self::ImageLab8(_)
+                    | Self::ImageI32(_)
+                    | Self::ImageF32(_)
+                    | Self::ImageI16(_)
+                    | Self::ImageI16L(_)
+                    | Self::ImageI16B(_)
+                    | Self::ImageI16N(_)
+                    | Self::ImageLumaA16(_)
+                    | Self::ImageRgb16(_)
+                    | Self::ImageRgba16(_)
+                    | Self::ImageRgb32F(_)
+                    | Self::ImageRgba32F(_) => Ok(None),
                 }
             }
         }
 
         impl PreparedPutData<'_> {
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$mode(strategy, _) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self {
                     $(Self::$mode(strategy, update) => {
@@ -233,24 +249,24 @@ macro_rules! declare_modes {
         }
 
         impl PreparedPutAlpha<'_> {
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$alpha_mode(strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self { $(Self::$alpha_mode(strategy) => strategy.execute(),)+ }
             }
         }
 
         impl PreparedPutAlphaData<'_> {
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$alpha_mode(strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self { $(Self::$alpha_mode(strategy) => strategy.execute(),)+ }
             }
@@ -318,7 +334,7 @@ declare_modes! {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn rejected_alpha_mode_error(mode: Mode) -> PilError {
     classify_alpha_mode(mode)
         .validate_mode()
@@ -326,7 +342,7 @@ fn rejected_alpha_mode_error(mode: Mode) -> PilError {
         .unwrap_or_else(|| PilError::InternalError("PutAlpha support has no mode strategy".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn rejected_alpha_data_mode_error(mode: Mode) -> PilError {
     classify_alpha_data_mode(mode)
         .validate_mode()
@@ -348,7 +364,7 @@ pub(crate) static PUT_DATA_L16_BYTES_SUPPORT: OperationSupport = OperationSuppor
     classify_put_data_l16_bytes_mode,
 );
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn select_put_data_l16_bytes(
     mode: Mode,
     context: &ExecutionContext,
@@ -358,7 +374,7 @@ pub(crate) fn select_put_data_l16_bytes(
         .select_serial(context)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn execute_put_data_l16_bytes(
     image: &mut DynamicImage,
     data: &[u8],
@@ -449,7 +465,7 @@ const PUT_BAND_MULTI_INPUTS: &[InputContract] = &[
     InputContract::CallerValidatedSameSizeByteSingleBandImage,
 ];
 const FILL_BAND_INPUTS: &[InputContract] = &[InputContract::CallerValidatedBandIndex];
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn classify_put_band_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One
@@ -486,7 +502,7 @@ fn classify_put_band_mode(mode: Mode) -> ModeSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn classify_fill_band_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One
@@ -527,7 +543,7 @@ pub(crate) static PUT_BAND_SUPPORT: OperationSupport =
 pub(crate) static FILL_BAND_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::FillBand, &[], classify_fill_band_mode);
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn select_put_band(
     mode: Mode,
     context: &ExecutionContext,
@@ -535,7 +551,7 @@ pub(crate) fn select_put_band(
     PUT_BAND_SUPPORT.for_mode(mode).select_serial(context)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn select_fill_band(
     mode: Mode,
     context: &ExecutionContext,
@@ -543,7 +559,7 @@ pub(crate) fn select_fill_band(
     FILL_BAND_SUPPORT.for_mode(mode).select_serial(context)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute_put_band(
     destination: &mut DynamicImage,
     source: &DynamicImage,
@@ -554,7 +570,7 @@ pub(crate) fn execute_put_band(
     super::helpers::imaging_core_band::put_band(destination, source, band)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute_fill_band(
     image: &mut DynamicImage,
     band: usize,
@@ -565,7 +581,7 @@ pub(crate) fn execute_fill_band(
     super::helpers::imaging_core_band::fill_band(image, band, value)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn validate_band_selection(
     selection: StrategySelection,
     operation: OperationId,
@@ -582,7 +598,7 @@ fn validate_band_selection(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn select_put_pixel_value_at(
     mode: Mode,
     context: &ExecutionContext,
@@ -592,7 +608,7 @@ pub(crate) fn select_put_pixel_value_at(
         .select_serial(context)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute_put_pixel_value_at(
     image: &mut DynamicImage,
     pixel_index: usize,
@@ -656,7 +672,7 @@ pub(crate) enum PutPixelValueAtInput {
     Luma16(u16),
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn select_put_data_value_at(
     mode: Mode,
     context: &ExecutionContext,
@@ -666,7 +682,7 @@ pub(crate) fn select_put_data_value_at(
         .select_serial(context)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute_put_data_value_at(
     image: &mut DynamicImage,
     pixel_index: usize,
@@ -693,7 +709,7 @@ pub(crate) fn execute_put_data_value_at(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute_core_only_put_data_values(
     image: &mut DynamicImage,
     values: &[crate::image::PutDataValue],
@@ -722,7 +738,7 @@ pub(crate) fn execute_core_only_put_data_values(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn is_core_only_native_mode(mode: Mode) -> bool {
     matches!(
         mode,
@@ -734,7 +750,7 @@ fn is_core_only_native_mode(mode: Mode) -> bool {
     )
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn is_luma16_mode(mode: Mode) -> bool {
     matches!(
         mode,
@@ -747,7 +763,7 @@ pub(crate) static PUT_ALPHA_SUPPORT: OperationSupport =
 pub(crate) static PUT_ALPHA_DATA_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::PutAlphaData, &[], classify_alpha_data_mode);
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_alpha_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -765,7 +781,7 @@ pub(crate) fn prepare_alpha_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_put_alpha)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_alpha_data_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -783,7 +799,7 @@ pub(crate) fn prepare_alpha_data_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_put_alpha_data)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -800,7 +816,7 @@ const WRITE_REJECTION_REASON: &str = "putpixel not supported for this image type
 const WRITE_REJECTION_KIND: crate::compute::registry::support::RejectionKind =
     crate::compute::registry::support::RejectionKind::NotImplementedError;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn rejected_write(mode: Mode) -> ModeSupport {
     ModeSupport::Rejected {
         mode,
@@ -822,7 +838,7 @@ macro_rules! declare_write_modes {
             $($mode(super::$module::ops::BatchStrategy<'a>),)+
         }
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn classify_pixel_mode(mode: Mode) -> ModeSupport {
             match mode {
                 $(Mode::$mode => super::$module::ops::PUT_PIXEL_SUPPORT,)+
@@ -830,7 +846,7 @@ macro_rules! declare_write_modes {
             }
         }
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn classify_pixel_batch_mode(mode: Mode) -> ModeSupport {
             match mode {
                 $(Mode::$mode => super::$module::ops::PUT_PIXEL_BATCH_SUPPORT,)+
@@ -840,7 +856,7 @@ macro_rules! declare_write_modes {
 
 
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         pub(crate) fn prepare_put_pixel<'a>(
             image: &'a DynamicImage, write: PixelWrite, ctx: &ExecutionContext,
         ) -> Result<PreparedPutPixel<'a>, PilError> {
@@ -853,7 +869,7 @@ macro_rules! declare_write_modes {
             }
         }
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         pub(crate) fn prepare_put_pixel_batch<'a>(
             image: &'a DynamicImage, ops: &'a [PipelineOp], ctx: &ExecutionContext,
         ) -> Result<PreparedPutPixelBatch<'a>, PilError> {
@@ -867,24 +883,24 @@ macro_rules! declare_write_modes {
         }
 
         impl PreparedPutPixel<'_> {
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$mode(strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self { $(Self::$mode(strategy) => strategy.execute(),)+ }
             }
         }
 
         impl PreparedPutPixelBatch<'_> {
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$mode(strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self { $(Self::$mode(strategy) => strategy.execute(),)+ }
             }
@@ -918,7 +934,7 @@ declare_write_modes! {
 }
 
 /// Execute one prepared CPU PutPixel write for GPU host-control calculations.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[cfg(feature = "gpu")]
 pub(crate) fn execute_put_pixel(
     image: &DynamicImage,
@@ -933,7 +949,7 @@ pub(crate) static PUT_PIXEL_SUPPORT: OperationSupport =
 pub(crate) static PUT_PIXEL_BATCH_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::PutPixelBatch, &[], classify_pixel_batch_mode);
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_pixel_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -954,7 +970,7 @@ pub(crate) fn prepare_pixel_pipeline<'a>(
     .map(crate::compute::registry::PreparedOperation::from_put_pixel)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn prepare_data_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -968,6 +984,7 @@ pub(crate) fn prepare_data_pipeline<'a>(
     else {
         return Err(PilError::ValueError("expected PutData op".into()));
     };
-    prepare_put_data(input.image, data, *payload_mode, hidden_lanes.clone(), ctx)
+    let hidden_lanes = hidden_lanes.clone();
+    prepare_put_data(input.image, data, *payload_mode, hidden_lanes, ctx)
         .map(crate::compute::registry::PreparedOperation::from_put_data)
 }

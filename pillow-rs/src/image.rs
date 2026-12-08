@@ -32,6 +32,7 @@
 use image_slash_star::{EncodedImage, ImageFormat, ImageInfo};
 use std::sync::Arc;
 
+use crate::error::PilError;
 use crate::pipeline::PipelineOp;
 use crate::raster::{DynamicImage, Mode};
 
@@ -66,9 +67,13 @@ pub(crate) mod mode_boundary;
 use data_access::validate_scalar_storage;
 pub use metadata::{ExifCompatFields, prepare_exif_compat};
 mod palette;
+use palette::padded_palette;
 pub use palette::{PaletteData, PaletteModel};
 pub(crate) use palette::{expand_palette, expand_palette_alpha};
-use palette::{operational_palette, padded_palette};
+pub(crate) use palette::{
+    palette_entries_to_rgb, try_clone_palette_component, try_clone_palette_data,
+    try_copy_palette_slice, try_palette_buffer,
+};
 #[path = "image/pipeline_admission.rs"]
 mod pipeline_admission;
 mod pipeline_ops;
@@ -84,6 +89,7 @@ pub(crate) use pipeline_ops::{
     pipeline_shape_cache,
 };
 mod pixel_access;
+pub(crate) use pixel_access::try_clone_palette_components;
 pub use pixel_access::{PaletteColorComponent, PutPixelValue};
 mod projection;
 mod statistics;
@@ -179,6 +185,27 @@ pub struct LoadedData {
     pub exif: Option<Vec<u8>>,
     /// ICC profile retained from a color conversion and exposed by `info`.
     pub compatibility_icc_profile: Option<Arc<[u8]>>,
+}
+
+/// Returns unique raster access, fallibly copying shared pixel storage.
+// TODO(pillow-rs#3ptb): stable `Arc::try_new` is unavailable, so the new
+// Arc control-block allocation still uses the standard infallible path.
+// VERIFY: source=reviewed@2026-12-08; allocation=pending; parity=pending; benchmark=pending
+pub(crate) fn try_make_dynamic_image_mut(
+    image: &mut Arc<DynamicImage>,
+) -> Result<&mut DynamicImage, PilError> {
+    if Arc::strong_count(image) == 1 && Arc::weak_count(image) == 0 {
+        return Ok(Arc::get_mut(image).expect("unique Arc has no other references"));
+    }
+
+    let copy = image.as_ref().try_clone_owned()?;
+    *image = Arc::new(copy);
+    let Some(image) = Arc::get_mut(image) else {
+        return Err(PilError::InternalError(
+            "loaded raster copy was not uniquely owned".into(),
+        ));
+    };
+    Ok(image)
 }
 
 /// One public `Image.putdata` pixel after host-language type extraction.

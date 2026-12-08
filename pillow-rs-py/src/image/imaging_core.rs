@@ -135,9 +135,10 @@ impl PyImage {
         Ok(())
     }
 
-    // TODO(pillow-rs#3ptb): freeze convert_transparent output, argument faults,
-    // and selected/fallback receipts in the CPU parity contract.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // Public Image.convert reaches this core executor through its typed
+    // ConvertInputPlan. Verify output, faults, and receipts through those public
+    // cases; do not create a separate ImagingCore-only parity lane.
+    // VERIFY: source=reviewed@2026-12-08; public-route=Image.convert; parity=pending; benchmark=pending
     fn convert_transparent(
         &self,
         mode: &str,

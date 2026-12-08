@@ -3,6 +3,7 @@
 use crate::raster::GenericImageView;
 
 use crate::compute::pool_cpu::helpers::bytes::hidden_lanes::default_hidden_lanes_for_bytes;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::DynamicImage;
 use crate::raster::buffer::HiddenPixelLanes;
@@ -65,7 +66,7 @@ fn finish_missing_source_lanes(
 }
 
 /// Applies the same per-byte UnsharpMask blend to retained Pillow lanes.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn finish_unsharp(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -102,7 +103,10 @@ pub(crate) fn finish_unsharp(
         HiddenPixelLanes::constant(lane_count, pixels, values).ok_or_else(invalid_lanes)?
     } else {
         let capacity = pixels.checked_mul(lane_count).ok_or_else(invalid_lanes)?;
-        let mut values = Vec::with_capacity(capacity);
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(capacity)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
         for pixel in 0..pixels {
             let original = source_lanes.for_pixel(pixel).ok_or_else(invalid_lanes)?;
             let blurred = blurred_lanes.for_pixel(pixel).ok_or_else(invalid_lanes)?;
@@ -121,7 +125,7 @@ pub(crate) fn finish_unsharp(
 }
 
 /// Applies the core ModeFilter extension independently to compact padding bytes.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn finish_mode_filter(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -137,12 +141,12 @@ pub(crate) fn finish_mode_filter(
     validate_source_lanes(source_lanes, lane_count, source)?;
     let pixels = checked_pixel_count(source)?;
     let lanes = execute_independent_lanes_with(source_lanes, source, |input| {
-        Ok(super::mode_filter::mode_filter_native_bytes::<1>(
+        super::mode_filter::mode_filter_native_bytes::<1>(
             input,
             source.width() as usize,
             source.height() as usize,
             size,
-        ))
+        )
     })?;
     if lanes.pixel_count() != pixels {
         return Err(invalid_lanes());
@@ -151,7 +155,7 @@ pub(crate) fn finish_mode_filter(
 }
 
 /// Applies Pillow's Filter.c border copy and zeroed compact-mode padding.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn filter_border_lanes(
     source_lanes: &HiddenPixelLanes,
     source: &DynamicImage,
@@ -161,7 +165,7 @@ fn filter_border_lanes(
     let width = source.width() as usize;
     let height = source.height() as usize;
     if width < radius * 2 + 1 || height < radius * 2 + 1 {
-        return Ok(source_lanes.clone());
+        return source_lanes.try_clone();
     }
     if source_lanes.is_constant() {
         let first = source_lanes.for_pixel(0).ok_or_else(invalid_lanes)?;
@@ -175,7 +179,10 @@ fn filter_border_lanes(
     }
     let lane_count = source_lanes.lane_count();
     let capacity = pixels.checked_mul(lane_count).ok_or_else(invalid_lanes)?;
-    let mut values = Vec::with_capacity(capacity);
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(capacity)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for pixel in 0..pixels {
         let x = pixel % width;
         let y = pixel / width;
@@ -209,6 +216,7 @@ fn execute_independent_lanes(
     })
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_independent_lanes_with<F>(
     source_lanes: &HiddenPixelLanes,
     source: &DynamicImage,
@@ -220,10 +228,14 @@ where
     let pixels = checked_pixel_count(source)?;
     let lane_count = source_lanes.lane_count();
     if source_lanes.is_constant() && pixels > 0 {
-        return Ok(source_lanes.clone());
+        return source_lanes.try_clone();
     }
     let capacity = pixels.checked_mul(lane_count).ok_or_else(invalid_lanes)?;
-    let mut values = vec![0; capacity];
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(capacity)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    values.resize(capacity, 0);
     for lane in 0..lane_count {
         let input = collect_lane(source_lanes, lane, pixels)?;
         let filtered = execute(&input)?;
@@ -237,7 +249,7 @@ where
     compact_lanes(lane_count, pixels, values)
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_lane(
     input: &[u8],
     width: u32,
@@ -289,15 +301,22 @@ fn execute_lane(
             ));
         }
     };
-    Ok(output.unwrap_or_else(|| input.to_vec()))
+    match output {
+        Some(output) => Ok(output),
+        None => try_copy_bytes(input),
+    }
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn collect_lane(
     source: &HiddenPixelLanes,
     lane: usize,
     pixels: usize,
 ) -> Result<Vec<u8>, PilError> {
-    let mut values = Vec::with_capacity(pixels);
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(pixels)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for pixel in 0..pixels {
         let value = source
             .for_pixel(pixel)
@@ -309,6 +328,7 @@ fn collect_lane(
     Ok(values)
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=none; parity=pending; benchmark=pending
 fn compact_lanes(
     lane_count: usize,
     pixels: usize,
@@ -318,13 +338,14 @@ fn compact_lanes(
         return Err(invalid_lanes());
     }
     if let Some(first) = values.chunks_exact(lane_count).next() {
-        let constant = first.to_vec();
+        let mut constant = [0; 2];
+        constant[..lane_count].copy_from_slice(first);
         if values
             .chunks_exact(lane_count)
-            .all(|pixel| pixel == constant.as_slice())
+            .all(|pixel| pixel == &constant[..lane_count])
         {
             let mut lanes = [0; 2];
-            lanes[..lane_count].copy_from_slice(&constant);
+            lanes[..lane_count].copy_from_slice(&constant[..lane_count]);
             return HiddenPixelLanes::constant(lane_count, pixels, lanes).ok_or_else(invalid_lanes);
         }
     }

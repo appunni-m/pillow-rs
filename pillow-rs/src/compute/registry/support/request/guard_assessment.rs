@@ -4,7 +4,7 @@ use super::{GuardAssessment, StrategyGuard, StrategyInputs, guards};
 use crate::raster::Mode;
 
 impl StrategyGuard {
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(in crate::compute::registry::support) fn assess(
         self,
         input: StrategyInputs,
@@ -26,6 +26,7 @@ impl StrategyGuard {
             | Self::ResizeI32Neon => self.assess_resize(input),
             Self::BrightnessVector { .. }
             | Self::ContrastNativeBytesVectorizable { .. }
+            | Self::ContrastAvx512F { .. }
             | Self::SharpnessNativeBytesVectorizable { .. }
             | Self::ColorSaturationVector { .. }
             | Self::ColorSaturationAvx512F { .. }
@@ -54,6 +55,13 @@ impl StrategyGuard {
             | Self::Filter5x5I32Avx512F => self.assess_filter(input),
             Self::ConvertTargetMode(_)
             | Self::ConvertTargetModeNonEmpty(_)
+            | Self::ConvertBinaryAvx512F { .. }
+            | Self::ConvertF32ByteProjectionAvx512F { .. }
+            | Self::ConvertF32LabAvx512F
+            | Self::ConvertF32Packed16Avx512F { .. }
+            | Self::ConvertI16Avx512F { .. }
+            | Self::ConvertFourByteAvx512F { .. }
+            | Self::ConvertRgb24Avx512F { .. }
             | Self::PutAlphaMaskBytes { .. }
             | Self::PutAlphaBytes { .. }
             | Self::ExtractBandBytes { .. }
@@ -72,6 +80,7 @@ impl StrategyGuard {
             | Self::ReduceI32Vector { .. }
             | Self::NativeBytePrefix { .. }
             | Self::NativeByteAvx512Invert { .. }
+            | Self::PadAvx512F { .. }
             | Self::NativeTypedAvx512Invert { .. }
             | Self::NativeMirrorRows { .. }
             | Self::NativePointwiseBytes { .. }
@@ -129,13 +138,14 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn assess_pointwise(self, input: StrategyInputs) -> GuardAssessment {
         match self {
             Self::BrightnessVector { channels } => guards::brightness_vector_guard(input, channels),
             Self::ContrastNativeBytesVectorizable { channels } => {
                 guards::contrast_vector_guard(input, channels)
             }
+            Self::ContrastAvx512F { channels } => guards::contrast_avx512f_guard(input, channels),
             Self::SharpnessNativeBytesVectorizable { channels } => {
                 guards::sharpness_vector_guard(input, channels)
             }
@@ -226,12 +236,34 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn assess_mode_and_geometry(self, input: StrategyInputs) -> GuardAssessment {
         match self {
             Self::ConvertTargetMode(target) => guards::convert_target_guard(input, target, false),
             Self::ConvertTargetModeNonEmpty(target) => {
                 guards::convert_target_guard(input, target, true)
+            }
+            Self::ConvertBinaryAvx512F {
+                source_bytes_per_pixel,
+            } => guards::convert_binary_avx512f_guard(input, source_bytes_per_pixel),
+            Self::ConvertF32ByteProjectionAvx512F { target_mode } => {
+                guards::convert_f32_byte_projection_avx512f_guard(input, target_mode)
+            }
+            Self::ConvertF32LabAvx512F => guards::convert_f32_lab_avx512f_guard(input),
+            Self::ConvertF32Packed16Avx512F { target_mode } => {
+                guards::convert_f32_packed16_avx512f_guard(input, target_mode)
+            }
+            Self::ConvertI16Avx512F { target_mode } => {
+                guards::convert_i16_avx512f_guard(input, target_mode)
+            }
+            Self::ConvertFourByteAvx512F {
+                target_mode,
+                source_bytes_per_pixel,
+            } => {
+                guards::convert_four_byte_avx512f_guard(input, target_mode, source_bytes_per_pixel)
+            }
+            Self::ConvertRgb24Avx512F { target_mode } => {
+                guards::convert_rgb24_avx512f_guard(input, target_mode)
             }
             Self::PutAlphaMaskBytes {
                 channels,
@@ -289,7 +321,7 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     fn assess_native(self, input: StrategyInputs) -> GuardAssessment {
         match self {
             Self::ReduceNativeByteVector { channels } => {
@@ -306,6 +338,10 @@ impl StrategyGuard {
             Self::NativeByteAvx512Invert { channels } => {
                 guards::native_byte_avx512_invert_guard(input, channels)
             }
+            Self::PadAvx512F {
+                channels,
+                sample_bytes,
+            } => guards::pad_avx512f_guard(input, channels, sample_bytes),
             Self::NativeTypedAvx512Invert {
                 bytes_per_pixel,
                 sample_bytes,
@@ -392,19 +428,28 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(in crate::compute::registry::support) fn assess_for_mode(
         self,
         input: StrategyInputs,
         source_mode: Mode,
     ) -> GuardAssessment {
-        // Prepared Convert returns the source identity before reaching a
-        // target kernel, so same-mode requests must select the Default path.
-        if matches!(
-            self,
-            Self::ConvertTargetMode(target) | Self::ConvertTargetModeNonEmpty(target)
-                if target == source_mode
-        ) {
+        // Prepared Convert returns a typed source identity before reaching a
+        // target kernel, so every target-specific route must reject identity.
+        let convert_target = match self {
+            Self::ConvertTargetMode(target) | Self::ConvertTargetModeNonEmpty(target) => {
+                Some(target)
+            }
+            Self::ConvertBinaryAvx512F { .. } => Some(Mode::One),
+            Self::ConvertF32LabAvx512F => Some(Mode::ImageLab8),
+            Self::ConvertF32ByteProjectionAvx512F { target_mode }
+            | Self::ConvertF32Packed16Avx512F { target_mode }
+            | Self::ConvertI16Avx512F { target_mode }
+            | Self::ConvertFourByteAvx512F { target_mode, .. }
+            | Self::ConvertRgb24Avx512F { target_mode } => Some(target_mode),
+            _ => None,
+        };
+        if convert_target == Some(source_mode) {
             return GuardAssessment::Ineligible;
         }
         self.assess(input)

@@ -29,13 +29,14 @@ pub(crate) struct RemapPaletteInputs {
 
 #[pymethods]
 impl PyRemapPalettePlan {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=n/a
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=n/a
     #[getter]
-    fn mapping_palette(&self, py: Python<'_>) -> Py<PyByteArray> {
+    fn mapping_palette(&self, py: Python<'_>) -> PyResult<Py<PyByteArray>> {
         let mapping_palette = self
             .palette_model
-            .remap_mapping_palette(&self.inputs.mapping_indices);
-        PyByteArray::new(py, &mapping_palette).unbind()
+            .remap_mapping_palette(&self.inputs.mapping_indices)
+            .map_err(map_error)?;
+        Ok(PyByteArray::new(py, &mapping_palette).unbind())
     }
 
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=n/a
@@ -57,7 +58,7 @@ impl PyRemapPalettePlan {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn remap_palette_inputs_from_python(
     dest_map: &Bound<'_, PyAny>,
     source_palette: &Bound<'_, PyAny>,
@@ -172,8 +173,8 @@ fn pyimage_putpalette(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=n/a
-fn palette_alpha_bytes(value: &Bound<'_, PyAny>) -> PyResult<Vec<u8>> {
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
+pub(crate) fn palette_alpha_bytes(value: &Bound<'_, PyAny>) -> PyResult<Vec<u8>> {
     let memoryview = PyModule::import(value.py(), "builtins")?
         .getattr("memoryview")?
         .call1((value,))?;
@@ -189,7 +190,7 @@ fn palette_alpha_bytes(value: &Bound<'_, PyAny>) -> PyResult<Vec<u8>> {
 impl PyImage {
     // TODO(pillow-rs#3ptb): verify inverse-map bytearray faults, typed palette
     // model selection, and callback mutation/fault order in the frozen matrix.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     #[pyo3(signature = (dest_map, source_palette=None))]
     fn remap_palette_prepare(
         &self,

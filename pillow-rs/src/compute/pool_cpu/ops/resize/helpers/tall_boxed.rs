@@ -33,7 +33,7 @@ pub(crate) fn required(
         && output_size.1 < source_height
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &DynamicImage,
     context: &ExecutionContext,
@@ -45,7 +45,7 @@ pub(crate) fn execute(
         return Ok(None);
     }
 
-    let (premultiplied, alpha) = premultiply_for_boxed_passes(image, filter);
+    let (premultiplied, alpha) = premultiply_for_boxed_passes(image, filter)?;
     let source = premultiplied.as_ref().unwrap_or(image);
     let (_, top, _, bottom) = bounds;
     let vertical_bounds = (0.0, top, f64::from(source.width()), bottom);
@@ -90,38 +90,38 @@ fn resize_boxed_stage(
     .execute()
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn premultiply_for_boxed_passes(
     image: &DynamicImage,
     filter: ResampleFilter,
-) -> (Option<DynamicImage>, Option<StraightAlpha>) {
+) -> Result<(Option<DynamicImage>, Option<StraightAlpha>), PilError> {
     if matches!(filter, ResampleFilter::Nearest) {
-        return (None, None);
+        return Ok((None, None));
     }
     match image {
         DynamicImage::ImageLumaA8(input) => {
-            let mut output = input.clone();
+            let mut output = input.try_clone_owned()?;
             for pixel in output.pixels_mut() {
                 pixel[0] = premultiply_sample(pixel[0], pixel[1]);
             }
-            (
+            Ok((
                 Some(DynamicImage::ImageLaPremultiplied8(output)),
                 Some(StraightAlpha::Luma),
-            )
+            ))
         }
         DynamicImage::ImageRgba8(input) => {
-            let mut output = input.clone();
+            let mut output = input.try_clone_owned()?;
             for pixel in output.pixels_mut() {
                 for channel in 0..3 {
                     pixel[channel] = premultiply_sample(pixel[channel], pixel[3]);
                 }
             }
-            (
+            Ok((
                 Some(DynamicImage::ImageRgbPremultiplied8(output)),
                 Some(StraightAlpha::Rgb),
-            )
+            ))
         }
-        _ => (None, None),
+        _ => Ok((None, None)),
     }
 }
 

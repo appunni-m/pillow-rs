@@ -43,12 +43,12 @@ fn replace_alpha_mask_samples<const ONE: bool>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn replace_alpha_samples(
     source: &GrayAlphaImage,
     mut alpha_samples: impl ExactSizeIterator<Item = u8>,
 ) -> Result<GrayAlphaImage, PilError> {
-    let mut output = GrayAlphaImage::new(source.width(), source.height());
+    let mut output = GrayAlphaImage::try_new(source.width(), source.height())?;
     let logical_byte_len = output.as_raw().len();
     let pixel_count = logical_byte_len / 2;
     if source.as_raw().len() < logical_byte_len {

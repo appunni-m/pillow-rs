@@ -1,5 +1,6 @@
 //! Shared 128-bit byte-LUT kernels for prepared Eval architecture strategies.
 
+use crate::compute::pool_cpu::helpers::allocation::{try_buffer_with_capacity, try_filled_buffer};
 use crate::error::PilError;
 use wide::u8x16;
 
@@ -19,7 +20,7 @@ impl<'a, const CHANNELS: usize> Kernel<'a, CHANNELS> {
         target_feature = "neon",
         target_endian = "little"
     ))]
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn source(&self) -> &[u8] {
         self.source
     }
@@ -29,7 +30,7 @@ impl<'a, const CHANNELS: usize> Kernel<'a, CHANNELS> {
         target_feature = "neon",
         target_endian = "little"
     ))]
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) const fn width(&self) -> u32 {
         self.width
     }
@@ -39,7 +40,7 @@ impl<'a, const CHANNELS: usize> Kernel<'a, CHANNELS> {
         target_feature = "neon",
         target_endian = "little"
     ))]
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) const fn height(&self) -> u32 {
         self.height
     }
@@ -49,12 +50,12 @@ impl<'a, const CHANNELS: usize> Kernel<'a, CHANNELS> {
         target_feature = "neon",
         target_endian = "little"
     ))]
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn lut(&self) -> &[u8] {
         self.lut
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) const fn is_identity(&self) -> bool {
         self.identity
     }
@@ -69,10 +70,11 @@ pub(crate) struct Output {
 pub(crate) struct Mapped {
     pub(crate) output: Output,
     pub(crate) vector_blocks: u64,
+    /// Scalar pixel-tail iterations, or `None` when the route omits this count.
     pub(crate) scalar_tail: Option<u64>,
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a, const CHANNELS: usize>(
     source: &'a [u8],
     width: u32,
@@ -97,7 +99,7 @@ pub(crate) fn prepare<'a, const CHANNELS: usize>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_sse2<const CHANNELS: usize>(
     kernel: Kernel<'_, CHANNELS>,
 ) -> Result<Output, PilError> {
@@ -107,7 +109,7 @@ pub(crate) fn execute_sse2<const CHANNELS: usize>(
     finish(map_wide(kernel)?)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_wasm_simd128<const CHANNELS: usize>(
     kernel: Kernel<'_, CHANNELS>,
 ) -> Result<Output, PilError> {
@@ -117,7 +119,7 @@ pub(crate) fn execute_wasm_simd128<const CHANNELS: usize>(
     finish(map_wide(kernel)?)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_neon<const CHANNELS: usize>(
     kernel: Kernel<'_, CHANNELS>,
 ) -> Result<Output, PilError> {
@@ -127,7 +129,7 @@ pub(crate) fn execute_neon<const CHANNELS: usize>(
     finish(map_wide(kernel)?)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn copy_identity<const CHANNELS: usize>(kernel: Kernel<'_, CHANNELS>) -> Result<Output, PilError> {
     let row_stride = (kernel.width as usize)
         .checked_mul(CHANNELS)
@@ -140,15 +142,17 @@ fn copy_identity<const CHANNELS: usize>(kernel: Kernel<'_, CHANNELS>) -> Result<
             "Eval vector source did not match its native mode".into(),
         ));
     }
+    let mut bytes = try_buffer_with_capacity(expected_len)?;
+    bytes.extend_from_slice(kernel.source);
     crate::compute::record_pipeline_operation_path("native-copy");
     Ok(Output {
         width: kernel.width,
         height: kernel.height,
-        bytes: kernel.source.to_vec(),
+        bytes,
     })
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn finish(mapped: Mapped) -> Result<Output, PilError> {
     crate::compute::record_pipeline_operation_vector_blocks(mapped.vector_blocks);
     if let Some(scalar_tail) = mapped.scalar_tail {
@@ -158,7 +162,7 @@ pub(crate) fn finish(mapped: Mapped) -> Result<Output, PilError> {
     Ok(mapped.output)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn map_wide<const CHANNELS: usize>(kernel: Kernel<'_, CHANNELS>) -> Result<Mapped, PilError> {
     let width = kernel.width as usize;
     let height = kernel.height as usize;
@@ -174,7 +178,7 @@ fn map_wide<const CHANNELS: usize>(kernel: Kernel<'_, CHANNELS>) -> Result<Mappe
         ));
     }
     let tables = native_lut_tables::<CHANNELS>(kernel.lut)?;
-    let mut bytes = vec![0u8; expected_len];
+    let mut bytes = try_filled_buffer(expected_len, 0u8)?;
     for y in 0..height {
         let start = y * row_stride;
         map_native_lut_row::<CHANNELS>(
@@ -197,7 +201,7 @@ fn map_wide<const CHANNELS: usize>(kernel: Kernel<'_, CHANNELS>) -> Result<Mappe
     })
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn native_lut_is_identity<const CHANNELS: usize>(lut: &[u8]) -> bool {
     (0..CHANNELS).all(|channel| {
         let start = channel * 256;
@@ -208,7 +212,7 @@ fn native_lut_is_identity<const CHANNELS: usize>(lut: &[u8]) -> bool {
     })
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn native_lut_tables<const CHANNELS: usize>(lut: &[u8]) -> Result<LutTables, PilError> {
     let mut tables = [[u8x16::splat(0); 16]; 4];
     for channel in 0..CHANNELS {
@@ -224,7 +228,7 @@ fn native_lut_tables<const CHANNELS: usize>(lut: &[u8]) -> Result<LutTables, Pil
     Ok(tables)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[inline]
 fn native_lut_chunk(input: u8x16, tables: &[u8x16; 16]) -> u8x16 {
     let low = input & u8x16::splat(0x0f);
@@ -243,7 +247,7 @@ fn native_lut_chunk(input: u8x16, tables: &[u8x16; 16]) -> u8x16 {
     bit3.select(level3[0], level3[1])
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn map_native_lut_row<const CHANNELS: usize>(
     source: &[u8],
     destination: &mut [u8],

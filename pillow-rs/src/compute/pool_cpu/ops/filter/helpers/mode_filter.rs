@@ -4,7 +4,7 @@ use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::raster::{ImageBuffer, Pixel};
 
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute<P, const CHANNELS: usize>(
     image: &ImageBuffer<P, Vec<u8>>,
     size: u32,
@@ -23,19 +23,24 @@ where
         dimensions.width as usize,
         dimensions.height as usize,
         size,
-    );
+    )?;
     ImageBuffer::from_raw(dimensions.width, dimensions.height, output)
         .ok_or_else(|| PilError::InternalError("ModeFilter output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn mode_filter_native_bytes<const CHANNELS: usize>(
     raw: &[u8],
     width: usize,
     height: usize,
     size: u32,
-) -> Vec<u8> {
-    let mut output = vec![0u8; width * height * CHANNELS];
+) -> Result<Vec<u8>, PilError> {
+    let width = u32::try_from(width)
+        .map_err(|_| PilError::DimensionError("ModeFilter width exceeds u32".into()))?;
+    let height = u32::try_from(height)
+        .map_err(|_| PilError::DimensionError("ModeFilter height exceeds u32".into()))?;
+    let dimensions = CheckedDims::new_allow_empty(width, height, CHANNELS as u8)?;
+    let mut output = dimensions.try_alloc_buffer()?;
     let width = width as i32;
     let height = height as i32;
     let half = (size / 2) as i32;
@@ -53,7 +58,7 @@ pub(super) fn mode_filter_native_bytes<const CHANNELS: usize>(
             write_mode_pixel::<CHANNELS>(raw, &mut output, &histograms, width, (x, y));
         }
     }
-    output
+    Ok(output)
 }
 
 // VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending

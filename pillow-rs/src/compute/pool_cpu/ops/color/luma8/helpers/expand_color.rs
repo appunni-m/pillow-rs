@@ -1,5 +1,6 @@
 //! Archived native Luma8 expansion kernels for RGB and RGBA destinations.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{GrayImage, RgbImage, RgbaImage};
 use wide::u8x16;
@@ -21,12 +22,13 @@ const RGBA_COLOR_LANES: u8x16 = u8x16::new([
     255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0,
 ]);
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_rgb(source: &GrayImage) -> Result<RgbImage, PilError> {
     let pixels = checked_pixels(source)?;
     let output_bytes = pixels
         .checked_mul(3)
         .ok_or_else(|| PilError::DimensionError("RGB Convert output size overflowed".into()))?;
-    let mut blocks = Vec::<[[u8; 16]; 3]>::with_capacity(pixels.div_ceil(16));
+    let mut blocks = try_buffer_with_capacity(pixels.div_ceil(16))?;
     let mut vector_blocks = 0u64;
     for start in (0..pixels).step_by(16) {
         let active_pixels = (pixels - start).min(16);
@@ -47,12 +49,13 @@ pub(crate) fn to_rgb(source: &GrayImage) -> Result<RgbImage, PilError> {
         .ok_or_else(|| PilError::InternalError("RGB Convert output shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_rgba(source: &GrayImage) -> Result<RgbaImage, PilError> {
     let pixels = checked_pixels(source)?;
     let output_bytes = pixels
         .checked_mul(4)
         .ok_or_else(|| PilError::DimensionError("RGBA Convert output size overflowed".into()))?;
-    let mut blocks = Vec::<[[u8; 16]; 4]>::with_capacity(pixels.div_ceil(16));
+    let mut blocks = try_buffer_with_capacity(pixels.div_ceil(16))?;
     let mut vector_blocks = 0u64;
     for start in (0..pixels).step_by(16) {
         let active_pixels = (pixels - start).min(16);

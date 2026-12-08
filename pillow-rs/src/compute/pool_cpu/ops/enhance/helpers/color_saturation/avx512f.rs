@@ -1,6 +1,6 @@
 //! AVX-512F lane expansion for exact native-byte ColorSaturation strategies.
 
-#![allow(unsafe_code)] // Callers select this function through the injected AVX-512F strategy.
+#![allow(unsafe_code)] // The injected strategy selects this kernel; this entry also checks runtime support.
 
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
@@ -11,7 +11,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute<P, const CHANNELS: u8, const BASE: u8>(
     source: &ImageBuffer<P, Vec<u8>>,
     factor: f64,
@@ -19,6 +19,11 @@ pub(crate) fn execute<P, const CHANNELS: u8, const BASE: u8>(
 where
     P: Pixel<Subpixel = u8>,
 {
+    if !std::is_x86_feature_detected!("avx512f") {
+        return Err(PilError::InternalError(
+            "ColorSaturation AVX-512F strategy is unavailable on this CPU".into(),
+        ));
+    }
     let dimensions = CheckedDims::new_allow_empty(source.width(), source.height(), CHANNELS)?;
     let source_bytes = source.as_raw();
     let factor_f32 = factor as f32;
@@ -36,7 +41,7 @@ where
     }
 
     let vector_bytes = source_bytes.len() / 16 * 16;
-    let mut output = vec![0; source_bytes.len()];
+    let mut output = dimensions.try_alloc_buffer()?;
     for offset in (0..vector_bytes).step_by(16) {
         let bases: [i32; 16] = std::array::from_fn(|lane| {
             let index = offset + lane;
@@ -79,7 +84,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn apply_block(input: *const u8, bases: *const i32, output: *mut u8, factor: f32) {
     // SAFETY: the selected strategy validates all three sixteen-lane memory ranges.

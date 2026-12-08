@@ -2,7 +2,6 @@
 
 use super::super::super::helpers::put_data::{self as helpers, DataInput, PayloadLayout};
 use crate::error::PilError;
-use crate::raster::ConvertBuffer;
 use crate::raster::DynamicImage;
 
 pub(crate) type Input = crate::raster::GrayAlphaImage;
@@ -17,7 +16,7 @@ pub(crate) fn prepare<'a>(input: &'a Input, data: &'a [u8], payload: PayloadLayo
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     let image = input.image;
@@ -25,7 +24,7 @@ pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     let (width, height) = image.dimensions();
     match input.payload {
         PayloadLayout::Luma | PayloadLayout::Index => {
-            helpers::converted(width, height, data, || image.convert())
+            helpers::converted(width, height, data, || image.try_convert())
                 .map(DynamicImage::ImageLuma8)
         }
         PayloadLayout::LumaAlpha => {
@@ -35,10 +34,11 @@ pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
             helpers::native(image, data).map(DynamicImage::ImageLaPremultiplied8)
         }
         PayloadLayout::Rgb | PayloadLayout::Color3 => {
-            helpers::converted(width, height, data, || image.convert()).map(DynamicImage::ImageRgb8)
+            helpers::converted(width, height, data, || image.try_convert())
+                .map(DynamicImage::ImageRgb8)
         }
         PayloadLayout::Rgba | PayloadLayout::Raw4 => {
-            helpers::converted(width, height, data, || image.convert())
+            helpers::converted(width, height, data, || image.try_convert())
                 .map(DynamicImage::ImageRgba8)
         }
     }

@@ -4,6 +4,7 @@ use super::PaletteKnowledge;
 use crate::pipeline::{ExpandMargins, ResampleFilter, TransposeMethod};
 use crate::raster::Mode;
 
+mod convert;
 mod point;
 
 /// Direct or batched Draw request being prepared by the shared family owner.
@@ -336,6 +337,10 @@ pub enum RequestFacts {
     ConvertTarget {
         /// Output mode selected by the caller.
         target_mode: Mode,
+        /// Whether the request explicitly selects `DitherMethod::None`.
+        no_dither: bool,
+        /// Whether `palette=ADAPTIVE` selects the Quantize child route.
+        adaptive_palette: bool,
     },
     /// Exact ConvertMatrix target and coefficient count.
     ConvertMatrix {
@@ -389,7 +394,7 @@ pub enum RequestFacts {
         /// Secondary raster identity and dimensions.
         other: SecondaryInputFacts,
     },
-    /// AlphaComposite's secondary raster and ignored wrapper offsets.
+    /// AlphaComposite's secondary raster and requested wrapper offsets.
     AlphaComposite {
         /// Materialized source identity and dimensions.
         source: SecondaryInputFacts,
@@ -875,24 +880,6 @@ impl StrategyInputs {
     #[must_use]
     pub const fn with_eval_lut_entries(mut self, entries: usize) -> Self {
         self.request = RequestFacts::EvalLut { entries };
-        self
-    }
-
-    /// Supplies Convert's exact typed output identity.
-    #[must_use]
-    pub const fn with_convert_target(mut self, target_mode: Mode) -> Self {
-        self.request = RequestFacts::ConvertTarget { target_mode };
-        self
-    }
-
-    /// Supplies ConvertMatrix's exact target identity and coefficient count.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    #[must_use]
-    pub const fn with_convert_matrix(mut self, target_mode: Mode, coefficients: usize) -> Self {
-        self.request = RequestFacts::ConvertMatrix {
-            target_mode,
-            coefficients,
-        };
         self
     }
 

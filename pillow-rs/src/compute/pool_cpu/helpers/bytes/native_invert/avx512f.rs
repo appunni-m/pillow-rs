@@ -20,7 +20,7 @@ const VECTOR_BYTES: usize = 64;
 /// The prepared operation strategy establishes AVX-512F before reaching this
 /// leaf. Partial rows retain the same per-channel behavior as the shared
 /// native-byte implementation.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn invert(
     source: &[u8],
     width: u32,
@@ -43,7 +43,11 @@ pub(crate) fn invert(
     let row_bytes = (width as usize)
         .checked_mul(channels)
         .ok_or_else(|| PilError::InternalError("invert native row size overflow".into()))?;
-    let mut output = vec![0; source.len()];
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(source.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output.resize(source.len(), 0);
     if row_bytes == 0 || height == 0 {
         output.copy_from_slice(source);
         return Ok(output_kind(output, expected_bytes, source.len()));
@@ -64,7 +68,7 @@ pub(crate) fn invert(
     Ok(output_kind(output, expected_bytes, source.len()))
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn output_kind(output: Vec<u8>, expected_bytes: usize, source_bytes: usize) -> NativeInvertOutput {
     if source_bytes == expected_bytes {
         NativeInvertOutput::Exact(output)
@@ -73,7 +77,7 @@ fn output_kind(output: Vec<u8>, expected_bytes: usize, source_bytes: usize) -> N
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn dword_mask(channels: usize, invert_alpha: bool) -> Result<i32, PilError> {
     match (channels, invert_alpha) {
         (1 | 3, _) | (2 | 4, true) => Ok(-1),
@@ -85,7 +89,7 @@ fn dword_mask(channels: usize, invert_alpha: bool) -> Result<i32, PilError> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn invert_rows(
     source: &[u8],
     output: &mut [u8],
@@ -131,7 +135,7 @@ fn invert_rows(
     (vector_blocks, scalar_tail)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn invert_channel(index: usize, channels: usize, invert_alpha: bool) -> bool {
     match channels {
         1 | 3 => true,
@@ -141,7 +145,7 @@ fn invert_channel(index: usize, channels: usize, invert_alpha: bool) -> bool {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 #[allow(unsafe_code)] // The prepared ImageOps or Chops strategy establishes AVX-512F.
 unsafe fn invert_full_blocks(source: &[u8], output: &mut [u8], mask: i32) {

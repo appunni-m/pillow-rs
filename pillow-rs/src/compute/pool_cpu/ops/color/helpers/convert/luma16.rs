@@ -1,6 +1,7 @@
 //! Native u16 Convert outputs shared by the four exact I;16 source strategies.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::{
     Architecture,
     registry::support::{ImplementationSupport, OperationId, StrategyGuard},
@@ -12,12 +13,30 @@ use crate::raster::{
 };
 use wide::{u16x8, u32x8};
 
+#[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+pub(crate) mod avx512f;
+
 type Samples = ImageBuffer<Luma<u16>, Vec<u16>>;
 
 const SSE2_AVAILABLE: bool = cfg!(any(
     target_arch = "x86_64",
     all(target_arch = "x86", target_feature = "sse2")
 ));
+const AVX512F_AVAILABLE: bool = cfg!(any(target_arch = "x86_64", target_arch = "x86"));
+const AVX512F_TARGETS: &[Mode] = &[
+    Mode::ImageLuma8,
+    Mode::ImageLumaA8,
+    Mode::ImageRgb8,
+    Mode::ImageRgba8,
+    Mode::ImageRgbx8,
+    Mode::ImageCmyk8,
+    Mode::ImageYCbCr8,
+    Mode::ImageHsv8,
+    Mode::ImageI32,
+    Mode::ImageF32,
+    Mode::ImagePalette8,
+    Mode::ImagePaletteAlpha8,
+];
 
 const fn target_architecture_support(mode: Mode, target: Mode) -> [ImplementationSupport; 3] {
     [
@@ -86,22 +105,62 @@ const fn flatten_architecture_support(
     ]
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-pub(crate) const fn architecture_support(mode: Mode) -> [ImplementationSupport; 24] {
-    flatten_architecture_support(
-        target_architecture_support(mode, Mode::ImageLuma8),
-        target_architecture_support(mode, Mode::ImageLumaA8),
-        target_architecture_support(mode, Mode::ImageRgb8),
-        target_architecture_support(mode, Mode::ImageRgba8),
-        target_architecture_support(mode, Mode::ImageRgbx8),
-        target_architecture_support(mode, Mode::ImageCmyk8),
-        target_architecture_support(mode, Mode::ImageI32),
-        target_architecture_support(mode, Mode::ImageF32),
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+const fn append_avx512f_support(
+    support: [ImplementationSupport; 24],
+    mode: Mode,
+) -> [ImplementationSupport; 37] {
+    let mut expanded = [support[0]; 37];
+    let mut index = 0;
+    while index < 24 {
+        expanded[index] = support[index];
+        index += 1;
+    }
+    expanded[24] = ImplementationSupport::cpu(
+        OperationId::Convert,
+        mode,
+        Architecture::Avx512F,
+        AVX512F_AVAILABLE,
+        &[Architecture::Avx512F],
+        StrategyGuard::ConvertBinaryAvx512F {
+            source_bytes_per_pixel: 2,
+        },
+    );
+    index = 0;
+    while index < AVX512F_TARGETS.len() {
+        let target_mode = AVX512F_TARGETS[index];
+        expanded[25 + index] = ImplementationSupport::cpu(
+            OperationId::Convert,
+            mode,
+            Architecture::Avx512F,
+            AVX512F_AVAILABLE,
+            &[Architecture::Avx512F],
+            StrategyGuard::ConvertI16Avx512F { target_mode },
+        );
+        index += 1;
+    }
+    expanded
+}
+
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+pub(crate) const fn architecture_support(mode: Mode) -> [ImplementationSupport; 37] {
+    append_avx512f_support(
+        flatten_architecture_support(
+            target_architecture_support(mode, Mode::ImageLuma8),
+            target_architecture_support(mode, Mode::ImageLumaA8),
+            target_architecture_support(mode, Mode::ImageRgb8),
+            target_architecture_support(mode, Mode::ImageRgba8),
+            target_architecture_support(mode, Mode::ImageRgbx8),
+            target_architecture_support(mode, Mode::ImageCmyk8),
+            target_architecture_support(mode, Mode::ImageI32),
+            target_architecture_support(mode, Mode::ImageF32),
+        ),
+        mode,
     )
 }
 
 /// Converts a native u16 raster; I;16N changes decode byte order, not sample range.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute_mode(source: &Samples, target: Mode) -> Result<DynamicImage, PilError> {
     if is_luma16_target(target) {
         return execute_i16_target(source, target);
@@ -121,6 +180,7 @@ where
     from_u16_samples(width, height, target, samples.map(u16::from))
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn from_u16_samples<I>(
     width: u32,
     height: u32,
@@ -130,7 +190,44 @@ pub(crate) fn from_u16_samples<I>(
 where
     I: Iterator<Item = u16>,
 {
-    let values = samples.collect::<Vec<_>>();
+    let dimensions = CheckedDims::new_allow_empty(width, height, 2)?;
+    let expected_samples = dimensions.total_pixels();
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(expected_samples)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    for sample in samples {
+        if values.len() == expected_samples {
+            return Err(PilError::InternalError(
+                "I;16 Convert output exceeded its dimensions".into(),
+            ));
+        }
+        values.push(sample);
+    }
+    if values.len() != expected_samples {
+        return Err(PilError::InternalError(
+            "I;16 Convert output did not match its dimensions".into(),
+        ));
+    }
+    from_u16_buffer(width, height, target, values)
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn from_u16_buffer(
+    width: u32,
+    height: u32,
+    target: Mode,
+    values: Vec<u16>,
+) -> Result<DynamicImage, PilError> {
+    let dimensions = CheckedDims::new_allow_empty(width, height, 2)?;
+    if values.len() != dimensions.total_pixels() {
+        return Err(PilError::InternalError(
+            "I;16 Convert output did not match its dimensions".into(),
+        ));
+    }
+    if values.capacity() != 0 {
+        crate::compute::record_pipeline_allocation(values.capacity() * std::mem::size_of::<u16>());
+    }
     let output = Samples::from_raw(width, height, values)
         .ok_or_else(|| PilError::InternalError("I;16 Convert output shape mismatch".into()))?;
     match target {
@@ -144,21 +241,18 @@ where
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &Samples,
     target: Mode,
 ) -> Result<super::super::super::ops::PreparedConvertOutput, PilError> {
     let (width, height) = source.dimensions();
     let identity_palette =
-        crate::compute::pool_cpu::helpers::quantization::identity_grayscale_palette();
+        crate::compute::pool_cpu::helpers::quantization::identity_grayscale_palette()?;
     match target {
         Mode::ImagePalette8 => {
-            let indices = source
-                .as_raw()
-                .iter()
-                .copied()
-                .map(clip)
-                .collect::<Vec<_>>();
+            let mut indices = try_buffer_with_capacity(source.as_raw().len())?;
+            indices.extend(source.as_raw().iter().copied().map(clip));
             let image = GrayImage::from_raw(width, height, indices).ok_or_else(|| {
                 PilError::InternalError("I;16 Convert palette output shape mismatch".into())
             })?;
@@ -172,8 +266,12 @@ pub(crate) fn execute_palette_target(
             })
         }
         Mode::ImagePaletteAlpha8 => {
-            let dims = CheckedDims::new_allow_empty(width, height, 2)?;
-            let mut bytes = Vec::with_capacity(dims.total_bytes());
+            let dimensions = CheckedDims::new_allow_empty(width, height, 2)?;
+            let source_len = source.as_raw().len().checked_mul(2).ok_or_else(|| {
+                PilError::InternalError("I;16 palette-alpha size overflow".into())
+            })?;
+            let output_len = dimensions.total_bytes().max(source_len);
+            let mut bytes = try_buffer_with_capacity(output_len)?;
             for sample in source.as_raw() {
                 bytes.extend_from_slice(&[clip(*sample), u8::MAX]);
             }
@@ -191,7 +289,7 @@ pub(crate) fn execute_palette_target(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute_native_vector(
     source: &Samples,
     target: Mode,
@@ -200,38 +298,38 @@ pub(crate) fn execute_native_vector(
 }
 
 // Widening I;16 samples to I/F preserves the complete unsigned 16-bit value.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; allocation=fallible; parity=pending; benchmark=pending
 fn execute(source: &Samples, target: Mode) -> Result<DynamicImage, PilError> {
     match target {
-        Mode::ImageLuma8 => Ok(DynamicImage::ImageLuma8(to_luma(source))),
-        Mode::ImageLumaA8 => Ok(DynamicImage::ImageLumaA8(to_luma_alpha(source))),
-        Mode::ImageRgb8 => Ok(DynamicImage::ImageRgb8(to_rgb(source))),
-        Mode::ImageRgba8 => Ok(DynamicImage::ImageRgba8(to_rgba(source))),
-        Mode::ImageRgbx8 => Ok(DynamicImage::ImageRgbx8(to_rgbx(source))),
-        Mode::ImageCmyk8 => Ok(DynamicImage::ImageCmyk8(to_cmyk(source))),
-        Mode::ImageYCbCr8 => Ok(DynamicImage::ImageYCbCr8(to_ycbcr(source))),
-        Mode::ImageHsv8 => Ok(DynamicImage::ImageHsv8(to_hsv(source))),
-        Mode::ImageI32 => Ok(DynamicImage::ImageI32(to_i32(source))),
-        Mode::ImageF32 => Ok(DynamicImage::ImageF32(to_f32(source))),
+        Mode::ImageLuma8 => to_luma(source).map(DynamicImage::ImageLuma8),
+        Mode::ImageLumaA8 => to_luma_alpha(source).map(DynamicImage::ImageLumaA8),
+        Mode::ImageRgb8 => to_rgb(source).map(DynamicImage::ImageRgb8),
+        Mode::ImageRgba8 => to_rgba(source).map(DynamicImage::ImageRgba8),
+        Mode::ImageRgbx8 => to_rgbx(source).map(DynamicImage::ImageRgbx8),
+        Mode::ImageCmyk8 => to_cmyk(source).map(DynamicImage::ImageCmyk8),
+        Mode::ImageYCbCr8 => to_ycbcr(source).map(DynamicImage::ImageYCbCr8),
+        Mode::ImageHsv8 => to_hsv(source).map(DynamicImage::ImageHsv8),
+        Mode::ImageI32 => to_i32(source).map(DynamicImage::ImageI32),
+        Mode::ImageF32 => to_f32(source).map(DynamicImage::ImageF32),
         _ => Err(PilError::ValueError("image has wrong mode".into())),
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// Distinct I;16 targets reproduce Pillow's modebase-L fallback in one native
+// pass: clip to the L range, then widen into the requested u16 carrier.
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 fn execute_i16_target(source: &Samples, target: Mode) -> Result<DynamicImage, PilError> {
-    // Prepared Convert returns same-mode identity before this helper. Cross-
-    // alias I;16 conversions clip each sample to the byte range.
-    let samples = Samples::from_raw(
-        source.width(),
-        source.height(),
+    // Prepared Convert returns same-mode identity before this helper.
+    let mut values = try_buffer_with_capacity(source.as_raw().len())?;
+    values.extend(
         source
             .as_raw()
             .iter()
             .copied()
-            .map(|sample| u16::from(clip(sample)))
-            .collect(),
-    )
-    .ok_or_else(|| PilError::InternalError("I;16 Convert output shape mismatch".into()))?;
+            .map(|sample| u16::from(clip(sample))),
+    );
+    let samples = Samples::from_raw(source.width(), source.height(), values)
+        .ok_or_else(|| PilError::InternalError("I;16 Convert output shape mismatch".into()))?;
     match target {
         Mode::ImageI16 => Ok(DynamicImage::ImageI16(samples)),
         Mode::ImageI16L => Ok(DynamicImage::ImageI16L(samples)),
@@ -251,7 +349,7 @@ pub(crate) const fn is_luma16_target(target: Mode) -> bool {
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_vector(source: &Samples, target: Mode) -> Result<DynamicImage, PilError> {
     let target_channels = vector_target_channels(target)?;
     let source_dims = CheckedDims::new_allow_empty(source.width(), source.height(), 1)?;
@@ -262,7 +360,7 @@ fn execute_vector(source: &Samples, target: Mode) -> Result<DynamicImage, PilErr
     }
     let output_dims =
         CheckedDims::new_allow_empty(source.width(), source.height(), target_channels)?;
-    let mut output = Vec::with_capacity(output_dims.total_bytes());
+    let mut output = try_buffer_with_capacity(output_dims.total_bytes())?;
     let mut vector_blocks = 0u64;
     for start in (0..source_dims.total_pixels()).step_by(8) {
         let active = (source_dims.total_pixels() - start).min(8);
@@ -396,72 +494,97 @@ fn finish_vector(
     image.ok_or_else(|| PilError::InternalError("I;16 Convert output shape mismatch".into()))
 }
 
-fn to_luma(source: &Samples) -> GrayImage {
-    GrayImage::from_fn(source.width(), source.height(), |x, y| {
-        Luma([clip(source.get_pixel(x, y)[0])])
-    })
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn to_luma(source: &Samples) -> Result<GrayImage, PilError> {
+    let mut output = GrayImage::try_new(source.width(), source.height())?;
+    for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
+        *destination = Luma([clip(pixel[0])]);
+    }
+    Ok(output)
 }
 
-fn to_luma_alpha(source: &Samples) -> GrayAlphaImage {
-    GrayAlphaImage::from_fn(source.width(), source.height(), |x, y| {
-        LumaA([clip(source.get_pixel(x, y)[0]), u8::MAX])
-    })
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn to_luma_alpha(source: &Samples) -> Result<GrayAlphaImage, PilError> {
+    let mut output = GrayAlphaImage::try_new(source.width(), source.height())?;
+    for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
+        *destination = LumaA([clip(pixel[0]), u8::MAX]);
+    }
+    Ok(output)
 }
 
-fn to_rgb(source: &Samples) -> RgbImage {
-    RgbImage::from_fn(source.width(), source.height(), |x, y| {
-        let sample = clip(source.get_pixel(x, y)[0]);
-        Rgb([sample, sample, sample])
-    })
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn to_rgb(source: &Samples) -> Result<RgbImage, PilError> {
+    let mut output = RgbImage::try_new(source.width(), source.height())?;
+    for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
+        let sample = clip(pixel[0]);
+        *destination = Rgb([sample, sample, sample]);
+    }
+    Ok(output)
 }
 
-fn to_rgba(source: &Samples) -> RgbaImage {
-    RgbaImage::from_fn(source.width(), source.height(), |x, y| {
-        let sample = clip(source.get_pixel(x, y)[0]);
-        Rgba([sample, sample, sample, u8::MAX])
-    })
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn to_rgba(source: &Samples) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
+    for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
+        let sample = clip(pixel[0]);
+        *destination = Rgba([sample, sample, sample, u8::MAX]);
+    }
+    Ok(output)
 }
 
-fn to_rgbx(source: &Samples) -> RgbaImage {
-    RgbaImage::from_fn(source.width(), source.height(), |x, y| {
-        let sample = clip(source.get_pixel(x, y)[0]);
-        Rgba([sample, sample, sample, u8::MAX])
-    })
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn to_rgbx(source: &Samples) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
+    for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
+        let sample = clip(pixel[0]);
+        *destination = Rgba([sample, sample, sample, u8::MAX]);
+    }
+    Ok(output)
 }
 
-fn to_cmyk(source: &Samples) -> RgbaImage {
-    RgbaImage::from_fn(source.width(), source.height(), |x, y| {
-        Rgba([
-            0,
-            0,
-            0,
-            u8::MAX.wrapping_sub(clip(source.get_pixel(x, y)[0])),
-        ])
-    })
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn to_cmyk(source: &Samples) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
+    for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
+        *destination = Rgba([0, 0, 0, u8::MAX.wrapping_sub(clip(pixel[0]))]);
+    }
+    Ok(output)
 }
 
-fn to_ycbcr(source: &Samples) -> RgbImage {
-    RgbImage::from_fn(source.width(), source.height(), |x, y| {
-        Rgb([clip(source.get_pixel(x, y)[0]), 128, 128])
-    })
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn to_ycbcr(source: &Samples) -> Result<RgbImage, PilError> {
+    let mut output = RgbImage::try_new(source.width(), source.height())?;
+    for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
+        *destination = Rgb([clip(pixel[0]), 128, 128]);
+    }
+    Ok(output)
 }
 
-fn to_hsv(source: &Samples) -> RgbImage {
-    RgbImage::from_fn(source.width(), source.height(), |x, y| {
-        Rgb([0, 0, clip(source.get_pixel(x, y)[0])])
-    })
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn to_hsv(source: &Samples) -> Result<RgbImage, PilError> {
+    let mut output = RgbImage::try_new(source.width(), source.height())?;
+    for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
+        *destination = Rgb([0, 0, clip(pixel[0])]);
+    }
+    Ok(output)
 }
 
-fn to_i32(source: &Samples) -> RgbaImage {
-    RgbaImage::from_fn(source.width(), source.height(), |x, y| {
-        Rgba(i32::from(source.get_pixel(x, y)[0]).to_le_bytes())
-    })
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn to_i32(source: &Samples) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
+    for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
+        *destination = Rgba(i32::from(pixel[0]).to_le_bytes());
+    }
+    Ok(output)
 }
 
-fn to_f32(source: &Samples) -> RgbaImage {
-    RgbaImage::from_fn(source.width(), source.height(), |x, y| {
-        Rgba(f32::from(source.get_pixel(x, y)[0]).to_le_bytes())
-    })
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn to_f32(source: &Samples) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
+    for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
+        *destination = Rgba(f32::from(pixel[0]).to_le_bytes());
+    }
+    Ok(output)
 }
 
 #[inline]

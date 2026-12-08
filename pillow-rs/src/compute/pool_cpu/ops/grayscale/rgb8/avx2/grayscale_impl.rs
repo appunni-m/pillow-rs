@@ -98,7 +98,7 @@ macro_rules! append_rgb_luma_avx2_block {
     }};
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 /// Execute the archived RGB vector loop without making a routing decision.
 ///
 /// # Safety
@@ -108,7 +108,10 @@ macro_rules! append_rgb_luma_avx2_block {
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2,ssse3")]
 #[allow(unsafe_code)] // The prepared mode strategy establishes the instruction contract.
-pub(crate) unsafe fn execute(source: &[u8], expected_pixels: usize) -> (Vec<u8>, u64) {
+pub(crate) unsafe fn execute(
+    source: &[u8],
+    expected_pixels: usize,
+) -> Result<(Vec<u8>, u64), crate::error::PilError> {
     use std::arch::x86_64::{_mm_setr_epi8, _mm256_set1_epi16};
 
     let masks = GrayscaleRgbAvx2Masks {
@@ -133,7 +136,10 @@ pub(crate) unsafe fn execute(source: &[u8], expected_pixels: usize) -> (Vec<u8>,
     let valid_pixels = expected_pixels.min(source.len() / 3);
     let full_blocks = valid_pixels / 16;
     let tail_pixels = valid_pixels % 16;
-    let mut output = Vec::with_capacity(expected_pixels);
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(expected_pixels)
+        .map_err(|error| crate::error::PilError::MemoryError(error.to_string()))?;
 
     for block in 0..full_blocks {
         let offset = block * 48;
@@ -153,5 +159,5 @@ pub(crate) unsafe fn execute(source: &[u8], expected_pixels: usize) -> (Vec<u8>,
 
     let vector_blocks = (full_blocks + usize::from(tail_pixels != 0)) as u64;
     output.resize(expected_pixels, 0);
-    (output, vector_blocks)
+    Ok((output, vector_blocks))
 }

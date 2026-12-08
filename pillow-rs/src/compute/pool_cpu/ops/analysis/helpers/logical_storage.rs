@@ -1,5 +1,6 @@
 //! Logical byte extents for tightly packed image carriers.
 
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::{ImageBuffer, Mode, Pixel};
 
@@ -34,7 +35,7 @@ where
 }
 
 /// Copy the logical byte-backed pixels into the operation's returned buffer.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn copy_logical_byte_storage<P>(
     image: &ImageBuffer<P, Vec<u8>>,
     mode: Mode,
@@ -42,7 +43,7 @@ pub(crate) fn copy_logical_byte_storage<P>(
 where
     P: Pixel<Subpixel = u8>,
 {
-    Ok(logical_byte_storage(image, mode)?.to_vec())
+    try_copy_bytes(logical_byte_storage(image, mode)?)
 }
 
 /// Borrow the logical byte prefix for a carrier without a typed pixel wrapper.

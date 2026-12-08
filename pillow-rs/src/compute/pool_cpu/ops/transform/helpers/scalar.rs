@@ -1,4 +1,5 @@
 use super::arithmetic::Arithmetic;
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 
@@ -205,7 +206,7 @@ fn transform_affine_f32_pixels<const TRACK_VALIDITY: bool>(
 /// into a neighbouring output byte.  Pillow's `Geometry.c` FLOAT32 filters
 /// promote each source word to `double`, compute horizontal rows with the
 /// compiler's f32-difference/f64-FMA order, then store one f32 word.
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32(
     raw: &[u8],
     source_dimensions: (u32, u32),
@@ -224,7 +225,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32(
         })
         .and_then(|pixels| pixels.checked_mul(4))
         .ok_or_else(|| PilError::ValueError("image dimensions are too large".into()))?;
-    let mut output = vec![0; output_len];
+    let mut output = try_filled_buffer(output_len, 0)?;
     let fill_word = fill
         .map(|color| f32::from_le_bytes([color.0, color.1, color.2, color.3]))
         .unwrap_or(0.0);
@@ -293,7 +294,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32_into_wi
     )
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn transform_affine_f32_into_impl<const TRACK_VALIDITY: bool>(
     raw: &[u8],
     source_dimensions: (u32, u32),
@@ -335,11 +336,15 @@ fn transform_affine_f32_into_impl<const TRACK_VALIDITY: bool>(
             "F affine Transform validity buffer shape mismatch".into(),
         ));
     }
-    let source = raw
-        .chunks_exact(4)
-        .take(source_len)
-        .map(|word| f32::from_le_bytes([word[0], word[1], word[2], word[3]]))
-        .collect::<Vec<_>>();
+    let mut source = Vec::new();
+    source
+        .try_reserve_exact(source_len)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    source.extend(
+        raw.chunks_exact(4)
+            .take(source_len)
+            .map(|word| f32::from_le_bytes([word[0], word[1], word[2], word[3]])),
+    );
     if source.len() != source_len {
         return Err(PilError::InternalError(
             "F affine source buffer shape mismatch".into(),

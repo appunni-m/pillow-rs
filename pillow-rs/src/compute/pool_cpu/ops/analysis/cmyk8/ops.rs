@@ -74,20 +74,18 @@ pub(crate) fn execute_get_data(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &RgbaImage,
     selection: StrategySelection,
 ) -> Result<ProjectionOutput, PilError> {
     let result = match selection.implementation.architecture {
         Architecture::Default => {
-            return Ok(ProjectionOutput::serial(
-                super::default::projection_impl::execute(image),
-            ));
+            return super::default::projection_impl::execute(image).map(ProjectionOutput::serial);
         }
-        Architecture::Sse2 => super::sse2::projection_impl::execute(image),
-        Architecture::Neon => super::neon::projection_impl::execute(image),
-        Architecture::WasmSimd128 => super::wasm_simd128::projection_impl::execute(image),
+        Architecture::Sse2 => super::sse2::projection_impl::execute(image)?,
+        Architecture::Neon => super::neon::projection_impl::execute(image)?,
+        Architecture::WasmSimd128 => super::wasm_simd128::projection_impl::execute(image)?,
         architecture => {
             return Err(PilError::InternalError(format!(
                 "GetProjection has no CMYK8 {architecture:?} strategy"
@@ -103,7 +101,7 @@ pub(crate) fn execute(
 
 /// Build CMYK axes from bounded positive writes under the prepared strategy.
 /// `None` asks the caller to use the full scan.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_positive_writes(
     selection: StrategySelection,
     width: u32,

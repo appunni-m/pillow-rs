@@ -21,6 +21,7 @@ impl F32MulAdd for SeparateMulAdd {
         sum + pixels[4] * kernel[4]
     }
 
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn supports_binomial_factorization(&self) -> bool {
         false
     }

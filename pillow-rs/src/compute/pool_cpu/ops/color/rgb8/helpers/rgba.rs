@@ -1,12 +1,13 @@
 //! Portable wide RGB-to-RGBA expansion shared by SSE2 and Wasm SIMD128.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{RgbImage, RgbaImage};
 use wide::u8x16;
 
 const RGB_TO_RGBA_BYTES: u8x16 = u8x16::new([0, 1, 2, 15, 3, 4, 5, 15, 6, 7, 8, 15, 9, 10, 11, 15]);
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbImage) -> Result<RgbaImage, PilError> {
     let pixels = (source.width() as usize)
         .checked_mul(source.height() as usize)
@@ -21,7 +22,7 @@ pub(crate) fn execute(source: &RgbImage) -> Result<RgbaImage, PilError> {
     }
 
     let vector_pixels = pixels / 4 * 4;
-    let mut output = Vec::with_capacity(output_bytes);
+    let mut output = try_buffer_with_capacity(output_bytes)?;
     for pixel in (0..vector_pixels).step_by(4) {
         output.extend_from_slice(&rgb_to_rgba_block(source.as_raw(), pixel));
     }
@@ -52,6 +53,7 @@ pub(crate) fn unsupported() -> PilError {
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[inline]
 fn rgb_to_rgba_block(source: &[u8], start_pixel: usize) -> [u8; 16] {
     let source_start = start_pixel * 3;

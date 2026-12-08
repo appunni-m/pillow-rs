@@ -1,5 +1,6 @@
 //! Shared nearest-sample routing for exact native byte-mode strategies.
 
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::compute::pool_cpu::ops::transform::helpers::{
     vector_affine_nearest, vector_projective_nearest,
 };
@@ -7,6 +8,7 @@ use crate::compute::pool_cpu::ops::transform::ops::TransformRequest;
 use crate::error::PilError;
 use crate::pipeline::{ResampleFilter, TransformMethod};
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute<const CHANNELS: usize>(
     source: &[u8],
     source_dimensions: (u32, u32),
@@ -17,7 +19,7 @@ pub(crate) fn execute<const CHANNELS: usize>(
         .checked_mul(request.height as usize)
         .and_then(|pixels| pixels.checked_mul(CHANNELS))
         .ok_or_else(|| PilError::ValueError("transform image is too large".into()))?;
-    let mut output = vec![0; output_len];
+    let mut output = try_filled_buffer(output_len, 0)?;
     execute_into::<CHANNELS>(source, source_dimensions, request, &mut output)?;
     Ok(output)
 }

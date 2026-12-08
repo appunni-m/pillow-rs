@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::compute::pool_cpu::ops::imageops::helpers::histogram;
 use crate::compute::registry::support::{ModeSupport, OperationId, OutputModeRule};
 use crate::error::PilError;
 use crate::image::Image;
@@ -205,10 +206,7 @@ fn equalize_lut_with_callbacks<C: ImageOpsEqualizeCallbacks>(
     histogram: &C::Histogram,
 ) -> Result<C::Lut, C::Error> {
     if let Some(native_histogram) = callbacks.native_histogram(histogram)?
-        && let Some(lut) =
-            crate::compute::pool_cpu::ops::imageops::helpers::histogram::equalize_lut_from_histogram(
-                &native_histogram,
-            )
+        && let Some(lut) = histogram::equalize_lut_from_histogram(&native_histogram)?
     {
         return callbacks.native_lut(lut);
     }
@@ -273,13 +271,10 @@ pub fn equalize(image: &Image) -> Result<Image, PilError> {
 }
 
 /// Builds the Equalize lookup table from counts collected by a host wrapper.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 #[doc(hidden)]
 pub fn equalize_lut_from_histogram(image: &Image, histogram: &[u32]) -> Result<Vec<u8>, PilError> {
-    let lut =
-        crate::compute::pool_cpu::ops::imageops::helpers::histogram::equalize_lut_from_histogram(
-            histogram,
-        )
+    let lut = histogram::equalize_lut_from_histogram(histogram)?
         .ok_or_else(|| PilError::ValueError("invalid Equalize histogram length".into()))?;
     let mode = image.mode_identity()?;
     OperationId::Equalize
@@ -290,7 +285,9 @@ pub fn equalize_lut_from_histogram(image: &Image, histogram: &[u32]) -> Result<V
 }
 
 /// Equalizes an image after validating an optional Pillow mask.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): propagate allocation failure for the retained mask Arc
+// when the operation is queued.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 pub fn equalize_with_mask(image: &Image, mask: ImageOpsMask) -> Result<Image, PilError> {
     match mask {
         ImageOpsMask::None => equalize(image),

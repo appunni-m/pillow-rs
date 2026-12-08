@@ -9,7 +9,7 @@ use crate::error::PilError;
 use crate::pipeline::{ResampleFilter, TransformMethod};
 use wide::f64x8;
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute<const CHANNELS: usize, const ALPHA: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
@@ -17,7 +17,7 @@ pub(crate) fn execute<const CHANNELS: usize, const ALPHA: bool>(
 ) -> Result<Vec<u8>, PilError> {
     let (source_layout, destination, affine) =
         prepare::<CHANNELS>(source, source_dimensions, request)?;
-    let mut output = destination.alloc_buffer();
+    let mut output = destination.try_alloc_buffer()?;
     execute_pixels::<CHANNELS, ALPHA, false>(
         source,
         source_layout,

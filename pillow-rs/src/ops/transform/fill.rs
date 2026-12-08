@@ -1,4 +1,5 @@
 use super::TransformFill;
+use crate::checked_dims::try_vec_with_capacity;
 use crate::error::PilError;
 use crate::raster::Mode;
 
@@ -145,6 +146,14 @@ fn transform_color_value_fill(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn palette_fill_bytes(red: u8, green: u8, blue: u8) -> Result<Vec<u8>, PilError> {
+    let mut palette = try_vec_with_capacity(3)?;
+    palette.extend_from_slice(&[red, green, blue]);
+    Ok(palette)
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn transform_components_fill(
     mode: Mode,
     values: &[i64],
@@ -178,6 +187,7 @@ fn transform_components_fill(
     Ok((fill, default_palette_fill, None))
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn transform_palette_components(
     values: &[i64],
     default_palette_fill: Option<u8>,
@@ -188,7 +198,7 @@ fn transform_palette_components(
             Ok(((index, 0, 0, 255), Some(index), None))
         }
         [red, green, blue] => {
-            let _ = (
+            let (red, green, blue) = (
                 transform_component(*red)?,
                 transform_component(*green)?,
                 transform_component(*blue)?,
@@ -196,7 +206,7 @@ fn transform_palette_components(
             Ok((
                 (0, 0, 0, 255),
                 default_palette_fill,
-                Some(vec![*red as u8, *green as u8, *blue as u8]),
+                Some(palette_fill_bytes(red, green, blue)?),
             ))
         }
         [red, green, blue, alpha] => {
@@ -205,7 +215,7 @@ fn transform_palette_components(
                     "cannot add non-opaque RGBA color to RGB palette".into(),
                 ));
             }
-            let _ = (
+            let (red, green, blue) = (
                 transform_component(*red)?,
                 transform_component(*green)?,
                 transform_component(*blue)?,
@@ -213,7 +223,7 @@ fn transform_palette_components(
             Ok((
                 (0, 0, 0, 255),
                 default_palette_fill,
-                Some(vec![*red as u8, *green as u8, *blue as u8]),
+                Some(palette_fill_bytes(red, green, blue)?),
             ))
         }
         _ => Err(transform_fill_arity_error(Mode::ImagePalette8)),
@@ -326,7 +336,7 @@ fn rgba_component_fill(mode: Mode, values: &[i64]) -> Result<(u8, u8, u8, u8), P
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn public_transform_fill(
     fillcolor: Option<TransformFill>,
     mode: Mode,
@@ -372,7 +382,7 @@ pub(crate) fn public_transform_fill(
             Ok((
                 (0, 0, 0, u8::MAX),
                 default_palette_fill,
-                Some(vec![red, green, blue]),
+                Some(palette_fill_bytes(red, green, blue)?),
             ))
         }
         Some(TransformFill::PaletteComponents(_)) => {
@@ -384,11 +394,11 @@ pub(crate) fn public_transform_fill(
             // palette and rasterizes them as index zero.
             let (r, g, b, a) = crate::color::parse_color_str_unclamped(&name)?;
             if palette_mode {
-                let palette = vec![
+                let palette = palette_fill_bytes(
                     transform_component(i64::from(r))?,
                     transform_component(i64::from(g))?,
                     transform_component(i64::from(b))?,
-                ];
+                )?;
                 return Ok(((0, 0, 0, 255), default_palette_fill, Some(palette)));
             }
             let color = crate::color::getcolor_for_mode(r, g, b, a, mode);

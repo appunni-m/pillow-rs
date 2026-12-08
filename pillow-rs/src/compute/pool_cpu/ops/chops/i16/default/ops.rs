@@ -18,14 +18,14 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_offset(image: &DynamicImage, x: i32, y: i32) -> Result<DynamicImage, PilError> {
     let DynamicImage::ImageI16(buffer) = image else {
         return Err(PilError::InternalError(
             "Chops mode strategy received a different raster variant".into(),
         ));
     };
-    let output = super::super::super::helpers::offset::offset_pixels(buffer, x, y);
+    let output = super::super::super::helpers::offset::offset_pixels(buffer, x, y)?;
     Ok(DynamicImage::ImageI16(output))
 }
 

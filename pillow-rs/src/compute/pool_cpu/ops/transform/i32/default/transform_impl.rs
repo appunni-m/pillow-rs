@@ -8,7 +8,7 @@ use crate::error::PilError;
 use crate::pipeline::{ResampleFilter, TransformMethod};
 use crate::raster::{DynamicImage, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &DynamicImage,
     request: TransformRequest<'_>,
@@ -24,8 +24,7 @@ pub(crate) fn execute(
     } else {
         match request.method {
             TransformMethod::Affine => {
-                let mut projective_data = request.data.to_vec();
-                projective_data.extend([0.0, 0.0]);
+                let projective_data = affine_projective_data(request.data)?;
                 // Preserve the legacy ImageI32 route's fill default contract.
                 scalar::transform_projective_scalar32::<false, CompiledTargetArithmetic>(
                     CompiledTargetArithmetic::default(),
@@ -75,7 +74,7 @@ pub(crate) fn execute(
     Ok(DynamicImage::ImageI32(output))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_into(
     input: &DynamicImage,
     request: TransformRequest<'_>,
@@ -104,8 +103,7 @@ pub(crate) fn execute_into(
     }
     match request.method {
         TransformMethod::Affine => {
-            let mut projective_data = request.data.to_vec();
-            projective_data.extend([0.0, 0.0]);
+            let projective_data = affine_projective_data(request.data)?;
             scalar::transform_projective_scalar32_into::<false, CompiledTargetArithmetic>(
                 CompiledTargetArithmetic::default(),
                 source.as_raw(),
@@ -139,7 +137,7 @@ pub(crate) fn execute_into(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_into_with_validity(
     input: &DynamicImage,
     request: TransformRequest<'_>,
@@ -170,8 +168,7 @@ pub(crate) fn execute_into_with_validity(
     }
     match request.method {
         TransformMethod::Affine => {
-            let mut projective_data = request.data.to_vec();
-            projective_data.extend([0.0, 0.0]);
+            let projective_data = affine_projective_data(request.data)?;
             scalar::transform_projective_scalar32_into_with_validity::<
                 false,
                 CompiledTargetArithmetic,
@@ -245,4 +242,14 @@ pub(crate) fn apply_mesh_record(
         &request.filter,
     );
     Ok(())
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+fn affine_projective_data(data: &[f64]) -> Result<[f64; 8], PilError> {
+    let [a, b, c, d, e, f] = data else {
+        return Err(PilError::InternalError(
+            "I affine Transform coefficients changed after admission".into(),
+        ));
+    };
+    Ok([*a, *b, *c, *d, *e, *f, 0.0, 0.0])
 }

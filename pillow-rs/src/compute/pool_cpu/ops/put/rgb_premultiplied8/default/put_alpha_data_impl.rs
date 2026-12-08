@@ -18,7 +18,7 @@ pub(crate) fn prepare<'a>(image: &'a Input, mask: MaskStrategy<'a>) -> Kernel<'a
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     input.mask.with_samples(
         |samples| execute_samples::<true>(&input, samples),
@@ -26,7 +26,7 @@ pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn execute_samples<const ONE: bool>(
     input: &Kernel<'_>,
     mask: &[u8],
@@ -34,7 +34,7 @@ fn execute_samples<const ONE: bool>(
     // Pillow converts RGBa to straight RGBA before replacing its alpha band.
     // Read the premultiplied source and mask directly into the one required
     // RGBA result allocation. Its logical dimensions bound both input slices.
-    let mut output = crate::raster::RgbaImage::new(input.image.width(), input.image.height());
+    let mut output = crate::raster::RgbaImage::try_new(input.image.width(), input.image.height())?;
     for ((destination, source), alpha) in output
         .as_mut()
         .chunks_exact_mut(4)

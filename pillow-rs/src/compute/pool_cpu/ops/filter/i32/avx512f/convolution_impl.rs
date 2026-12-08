@@ -39,7 +39,7 @@ const fn make_tap_indices() -> [[i32; LANES]; 5] {
 
 const TAP_INDICES: [[i32; LANES]; 5] = make_tap_indices();
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &RgbaImage,
     request: FilterRequest,
@@ -62,7 +62,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_3x3(
     input: &RgbaImage,
     kernel: &[f32; 9],
@@ -82,7 +82,7 @@ fn execute_3x3(
     let rounding_bias = offset + 0.5;
     let width = input.width() as usize;
     let height = input.height() as usize;
-    let mut output = input.as_raw().to_vec();
+    let mut output = copy_samples(input.as_raw())?;
     let mut vector_blocks = 0u64;
     let mut scalar_tail = 0u64;
     for y in 1..height - 1 {
@@ -121,7 +121,7 @@ fn execute_3x3(
     image_result(input, output)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_5x5(
     input: &RgbaImage,
     kernel: &[f32; 25],
@@ -149,10 +149,10 @@ fn execute_5x5(
         rounding_bias,
     ) {
         crate::compute::record_pipeline_operation_path("scalar-control");
-        return Ok(DynamicImage::ImageI32(input.clone()));
+        return Ok(DynamicImage::ImageI32(input.try_clone_owned()?));
     }
 
-    let mut output = input.as_raw().to_vec();
+    let mut output = copy_samples(input.as_raw())?;
     let mut vector_blocks = 0u64;
     let mut scalar_tail = 0u64;
     for y in 2..height - 2 {
@@ -191,7 +191,7 @@ fn execute_5x5(
     image_result(input, output)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn validate(
     input: &RgbaImage,
     operation: OperationId,
@@ -219,27 +219,37 @@ fn validate(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn record_execution(vector_blocks: u64, scalar_tail: u64) {
     crate::compute::record_pipeline_operation_path("avx512f");
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
     crate::compute::record_pipeline_operation_scalar_tail(scalar_tail);
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn image_result(input: &RgbaImage, output: Vec<u8>) -> Result<DynamicImage, PilError> {
     let output = RgbaImage::from_raw(input.width(), input.height(), output)
         .ok_or_else(|| PilError::InternalError("I AVX-512F filter output shape mismatch".into()))?;
     Ok(DynamicImage::ImageI32(output))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+fn copy_samples(source: &[u8]) -> Result<Vec<u8>, PilError> {
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(source.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output.extend_from_slice(source);
+    Ok(output)
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn write_sample(output: &mut [u8], pixel: usize, value: i32) {
     let start = pixel * 4;
     output[start..start + 4].copy_from_slice(&value.to_le_bytes());
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn load_i32x16(raw: &[u8], first_pixel: usize) -> arch::__m512 {
     let start = first_pixel * 4;
@@ -248,7 +258,7 @@ unsafe fn load_i32x16(raw: &[u8], first_pixel: usize) -> arch::__m512 {
     arch::_mm512_cvtepi32_ps(samples)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn filter_3x3_block(
     raw: &[u8],
@@ -264,9 +274,11 @@ unsafe fn filter_3x3_block(
         let left = unsafe { load_i32x16(raw, source_y * width + x - 1) };
         let middle = unsafe { load_i32x16(raw, source_y * width + x) };
         let right = unsafe { load_i32x16(raw, source_y * width + x + 1) };
-        let sum = { arch::_mm512_mul_ps(middle, arch::_mm512_set1_ps(kernel[kernel_start + 1])) };
-        let sum = { arch::_mm512_fmadd_ps(left, arch::_mm512_set1_ps(kernel[kernel_start]), sum) };
-        arch::_mm512_fmadd_ps(right, arch::_mm512_set1_ps(kernel[kernel_start + 2]), sum)
+        let left = arch::_mm512_mul_ps(left, arch::_mm512_set1_ps(kernel[kernel_start]));
+        let middle = arch::_mm512_mul_ps(middle, arch::_mm512_set1_ps(kernel[kernel_start + 1]));
+        let sum = arch::_mm512_add_ps(left, middle);
+        let right = arch::_mm512_mul_ps(right, arch::_mm512_set1_ps(kernel[kernel_start + 2]));
+        arch::_mm512_add_ps(sum, right)
     };
     let mut total = { arch::_mm512_set1_ps(rounding_bias) };
     total = arch::_mm512_add_ps(total, row(1, 0));
@@ -275,13 +287,13 @@ unsafe fn filter_3x3_block(
     unsafe { store_i32x16(output, y * width + x, truncate_nonnegative(total)) };
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn load_tap_indices(tap: usize) -> arch::__m512i {
     unsafe { arch::_mm512_loadu_si512(TAP_INDICES[tap].as_ptr().cast()) }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn filter_5x5_row(
     raw: &[u8],
@@ -305,16 +317,18 @@ unsafe fn filter_5x5_row(
             second,
         ))
     };
-    let sum = { arch::_mm512_mul_ps(tap(1), arch::_mm512_set1_ps(kernel[kernel_start + 1])) };
-    let sum = { arch::_mm512_fmadd_ps(tap(0), arch::_mm512_set1_ps(kernel[kernel_start]), sum) };
-    let sum =
-        { arch::_mm512_fmadd_ps(tap(2), arch::_mm512_set1_ps(kernel[kernel_start + 2]), sum) };
-    let sum =
-        { arch::_mm512_fmadd_ps(tap(3), arch::_mm512_set1_ps(kernel[kernel_start + 3]), sum) };
-    arch::_mm512_fmadd_ps(tap(4), arch::_mm512_set1_ps(kernel[kernel_start + 4]), sum)
+    let tap0 = arch::_mm512_mul_ps(tap(0), arch::_mm512_set1_ps(kernel[kernel_start]));
+    let tap1 = arch::_mm512_mul_ps(tap(1), arch::_mm512_set1_ps(kernel[kernel_start + 1]));
+    let sum = arch::_mm512_add_ps(tap0, tap1);
+    let tap2 = arch::_mm512_mul_ps(tap(2), arch::_mm512_set1_ps(kernel[kernel_start + 2]));
+    let sum = arch::_mm512_add_ps(sum, tap2);
+    let tap3 = arch::_mm512_mul_ps(tap(3), arch::_mm512_set1_ps(kernel[kernel_start + 3]));
+    let sum = arch::_mm512_add_ps(sum, tap3);
+    let tap4 = arch::_mm512_mul_ps(tap(4), arch::_mm512_set1_ps(kernel[kernel_start + 4]));
+    arch::_mm512_add_ps(sum, tap4)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn filter_5x5_block(
     raw: &[u8],
@@ -334,7 +348,7 @@ unsafe fn filter_5x5_block(
     unsafe { store_i32x16(output, y * width + x, truncate_nonnegative(total)) };
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn truncate_nonnegative(value: arch::__m512) -> arch::__m512i {
     let zero = { arch::_mm512_setzero_ps() };
@@ -346,7 +360,7 @@ unsafe fn truncate_nonnegative(value: arch::__m512) -> arch::__m512i {
     arch::_mm512_mask_mov_epi32(converted, overflow, arch::_mm512_set1_epi32(i32::MAX))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn store_i32x16(output: &mut [u8], first_pixel: usize, values: arch::__m512i) {
     let start = first_pixel * 4;

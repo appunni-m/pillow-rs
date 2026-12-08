@@ -256,13 +256,14 @@ pub(crate) fn execute<const FLOAT: bool>(
     execute_filtered::<FLOAT>(image, request)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_filtered<const FLOAT: bool>(
     image: &RgbaImage,
     request: RotateRequest,
 ) -> Result<RgbaImage, crate::error::PilError> {
     let geometry = rotate_geometry(image.width(), image.height(), request);
     let dimensions = crate::checked_dims::CheckedDims::new(geometry.width, geometry.height, 4)?;
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     rotate_arbitrary_scalar::<FLOAT>(
         image.as_raw(),
         image.dimensions(),

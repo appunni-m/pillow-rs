@@ -1,6 +1,7 @@
 //! Vectorized CMYK projection for a proven zero source and a small set of writes.
 
 use crate::compute::Architecture;
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::compute::registry::support::StrategySelection;
 use crate::pipeline::PipelineOp;
 use wide::u32x4;
@@ -9,7 +10,7 @@ use super::super::super::helpers::projection_vector::VectorProjection;
 use crate::compute::pool_cpu::ops::analysis::helpers::projection::ProjectionOutput;
 
 const MAX_WRITES: usize = 8;
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 /// Build projection axes without scanning the source when all writes are positive.
 pub(crate) fn execute(width: u32, height: u32, ops: &[PipelineOp]) -> Option<VectorProjection> {
     if ops.is_empty() || ops.len() > MAX_WRITES {
@@ -41,8 +42,8 @@ pub(crate) fn execute(width: u32, height: u32, ops: &[PipelineOp]) -> Option<Vec
         y_marks[index] = *y;
     }
 
-    let mut horizontal = vec![0u32; width as usize];
-    let mut vertical = vec![0u32; height as usize];
+    let mut horizontal = try_filled_buffer(width as usize, 0u32).ok()?;
+    let mut vertical = try_filled_buffer(height as usize, 0u32).ok()?;
     let (horizontal_blocks, horizontal_tail) = fill_axis(&mut horizontal, &x_marks[..ops.len()]);
     let (vertical_blocks, vertical_tail) = fill_axis(&mut vertical, &y_marks[..ops.len()]);
     Some(VectorProjection {
@@ -51,7 +52,7 @@ pub(crate) fn execute(width: u32, height: u32, ops: &[PipelineOp]) -> Option<Vec
         scalar_tail: horizontal_tail.saturating_add(vertical_tail),
     })
 }
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 /// Run the small-write path under the already selected CMYK strategy.
 pub(crate) fn execute_selected(
     selection: StrategySelection,

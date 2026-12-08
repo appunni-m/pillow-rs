@@ -2,6 +2,8 @@
 
 use crate::raster::GenericImageView;
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::DynamicImage;
 use crate::raster::buffer::HiddenPixelLanes;
@@ -9,15 +11,20 @@ use crate::raster::buffer::HiddenPixelLanes;
 /// Applies Pillow's byte blend expression with a black or mode-specific base.
 /// The factor has already crossed Pillow's C `float` boundary.
 /// This preserves the boundary case `10 * 0.09999999999999999 -> 1`.
+/// Pillow 13.0.0 `Blend.c` computes `base + alpha * (sample - base)` in
+/// separate float32 operations; it truncates interpolation results and clips
+/// extrapolations. The clamp below is redundant for finite interpolation.
+// TODO(pillow-rs#3ptb): compare Brightness, Contrast, and Sharpness at byte
+// boundaries and with non-finite factors against the pinned Pillow oracle.
 #[inline]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn blend_u8(base: u8, sample: u8, alpha: f32) -> u8 {
     let value = f32::from(base) + alpha * (f32::from(sample) - f32::from(base));
     value.clamp(0.0, 255.0) as u8
 }
 
 /// Applies Pillow Brightness's zero-image Blend rule to omitted physical lanes.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn carry_brightness_hidden_lanes(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -41,13 +48,13 @@ pub(crate) fn carry_brightness_hidden_lanes(
                 "Brightness source lane payload did not match its mode".into(),
             ));
         }
-        Some(lanes) if alpha == 1.0 => Some(lanes.clone()),
+        Some(lanes) if alpha == 1.0 => Some(lanes.try_clone()?),
         Some(_) if alpha == 0.0 => {
             let lanes = HiddenPixelLanes::constant(lane_count, pixel_count, [0; 2])
                 .ok_or_else(|| PilError::InternalError("invalid Brightness lane layout".into()))?;
             (pixel_count > 0).then_some(lanes)
         }
-        Some(lanes) => Some(lanes.map_values(|sample| blend_u8(0, sample, alpha))),
+        Some(lanes) => Some(lanes.try_map_values(|sample| blend_u8(0, sample, alpha))?),
         None if lane_count == 2 => None,
         None => {
             let fallback =
@@ -82,7 +89,7 @@ pub(crate) fn carry_brightness_hidden_lanes(
 }
 
 /// Applies the native Color Saturation blend to retained omitted physical lanes.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn carry_color_saturation_hidden_lanes(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -122,7 +129,7 @@ pub(crate) fn carry_color_saturation_hidden_lanes(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn clone_color_saturation_lanes(
     lanes: Option<&HiddenPixelLanes>,
     lane_count: usize,
@@ -132,10 +139,10 @@ fn clone_color_saturation_lanes(
         return Ok(None);
     };
     validate_color_saturation_lanes(lanes, lane_count, pixel_count)?;
-    Ok(Some(lanes.clone()))
+    Ok(Some(lanes.try_clone()?))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 fn color_saturation_rgb_lanes(
     lanes: Option<&HiddenPixelLanes>,
     lane_count: usize,
@@ -150,13 +157,13 @@ fn color_saturation_rgb_lanes(
     if let Some(lanes) = lanes {
         validate_color_saturation_lanes(lanes, lane_count, pixel_count)?;
         if factor == 1.0 {
-            return Ok(Some(lanes.clone()));
+            return Ok(Some(lanes.try_clone()?));
         }
         if factor == 0.0 {
             return constant_color_saturation_rgb_lane(lane_count, pixel_count);
         }
         return Ok(Some(
-            lanes.map_values(|sample| blend_byte(255, sample, factor)),
+            lanes.try_map_values(|sample| blend_byte(255, sample, factor))?,
         ));
     }
     if factor == 0.0 {
@@ -194,25 +201,25 @@ fn validate_color_saturation_lanes(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn blend_byte(base: u8, sample: u8, factor: f32) -> u8 {
     factor
         .mul_add(f32::from(sample) - f32::from(base), f32::from(base))
         .clamp(0.0, 255.0) as u8
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn scale_u8(
     source: &[u8],
     channels: usize,
     active_channels: usize,
     factor: f64,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, PilError> {
     let alpha = factor as f32;
     if alpha == 1.0 {
-        return source.to_vec();
+        return try_copy_bytes(source);
     }
-    let mut output = source.to_vec();
+    let mut output = try_copy_bytes(source)?;
     if alpha.is_finite() {
         for pixel in output.chunks_exact_mut(channels) {
             for sample in &mut pixel[..active_channels] {
@@ -232,7 +239,7 @@ pub(crate) fn scale_u8(
             }
         }
     }
-    output
+    Ok(output)
 }
 
 // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
@@ -254,25 +261,25 @@ pub(crate) fn scale_f32(samples: &mut [f32], channels: usize, active_channels: u
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-pub(crate) fn scale_i32_carrier(source: &[u8], factor: f64) -> Vec<u8> {
-    let mut output = Vec::with_capacity(source.len());
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn scale_i32_carrier(source: &[u8], factor: f64) -> Result<Vec<u8>, PilError> {
+    let mut output = try_buffer_with_capacity(source.len())?;
     for sample in source.chunks_exact(4) {
         let value = i32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]);
         let scaled =
             (f64::from(value) * factor).clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32;
         output.extend_from_slice(&scaled.to_le_bytes());
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-pub(crate) fn scale_f32_carrier(source: &[u8], factor: f64) -> Vec<u8> {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn scale_f32_carrier(source: &[u8], factor: f64) -> Result<Vec<u8>, PilError> {
     let factor = factor as f32;
-    let mut output = Vec::with_capacity(source.len());
+    let mut output = try_buffer_with_capacity(source.len())?;
     for sample in source.chunks_exact(4) {
         let value = f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]);
         output.extend_from_slice(&(value * factor).to_le_bytes());
     }
-    output
+    Ok(output)
 }

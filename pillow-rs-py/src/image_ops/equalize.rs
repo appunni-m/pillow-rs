@@ -88,12 +88,12 @@ impl<'py> pillow_rs::ImageOpsEqualizeCallbacks for PythonEqualizeCallbacks<'py> 
         ))
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn convert_to_rgb(&mut self, image: &Self::Image) -> Result<Self::Image, Self::Error> {
         image.call_method1("convert", ("RGB",)).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn histogram(
         &mut self,
         image: &Self::Image,
@@ -332,7 +332,7 @@ impl<'py> pillow_rs::ImageOpsEqualizeCallbacks for PythonEqualizeCallbacks<'py> 
         Ok(EqualizeLut::Native(lut))
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn point(&mut self, image: &Self::Image, lut: Self::Lut) -> Result<Self::Output, Self::Error> {
         let lut = match lut {
             EqualizeLut::Native(lut) => PyList::new(self.py, lut)?.into_any(),
@@ -350,7 +350,7 @@ fn map_equalize_callback_error(error: EqualizeCallbackError) -> PyErr {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[pyfunction]
 fn ops_imageops_equalize_with_callbacks(
     py: Python<'_>,

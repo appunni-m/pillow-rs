@@ -3,7 +3,7 @@
 use crate::compute::registry::support::{
     InputContract, ModeSupport, OperationId, OperationModeTransition, OperationRouteOutcome,
     OperationRouteStage, OperationTargetComposition, OperationTargetCompositionKind,
-    OperationTransitionSource, OutputModeRule, RejectionKind, SupportScope,
+    OperationTransitionSource, OutputModeRule, RejectionKind, RequestFacts, SupportScope,
 };
 use crate::raster::Mode;
 
@@ -19,17 +19,81 @@ const TO_PA: &[OperationModeTransition] = &[OperationModeTransition {
     source: OperationTransitionSource::Input,
     target: Mode::ImagePaletteAlpha8,
 }];
+const TO_ADAPTIVE_QUANTIZE: &[OperationModeTransition] = &[OperationModeTransition {
+    operation: OperationId::Quantize,
+    source: OperationTransitionSource::Input,
+    target: Mode::ImagePalette8,
+}];
+const TO_LAB_DIRECT: &[OperationModeTransition] = &[OperationModeTransition {
+    operation: OperationId::ConvertLab,
+    source: OperationTransitionSource::Input,
+    target: Mode::ImageLab8,
+}];
+const TO_LAB_VIA_RGBA: &[OperationModeTransition] = &[
+    OperationModeTransition {
+        operation: OperationId::Convert,
+        source: OperationTransitionSource::Input,
+        target: Mode::ImageRgba8,
+    },
+    OperationModeTransition {
+        operation: OperationId::ConvertLab,
+        source: OperationTransitionSource::Previous,
+        target: Mode::ImageLab8,
+    },
+];
+const TO_LAB_PALETTE: &[OperationModeTransition] = &[OperationModeTransition {
+    operation: OperationId::Convert,
+    source: OperationTransitionSource::Input,
+    target: Mode::ImageLab8,
+}];
 
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn classify_target_composition(
     source: Mode,
     target: Mode,
+    request: RequestFacts,
 ) -> Option<OperationTargetComposition> {
+    if let RequestFacts::ConvertTarget {
+        target_mode,
+        adaptive_palette,
+        ..
+    } = request
+    {
+        if target_mode != target {
+            return None;
+        }
+        if adaptive_palette {
+            if target == Mode::ImagePalette8 && source != target {
+                return classify_adaptive_quantize_composition(source, target);
+            }
+            return None;
+        }
+    }
     let prepared_support = classify_mode(source);
     if source == Mode::ImageLaPremultiplied8
         && !matches!(target, Mode::ImageLaPremultiplied8 | Mode::ImageLumaA8)
         && prepared_support.scope_for_target(target).is_none()
     {
         return Some(classify_convert_guard(source, target, prepared_support));
+    }
+    if source != Mode::ImageLab8 && target == Mode::ImageLab8 {
+        let scope = prepared_support.scope_for_target(target)?;
+        // NO_PILLOW_SUPPORT: La-to-LAB uses this RGBA child path as a core-only extension.
+        let transitions = match source {
+            Mode::ImagePalette8 | Mode::ImagePaletteAlpha8 => TO_LAB_PALETTE,
+            Mode::ImageRgb8 | Mode::ImageRgba8 | Mode::ImageRgbx8 => TO_LAB_DIRECT,
+            _ => TO_LAB_VIA_RGBA,
+        };
+        return Some(OperationTargetComposition {
+            source_mode: source,
+            target_mode: target,
+            kind: OperationTargetCompositionKind::ConvertLab,
+            scope,
+            transitions,
+            output: OutputModeRule::ByTargetMode,
+            outcome: OperationRouteOutcome::Produces,
+            prepared_support,
+        });
     }
     if source != target && matches!(target, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) {
         return classify_palette_composition(source, target, prepared_support);
@@ -38,6 +102,25 @@ pub(crate) fn classify_target_composition(
         return classify_premultiplied_composition(source, target, prepared_support);
     }
     None
+}
+
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+fn classify_adaptive_quantize_composition(
+    source: Mode,
+    target: Mode,
+) -> Option<OperationTargetComposition> {
+    let prepared_support = OperationId::Quantize.support().for_mode(source);
+    let scope = prepared_support.scope()?;
+    Some(OperationTargetComposition {
+        source_mode: source,
+        target_mode: target,
+        kind: OperationTargetCompositionKind::ConvertAdaptiveQuantize,
+        scope,
+        transitions: TO_ADAPTIVE_QUANTIZE,
+        output: OutputModeRule::ByTargetMode,
+        outcome: OperationRouteOutcome::Produces,
+        prepared_support,
+    })
 }
 
 fn classify_palette_composition(

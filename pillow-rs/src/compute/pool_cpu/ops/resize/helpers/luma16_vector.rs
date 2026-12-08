@@ -14,7 +14,7 @@ const LANES: usize = 8;
 // destinations are rejected by the strategy guard and use exact-mode Default.
 // TODO(pillow-rs#3ptb): verify empty-source output and zero-axis Default
 // fallback receipts across CPU architecture selectors.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn resize<const BIG_ENDIAN: bool>(
     input: &ImageBuffer<Luma<u16>, Vec<u16>>,
     output_width: u32,
@@ -46,7 +46,7 @@ pub(crate) fn resize<const BIG_ENDIAN: bool>(
         || output_width_usize == 0
         || output_height_usize == 0
     {
-        zero_output(output_len)
+        zero_output(output_len)?
     } else if (source_width, source_height) == (output_width_usize, output_height_usize) {
         copy_identity(input.as_raw())?
     } else if matches!(filter, ResampleFilter::Nearest) {
@@ -74,15 +74,15 @@ pub(crate) fn resize<const BIG_ENDIAN: bool>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn unsupported(reason: &str) -> PilError {
     PilError::InternalError(format!("I;16 vector Resize {reason}"))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-fn zero_output(output_len: usize) -> (Vec<u16>, u64) {
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+fn zero_output(output_len: usize) -> Result<(Vec<u16>, u64), PilError> {
     let zero = u16x8::splat(0).to_array();
-    let mut output = vec![0u16; output_len];
+    let mut output = try_zeroed_samples(output_len)?;
     let mut vector_blocks = 0u64;
     for block in output.chunks_exact_mut(LANES) {
         block.copy_from_slice(&zero);
@@ -94,12 +94,12 @@ fn zero_output(output_len: usize) -> (Vec<u16>, u64) {
         output[start..].copy_from_slice(&zero[..remainder]);
         vector_blocks = vector_blocks.saturating_add(1);
     }
-    (output, vector_blocks)
+    Ok((output, vector_blocks))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn copy_identity(source: &[u16]) -> Result<(Vec<u16>, u64), PilError> {
-    let mut output = vec![0u16; source.len()];
+    let mut output = try_zeroed_samples(source.len())?;
     let mut vector_blocks = 0u64;
     for (destination, values) in output
         .chunks_exact_mut(LANES)
@@ -121,7 +121,7 @@ fn copy_identity(source: &[u16]) -> Result<(Vec<u16>, u64), PilError> {
     Ok((output, vector_blocks))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn nearest_output(
     source: &[u16],
     source_width: u32,
@@ -138,7 +138,7 @@ fn nearest_output(
     let output_len = output_width
         .checked_mul(y_indices.len())
         .ok_or_else(|| unsupported("nearest output sample count overflowed"))?;
-    let mut output = vec![0u16; output_len];
+    let mut output = try_zeroed_samples(output_len)?;
     let mut vector_blocks = 0u64;
     for (output_y, &source_y) in y_indices.iter().enumerate() {
         let source_row = source_y
@@ -165,7 +165,7 @@ fn nearest_output(
     Ok((output, vector_blocks))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn nearest_indices(source_size: u32, output_size: u32) -> Result<Vec<usize>, PilError> {
     if source_size == 0 || output_size == 0 {
         return Err(unsupported("nearest dimensions must be nonzero"));
@@ -174,7 +174,10 @@ fn nearest_indices(source_size: u32, output_size: u32) -> Result<Vec<usize>, Pil
     let mut position = scale * 0.5;
     let capacity = usize::try_from(output_size)
         .map_err(|_| unsupported("nearest output size conversion failed"))?;
-    let mut indices = Vec::with_capacity(capacity);
+    let mut indices = Vec::new();
+    indices
+        .try_reserve_exact(capacity)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for _ in 0..output_size {
         let index = position as u32;
         indices.push(
@@ -190,7 +193,17 @@ fn nearest_indices(source_size: u32, output_size: u32) -> Result<Vec<usize>, Pil
     Ok(indices)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+fn try_zeroed_samples(length: usize) -> Result<Vec<u16>, PilError> {
+    let mut samples = Vec::new();
+    samples
+        .try_reserve_exact(length)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    samples.resize(length, 0);
+    Ok(samples)
+}
+
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn filtered_output<const BIG_ENDIAN: bool>(
     source: &[u16],
     source_dimensions: (usize, usize),
@@ -202,7 +215,7 @@ fn filtered_output<const BIG_ENDIAN: bool>(
         (output_dimensions.0 as u32, output_dimensions.1 as u32),
         filter,
         None,
-    );
+    )?;
     let (intermediate, horizontal_blocks) =
         horizontal_pass::<BIG_ENDIAN>(source, source_dimensions, output_dimensions.0, &horizontal)?;
     let (output, vertical_blocks) = vertical_pass::<BIG_ENDIAN>(
@@ -214,7 +227,7 @@ fn filtered_output<const BIG_ENDIAN: bool>(
     Ok((output, horizontal_blocks.saturating_add(vertical_blocks)))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn horizontal_pass<const BIG_ENDIAN: bool>(
     source: &[u16],
     source_dimensions: (usize, usize),
@@ -225,7 +238,7 @@ fn horizontal_pass<const BIG_ENDIAN: bool>(
         .1
         .checked_mul(output_width)
         .ok_or_else(|| unsupported("horizontal intermediate size overflowed"))?;
-    let mut intermediate = vec![0u16; intermediate_len];
+    let mut intermediate = try_zeroed_samples(intermediate_len)?;
     let mut vector_blocks = 0u64;
     for source_y in 0..source_dimensions.1 {
         let source_row = source_y
@@ -287,7 +300,7 @@ fn horizontal_pass<const BIG_ENDIAN: bool>(
     Ok((intermediate, vector_blocks))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn vertical_pass<const BIG_ENDIAN: bool>(
     intermediate: &[u16],
     output_dimensions: (usize, usize),
@@ -298,7 +311,7 @@ fn vertical_pass<const BIG_ENDIAN: bool>(
         .0
         .checked_mul(output_dimensions.1)
         .ok_or_else(|| unsupported("vertical output size overflowed"))?;
-    let mut output = vec![0u16; output_len];
+    let mut output = try_zeroed_samples(output_len)?;
     let mut vector_blocks = 0u64;
     for output_y in 0..output_dimensions.1 {
         let y0 = usize::try_from(

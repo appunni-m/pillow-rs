@@ -26,14 +26,14 @@ pub(crate) fn prepare_batch<'a>(input: &'a Input, ops: &'a [PipelineOp]) -> Batc
     BatchInput { image: input, ops }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     let color = input.write.color;
     Ok(DynamicImage::ImageI32(helpers::write(
         input,
         Rgba([color.0, color.1, color.2, color.3]),
-    )))
+    )?))
 }
 
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending

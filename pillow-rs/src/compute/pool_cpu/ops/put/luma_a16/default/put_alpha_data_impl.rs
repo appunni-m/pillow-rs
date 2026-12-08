@@ -17,9 +17,9 @@ pub(crate) fn prepare<'a>(image: &'a Input, mask: MaskStrategy<'a>) -> Kernel<'a
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageLumaA16(
-        helpers::replace_luma_alpha16_mask(input.image, input.mask),
+        helpers::replace_luma_alpha16_mask(input.image, input.mask)?,
     ))
 }

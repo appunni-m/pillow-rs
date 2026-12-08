@@ -1,5 +1,6 @@
 use super::layout::native_long_to_i64;
 use super::*;
+use crate::checked_dims::try_vec_with_capacity;
 use fontdone::tt;
 
 pub(crate) fn has_variations(font: &FreeTypeFont) -> bool {
@@ -122,40 +123,26 @@ fn remember_source_variation_metadata(font: &FreeTypeFont, metadata: VariationMe
 }
 
 fn build_variation_metadata(font: &FreeTypeFont) -> Result<VariationMetadata, PilError> {
-    // VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=n/a
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=n/a
     if type1_mm_axes(font)?.is_some() {
         return Ok(VariationMetadata::default());
     }
     let (fvar, name_table) = variation_tables(font)?;
-    let axes = fvar
-        .axes
-        .iter()
-        .map(|axis| ImageFontVariationAxis {
+    let mut axes = try_vec_with_capacity(fvar.axes.len())?;
+    for axis in &fvar.axes {
+        let mut name = name_bytes(&name_table, axis.name_id).unwrap_or_default();
+        name.retain(|byte| *byte != 0);
+        axes.push(ImageFontVariationAxis {
             minimum: fixed_16_16_to_pillow_int(axis.min_value),
             default: fixed_16_16_to_pillow_int(axis.default_value),
             maximum: fixed_16_16_to_pillow_int(axis.max_value),
-            name: Some(
-                name_bytes(&name_table, axis.name_id)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter(|byte| *byte != 0)
-                    .collect(),
-            ),
-        })
-        .collect();
-    let instance_names = fvar
-        .instances
-        .iter()
-        .map(|instance| {
-            name_bytes(&name_table, instance.subfamily_name_id)
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|byte| *byte != 0)
-                .collect()
-        })
-        .collect::<Vec<Vec<u8>>>();
-    let mut names = Vec::with_capacity(instance_names.len());
-    for name in instance_names {
+            name: Some(name),
+        });
+    }
+    let mut names = try_vec_with_capacity(fvar.instances.len())?;
+    for instance in &fvar.instances {
+        let mut name = name_bytes(&name_table, instance.subfamily_name_id).unwrap_or_default();
+        name.retain(|byte| *byte != 0);
         // Pillow's ImageFont.get_variation_names() preserves first-seen order
         // while removing duplicate subfamily names before public lookup.
         if !names.contains(&name) {
@@ -166,25 +153,17 @@ fn build_variation_metadata(font: &FreeTypeFont) -> Result<VariationMetadata, Pi
     // FreeType's one-based named-instance index. Cache coordinates in that
     // same order so it can use the cheaper design-coordinate setter without
     // reparsing the variable face for every selection.
-    let named_instance_coordinates = fvar
-        .instances
-        .iter()
-        .take(names.len())
-        .map(|instance| {
-            instance
-                .coords
-                .iter()
-                .copied()
-                .map(ffi::FT_Fixed::from)
-                .collect()
-        })
-        .collect();
-    let named_instance_style_names = fvar
-        .instances
-        .iter()
-        .take(names.len())
-        .map(|instance| freetype_named_instance_style_name(&name_table, instance.subfamily_name_id))
-        .collect();
+    let mut named_instance_coordinates = try_vec_with_capacity(names.len())?;
+    let mut named_instance_style_names = try_vec_with_capacity(names.len())?;
+    for instance in fvar.instances.iter().take(names.len()) {
+        let mut coordinates = try_vec_with_capacity(instance.coords.len())?;
+        coordinates.extend(instance.coords.iter().copied().map(ffi::FT_Fixed::from));
+        named_instance_coordinates.push(coordinates);
+        named_instance_style_names.push(freetype_named_instance_style_name(
+            &name_table,
+            instance.subfamily_name_id,
+        ));
+    }
     Ok(VariationMetadata {
         names,
         axes,
@@ -198,17 +177,13 @@ fn variation_instance_names(font: &FreeTypeFont) -> Result<Vec<Vec<u8>>, PilErro
         return Ok(Vec::new());
     }
     let (fvar, name_table) = variation_tables(font)?;
-    Ok(fvar
-        .instances
-        .iter()
-        .map(|instance| {
-            name_bytes(&name_table, instance.subfamily_name_id)
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|byte| *byte != 0)
-                .collect()
-        })
-        .collect())
+    let mut names = try_vec_with_capacity(fvar.instances.len())?;
+    for instance in &fvar.instances {
+        let mut name = name_bytes(&name_table, instance.subfamily_name_id).unwrap_or_default();
+        name.retain(|byte| *byte != 0);
+        names.push(name);
+    }
+    Ok(names)
 }
 
 pub(crate) fn set_variation_by_name(font: &mut FreeTypeFont, name: &[u8]) -> Result<(), PilError> {

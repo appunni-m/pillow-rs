@@ -216,7 +216,7 @@ pub(super) fn gpu_contrast_mean(img: &DynamicImage) -> Option<u8> {
 // TODO(pillow-rs#brg0): thread the pipeline's injected CPU ExecutionContext
 // into this host prefix; use its Architecture when available and CPU Default
 // only when no CPU context was supplied.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(super) fn gpu_contrast_mean_after_exact_prefix(
     img: &DynamicImage,
     ops: &[PipelineOp],

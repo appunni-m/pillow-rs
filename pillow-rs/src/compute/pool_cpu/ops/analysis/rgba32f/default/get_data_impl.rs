@@ -4,7 +4,7 @@ use crate::raster::FromPrimitive;
 use crate::raster::Mode;
 use crate::raster::Rgba32FImage;
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 // NO_PILLOW_SUPPORT: this internal high-depth raster exposes native samples through GetData.
 pub(crate) fn get_data(image: &Rgba32FImage) -> Result<Vec<u8>, PilError> {
     helpers::narrow_native_samples(

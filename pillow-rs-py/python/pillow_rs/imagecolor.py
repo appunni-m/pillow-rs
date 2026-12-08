@@ -10,6 +10,7 @@ def getrgb(color: str) -> tuple:
     return _core.getrgb(color)
 
 
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 @lru_cache
 def getcolor(color: str, mode: str):
     """Parse a color string and return a mode-appropriate value."""

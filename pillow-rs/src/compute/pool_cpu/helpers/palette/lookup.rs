@@ -2,7 +2,7 @@
 
 use crate::compute::registry::support::PaletteInput;
 
-// VERIFY: source=reviewed@2026-12-02; parity=passed@2026-12-02; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=passed@2026-12-02; benchmark=pending
 #[inline]
 pub(crate) fn color(index: u8, palette: PaletteInput<'_>) -> [u8; 3] {
     // Pillow's indexed conversions read a CMYK palette's packed record as

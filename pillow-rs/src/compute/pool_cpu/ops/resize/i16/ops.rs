@@ -17,7 +17,7 @@ pub(crate) const BOXED_SUPPORT: ModeSupport = ModeSupport::serial(
     super::super::helpers::support::INPUTS,
 );
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn resize_selected(
     context: &crate::compute::ExecutionContext,
     selection: &StrategySelection,
@@ -30,7 +30,7 @@ pub(crate) fn resize_selected(
     let architecture = selection.implementation.architecture;
     let output = if architecture == crate::compute::Architecture::Default {
         super::super::helpers::strategy::require_default_architecture(context, selection)?;
-        super::default::resize_impl::execute(input, width, height, filter, bounds)
+        super::default::resize_impl::execute(input, width, height, filter, bounds)?
     } else {
         if bounds.is_some() {
             return Err(crate::error::PilError::InternalError(

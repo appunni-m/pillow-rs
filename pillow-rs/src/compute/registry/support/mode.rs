@@ -76,7 +76,7 @@ impl ModeSupport {
     }
 
     /// Validates RemapPalette's destination-map length from this mode's declaration.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(crate) fn validate_remap_palette_destination_map(
         self,
         entries: usize,
@@ -109,7 +109,7 @@ impl ModeSupport {
     /// The public wrapper calls this before querying dimensions so unsupported
     /// modes keep their historical error ordering without maintaining a
     /// second mode-pair matrix beside `BlendInputs`.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn validate_blend_input_mode(self, other_mode: Mode) -> Result<(), PilError> {
         self.validate_mode()?;
         let Self::Supported { inputs, .. } = self else {
@@ -167,7 +167,7 @@ impl ModeSupport {
         ))
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     /// Validates an ImageChops secondary identity from this mode's declaration.
     ///
     /// The secondary identity is supplied lazily so source rejection can
@@ -205,7 +205,7 @@ impl ModeSupport {
     ///
     /// A returned guard means the caller does not yet have enough facts to
     /// complete admission; materialized preparation resolves it later.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn assess_inputs(
         self,
         input: StrategyInputs,
@@ -220,7 +220,7 @@ impl ModeSupport {
         let palette_identity_copy = default.id.operation == OperationId::Convert
             && matches!(
                 input.request,
-                RequestFacts::ConvertTarget { target_mode }
+                RequestFacts::ConvertTarget { target_mode, .. }
                     if target_mode == default.id.mode
             );
         let mut unresolved = None;
@@ -228,7 +228,12 @@ impl ModeSupport {
             // A same-mode P/PA Convert copies its indexed raster and carries
             // wrapper metadata unchanged; it does not need resolved palette
             // colors to choose or execute the identity strategy.
-            if palette_identity_copy && matches!(contract, InputContract::PaletteMetadata) {
+            if palette_identity_copy
+                && matches!(
+                    contract,
+                    InputContract::PaletteMetadata | InputContract::RequiredPaletteMetadata
+                )
+            {
                 continue;
             }
             if let Some(guard) = contract.assess(input)? {
@@ -317,7 +322,7 @@ impl ModeSupport {
         Self::cpu(operation, mode, OutputModeRule::Preserve, inputs, &[])
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     /// Declares a Pillow-defined strategy for this exact operation and mode.
     ///
     /// Use this only when Pillow defines the operation/mode behavior. A Pillow
@@ -341,7 +346,7 @@ impl ModeSupport {
         Self::cpu_with_scope(operation, mode, output, inputs, architectures, scope)
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     /// Declares a native strategy that extends Pillow's operation/mode contract.
     pub const fn cpu_core_only(
         operation: OperationId,
@@ -361,7 +366,7 @@ impl ModeSupport {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     const fn cpu_with_scope(
         operation: OperationId,
         mode: Mode,
@@ -407,7 +412,7 @@ impl ModeSupport {
     }
 
     /// Assesses known metadata without treating unknown guards as a fallback.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn assess(
         self,
         ctx: &ExecutionContext,
@@ -462,7 +467,7 @@ impl ModeSupport {
     /// Selects only from this declaration using captured capabilities and source facts.
     /// A Default request may choose a declared target-baseline strategy when
     /// its build target matches; the selected implementation remains explicit.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(crate) fn select(
         self,
         ctx: &ExecutionContext,

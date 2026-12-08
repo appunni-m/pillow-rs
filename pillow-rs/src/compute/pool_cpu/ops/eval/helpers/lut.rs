@@ -1,5 +1,6 @@
 //! Scalar byte-LUT mapping shared by exact byte modes.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::DynamicImage;
 use crate::raster::buffer::HiddenPixelLanes;
@@ -31,15 +32,16 @@ pub(crate) fn initialize_point_hidden_lanes(output: &mut DynamicImage) -> Result
 }
 
 /// Applies one channel-major 256-entry table per native byte band.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn map_native_byte_lut<const CHANNELS: usize>(
     source: &[u8],
     lut: &[u8],
-) -> Option<Vec<u8>> {
-    if CHANNELS == 0
-        || lut.len() != CHANNELS.checked_mul(256)?
-        || !source.len().is_multiple_of(CHANNELS)
-    {
-        return None;
+) -> Result<Option<Vec<u8>>, PilError> {
+    let Some(expected_lut_len) = CHANNELS.checked_mul(256) else {
+        return Ok(None);
+    };
+    if CHANNELS == 0 || lut.len() != expected_lut_len || !source.len().is_multiple_of(CHANNELS) {
+        return Ok(None);
     }
 
     let mut affine = [(0u8, 0u8); CHANNELS];
@@ -54,15 +56,18 @@ pub(crate) fn map_native_byte_lut<const CHANNELS: usize>(
         *coefficients = pair;
     }
 
-    let mut output = Vec::with_capacity(source.len());
+    let mut output = try_buffer_with_capacity(source.len())?;
     if all_affine {
         map_affine(source, &mut output, &affine);
-        return Some(output);
+        return Ok(Some(output));
     }
-    map_tables::<CHANNELS>(source, lut, &mut output)?;
-    Some(output)
+    if map_tables::<CHANNELS>(source, lut, &mut output).is_none() {
+        return Ok(None);
+    }
+    Ok(Some(output))
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn map_affine<const CHANNELS: usize>(
     source: &[u8],
     output: &mut Vec<u8>,
@@ -76,6 +81,7 @@ fn map_affine<const CHANNELS: usize>(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn map_tables<const CHANNELS: usize>(
     source: &[u8],
     lut: &[u8],

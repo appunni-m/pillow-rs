@@ -2,11 +2,12 @@
 
 use super::put_data::DataInput;
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::{try_buffer_with_capacity, try_filled_buffer};
 use crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes;
 use crate::error::PilError;
 use crate::raster::{ImageBuffer, Pixel};
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn execute<P: Pixel<Subpixel = u8>>(
     input: DataInput<'_, P>,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError> {
@@ -19,9 +20,11 @@ pub(crate) fn execute<P: Pixel<Subpixel = u8>>(
         .ok_or_else(|| PilError::ValueError("SIMD PutData byte count overflow".into()))?;
     let copy_len = input.data.len().min(expected_len);
     let (output, vector_blocks, scalar_tail) = if copy_len == expected_len {
-        (input.data[..copy_len].to_vec(), 0, 0)
+        let mut output = try_buffer_with_capacity(copy_len)?;
+        output.extend_from_slice(&input.data[..copy_len]);
+        (output, 0, 0)
     } else {
-        let mut output = vec![0u8; expected_len];
+        let mut output = try_filled_buffer(expected_len, 0u8)?;
         let (mut vector_blocks, mut scalar_tail) =
             copy_native_bytes(input.image.as_raw(), &mut output).ok_or_else(|| {
                 PilError::InternalError("SIMD PutData buffer shape mismatch".into())

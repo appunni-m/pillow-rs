@@ -1,6 +1,8 @@
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::compute::pool_cpu::ops::filter::helpers;
 
 /// Execute the exact uniform or binomial L vector kernel when it applies.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(crate) fn execute_special(
     raw: &[u8],
     width: u32,
@@ -14,7 +16,7 @@ pub(crate) fn execute_special(
     if !uniform && !binomial {
         return None;
     }
-    let mut output = raw.to_vec();
+    let mut output = try_copy_bytes(raw).ok()?;
     let result = if uniform {
         super::uniform5x5_kernel::filter(raw, &mut output, width as usize, height as usize)
     } else {

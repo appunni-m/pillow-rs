@@ -1,6 +1,7 @@
 //! Typed preparation and output assembly shared by grayscale mode strategies.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{FromPrimitive, GrayImage, ImageBuffer, Pixel};
 
@@ -10,14 +11,14 @@ pub(crate) struct Checked<'a, P: Pixel> {
 }
 
 impl<'a, P: Pixel> Checked<'a, P> {
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn new(input: &'a ImageBuffer<P, Vec<P::Subpixel>>) -> Result<Self, PilError> {
         let dimensions = CheckedDims::new_allow_empty(input.width(), input.height(), 1)?;
         Ok(Self { input, dimensions })
     }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn finish(width: u32, height: u32, bytes: Vec<u8>) -> Result<GrayImage, PilError> {
     if bytes.capacity() != 0 {
         crate::compute::record_pipeline_allocation(bytes.capacity());
@@ -26,31 +27,7 @@ pub(crate) fn finish(width: u32, height: u32, bytes: Vec<u8>) -> Result<GrayImag
         .ok_or_else(|| PilError::InternalError("pil_grayscale buffer mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-/// Converts native high-depth RGB samples directly into the operation's L
-/// output, without allocating or retagging through an intermediate RGB8 image.
-pub(crate) fn native_rgb<S: Copy + ToGrayByte, const CHANNELS: usize>(
-    source: &[S],
-    width: u32,
-    height: u32,
-    dimensions: CheckedDims,
-) -> Result<GrayImage, PilError> {
-    let mut output = Vec::with_capacity(dimensions.total_pixels());
-    for pixel in source
-        .chunks_exact(CHANNELS)
-        .take(dimensions.total_pixels())
-    {
-        let rgb = [
-            pixel[0].to_gray_byte(),
-            pixel[1].to_gray_byte(),
-            pixel[2].to_gray_byte(),
-        ];
-        output.push(crate::color::grayscale_rgb_pixel(&rgb, 32768));
-    }
-    finish(width, height, output)
-}
-
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Converts native LA16 luma samples directly into the operation's L output.
 pub(crate) fn native_luma_a16(
     source: &[u16],
@@ -58,7 +35,7 @@ pub(crate) fn native_luma_a16(
     height: u32,
     dimensions: CheckedDims,
 ) -> Result<GrayImage, PilError> {
-    let mut output = Vec::with_capacity(dimensions.total_pixels());
+    let mut output = try_buffer_with_capacity(dimensions.total_pixels())?;
     output.extend(
         source
             .chunks_exact(2)
@@ -68,7 +45,7 @@ pub(crate) fn native_luma_a16(
     finish(width, height, output)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Preserves Pillow's clipped I;16 grayscale behavior without an RGB8 raster.
 pub(crate) fn native_luma16_clipped(
     source: &[u16],
@@ -76,7 +53,7 @@ pub(crate) fn native_luma16_clipped(
     height: u32,
     dimensions: CheckedDims,
 ) -> Result<GrayImage, PilError> {
-    let mut output = Vec::with_capacity(dimensions.total_pixels());
+    let mut output = try_buffer_with_capacity(dimensions.total_pixels())?;
     output.extend(
         source
             .iter()
@@ -86,25 +63,40 @@ pub(crate) fn native_luma16_clipped(
     finish(width, height, output)
 }
 
-pub(crate) trait ToGrayByte: Copy {
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-    fn to_gray_byte(self) -> u8;
-}
-
-impl ToGrayByte for u16 {
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-    #[inline]
-    fn to_gray_byte(self) -> u8 {
-        u8::from_primitive(self)
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+/// Converts native RGB samples directly into the operation's 8-bit luma output.
+pub(crate) fn native_rgb<T: Copy, const CHANNELS: usize>(
+    source: &[T],
+    width: u32,
+    height: u32,
+    dimensions: CheckedDims,
+) -> Result<GrayImage, PilError>
+where
+    u8: FromPrimitive<T>,
+{
+    if !matches!(CHANNELS, 3 | 4) {
+        return Err(PilError::InternalError(
+            "grayscale RGB source must contain three or four channels".into(),
+        ));
     }
-}
-
-impl ToGrayByte for f32 {
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-    #[inline]
-    fn to_gray_byte(self) -> u8 {
-        u8::from_primitive(self)
+    let expected_samples = dimensions
+        .total_pixels()
+        .checked_mul(CHANNELS)
+        .ok_or_else(|| PilError::DimensionError("grayscale RGB sample count overflow".into()))?;
+    if source.len() != expected_samples {
+        return Err(PilError::InternalError(
+            "grayscale RGB source shape mismatch".into(),
+        ));
     }
+    let mut output = try_buffer_with_capacity(dimensions.total_pixels())?;
+    output.extend(source.chunks_exact(CHANNELS).map(|pixel| {
+        crate::color::rgb_to_luma_u8(
+            u8::from_primitive(pixel[0]),
+            u8::from_primitive(pixel[1]),
+            u8::from_primitive(pixel[2]),
+        )
+    }));
+    finish(width, height, output)
 }
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
@@ -121,14 +113,34 @@ impl ToGrayByte for f32 {
     all(target_arch = "wasm32", target_feature = "simd128"),
     all(target_arch = "aarch64", target_feature = "neon")
 ))]
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) trait IntoVectorOutputResult {
+    fn into_result(self) -> Result<(Vec<u8>, u64, u64), PilError>;
+}
+
+impl IntoVectorOutputResult for (Vec<u8>, u64, u64) {
+    #[inline]
+    fn into_result(self) -> Result<(Vec<u8>, u64, u64), PilError> {
+        Ok(self)
+    }
+}
+
+impl IntoVectorOutputResult for Result<(Vec<u8>, u64, u64), PilError> {
+    #[inline]
+    fn into_result(self) -> Result<(Vec<u8>, u64, u64), PilError> {
+        self
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+#[inline]
 pub(crate) fn vector_output(
     width: u32,
     height: u32,
-    output: (Vec<u8>, u64, u64),
+    output: impl IntoVectorOutputResult,
     path: &'static str,
 ) -> Result<GrayImage, PilError> {
-    let (bytes, blocks, tail) = output;
+    let (bytes, blocks, tail) = output.into_result()?;
     crate::compute::record_pipeline_operation_vector_blocks(blocks);
     crate::compute::record_pipeline_operation_scalar_tail(tail);
     crate::compute::record_pipeline_operation_path(if blocks == 0 {

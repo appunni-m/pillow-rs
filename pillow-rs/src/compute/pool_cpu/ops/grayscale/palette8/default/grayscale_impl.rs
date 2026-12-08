@@ -2,6 +2,7 @@
 
 use super::super::super::helpers::luma::finish;
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::pool_cpu::helpers::palette as palette_lookup;
 use crate::compute::registry::support::PaletteInput;
 use crate::error::PilError;
@@ -27,20 +28,30 @@ pub(crate) fn prepare<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<GrayImage, PilError> {
     let source = input.input;
     let output = match input.palette.rgb {
-        None => source.as_raw().to_vec(),
-        Some(_) => source
-            .as_raw()
-            .iter()
-            .take(input.dimensions.total_pixels())
-            .map(|index| {
-                let rgb = palette_lookup::color(*index, input.palette);
-                crate::color::grayscale_rgb_pixel(&rgb, 32768)
-            })
-            .collect(),
+        None => {
+            let raw = source.as_raw();
+            let mut output = try_buffer_with_capacity(raw.len())?;
+            output.extend_from_slice(raw);
+            output
+        }
+        Some(_) => {
+            let mut output = try_buffer_with_capacity(input.dimensions.total_pixels())?;
+            output.extend(
+                source
+                    .as_raw()
+                    .iter()
+                    .take(input.dimensions.total_pixels())
+                    .map(|index| {
+                        let rgb = palette_lookup::color(*index, input.palette);
+                        crate::color::grayscale_rgb_pixel(&rgb, 32768)
+                    }),
+            );
+            output
+        }
     };
     finish(source.width(), source.height(), output)
 }

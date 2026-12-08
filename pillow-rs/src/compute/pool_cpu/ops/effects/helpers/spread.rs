@@ -1,6 +1,7 @@
 //! Native-sample relocation for EffectSpread.
 
 use crate::compute::helpers::effects::effect_spread_indices;
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::raster::{ImageBuffer, Pixel};
 
@@ -17,12 +18,12 @@ pub(crate) fn prepare<'a, P: Pixel>(
     Kernel { input, distance }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute<P: Pixel>(
     kernel: Kernel<'_, P>,
 ) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, PilError> {
     if kernel.distance == 0 {
-        return Ok(kernel.input.clone());
+        return kernel.input.try_clone_owned();
     }
     if kernel.distance == 1 && kernel.input.width() != 0 && kernel.input.height() != 0 {
         i32::try_from(kernel.input.width())
@@ -33,18 +34,15 @@ pub(crate) fn execute<P: Pixel>(
             kernel.input.width(),
             kernel.input.height(),
         )?;
-        return Ok(kernel.input.clone());
+        return kernel.input.try_clone_owned();
     }
 
     let mapping =
         effect_spread_indices(kernel.input.width(), kernel.input.height(), kernel.distance)?;
     let mut output = gather_native_samples(kernel.input, &mapping)?;
-    if output
-        .remap_hidden_pixel_lanes_from(kernel.input, |index| {
-            mapping.get(index).copied().unwrap_or(usize::MAX)
-        })
-        .is_none()
-    {
+    if !output.remap_hidden_pixel_lanes_from(kernel.input, |index| {
+        mapping.get(index).copied().unwrap_or(usize::MAX)
+    })? {
         return Err(PilError::InternalError(
             "effect_spread hidden lane mapping was invalid".into(),
         ));
@@ -55,7 +53,7 @@ pub(crate) fn execute<P: Pixel>(
 /// Preserve the archived Default identity fast path for Pillow's L, LA, RGB,
 /// and RGBA spread strategies. Other mode owners use [`execute`] so their
 /// native-mode extension behavior remains explicit at the call site.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_with_distance_one_identity<P: Pixel>(
     kernel: Kernel<'_, P>,
 ) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, PilError> {
@@ -68,13 +66,13 @@ pub(crate) fn execute_with_distance_one_identity<P: Pixel>(
             kernel.input.width(),
             kernel.input.height(),
         )?;
-        return Ok(kernel.input.clone());
+        return kernel.input.try_clone_owned();
     }
 
     execute(kernel)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn gather_native_samples<P: Pixel>(
     input: &ImageBuffer<P, Vec<P::Subpixel>>,
     mapping: &[usize],
@@ -91,7 +89,7 @@ fn gather_native_samples<P: Pixel>(
         ));
     }
 
-    let mut output = vec![P::Subpixel::default(); source.len()];
+    let mut output = try_filled_buffer(source.len(), P::Subpixel::default())?;
     for (destination, &source_pixel) in mapping.iter().enumerate() {
         let destination_start = destination.checked_mul(channels).ok_or_else(|| {
             PilError::ValueError("effect_spread destination sample offset overflow".into())

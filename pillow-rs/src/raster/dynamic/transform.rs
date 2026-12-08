@@ -5,6 +5,9 @@ use crate::raster::traits::Pixel;
 
 use super::DynamicImage;
 
+// These infallible raster conveniences are not used by CPU operation routes;
+// those use fallible mode strategies under `compute::pool_cpu::ops`.
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn carry_hidden_lanes<P>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
     output: &mut ImageBuffer<P, Vec<P::Subpixel>>,
@@ -12,9 +15,13 @@ fn carry_hidden_lanes<P>(
 ) where
     P: Pixel,
 {
-    output
+    let lanes_mapped = output
         .remap_hidden_pixel_lanes_from(source, source_index)
-        .expect("pixel-preserving transform maps valid source pixels");
+        .expect("hidden lane transform allocation failed");
+    assert!(
+        lanes_mapped,
+        "pixel-preserving transform must map source pixels"
+    );
 }
 
 fn flip_horizontal<P>(image: &ImageBuffer<P, Vec<P::Subpixel>>) -> ImageBuffer<P, Vec<P::Subpixel>>
@@ -34,6 +41,7 @@ where
     output
 }
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn flip_vertical<P>(image: &ImageBuffer<P, Vec<P::Subpixel>>) -> ImageBuffer<P, Vec<P::Subpixel>>
 where
     P: Pixel,

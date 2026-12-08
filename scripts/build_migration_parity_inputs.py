@@ -111,6 +111,8 @@ try:
         brightness_target_output_cases,
         brightness_core_only_matrix_cases,
         f32_to_i32_conversion_target_output_cases,
+        convert_to_one_i16_target_expectation,
+        convert_to_one_high_depth_target_expectation,
         chops_invert_core_only_matrix_cases,
         chops_constant_core_only_matrix_cases,
         chops_offset_core_only_matrix_cases,
@@ -143,12 +145,15 @@ try:
         core_only_getbbox_matrix_cases,
         core_only_getdata_cases,
         core_only_getdata_matrix_cases,
+        core_only_histogram_cases,
+        core_only_histogram_matrix_cases,
         core_only_l1_rawmode_cases,
         get_child_images_target_output_cases,
         direct_posterize_target_output_cases,
         direct_invert_target_output_cases,
         direct_invert_core_only_matrix_cases,
         direct_invert_avx512f_boundary_cases,
+        direct_invert_avx512f_byte_material_cases,
         direct_invert_avx512f_benchmark_workloads,
         direct_stat_target_output_cases,
         rotate_direct_target_output_cases,
@@ -166,6 +171,8 @@ except ModuleNotFoundError:
         brightness_target_output_cases,
         brightness_core_only_matrix_cases,
         f32_to_i32_conversion_target_output_cases,
+        convert_to_one_i16_target_expectation,
+        convert_to_one_high_depth_target_expectation,
         chops_invert_core_only_matrix_cases,
         chops_constant_core_only_matrix_cases,
         chops_offset_core_only_matrix_cases,
@@ -198,12 +205,15 @@ except ModuleNotFoundError:
         core_only_getbbox_matrix_cases,
         core_only_getdata_cases,
         core_only_getdata_matrix_cases,
+        core_only_histogram_cases,
+        core_only_histogram_matrix_cases,
         core_only_l1_rawmode_cases,
         get_child_images_target_output_cases,
         direct_posterize_target_output_cases,
         direct_invert_target_output_cases,
         direct_invert_core_only_matrix_cases,
         direct_invert_avx512f_boundary_cases,
+        direct_invert_avx512f_byte_material_cases,
         direct_invert_avx512f_benchmark_workloads,
         direct_stat_target_output_cases,
         rotate_direct_target_output_cases,
@@ -13505,7 +13515,7 @@ def imageops_palette_lut_parity_cases(surface_id: str) -> list[dict[str, Any]]:
     return cases
 
 
-# VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 def build_nuanced_cases(
     manifest: dict[str, Any],
     operations: dict[tuple[str, str], dict[str, Any]],
@@ -45256,6 +45266,9 @@ def build_nuanced_cases(
     cases.extend(rgb_to_rgba_performance_parity_cases(surface_id))
     cases.extend(cmyk_to_rgb_parity_cases(surface_id))
     cases.extend(cmyk_to_1_parity_cases(surface_id))
+    cases.extend(convert_to_one_avx512f_parity_cases(surface_id, assets_root))
+    cases.extend(ycbcr_four_byte_avx512f_parity_cases(surface_id, assets_root))
+    cases.extend(hsv_four_byte_avx512f_parity_cases(surface_id, assets_root))
     cases.extend(cmyk_grayscale_parity_cases(surface_id))
     cases.extend(getbbox_f_signed_zero_parity_cases(surface_id))
     cases.extend(getprojection_performance_parity_cases(surface_id))
@@ -45273,6 +45286,8 @@ def build_nuanced_cases(
     cases.extend(solarize_threshold_parity_cases(surface_id))
     cases.extend(metadata_result_parity_cases(surface_id))
     cases.extend(image_blend_native_parity_cases(surface_id))
+    if surface_id == "PIL.Image.Image":
+        cases.extend(_gaussian_rgba_avx512f_boundary_cases(operations))
     cases.extend(lab_constructor_parity_cases(surface_id))
     cases.extend(frombytes_bytearray_parity_cases(surface_id))
     cases.extend(grayscale_premultiplied_parity_cases(surface_id))
@@ -46569,6 +46584,101 @@ def putpixel_input_parity_cases(surface_id: str) -> list[dict[str, Any]]:
     return cases
 
 
+I16_CONVERT_TO_ONE_MODES = (
+    ("I;16", "i16", "="),
+    ("I;16L", "i16l", "<"),
+    ("I;16B", "i16b", ">"),
+    ("I;16N", "i16n", "="),
+)
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+def _i16_samples_from_raw(mode: str, raw: bytes) -> tuple[int, ...]:
+    """Interpret raw source bytes using the exact I;16 identity's byte order."""
+    byte_order = next(
+        order for source_mode, _mode_slug, order in I16_CONVERT_TO_ONE_MODES
+        if source_mode == mode
+    )
+    return struct.unpack(f"{byte_order}{len(raw) // 2}H", raw)
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+def _mark_i16_convert_to_one_target_only(
+    case: dict[str, Any],
+    mode: str,
+    samples: tuple[int, ...] | list[int],
+    width: int,
+    height: int,
+    *,
+    dither: bool,
+    avx512f_contract: str | None = None,
+) -> None:
+    """Declare Pillow-unsupported I;16-to-One outputs as recorded Rust results."""
+    mode_slug = next(
+        (slug for source_mode, slug, _order in I16_CONVERT_TO_ONE_MODES
+         if source_mode == mode),
+        None,
+    )
+    if mode_slug is None:
+        return
+    case["verification"] = "expected-output"
+    case["covers"] = [
+        f"PIL.Image.Image.convert.mode.i16-to-one-extension.{mode_slug}"
+    ]
+    if avx512f_contract is not None:
+        case["covers"].append(
+            "PIL.Image.Image.convert.avx512f.i16-to-one."
+            f"{mode_slug}.{avx512f_contract}"
+        )
+    case["target_expectation"] = convert_to_one_i16_target_expectation(
+        samples,
+        width,
+        height,
+        dither=dither,
+    )
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+def _mark_high_depth_convert_to_one_target_only(
+    case: dict[str, Any],
+    mode: str,
+    raw: bytes,
+    width: int,
+    height: int,
+    *,
+    dither: bool,
+    avx512f_contract: str | None = None,
+) -> None:
+    """Record native high-depth-to-One results for internal Rust modes."""
+    mode_id = next(
+        (
+            mode_id
+            for source_mode, mode_id, _raw in CORE_ONLY_RAW_MODES
+            if source_mode == mode
+        ),
+        None,
+    )
+    if mode_id is None:
+        return
+    case["verification"] = "expected-output"
+    case["covers"] = [
+        f"PIL.Image.Image.convert.mode.core-only-to-one.{mode_id}"
+    ]
+    if avx512f_contract is not None:
+        case["covers"].append(
+            "PIL.Image.Image.convert.avx512f.core-only-to-one."
+            f"{mode_id}.{avx512f_contract}"
+        )
+    case["target_expectation"] = convert_to_one_high_depth_target_expectation(
+        mode,
+        raw,
+        width,
+        height,
+        dither=dither,
+    )
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def convert_mode_audit_parity_cases(surface_id: str) -> list[dict[str, Any]]:
     """Cross real source/destination modes, retaining failing public contracts."""
     if surface_id != "PIL.Image.Image":
@@ -46633,6 +46743,15 @@ def convert_mode_audit_parity_cases(surface_id: str) -> list[dict[str, Any]]:
                     ),
                 }
             }
+        if target == "1" and mode in {entry[0] for entry in I16_CONVERT_TO_ONE_MODES}:
+            _mark_i16_convert_to_one_target_only(
+                case,
+                mode,
+                _i16_samples_from_raw(mode, raw),
+                size[0],
+                size[1],
+                dither=True,
+            )
         return case
 
     for mode, channels in modes.items():
@@ -47424,6 +47543,904 @@ def cmyk_to_1_parity_cases(surface_id: str) -> list[dict[str, Any]]:
             "observations": ["call", "materialize"],
         }
     ]
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+AVX512F_BINARY_CONVERT_MODES = (
+    ("L", "l"),
+    ("RGB", "rgb"),
+    ("LA", "la"),
+    ("RGBA", "rgba"),
+    ("RGBa", "rgb_premultiplied8"),
+    ("RGBX", "rgbx"),
+    ("CMYK", "cmyk"),
+    ("P", "p"),
+    ("PA", "pa"),
+    ("YCbCr", "ycbcr"),
+    ("HSV", "hsv"),
+    ("I", "i"),
+    ("F", "f"),
+    *((mode, mode_slug) for mode, mode_slug, _order in I16_CONVERT_TO_ONE_MODES),
+    *((mode, mode_id) for mode, mode_id, _raw in CORE_ONLY_RAW_MODES),
+)
+
+
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+def convert_to_one_avx512f_parity_cases(
+    surface_id: str,
+    assets_root: Path,
+) -> list[dict[str, Any]]:
+    """Cover no-dither AVX-512F blocks, tails, and Default guards by mode."""
+    if surface_id != "PIL.Image.Image":
+        return []
+
+    mode_values: dict[str, list[int | float]] = {
+        "L": [0, 127, 128, 255, 126, 129, 1, 254],
+        "RGB": [0, 127, 128, 255, 126, 129, 1, 254],
+        "LA": [0, 127, 128, 255, 126, 129, 1, 254],
+        "RGBA": [0, 127, 128, 255, 126, 129, 1, 254],
+        "RGBX": [0, 127, 128, 255, 126, 129, 1, 254],
+        "CMYK": [0, 127, 128, 255, 126, 129, 1, 254],
+        "P": [0, 1, 2, 3, 127, 128, 254, 255],
+        "PA": [0, 1, 2, 3, 127, 128, 254, 255],
+        "YCbCr": [0, 16, 127, 128, 235, 255, 128, 128],
+        "I": [-2147483648, -1, 0, 127, 128, 255, 256, 2147483647],
+        "F": [-1.0, 0.0, 127.0, 127.5, 127.999, 128.0, 128.001, 255.0],
+        "I;16": [0, 1, 127, 128, 255, 256, 32768, 65535],
+        "I;16L": [0, 1, 127, 128, 255, 256, 32768, 65535],
+        "I;16B": [0, 1, 127, 128, 255, 256, 32768, 65535],
+        "I;16N": [0, 1, 127, 128, 255, 256, 32768, 65535],
+    }
+
+    # VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+    def adjacent_f32(value: float, direction: int) -> float:
+        bits = struct.unpack("=I", struct.pack("=f", value))[0]
+        return struct.unpack("=f", struct.pack("=I", bits + direction))[0]
+
+    below_half = adjacent_f32(0.5, -1)
+    above_half = adjacent_f32(0.5, 1)
+
+    high_depth_pixels: dict[str, tuple[tuple[int | float, ...], ...]] = {
+        "ImageLumaA16": (
+            (32767, 0), (32768, 65535), (0, 32768), (65535, 0),
+            (32895, 127), (32896, 255), (127, 32767), (128, 32768),
+        ),
+        "ImageRgb16": (
+            (32767, 32767, 32767), (32768, 32768, 32768),
+            (32768, 32767, 32767), (32768, 32768, 32767),
+            (32767, 32768, 32768), (0, 65535, 0), (65535, 0, 0),
+            (0, 0, 65535), (65535, 65535, 0), (0, 65535, 65535),
+        ),
+        "ImageRgba16": (
+            (32767, 32767, 32767, 0), (32768, 32768, 32768, 0),
+            (32768, 32767, 32767, 65535), (32768, 32768, 32767, 1),
+            (32767, 32768, 32768, 32768), (0, 65535, 0, 65535),
+            (65535, 0, 0, 0), (0, 0, 65535, 65535),
+            (65535, 65535, 0, 1), (0, 65535, 65535, 0),
+        ),
+        "ImageRgb32F": (
+            (127.0 / 255, 127.0 / 255, 127.0 / 255),
+            (below_half, below_half, below_half),
+            (127.5 / 255, 127.5 / 255, 127.5 / 255),
+            (above_half, above_half, above_half),
+            (128.0 / 255, 128.0 / 255, 128.0 / 255),
+            (0.0, 0.5, 0.5), (0.5, 0.5, 0.5), (1.0, 0.0, 1.0),
+            (-1.0, 0.0, 1.0), (float("-inf"), 0.0, 0.0),
+            (float("inf"), 0.0, 0.0), (float("nan"), 0.0, 0.0),
+        ),
+        "ImageRgba32F": (
+            (127.0 / 255, 127.0 / 255, 127.0 / 255, 0.0),
+            (below_half, below_half, below_half, float("nan")),
+            (127.5 / 255, 127.5 / 255, 127.5 / 255, float("nan")),
+            (above_half, above_half, above_half, float("inf")),
+            (128.0 / 255, 128.0 / 255, 128.0 / 255, float("inf")),
+            (0.0, 0.5, 0.5, 0.0), (0.5, 0.5, 0.5, -1.0),
+            (1.0, 0.0, 1.0, 0.5), (-1.0, 0.0, 1.0, float("-inf")),
+            (float("-inf"), 0.0, 0.0, 0.0),
+            (float("inf"), 0.0, 0.0, float("nan")),
+            (float("nan"), 0.0, 0.0, 1.0),
+        ),
+    }
+
+    def encode_samples(mode: str, count: int) -> bytes:
+        if mode in high_depth_pixels:
+            formats = {
+                "ImageLumaA16": "=2H",
+                "ImageRgb16": "=3H",
+                "ImageRgba16": "=4H",
+                "ImageRgb32F": "=3f",
+                "ImageRgba32F": "=4f",
+            }
+            pixels = high_depth_pixels[mode]
+            pixel_format = formats[mode]
+            return b"".join(
+                struct.pack(pixel_format, *pixels[index % len(pixels)])
+                for index in range(count)
+            )
+        if mode == "RGB":
+            rgb_pixels = (
+                (127, 128, 128),
+                (128, 128, 128),
+                (129, 128, 128),
+                (128, 127, 128),
+                (128, 128, 127),
+                (0, 218, 0),
+                (0, 219, 0),
+                (255, 0, 0),
+                (0, 255, 0),
+                (0, 0, 255),
+                (0, 0, 0),
+                (255, 255, 255),
+            )
+            return bytes(
+                component
+                for index in range(count)
+                for component in rgb_pixels[index % len(rgb_pixels)]
+            )
+        if mode == "YCbCr":
+            ycbcr_pixels = (
+                (0, 0, 0),
+                (0, 128, 128),
+                (16, 128, 128),
+                (127, 128, 128),
+                (128, 128, 128),
+                (235, 128, 128),
+                (255, 128, 128),
+                (128, 0, 0),
+                (128, 255, 255),
+                (128, 0, 255),
+                (128, 255, 0),
+                (127, 127, 129),
+            )
+            return bytes(
+                component
+                for index in range(count)
+                for component in ycbcr_pixels[index % len(ycbcr_pixels)]
+            )
+        if mode == "HSV":
+            hsv_pixels = (
+                (0, 0, 0),
+                (0, 0, 127),
+                (0, 0, 128),
+                (0, 0, 255),
+                (0, 255, 128),
+                (42, 255, 128),
+                (43, 255, 128),
+                (85, 255, 128),
+                (127, 255, 128),
+                (128, 255, 128),
+                (170, 255, 128),
+                (213, 255, 128),
+                (255, 255, 128),
+                (37, 193, 127),
+                (37, 193, 128),
+                (37, 193, 255),
+            )
+            return bytes(
+                component
+                for index in range(count)
+                for component in hsv_pixels[index % len(hsv_pixels)]
+            )
+        if mode == "RGBa":
+            premultiplied_pixels = (
+                (127, 127, 127, 255),
+                (128, 128, 128, 255),
+                (128, 128, 128, 0),
+                (1, 1, 1, 2),
+                (1, 1, 1, 1),
+                (63, 64, 64, 127),
+                (64, 64, 64, 127),
+                (64, 63, 64, 128),
+                (65, 64, 65, 128),
+                (126, 127, 128, 254),
+                (128, 128, 129, 254),
+                (127, 128, 129, 255),
+            )
+            return bytes(
+                component
+                for index in range(count)
+                for component in premultiplied_pixels[index % len(premultiplied_pixels)]
+            )
+        values = mode_values[mode]
+        samples = [values[index % len(values)] for index in range(count)]
+        if mode == "L":
+            return bytes(int(sample) for sample in samples)
+        if mode == "I":
+            return b"".join(struct.pack("<i", int(sample)) for sample in samples)
+        if mode == "LA":
+            return bytes(
+                component
+                for index, sample in enumerate(samples)
+                for component in (int(sample), (index * 73 + 19) % 256)
+            )
+        if mode == "P":
+            return bytes(int(sample) for sample in samples)
+        if mode == "PA":
+            return bytes(
+                component
+                for index, sample in enumerate(samples)
+                for component in (int(sample), (index * 73 + 19) % 256)
+            )
+        if mode in {"RGBA", "RGBX"}:
+            encoded = bytearray()
+            for index, sample in enumerate(samples):
+                value = int(sample)
+                channel = index % 4
+                red, green, blue = (
+                    (value, value, value)
+                    if channel == 0
+                    else (value, 0, 0)
+                    if channel == 1
+                    else (0, value, 0)
+                    if channel == 2
+                    else (0, 0, value)
+                )
+                encoded.extend(
+                    (red, green, blue, (index * 73 + 19) % 256)
+                )
+            return bytes(encoded)
+        if mode == "CMYK":
+            encoded = bytearray()
+            for index, sample in enumerate(samples):
+                value = int(sample)
+                pattern = index % 4
+                if pattern == 0:
+                    encoded.extend((0, 0, 0, 255 - value))
+                elif pattern == 1:
+                    encoded.extend((value, 0, 0, 0))
+                elif pattern == 2:
+                    encoded.extend((0, value, 0, 0))
+                else:
+                    encoded.extend((0, 0, value, 0))
+            return bytes(encoded)
+        if mode.startswith("I;16"):
+            byte_order = (
+                ">H"
+                if mode == "I;16B"
+                else "=H"
+                if mode in {"I;16", "I;16N"}
+                else "<H"
+            )
+            return b"".join(
+                struct.pack(byte_order, int(sample)) for sample in samples
+            )
+        return b"".join(struct.pack("<f", float(sample)) for sample in samples)
+
+    cases = []
+
+    # VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    def attach_mode_coverage(
+        case: dict[str, Any],
+        mode: str,
+        *,
+        include_binary_boundaries: bool = False,
+    ) -> None:
+        if mode == "RGB" and include_binary_boundaries:
+            case["covers"].append(
+                "PIL.Image.Image.convert.avx512f.rgb-packed-triplet"
+            )
+        if mode == "YCbCr" and include_binary_boundaries:
+            case["covers"].append(
+                "PIL.Image.Image.convert.avx512f.ycbcr-source-lut"
+            )
+        if mode == "HSV" and include_binary_boundaries:
+            case["covers"].append(
+                "PIL.Image.Image.convert.avx512f.hsv-factor-table"
+            )
+        if mode == "RGBa" and include_binary_boundaries:
+            case["covers"].append(
+                "PIL.Image.Image.convert.avx512f.rgb-premultiplied"
+            )
+        if mode not in {"P", "PA"}:
+            return
+        case["covers"].append(
+            "PIL.Image.Image.convert.avx512f.palette-alpha"
+        )
+        palette_bytes = bytearray()
+        for index in range(256):
+            rgb = (
+                (127, 128, 128)
+                if index % 4 == 0
+                else (128, 128, 128)
+                if index % 4 == 1
+                else (129, 128, 128)
+                if index % 4 == 2
+                else (127, 128, 127)
+            )
+            palette_bytes.extend((*rgb, 0 if index % 2 == 0 else 255))
+        raw = bytes(palette_bytes)
+        case["assets"].append(
+            {
+                "id": "palette",
+                "kind": "inline",
+                "encoding": "base64",
+                "data": base64.b64encode(raw).decode("ascii"),
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "media_type": "application/octet-stream",
+            }
+        )
+        case["steps"].insert(
+            1,
+            {
+                "step_id": "palette",
+                "surface": "PIL.Image.Image",
+                "operation": "putpalette",
+                "receiver": binding("image"),
+                "arguments": {
+                    "data": asset_value("palette"),
+                    "rawmode": literal("RGBA"),
+                },
+            },
+        )
+
+    width_requirements = {
+        15: "below-block-fallback",
+        16: "full-block",
+        17: "scalar-tail",
+    }
+    for mode, mode_slug in AVX512F_BINARY_CONVERT_MODES:
+        for width in (15, 16, 17):
+            raw = encode_samples(mode, width)
+            asset_id = f"convert-one-{mode_slug}-{width}x1"
+            case = {
+                "case_id": (
+                    f"{surface_id}.convert.avx512f.no-dither-"
+                    f"{mode_slug}-{width}x1"
+                ),
+                "surface": surface_id,
+                "operation": "convert",
+                "covers": [
+                    f"{surface_id}.convert.parameter.dither",
+                    f"{surface_id}.convert.avx512f.no-dither."
+                    f"{width_requirements[width]}",
+                ],
+                "assets": [
+                    {
+                        "id": asset_id,
+                        "kind": "inline",
+                        "encoding": "base64",
+                        "data": base64.b64encode(raw).decode("ascii"),
+                        "sha256": hashlib.sha256(raw).hexdigest(),
+                        "media_type": "application/octet-stream",
+                    }
+                ],
+                "steps": [
+                    {
+                        "step_id": "image",
+                        "surface": "PIL.Image",
+                        "operation": "frombytes",
+                        "receiver": None,
+                        "arguments": {
+                            "mode": literal(mode),
+                            "size": literal([width, 1]),
+                            "data": asset_value(asset_id),
+                        },
+                    },
+                    {
+                        "step_id": "call",
+                        "surface": surface_id,
+                        "operation": "convert",
+                        "receiver": binding("image"),
+                        "arguments": {
+                            "mode": literal("1"),
+                            "dither": literal(0),
+                        },
+                    },
+                    {
+                        "step_id": "materialize",
+                        "surface": surface_id,
+                        "operation": "tobytes",
+                        "receiver": binding("call"),
+                        "arguments": {},
+                    },
+                ],
+                "observations": ["call", "materialize"],
+            }
+            _mark_i16_convert_to_one_target_only(
+                case,
+                mode,
+                _i16_samples_from_raw(mode, raw) if mode.startswith("I;16") else (),
+                width,
+                1,
+                dither=False,
+                avx512f_contract=width_requirements[width],
+            )
+            _mark_high_depth_convert_to_one_target_only(
+                case,
+                mode,
+                raw,
+                width,
+                1,
+                dither=False,
+                avx512f_contract=width_requirements[width],
+            )
+            if width == 16:
+                case["covers"].append(
+                    f"{surface_id}.convert.avx512f.minimum-block-performance"
+                )
+            attach_mode_coverage(case, mode, include_binary_boundaries=True)
+            cases.append(case)
+
+        raw = encode_samples(mode, 17)
+        asset_id = f"convert-one-{mode_slug}-dithered-17x1"
+        case = {
+                "case_id": (
+                    f"{surface_id}.convert.avx512f.default-dither-"
+                    f"{mode_slug}-17x1"
+                ),
+                "surface": surface_id,
+                "operation": "convert",
+                "covers": [
+                    f"{surface_id}.convert.parameter.dither",
+                    f"{surface_id}.convert.avx512f.dithered-fallback",
+                ],
+                "assets": [
+                    {
+                        "id": asset_id,
+                        "kind": "inline",
+                        "encoding": "base64",
+                        "data": base64.b64encode(raw).decode("ascii"),
+                        "sha256": hashlib.sha256(raw).hexdigest(),
+                        "media_type": "application/octet-stream",
+                    }
+                ],
+                "steps": [
+                    {
+                        "step_id": "image",
+                        "surface": "PIL.Image",
+                        "operation": "frombytes",
+                        "receiver": None,
+                        "arguments": {
+                            "mode": literal(mode),
+                            "size": literal([17, 1]),
+                            "data": asset_value(asset_id),
+                        },
+                    },
+                    {
+                        "step_id": "call",
+                        "surface": surface_id,
+                        "operation": "convert",
+                        "receiver": binding("image"),
+                        "arguments": {"mode": literal("1")},
+                    },
+                    {
+                        "step_id": "materialize",
+                        "surface": surface_id,
+                        "operation": "tobytes",
+                        "receiver": binding("call"),
+                        "arguments": {},
+                    },
+                ],
+                "observations": ["call", "materialize"],
+            }
+        _mark_i16_convert_to_one_target_only(
+            case,
+            mode,
+            _i16_samples_from_raw(mode, raw) if mode.startswith("I;16") else (),
+            17,
+            1,
+            dither=True,
+            avx512f_contract="dithered-fallback",
+        )
+        _mark_high_depth_convert_to_one_target_only(
+            case,
+            mode,
+            raw,
+            17,
+            1,
+            dither=True,
+            avx512f_contract="dithered-fallback",
+        )
+        attach_mode_coverage(case, mode, include_binary_boundaries=True)
+        cases.append(case)
+
+        material_id = f"{surface_id}.convert.avx512f.material-{mode_slug}-to-1-1024x768"
+        material_color: int | list[int] = 128 if mode != "L" else 129
+        if mode == "RGB":
+            material_color = [128, 128, 128]
+        elif mode == "YCbCr":
+            material_color = [128, 128, 128]
+        elif mode == "LA":
+            material_color = [128, 0]
+        elif mode in {"RGBA", "RGBX"}:
+            material_color = [128, 128, 128, 0]
+        elif mode == "CMYK":
+            material_color = [0, 0, 0, 127]
+        elif mode == "P":
+            material_color = 1
+        elif mode == "PA":
+            material_color = [1, 0]
+        elif mode == "RGBa":
+            material_color = [128, 128, 128, 255]
+        case = {
+                "case_id": material_id,
+                "surface": surface_id,
+                "operation": "convert",
+                "covers": [
+                    f"{surface_id}.convert.performance.standard",
+                    f"{surface_id}.convert.avx512f.performance",
+                ],
+                "assets": [],
+                "steps": [
+                    {
+                        "step_id": "image",
+                        "surface": "PIL.Image",
+                        "operation": "new",
+                        "receiver": None,
+                        "arguments": {
+                            "mode": literal(mode),
+                            "size": literal([1024, 768]),
+                            "color": literal(material_color),
+                        },
+                    },
+                    {
+                        "step_id": "call",
+                        "surface": surface_id,
+                        "operation": "convert",
+                        "receiver": binding("image"),
+                        "arguments": {
+                            "mode": literal("1"),
+                            "dither": literal(0),
+                        },
+                    },
+                    {
+                        "step_id": "materialize",
+                        "surface": surface_id,
+                        "operation": "tobytes",
+                        "receiver": binding("call"),
+                        "arguments": {},
+                    },
+                ],
+                "observations": ["call", "materialize"],
+            }
+        if mode in {"P", "PA", "RGBa"} or mode in high_depth_pixels:
+            if mode in high_depth_pixels:
+                raw = encode_samples(mode, 1024 * 768)
+            else:
+                raw = random.Random(
+                    f"convert-one-avx512f-{mode_slug}-1024x768"
+                ).randbytes(
+                    1024
+                    * 768
+                    * {"P": 1, "PA": 2, "RGBa": 4}[mode]
+                )
+            digest = hashlib.sha256(raw).hexdigest()
+            relative = Path("generated") / f"{digest}.bin"
+            asset_path = assets_root / relative
+            asset_path.parent.mkdir(parents=True, exist_ok=True)
+            if asset_path.exists():
+                if asset_path.read_bytes() != raw:
+                    raise ValueError(f"content-addressed asset mismatch: {relative}")
+            else:
+                asset_path.write_bytes(raw)
+            image_arguments = case["steps"][0]["arguments"]
+            image_arguments.pop("color")
+            image_arguments["data"] = asset_value("pixels")
+            case["assets"].append(
+                {
+                    "id": "pixels",
+                    "kind": "ref_bytes",
+                    "path": relative.as_posix(),
+                    "sha256": digest,
+                    "media_type": "application/octet-stream",
+                }
+            )
+            case["steps"][0]["operation"] = "frombytes"
+        _mark_i16_convert_to_one_target_only(
+            case,
+            mode,
+            [128] * (1024 * 768),
+            1024,
+            768,
+            dither=False,
+            avx512f_contract="performance",
+        )
+        if mode in high_depth_pixels:
+            _mark_high_depth_convert_to_one_target_only(
+                case,
+                mode,
+                raw,
+                1024,
+                768,
+                dither=False,
+                avx512f_contract="performance",
+            )
+        attach_mode_coverage(case, mode)
+        cases.append(case)
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+def ycbcr_four_byte_avx512f_parity_cases(
+    surface_id: str,
+    assets_root: Path,
+) -> list[dict[str, Any]]:
+    """Cover YCbCr four-byte AVX-512F block, tail, fallback, and material paths."""
+    if surface_id != "PIL.Image.Image":
+        return []
+
+    pixel_patterns = (
+        (0, 0, 0), (0, 128, 128), (16, 128, 128), (127, 128, 128),
+        (128, 128, 128), (235, 128, 128), (255, 128, 128), (128, 0, 0),
+        (128, 255, 255), (128, 0, 255), (128, 255, 0), (127, 127, 129),
+    )
+    material_width, material_height = 1024, 768
+    material = random.Random("convert-ycbcr-four-byte-avx512f-1024x768").randbytes(
+        material_width * material_height * 3
+    )
+    digest = hashlib.sha256(material).hexdigest()
+    relative = Path("generated") / f"{digest}.bin"
+    asset_path = assets_root / relative
+    asset_path.parent.mkdir(parents=True, exist_ok=True)
+    if asset_path.exists():
+        if asset_path.read_bytes() != material:
+            raise ValueError(f"content-addressed asset mismatch: {relative}")
+    else:
+        asset_path.write_bytes(material)
+    cases = []
+    targets = (
+        ("RGBA", "rgba"),
+        ("RGBX", "rgbx"),
+        ("CMYK", "cmyk"),
+    )
+    for target_mode, target_name in targets:
+        target_prefix = (
+            f"{surface_id}.convert.avx512f.ycbcr-to-{target_name}"
+        )
+        for width, suffix in (
+            (15, "below-block-fallback"),
+            (16, "full-block"),
+            (17, "scalar-tail"),
+        ):
+            raw = bytes(
+                channel
+                for pixel in range(width)
+                for channel in pixel_patterns[pixel % len(pixel_patterns)]
+            )
+            asset_id = f"ycbcr-{target_name}-{width}x1"
+            case = {
+                "case_id": f"{target_prefix}-{width}x1",
+                "surface": surface_id,
+                "operation": "convert",
+                "covers": [f"{target_prefix}.{suffix}"],
+                "assets": [
+                    {
+                        "id": asset_id,
+                        "kind": "inline",
+                        "encoding": "base64",
+                        "data": base64.b64encode(raw).decode("ascii"),
+                        "sha256": hashlib.sha256(raw).hexdigest(),
+                        "media_type": "application/octet-stream",
+                    }
+                ],
+                "steps": [
+                    {
+                        "step_id": "image",
+                        "surface": "PIL.Image",
+                        "operation": "frombytes",
+                        "receiver": None,
+                        "arguments": {
+                            "mode": literal("YCbCr"),
+                            "size": literal([width, 1]),
+                            "data": asset_value(asset_id),
+                        },
+                    },
+                    {
+                        "step_id": "call",
+                        "surface": surface_id,
+                        "operation": "convert",
+                        "receiver": binding("image"),
+                        "arguments": {"mode": literal(target_mode)},
+                    },
+                    {
+                        "step_id": "materialize",
+                        "surface": surface_id,
+                        "operation": "tobytes",
+                        "receiver": binding("call"),
+                        "arguments": {},
+                    },
+                ],
+                "observations": ["call", "materialize"],
+            }
+            cases.append(case)
+
+        material_id = f"{target_prefix}-material-1024x768"
+        cases.append(
+            {
+                "case_id": material_id,
+                "surface": surface_id,
+                "operation": "convert",
+                "covers": [
+                    f"{surface_id}.convert.performance.standard",
+                    f"{target_prefix}.performance",
+                ],
+                "assets": [
+                    {
+                        "id": "pixels",
+                        "kind": "ref_bytes",
+                        "path": relative.as_posix(),
+                        "sha256": digest,
+                        "media_type": "application/octet-stream",
+                    }
+                ],
+                "steps": [
+                    {
+                        "step_id": "image",
+                        "surface": "PIL.Image",
+                        "operation": "frombytes",
+                        "receiver": None,
+                        "arguments": {
+                            "mode": literal("YCbCr"),
+                            "size": literal([material_width, material_height]),
+                            "data": asset_value("pixels"),
+                        },
+                    },
+                    {
+                        "step_id": "call",
+                        "surface": surface_id,
+                        "operation": "convert",
+                        "receiver": binding("image"),
+                        "arguments": {"mode": literal(target_mode)},
+                    },
+                    {
+                        "step_id": "materialize",
+                        "surface": surface_id,
+                        "operation": "tobytes",
+                        "receiver": binding("call"),
+                        "arguments": {},
+                    },
+                ],
+                "observations": ["call", "materialize"],
+            }
+        )
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+def hsv_four_byte_avx512f_parity_cases(
+    surface_id: str,
+    assets_root: Path,
+) -> list[dict[str, Any]]:
+    """Cover HSV four-byte AVX-512F block, tail, fallback, and material paths."""
+    if surface_id != "PIL.Image.Image":
+        return []
+
+    pixel_patterns = (
+        (0, 0, 0), (0, 0, 255), (0, 255, 255), (42, 255, 255),
+        (85, 255, 255), (127, 255, 255), (128, 255, 255), (170, 255, 255),
+        (212, 255, 255), (255, 255, 255), (17, 113, 211), (79, 149, 37),
+    )
+    material_width, material_height = 1024, 768
+    material = random.Random("convert-hsv-four-byte-avx512f-1024x768").randbytes(
+        material_width * material_height * 3
+    )
+    digest = hashlib.sha256(material).hexdigest()
+    relative = Path("generated") / f"{digest}.bin"
+    asset_path = assets_root / relative
+    asset_path.parent.mkdir(parents=True, exist_ok=True)
+    if asset_path.exists():
+        if asset_path.read_bytes() != material:
+            raise ValueError(f"content-addressed asset mismatch: {relative}")
+    else:
+        asset_path.write_bytes(material)
+
+    cases = []
+    targets = (
+        ("RGBA", "rgba"),
+        ("RGBX", "rgbx"),
+        ("CMYK", "cmyk"),
+        ("RGBa", "rgb-premultiplied"),
+    )
+    for target_mode, target_name in targets:
+        target_prefix = f"{surface_id}.convert.avx512f.hsv-to-{target_name}"
+        for case_width, suffix in (
+            (15, "below-block-fallback"),
+            (16, "full-block"),
+            (17, "scalar-tail"),
+        ):
+            raw = bytes(
+                channel
+                for pixel in range(case_width)
+                for channel in pixel_patterns[pixel % len(pixel_patterns)]
+            )
+            asset_id = f"hsv-{target_name}-{case_width}x1"
+            cases.append(
+                {
+                    "case_id": f"{target_prefix}-{case_width}x1",
+                    "surface": surface_id,
+                    "operation": "convert",
+                    "covers": [f"{target_prefix}.{suffix}"],
+                    "assets": [
+                        {
+                            "id": asset_id,
+                            "kind": "inline",
+                            "encoding": "base64",
+                            "data": base64.b64encode(raw).decode("ascii"),
+                            "sha256": hashlib.sha256(raw).hexdigest(),
+                            "media_type": "application/octet-stream",
+                        }
+                    ],
+                    "steps": [
+                        {
+                            "step_id": "image",
+                            "surface": "PIL.Image",
+                            "operation": "frombytes",
+                            "receiver": None,
+                            "arguments": {
+                                "mode": literal("HSV"),
+                                "size": literal([case_width, 1]),
+                                "data": asset_value(asset_id),
+                            },
+                        },
+                        {
+                            "step_id": "call",
+                            "surface": surface_id,
+                            "operation": "convert",
+                            "receiver": binding("image"),
+                            "arguments": {"mode": literal(target_mode)},
+                        },
+                        {
+                            "step_id": "materialize",
+                            "surface": surface_id,
+                            "operation": "tobytes",
+                            "receiver": binding("call"),
+                            "arguments": {},
+                        },
+                    ],
+                    "observations": ["call", "materialize"],
+                }
+            )
+
+        material_id = f"{target_prefix}-material-1024x768"
+        cases.append(
+            {
+                "case_id": material_id,
+                "surface": surface_id,
+                "operation": "convert",
+                "covers": [
+                    f"{surface_id}.convert.performance.standard",
+                    f"{target_prefix}.performance",
+                ],
+                "assets": [
+                    {
+                        "id": "pixels",
+                        "kind": "ref_bytes",
+                        "path": relative.as_posix(),
+                        "sha256": digest,
+                        "media_type": "application/octet-stream",
+                    }
+                ],
+                "steps": [
+                    {
+                        "step_id": "image",
+                        "surface": "PIL.Image",
+                        "operation": "frombytes",
+                        "receiver": None,
+                        "arguments": {
+                            "mode": literal("HSV"),
+                            "size": literal([material_width, material_height]),
+                            "data": asset_value("pixels"),
+                        },
+                    },
+                    {
+                        "step_id": "call",
+                        "surface": surface_id,
+                        "operation": "convert",
+                        "receiver": binding("image"),
+                        "arguments": {"mode": literal(target_mode)},
+                    },
+                    {
+                        "step_id": "materialize",
+                        "surface": surface_id,
+                        "operation": "tobytes",
+                        "receiver": binding("call"),
+                        "arguments": {},
+                    },
+                ],
+                "observations": ["call", "materialize"],
+            }
+        )
+    return cases
 
 
 def cmyk_grayscale_parity_cases(surface_id: str) -> list[dict[str, Any]]:
@@ -49811,8 +50828,9 @@ def color_pixel_parity_cases(surface_id: str) -> list[dict[str, Any]]:
     return cases
 
 
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 def contrast_pixel_parity_cases(surface_id: str) -> list[dict[str, Any]]:
-    """Contrast's mode-dependent base, float32 blend and constructor snapshot."""
+    """Build Contrast's mode, float32, AVX-512F boundary, and material cases."""
     if surface_id != "PIL.ImageEnhance.Contrast":
         return []
     cases = []
@@ -49881,6 +50899,44 @@ def contrast_pixel_parity_cases(surface_id: str) -> list[dict[str, Any]]:
         ])
         case["observations"].extend(["repeat", "repeat-bytes"])
         cases.append(case)
+
+    # Exercise AVX-512F's complete 16-byte admission boundary and its scalar
+    # tail for every exact Contrast mode with a declared gather strategy.
+    avx512f_modes = (
+        ("L", 1, "l", 15, 17),
+        ("LA", 2, "la", 7, 9),
+        ("RGB", 3, "rgb", 5, 6),
+        ("RGBA", 4, "rgba", 3, 5),
+        ("RGBX", 4, "rgbx", 3, 5),
+        ("CMYK", 4, "cmyk", 3, 5),
+        ("HSV", 3, "hsv", 5, 6),
+        ("YCbCr", 3, "ycbcr", 5, 6),
+    )
+    for mode, channels, mode_slug, below_width, tail_width in avx512f_modes:
+        for boundary, width in (("below-block", below_width), ("block-tail", tail_width)):
+            cases.append(
+                make_case(
+                    mode,
+                    channels,
+                    (width, 1),
+                    0.3,
+                    f"avx512f-{mode_slug}-{boundary}",
+                )
+            )
+
+        material = make_case(
+            mode,
+            channels,
+            (1024, 768),
+            0.3,
+            f"performance-material-avx512f-contrast-{mode_slug}-1024x768",
+        )
+        material["case_id"] = (
+            f"{surface_id}.enhance.nuanced.performance-material-avx512f-"
+            f"contrast-{mode_slug}-1024x768"
+        )
+        material["covers"].append(f"{surface_id}.enhance.performance.standard")
+        cases.append(material)
     return cases
 
 
@@ -50227,17 +51283,24 @@ def chops_invert_avx512f_material_cases(
     return cases
 
 
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
 def imageops_invert_avx512f_boundary_cases(surface_id: str) -> list[dict[str, Any]]:
-    """Cover Pillow-comparable AVX-512F ImageOps Invert block boundaries."""
+    """Cover wrapper modes under AVX-512F requests and their lower routes."""
 
     target = "PIL.ImageOps"
     if surface_id != target:
         return []
 
-    # TODO(pillow-rs#3ptb): add mode One boundary coverage to its public
-    # contract and record target-only outputs for NO_PILLOW_SUPPORT extensions.
+    # ImageOps.invert delegates to Eval for One/L/RGB; those Eval declarations
+    # do not expose AVX-512F. These cases verify that the injected request
+    # selects a declared lower route. Direct PipelineOp::Invert AVX-512F kernels
+    # use the separate target-only contract in target_output_contracts.py.
     cases = []
-    for mode, mode_id, channels in (("L", "l", 1), ("RGB", "rgb", 3)):
+    for mode, mode_id, channels in (
+        ("1", "one", 1),
+        ("L", "l", 1),
+        ("RGB", "rgb", 3),
+    ):
         first_vector_width = (64 + channels - 1) // channels
         for row_case, width in (
             ("below-64-byte-row", max(1, 63 // channels)),
@@ -50245,9 +51308,15 @@ def imageops_invert_avx512f_boundary_cases(surface_id: str) -> list[dict[str, An
             ("scalar-row-tail", first_vector_width + 1),
         ):
             height = 2
-            raw = random.Random(
+            random_input = random.Random(
                 f"imageops-avx512f-invert-{mode}-{row_case}"
-            ).randbytes(width * height * channels)
+            )
+            raw_size = (
+                ((width + 7) // 8) * height
+                if mode == "1"
+                else width * height * channels
+            )
+            raw = random_input.randbytes(raw_size)
             asset_id = f"avx512f-imageops-invert-{mode_id}-{row_case}"
             cases.append(
                 {
@@ -50256,7 +51325,7 @@ def imageops_invert_avx512f_boundary_cases(surface_id: str) -> list[dict[str, An
                     ),
                     "surface": target,
                     "operation": "invert",
-                    "covers": [f"{target}.invert.mode.{mode_id}"],
+                    "covers": [f"{target}.invert.mode.{mode_slug(mode)}"],
                     "assets": [
                         {
                             "id": asset_id,
@@ -55855,6 +56924,7 @@ def _restore_benchmark_only_constant_inputs(workflow: dict[str, Any]) -> None:
     ]
 
 
+# VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 def _scalar_convert_benchmark_workloads(
     operations: dict[tuple[str, str], dict[str, Any]],
     cases_by_id: dict[str, dict[str, Any]],
@@ -55932,6 +57002,7 @@ def _scalar_convert_benchmark_workloads(
             }
         )
 
+
     cmyk_to_rgb_case_id = (
         "PIL.Image.Image.convert.nuanced.material-cmyk-to-rgb-1024x768"
     )
@@ -55969,6 +57040,295 @@ def _scalar_convert_benchmark_workloads(
             "context": cmyk_to_rgb_context,
         }
     )
+    convert_operation = operations.get(("PIL.Image.Image", "convert"))
+    if convert_operation is None:
+        raise ValueError("AVX-512F Convert benchmark lacks its public operation")
+    for mode, mode_slug in AVX512F_BINARY_CONVERT_MODES:
+        case_id = (
+            "PIL.Image.Image.convert.avx512f.material-"
+            f"{mode_slug}-to-1-1024x768"
+        )
+        case = cases_by_id.get(case_id)
+        if case is None:
+            raise ValueError(
+                f"AVX-512F Convert benchmark references missing parity case: {case_id}"
+            )
+        variant = f"convert-avx512f-{mode_slug}-to-one-1024x768"
+        target_only = case.get("verification") == "expected-output"
+        target_only_performance = (
+            "PIL.Image.Image.convert.avx512f.i16-to-one."
+            f"{mode_slug}.performance"
+            if mode_slug in {slug for _mode, slug, _order in I16_CONVERT_TO_ONE_MODES}
+            else "PIL.Image.Image.convert.avx512f.core-only-to-one."
+            f"{mode_slug}.performance"
+        )
+        if target_only:
+            covers = [
+                target_only_performance
+            ]
+            subjects = target_only_benchmark_subjects(convert_operation, case)
+        else:
+            covers = [
+                _performance_requirement(
+                    operations, "PIL.Image.Image", "convert"
+                ),
+                "PIL.Image.Image.convert.avx512f.performance",
+            ]
+            subjects = benchmark_subjects(convert_operation)
+        workloads.append(
+            {
+                "workload_id": f"pipeline-op.{variant}",
+                "covers": covers,
+                "subjects": subjects,
+                "input": {"kind": "parity_case", "case_id": case_id},
+                "measurement": {
+                    "boundary": "observed_steps",
+                    "step_ids": ["call", "materialize"],
+                    "metrics": ["latency", "throughput"],
+                    "warmup_iterations": 5,
+                    "measurement_iterations": 20,
+                    "samples": 5,
+                    "concurrency": 1,
+                    "cache_state": "warm",
+                    "correctness_gate": "parity_pass",
+                },
+                "context": _workflow_benchmark_context(
+                    case,
+                    variant=variant,
+                    surface="PIL.Image.Image",
+                    operation="convert",
+                ),
+            }
+        )
+        minimum_case_id = (
+            "PIL.Image.Image.convert.avx512f.no-dither-"
+            f"{mode_slug}-16x1"
+        )
+        minimum_case = cases_by_id.get(minimum_case_id)
+        if minimum_case is None:
+            raise ValueError(
+                "AVX-512F Convert minimum-block benchmark references missing "
+                f"parity case: {minimum_case_id}"
+            )
+        minimum_variant = (
+            f"convert-avx512f-{mode_slug}-to-one-16x1"
+        )
+        minimum_target_only = (
+            minimum_case.get("verification") == "expected-output"
+        )
+        if minimum_target_only:
+            minimum_covers = [
+                "PIL.Image.Image.convert.avx512f.minimum-block-performance",
+                target_only_performance,
+            ]
+            minimum_subjects = target_only_benchmark_subjects(
+                convert_operation,
+                minimum_case,
+            )
+        else:
+            minimum_covers = [
+                _performance_requirement(
+                    operations, "PIL.Image.Image", "convert"
+                ),
+                "PIL.Image.Image.convert.avx512f.minimum-block-performance",
+            ]
+            minimum_subjects = benchmark_subjects(convert_operation)
+        workloads.append(
+            {
+                "workload_id": f"pipeline-op.{minimum_variant}",
+                "covers": minimum_covers,
+                "subjects": minimum_subjects,
+                "input": {
+                    "kind": "parity_case",
+                    "case_id": minimum_case_id,
+                },
+                "measurement": {
+                    "boundary": "observed_steps",
+                    "step_ids": ["call", "materialize"],
+                    "metrics": ["latency", "throughput"],
+                    "warmup_iterations": 25,
+                    "measurement_iterations": 100,
+                    "samples": 10,
+                    "concurrency": 1,
+                    "cache_state": "warm",
+                    "correctness_gate": "parity_pass",
+                },
+                "context": _workflow_benchmark_context(
+                    minimum_case,
+                    variant=minimum_variant,
+                    surface="PIL.Image.Image",
+                    operation="convert",
+                ),
+            }
+        )
+    for target_name in (
+        "rgba",
+        "rgbx",
+        "cmyk",
+    ):
+        target_prefix = (
+            "PIL.Image.Image.convert.avx512f.ycbcr-to-" + target_name
+        )
+        material_case_id = f"{target_prefix}-material-1024x768"
+        material_case = cases_by_id.get(material_case_id)
+        if material_case is None:
+            raise ValueError(
+                "YCbCr four-byte AVX-512F benchmark references missing material case: "
+                f"{material_case_id}"
+            )
+        material_variant = (
+            f"convert-avx512f-ycbcr-to-{target_name}-1024x768"
+        )
+        workloads.append(
+            {
+                "workload_id": f"pipeline-op.{material_variant}",
+                "covers": [
+                    _performance_requirement(
+                        operations, "PIL.Image.Image", "convert"
+                    ),
+                    f"{target_prefix}.performance",
+                ],
+                "subjects": benchmark_subjects(convert_operation),
+                "input": {"kind": "parity_case", "case_id": material_case_id},
+                "measurement": {
+                    "boundary": "observed_steps",
+                    "step_ids": ["call", "materialize"],
+                    "metrics": ["latency", "throughput"],
+                    "warmup_iterations": 5,
+                    "measurement_iterations": 20,
+                    "samples": 5,
+                    "concurrency": 1,
+                    "cache_state": "warm",
+                    "correctness_gate": "parity_pass",
+                },
+                "context": _workflow_benchmark_context(
+                    material_case,
+                    variant=material_variant,
+                    surface="PIL.Image.Image",
+                    operation="convert",
+                ),
+            }
+        )
+        minimum_case_id = f"{target_prefix}-16x1"
+        minimum_case = cases_by_id.get(minimum_case_id)
+        if minimum_case is None:
+            raise ValueError(
+                "YCbCr four-byte AVX-512F benchmark references missing full-block case: "
+                f"{minimum_case_id}"
+            )
+        minimum_variant = f"convert-avx512f-ycbcr-to-{target_name}-16x1"
+        workloads.append(
+            {
+                "workload_id": f"pipeline-op.{minimum_variant}",
+                "covers": [
+                    _performance_requirement(
+                        operations, "PIL.Image.Image", "convert"
+                    ),
+                    "PIL.Image.Image.convert.avx512f.minimum-block-performance",
+                    f"{target_prefix}.minimum-block-performance",
+                ],
+                "subjects": benchmark_subjects(convert_operation),
+                "input": {"kind": "parity_case", "case_id": minimum_case_id},
+                "measurement": {
+                    "boundary": "observed_steps",
+                    "step_ids": ["call", "materialize"],
+                    "metrics": ["latency", "throughput"],
+                    "warmup_iterations": 25,
+                    "measurement_iterations": 100,
+                    "samples": 10,
+                    "concurrency": 1,
+                    "cache_state": "warm",
+                    "correctness_gate": "parity_pass",
+                },
+                "context": _workflow_benchmark_context(
+                    minimum_case,
+                    variant=minimum_variant,
+                    surface="PIL.Image.Image",
+                    operation="convert",
+                ),
+            }
+        )
+    for target_name in ("rgba", "rgbx", "cmyk", "rgb-premultiplied"):
+        target_prefix = (
+            "PIL.Image.Image.convert.avx512f.hsv-to-" + target_name
+        )
+        material_case_id = f"{target_prefix}-material-1024x768"
+        material_case = cases_by_id.get(material_case_id)
+        if material_case is None:
+            raise ValueError(
+                "HSV four-byte AVX-512F benchmark references missing material case: "
+                f"{material_case_id}"
+            )
+        material_variant = f"convert-avx512f-hsv-to-{target_name}-1024x768"
+        workloads.append(
+            {
+                "workload_id": f"pipeline-op.{material_variant}",
+                "covers": [
+                    _performance_requirement(
+                        operations, "PIL.Image.Image", "convert"
+                    ),
+                    f"{target_prefix}.performance",
+                ],
+                "subjects": benchmark_subjects(convert_operation),
+                "input": {"kind": "parity_case", "case_id": material_case_id},
+                "measurement": {
+                    "boundary": "observed_steps",
+                    "step_ids": ["call", "materialize"],
+                    "metrics": ["latency", "throughput"],
+                    "warmup_iterations": 5,
+                    "measurement_iterations": 20,
+                    "samples": 5,
+                    "concurrency": 1,
+                    "cache_state": "warm",
+                    "correctness_gate": "parity_pass",
+                },
+                "context": _workflow_benchmark_context(
+                    material_case,
+                    variant=material_variant,
+                    surface="PIL.Image.Image",
+                    operation="convert",
+                ),
+            }
+        )
+        minimum_case_id = f"{target_prefix}-16x1"
+        minimum_case = cases_by_id.get(minimum_case_id)
+        if minimum_case is None:
+            raise ValueError(
+                "HSV four-byte AVX-512F benchmark references missing full-block case: "
+                f"{minimum_case_id}"
+            )
+        minimum_variant = f"convert-avx512f-hsv-to-{target_name}-16x1"
+        workloads.append(
+            {
+                "workload_id": f"pipeline-op.{minimum_variant}",
+                "covers": [
+                    _performance_requirement(
+                        operations, "PIL.Image.Image", "convert"
+                    ),
+                    "PIL.Image.Image.convert.avx512f.minimum-block-performance",
+                    f"{target_prefix}.minimum-block-performance",
+                ],
+                "subjects": benchmark_subjects(convert_operation),
+                "input": {"kind": "parity_case", "case_id": minimum_case_id},
+                "measurement": {
+                    "boundary": "observed_steps",
+                    "step_ids": ["call", "materialize"],
+                    "metrics": ["latency", "throughput"],
+                    "warmup_iterations": 25,
+                    "measurement_iterations": 100,
+                    "samples": 10,
+                    "concurrency": 1,
+                    "cache_state": "warm",
+                    "correctness_gate": "parity_pass",
+                },
+                "context": _workflow_benchmark_context(
+                    minimum_case,
+                    variant=minimum_variant,
+                    surface="PIL.Image.Image",
+                    operation="convert",
+                ),
+            }
+        )
     return workloads
 
 
@@ -57293,6 +58653,82 @@ def _gaussian_rgba_noise_parity_case(
     }
 
 
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+def _gaussian_rgba_avx512f_boundary_cases(
+    operations: dict[tuple[str, str], dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Cover RGBA radius-seven AVX-512F fallback, block, and tail cases."""
+    target = "PIL.Image.Image"
+    cases = []
+    sizes = (
+        ("below-minimum-width", 31, 32),
+        ("minimum-vector-block", 32, 32),
+        ("multiple-blocks-and-edge", 49, 33),
+    )
+    for name, width, height in sizes:
+        raw = random.Random(f"gaussian-rgba-avx512f-{name}").randbytes(
+            width * height * 4
+        )
+        asset_id = f"gaussian-rgba-avx512f-{name}"
+        cases.append(
+            {
+                "case_id": f"{target}.filter.nuanced.avx512f-radius-seven-{name}",
+                "surface": target,
+                "operation": "filter",
+                "covers": [
+                    _performance_requirement(operations, target, "filter"),
+                    f"{target}.filter.avx512f.rgba-gaussian-radius-seven",
+                ],
+                "assets": [
+                    {
+                        "id": asset_id,
+                        "kind": "inline",
+                        "encoding": "base64",
+                        "data": base64.b64encode(raw).decode("ascii"),
+                        "sha256": hashlib.sha256(raw).hexdigest(),
+                        "media_type": "application/octet-stream",
+                    }
+                ],
+                "steps": [
+                    {
+                        "step_id": "image",
+                        "surface": "PIL.Image",
+                        "operation": "frombytes",
+                        "receiver": None,
+                        "arguments": {
+                            "mode": literal("RGBA"),
+                            "size": literal([width, height]),
+                            "data": asset_value(asset_id),
+                        },
+                    },
+                    {
+                        "step_id": "setup-filter",
+                        "surface": "PIL.ImageFilter",
+                        "operation": "GaussianBlur",
+                        "receiver": None,
+                        "arguments": {"radius": literal(7.5)},
+                    },
+                    {
+                        "step_id": "blurred",
+                        "surface": target,
+                        "operation": "filter",
+                        "receiver": binding("image"),
+                        "arguments": {"filter": binding("setup-filter")},
+                    },
+                    {
+                        "step_id": "materialize",
+                        "surface": "PIL.Image.Image",
+                        "operation": "tobytes",
+                        "receiver": binding("blurred"),
+                        "arguments": {},
+                    },
+                ],
+                "observations": ["blurred", "materialize"],
+            }
+        )
+    return cases
+
+
 def _gaussian_rgba_sparse_guard_workflow() -> dict[str, Any]:
     """Build a sparse RGBA blur workflow that forces the identity scan to reject."""
 
@@ -57785,7 +59221,7 @@ def _lifecycle_pipeline_workloads(
     return workloads
 
 
-# VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 def build_pipeline_benchmark_document(
     operations: dict[tuple[str, str], dict[str, Any]],
     cases_by_id: dict[str, dict[str, Any]],
@@ -57894,6 +59330,50 @@ def build_pipeline_benchmark_document(
                     case,
                     variant=f"color-saturation-avx512f-{mode_slug}-1024x768",
                     surface="PIL.ImageEnhance.Color",
+                    operation="enhance",
+                ),
+            }
+        )
+    contrast_avx512f_workloads: list[dict[str, Any]] = []
+    contrast_operation = operations[("PIL.ImageEnhance.Contrast", "enhance")]
+    contrast_requirement = _performance_requirement(
+        operations, "PIL.ImageEnhance.Contrast", "enhance"
+    )
+    contrast_subjects = benchmark_subjects(contrast_operation)
+    for mode_slug in (
+        "l",
+        "la",
+        "rgb",
+        "rgba",
+        "rgbx",
+        "cmyk",
+        "hsv",
+        "ycbcr",
+    ):
+        case_id = (
+            "PIL.ImageEnhance.Contrast.enhance.nuanced."
+            f"performance-material-avx512f-contrast-{mode_slug}-1024x768"
+        )
+        case = cases_by_id.get(case_id)
+        if case is None:
+            raise ValueError(
+                f"AVX-512F Contrast workload references missing case: {case_id}"
+            )
+        measurement = copy.deepcopy(policy)
+        measurement["correctness_gate"] = "parity_pass"
+        contrast_avx512f_workloads.append(
+            {
+                "workload_id": (
+                    f"pipeline-op.contrast.avx512f-{mode_slug}-1024x768"
+                ),
+                "covers": [contrast_requirement],
+                "subjects": contrast_subjects,
+                "input": {"kind": "parity_case", "case_id": case_id},
+                "measurement": measurement,
+                "context": _workflow_benchmark_context(
+                    case,
+                    variant=f"contrast-avx512f-{mode_slug}-1024x768",
+                    surface="PIL.ImageEnhance.Contrast",
                     operation="enhance",
                 ),
             }
@@ -61812,6 +63292,7 @@ def build_pipeline_benchmark_document(
             *operation_workloads,
             *blend_avx512f_workloads,
             *color_saturation_avx512f_workloads,
+            *contrast_avx512f_workloads,
             *scalar_conversion_workloads,
             thumbnail_material_workload,
             merge_rgb_material_workload,
@@ -62889,6 +64370,18 @@ def build_inputs(
             counts["getdata_core_only_target_output_cases"] = len(
                 getdata_core_only_cases
             )
+            histogram_core_only_cases = core_only_histogram_cases()
+            nuanced_cases.extend(histogram_core_only_cases)
+            counts["histogram_core_only_target_output_cases"] = len(
+                histogram_core_only_cases
+            )
+            histogram_matrix_cases = core_only_histogram_matrix_cases(
+                active_assets_root
+            )
+            nuanced_cases.extend(histogram_matrix_cases)
+            counts["histogram_core_only_mode_size_matrix_cases"] = len(
+                histogram_matrix_cases
+            )
             for getdata_operation in ("getdata", "get_flattened_data"):
                 getdata_matrix_cases = core_only_getdata_matrix_cases(
                     active_assets_root,
@@ -62943,6 +64436,13 @@ def build_inputs(
             nuanced_cases.extend(direct_invert_avx512f_boundaries)
             counts["direct_invert_avx512f_boundary_cases"] = len(
                 direct_invert_avx512f_boundaries
+            )
+            direct_invert_avx512f_byte_material = (
+                direct_invert_avx512f_byte_material_cases(active_assets_root)
+            )
+            nuanced_cases.extend(direct_invert_avx512f_byte_material)
+            counts["direct_invert_avx512f_byte_material_cases"] = len(
+                direct_invert_avx512f_byte_material
             )
             nuanced_cases.extend(get_child_images_target_output_cases())
             crop_generic_mode_ids = {
@@ -65778,7 +67278,7 @@ def build_inputs(
     return counts
 
 
-# VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 def build_target_output_matrix_inputs(
     manifest: dict[str, Any],
     output_root: Path,
@@ -65849,6 +67349,14 @@ def build_target_output_matrix_inputs(
             ("",),
             lambda mode_id, _factor: core_only_getdata_matrix_cases(
                 assets_root, "getdata", mode_id
+            ),
+        ),
+        (
+            "PIL.Image.Image",
+            "histogram",
+            ("",),
+            lambda mode_id, _factor: core_only_histogram_matrix_cases(
+                assets_root, mode_id
             ),
         ),
         (
@@ -66020,6 +67528,7 @@ def build_target_output_matrix_inputs(
                             "getbbox",
                             "getdata",
                             "get_flattened_data",
+                            "histogram",
                         }
                     ):
                         raise ValueError(
@@ -66054,6 +67563,7 @@ def build_target_output_matrix_inputs(
                         "getbbox",
                         "getdata",
                         "get_flattened_data",
+                        "histogram",
                     }:
                         boundary = "observed_steps"
                         step_ids = ["call"]

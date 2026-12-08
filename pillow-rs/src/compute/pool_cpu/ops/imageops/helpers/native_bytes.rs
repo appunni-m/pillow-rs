@@ -1,5 +1,6 @@
 //! Shared portable-vector byte kernel used by declared CPU ISA strategies.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use wide::u8x16;
 
@@ -21,7 +22,7 @@ pub(crate) enum NativeBytePointTransform {
 ///
 /// The final partial block is padded and transformed as one vector, matching
 /// the archived Posterize and Solarize kernels' tail behavior.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn pointwise(
     source: &[u8],
     operation: NativeBytePointTransform,
@@ -35,14 +36,14 @@ pub(crate) fn pointwise(
             }
             let shift = u32::from(8 - bits);
             let mask = !((1u8 << shift) - 1);
-            transform_pointwise_bytes(source, |input| input & u8x16::splat(mask))
+            transform_pointwise_bytes(source, |input| input & u8x16::splat(mask))?
         }
         NativeBytePointTransform::Solarize { threshold } => {
             transform_pointwise_bytes(source, |input| {
                 input
                     .simd_ge(u8x16::splat(threshold))
                     .select(u8x16::splat(u8::MAX) - input, input)
-            })
+            })?
         }
     };
     crate::compute::record_pipeline_operation_vector_blocks(source.len().div_ceil(16) as u64);
@@ -50,12 +51,12 @@ pub(crate) fn pointwise(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
-fn transform_pointwise_bytes<F>(source: &[u8], transform: F) -> Vec<u8>
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn transform_pointwise_bytes<F>(source: &[u8], transform: F) -> Result<Vec<u8>, PilError>
 where
     F: Fn(u8x16) -> u8x16,
 {
-    let mut output = Vec::with_capacity(source.len());
+    let mut output = try_buffer_with_capacity(source.len())?;
     let mut chunks = source.chunks_exact(16);
     for chunk in &mut chunks {
         let block =
@@ -68,5 +69,5 @@ where
         padded[..remainder.len()].copy_from_slice(remainder);
         output.extend_from_slice(&transform(u8x16::new(padded)).to_array()[..remainder.len()]);
     }
-    output
+    Ok(output)
 }

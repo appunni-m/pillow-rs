@@ -2,7 +2,9 @@ use crate::{PyImage, map_error};
 use pyo3::basic::CompareOp;
 use pyo3::prelude::Py;
 use pyo3::prelude::{Bound, PyAny, PyErr, PyModule, PyResult, Python};
-use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyIterator, PyModuleMethods};
+use pyo3::types::{
+    PyAnyMethods, PyDict, PyDictMethods, PyIterator, PyModuleMethods, PyString, PyTuple,
+};
 use pyo3::{pyfunction, wrap_pyfunction};
 
 struct PythonPadCallbacks<'py> {
@@ -203,6 +205,73 @@ impl<'py> PythonPadCallbacks<'py> {
         }
         Ok(!self.values_have_non_native_numeric_types(color)?)
     }
+
+    fn create_canvas(
+        &self,
+        mode: &Bound<'py, PyAny>,
+        size: &Bound<'py, PyAny>,
+        color: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        self.aspect
+            .py
+            .import("pillow_rs.imageops")?
+            .getattr("Image")?
+            .getattr("new")?
+            .call1((mode, size, color))
+    }
+
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn create_canvas_for_resized(
+        &self,
+        resized: &Bound<'py, PyAny>,
+        size: &Bound<'py, PyAny>,
+        color: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let mode = resized.getattr("mode")?;
+        let mut fill = if color.cast::<PyString>().is_ok() {
+            self.aspect
+                .py
+                .import("pillow_rs.imagecolor")?
+                .getattr("getcolor")?
+                .call1((color, &mode))?
+        } else {
+            color.clone()
+        };
+        let source_palette = resized.getattr("palette")?;
+        let palette = if source_palette.is_truthy()? {
+            let palette_mode = source_palette.getattr("mode")?;
+            let palette_data = resized.call_method1("getpalette", (&palette_mode,))?;
+            let palette = self
+                .aspect
+                .py
+                .import("pillow_rs.imagepalette")?
+                .getattr("ImagePalette")?
+                .call1((&palette_mode, palette_data))?;
+            if fill
+                .cast::<PyTuple>()
+                .is_ok_and(|tuple| tuple.len().is_ok_and(|length| matches!(length, 3 | 4)))
+            {
+                fill = palette.call_method1("getcolor", (&fill, resized))?;
+            }
+            Some((palette, palette_mode))
+        } else {
+            None
+        };
+
+        let output = self.create_canvas(&mode, size, &fill)?;
+        if let Some((palette, palette_mode)) = palette {
+            output.call_method1("putpalette", (palette.getattr("palette")?, &palette_mode))?;
+        }
+
+        let source_info = resized.getattr("info")?;
+        if source_info.contains("transparency")? {
+            let transparency = source_info.get_item("transparency")?;
+            output
+                .getattr("info")?
+                .set_item("transparency", transparency)?;
+        }
+        Ok(output)
+    }
 }
 
 impl<'py> pillow_rs::ImageOpsPadCallbacks for PythonPadCallbacks<'py> {
@@ -238,20 +307,30 @@ impl<'py> pillow_rs::ImageOpsPadCallbacks for PythonPadCallbacks<'py> {
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     fn new_canvas(
         &mut self,
         size: &Self::Value,
         color: &Self::Value,
     ) -> Result<Self::Image, Self::Error> {
-        let constructor = self
-            .aspect
-            .py
-            .import("pillow_rs.imageops")?
-            .getattr("Image")?
-            .getattr("new")?;
         let mode = self.aspect.image.getattr("mode")?;
-        constructor.call1((mode, size, color)).map_err(Into::into)
+        self.create_canvas(&mode, size, color).map_err(Into::into)
+    }
+
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    fn new_canvas_for_resized(
+        &mut self,
+        resized: &Self::Image,
+        size: &Self::Value,
+        color: &Self::Value,
+    ) -> Result<Self::Image, Self::Error> {
+        self.create_canvas_for_resized(resized, size, color)
+            .map_err(Into::into)
+    }
+
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    fn new_canvas_for_resized_handles_palette_and_transparency(&self) -> bool {
+        true
     }
 
     // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
@@ -471,14 +550,21 @@ impl<'py> pillow_rs::ImageOpsPadRouteCallbacks for PythonPadCallbacks<'py> {
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     fn fill_input(
         &mut self,
         mode: pillow_rs::Mode,
         color: &<Self as pillow_rs::ImageOpsPadCallbacks>::Value,
+        palette_histogram_image: Option<pillow_rs::Image>,
     ) -> Result<pillow_rs::ImageOpsColor, PadCallbackError> {
-        crate::inputs::imageops_fill_from_python(self.aspect.py, Some(color), mode)
-            .map_err(Into::into)
+        crate::inputs::imageops_pad_fill_from_python(
+            self.aspect.py,
+            Some(color),
+            mode,
+            &self.aspect.image,
+            palette_histogram_image,
+        )
+        .map_err(Into::into)
     }
 
     // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
@@ -489,7 +575,7 @@ impl<'py> pillow_rs::ImageOpsPadRouteCallbacks for PythonPadCallbacks<'py> {
         Ok(crate::inputs::centering_from_python(centering))
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     fn wrap_native_pad_result(
         &mut self,
         image: pillow_rs::Image,
@@ -502,19 +588,29 @@ impl<'py> pillow_rs::ImageOpsPadRouteCallbacks for PythonPadCallbacks<'py> {
             crate::image::route_from_active_wrapper(self.aspect.py),
         );
         let result = Py::new(self.aspect.py, PyImage { inner: image })?;
-        if contained {
+        let output = if contained {
             self.aspect
                 .image
                 .call_method1("_new", (result.bind(self.aspect.py),))
-                .map_err(Into::into)
+                .map_err(PadCallbackError::from)?
         } else {
             self.aspect
                 .py
                 .import("pillow_rs.imageops")?
                 .getattr("Image")?
                 .call1((result.bind(self.aspect.py),))
-                .map_err(Into::into)
+                .map_err(PadCallbackError::from)?
+        };
+        if !contained {
+            let source_info = self.aspect.image.getattr("info")?;
+            if source_info.contains("transparency")? {
+                let transparency = source_info.get_item("transparency")?;
+                output
+                    .getattr("info")?
+                    .set_item("transparency", transparency)?;
+            }
         }
+        Ok(output)
     }
 }
 

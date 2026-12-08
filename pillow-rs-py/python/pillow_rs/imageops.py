@@ -75,7 +75,7 @@ def _unpack_fit_centering(centering):
     return centering_x, centering_y
 
 
-# VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 def autocontrast(image: Image, cutoff: Union[float, Tuple[float, float]] = 0, ignore=None, mask=None,
                  preserve_tone: bool = False) -> Image:
     with _execution_context_scope(image):
@@ -84,13 +84,13 @@ def autocontrast(image: Image, cutoff: Union[float, Tuple[float, float]] = 0, ig
         )
 
 
-# VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 def equalize(image: Image, mask=None) -> Image:
     with _execution_context_scope(image):
         return _core.ops_imageops_equalize_with_callbacks(image, mask)
 
 
-# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 def invert(image: Image) -> Image:
     with _execution_context_scope(image):
         return _core.ops_invert(image)
@@ -106,13 +106,13 @@ def mirror(image: Image) -> Image:
     return image.transpose("FLIP_LEFT_RIGHT")
 
 
-# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 def posterize(image: Image, bits: int) -> Image:
     with _execution_context_scope(image):
         return _core.ops_posterize(image, bits)
 
 
-# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 def solarize(image: Image, threshold: int = 128) -> Image:
     with _execution_context_scope(image):
         return _core.ops_solarize(image, threshold)
@@ -129,7 +129,7 @@ def grayscale(image: Image) -> Image:
 # the eager canvas fill, palette callbacks, transparency copy, nested Paste
 # load/fault order and eager mutation, and mode-by-architecture Expand/Paste
 # receipts.
-# VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 def expand(image: Image, border=0, fill=0) -> Image:
     with _execution_context_scope(image):
         return _core.ops_expand_with_callbacks(image, border, fill, lambda: Image)
@@ -154,7 +154,7 @@ def scale(image: Image, factor: float, resample=Image.Resampling.BICUBIC) -> Ima
         return _core.ops_scale_with_route_callbacks(image, factor, resample)
 
 
-# VERIFY: source=reviewed@2026-11-27; parity=pass@cpu-full-neon-20261127/batch-17-imageops-rerun-01; benchmark=pending
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 def contain(image: Image, size, method=Image.Resampling.BICUBIC) -> Image:
     with _execution_context_scope(image):
         route, resize_size = _core.ops_contain_size_with_route_callbacks(image, size)
@@ -177,7 +177,7 @@ def contain(image: Image, size, method=Image.Resampling.BICUBIC) -> Image:
 _BASE_IMAGEOPS_CONTAIN = contain
 
 
-# VERIFY: source=reviewed@2026-11-27; parity=pass@cpu-full-neon-20261127/batch-17-imageops-rerun-01; benchmark=pending
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 def cover(image: Image, size, method=Image.Resampling.BICUBIC) -> Image:
     with _execution_context_scope(image):
         route, resize_size = _core.ops_cover_size_with_route_callbacks(image, size)
@@ -225,15 +225,16 @@ def pad(
     image: Image, size, method=Image.Resampling.BICUBIC, color=None, centering=(0.5, 0.5)
 ):
     # TODO(pillow-rs#3ptb): parity-check a replaced module-level `contain`
-    # callback uses the fallback, including its output and fault order; freeze
-    # palette behavior and shared Resize/Paste context receipts as well.
+    # callback through the fallback: mode-specific canvas, P/PA copied-palette
+    # tuple allocation against the resized histogram, transparency, faults,
+    # output, and the Resize/Paste architecture receipts.
     with _execution_context_scope(image):
         return _core.ops_pad_with_route_callbacks(
             image, size, method, color, centering
         )
 
 
-# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 def colorize(image: Image, black, white, mid=None, blackpoint=0, whitepoint=255, midpoint=127):
     with _execution_context_scope(image):
         return _core.ops_imageops_colorize_with_callbacks(

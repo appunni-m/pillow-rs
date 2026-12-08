@@ -36,17 +36,17 @@ impl PreparedEqualize<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn equalize_lut(
     image: &DynamicImage,
     channels: usize,
     mask: Option<&DynamicImage>,
 ) -> Result<Vec<u8>, PilError> {
-    super::histogram::equalize_lut(image, channels, mask)
+    super::histogram::equalize_lut(image, channels, mask)?
         .ok_or_else(|| PilError::ValueError("images do not match".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: OperationInputs<'a>,
     mask: Option<&Arc<Image>>,
@@ -83,14 +83,14 @@ pub(crate) fn prepare<'a>(
             let rgb = super::super::palette8::default::equalize_impl::expand_to_rgb(
                 indices,
                 input.palette,
-            );
+            )?;
             let lut = super::histogram::equalize_lut_for_bytes(
                 rgb.as_raw(),
                 rgb.width(),
                 rgb.height(),
                 3,
                 mask,
-            )
+            )?
             .ok_or_else(|| PilError::ValueError("images do not match".into()))?;
             Ok(PreparedEqualize::Palette(
                 super::super::palette8::ops::PreparedEqualize::new(rgb, lut, selection),

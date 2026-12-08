@@ -3,7 +3,7 @@
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::ops::pil_resize::F64MulAdd;
-use crate::ops::pil_resize::f32_samples_from_le_bytes;
+use crate::ops::pil_resize::try_f32_samples_from_le_bytes;
 use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
 
@@ -29,7 +29,7 @@ pub(crate) fn execute_with_fma<const PRODUCT_BLOCK_WIDTH: usize, F: F64MulAdd>(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-28; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_with_fma_and_filter<const PRODUCT_BLOCK_WIDTH: usize, F: F64MulAdd>(
     input: &RgbaImage,
     width: u32,
@@ -44,14 +44,14 @@ pub(crate) fn execute_with_fma_and_filter<const PRODUCT_BLOCK_WIDTH: usize, F: F
         return empty(width, height);
     }
     if bounds.is_none() && (width, height) == (source_width, source_height) {
-        return Ok(input.clone());
+        return input.try_clone_owned();
     }
     if matches!(filter, ResampleFilter::Nearest) {
         return super::nearest::execute(input, width, height, bounds);
     }
 
     let sample_count = CheckedDims::new_allow_empty(source_width, source_height, 1)?.total_pixels();
-    let samples = f32_samples_from_le_bytes(input.as_raw(), sample_count);
+    let samples = try_f32_samples_from_le_bytes(input.as_raw(), sample_count)?;
     if samples.len() != sample_count {
         return Err(PilError::ValueError(
             "resize_f source storage does not contain one float per pixel".into(),
@@ -87,10 +87,10 @@ pub(crate) fn execute_with_fma_and_filter<const PRODUCT_BLOCK_WIDTH: usize, F: F
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn empty(width: u32, height: u32) -> Result<RgbaImage, PilError> {
     let dims = CheckedDims::new_allow_empty(width, height, 4)?;
-    RgbaImage::from_raw(width, height, dims.alloc_buffer()).ok_or_else(|| {
+    RgbaImage::from_raw(width, height, dims.try_alloc_buffer()?).ok_or_else(|| {
         PilError::ValueError("resize_f output shape must match its dimensions".into())
     })
 }

@@ -20,7 +20,7 @@ const INPUTS: &[InputContract] = &[
     },
     super::super::ops::REMAP_PALETTE_DESTINATION_MAP_INPUT,
 ];
-const ARCHITECTURES: [ImplementationSupport; 3] =
+const ARCHITECTURES: [ImplementationSupport; 4] =
     super::super::helpers::strategy::palette_remap_architectures(Mode::ImageLuma8);
 
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
@@ -45,7 +45,7 @@ pub(crate) struct Prepared<'a> {
     selection: StrategySelection,
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute_transparent(
     source: &GrayImage,
     target: Mode,
@@ -63,19 +63,37 @@ pub(crate) fn execute_transparent(
 }
 
 impl Prepared<'_> {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    #[allow(
+        unsafe_code,
+        reason = "prepared SSSE3 selection checks host capability before this leaf is called"
+    )]
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let bytes = match self.selection.implementation.architecture {
             Architecture::Default => {
-                super::default::remap_palette_impl::execute(self.source, self.dest_map)
+                super::default::remap_palette_impl::execute(self.source, self.dest_map)?
             }
-            Architecture::Sse2 => {
-                super::sse2::remap_palette_impl::execute(self.source.as_raw(), self.dest_map)?
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            Architecture::Avx512F => {
+                // SAFETY: support selection checks host AVX-512F capability.
+                unsafe {
+                    super::avx512f::remap_palette_impl::execute(
+                        self.source.as_raw(),
+                        self.dest_map,
+                    )?
+                }
+            }
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            Architecture::Ssse3 => {
+                // SAFETY: support selection checks the host's SSSE3 capability.
+                unsafe {
+                    super::ssse3::remap_palette_impl::execute(self.source.as_raw(), self.dest_map)?
+                }
             }
             Architecture::Neon => {
                 super::neon::remap_palette_impl::execute(self.source.as_raw(), self.dest_map)?
@@ -98,7 +116,7 @@ impl Prepared<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: OperationInputs<'a>,
     dest_map: &'a [u8],

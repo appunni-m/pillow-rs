@@ -6,7 +6,7 @@ use wide::f32x8;
 
 const LANES: usize = 8;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &RgbaImage,
     x_factor: u32,
@@ -26,10 +26,12 @@ pub(crate) fn execute(
     let source_width = usize::try_from(input.width()).map_err(|_| {
         PilError::InternalError("ImageF32 Reduce source width does not fit usize".into())
     })?;
-    let mut output = Vec::with_capacity(super::super::helpers::storage::output_capacity(
-        output_width,
-        output_height,
-    )?);
+    let output_capacity =
+        super::super::helpers::storage::output_capacity(output_width, output_height)?;
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(output_capacity)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for output_y in 0..output_height as usize {
         let source_top = output_y * 2 * source_width;
         let source_bottom = source_top + source_width;
@@ -41,7 +43,7 @@ pub(crate) fn execute(
     super::super::helpers::storage::finish_output(output_width, output_height, output)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn reduce_row(
     source: &[f32],
     source_top: usize,
@@ -65,7 +67,7 @@ fn reduce_row(
     quartets.map(average_quartet)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn average_quartet(quartet: f32) -> f32 {
     let mut sum = 0.0f64;

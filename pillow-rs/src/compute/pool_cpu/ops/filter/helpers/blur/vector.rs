@@ -35,7 +35,7 @@ enum Region {
     Clamped,
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(super) fn execute<const CHANNELS: usize>(
     image: &DynamicImage,
     mode: Mode,
@@ -85,7 +85,7 @@ pub(super) fn execute<const CHANNELS: usize>(
         image.width(),
         image.height(),
         output,
-    )
+    )?
     .ok_or_else(|| PilError::InternalError("native-byte blur output mode shape mismatch".into()))
 }
 
@@ -177,6 +177,7 @@ fn gaussian_axis(sigma: f32) -> BlurAxis {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_axis<const CHANNELS: usize>(
     source: &[u8],
     width: usize,
@@ -185,8 +186,8 @@ fn execute_axis<const CHANNELS: usize>(
     axis: BlurAxis,
 ) -> Result<Vec<u8>, PilError> {
     let dimensions = CheckedDims::new(width as u32, height as u32, CHANNELS as u8)?;
-    let mut work = source.to_vec();
-    let mut scratch = dimensions.alloc_buffer();
+    let mut work = crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(source)?;
+    let mut scratch = dimensions.try_alloc_buffer()?;
     for _ in 0..passes {
         blur_rows::<CHANNELS>(&work, &mut scratch, width, height, axis)?;
         std::mem::swap(&mut work, &mut scratch);
@@ -194,6 +195,7 @@ fn execute_axis<const CHANNELS: usize>(
     Ok(work)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_vertical_axis<const CHANNELS: usize>(
     source: &[u8],
     width: usize,
@@ -202,16 +204,16 @@ fn execute_vertical_axis<const CHANNELS: usize>(
     axis: BlurAxis,
 ) -> Result<Vec<u8>, PilError> {
     let transposed_dimensions = CheckedDims::new(height as u32, width as u32, CHANNELS as u8)?;
-    let mut work = transposed_dimensions.alloc_buffer();
+    let mut work = transposed_dimensions.try_alloc_buffer()?;
     transpose::<CHANNELS>(source, &mut work, width, height)?;
-    let mut scratch = transposed_dimensions.alloc_buffer();
+    let mut scratch = transposed_dimensions.try_alloc_buffer()?;
     for _ in 0..passes {
         blur_rows::<CHANNELS>(&work, &mut scratch, height, width, axis)?;
         std::mem::swap(&mut work, &mut scratch);
     }
 
     let output_dimensions = CheckedDims::new(width as u32, height as u32, CHANNELS as u8)?;
-    let mut output = output_dimensions.alloc_buffer();
+    let mut output = output_dimensions.try_alloc_buffer()?;
     transpose::<CHANNELS>(&work, &mut output, height, width)?;
     Ok(output)
 }

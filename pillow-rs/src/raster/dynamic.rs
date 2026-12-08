@@ -11,6 +11,7 @@ use super::color::{self, ColorType, Luma, LumaA, Rgb, Rgba};
 use super::mode::Mode;
 use super::traits::{GenericImageView, Pixel, Primitive};
 
+use crate::error::PilError;
 use crate::raster::color::FromColor;
 
 mod masked_copy;
@@ -23,6 +24,7 @@ type LumaA16Image = ImageBuffer<LumaA<u16>, Vec<u16>>;
 type Rgb16Image = ImageBuffer<Rgb<u16>, Vec<u16>>;
 type Rgba16Image = ImageBuffer<Rgba<u16>, Vec<u16>>;
 
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 macro_rules! define_dynamic_image {
     (default; $( $(#[$attribute:meta])* $variant:ident($image:ty), )+) => {
         /// A materialized image whose variant preserves its exact Pillow mode.
@@ -39,6 +41,7 @@ macro_rules! define_dynamic_image {
 
 for_each_raster_identity!(define_dynamic_image);
 
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 macro_rules! dynamic_image_mode {
     ($image:expr; $( $(#[$attribute:meta])* $variant:ident($image_ty:ty), )+) => {
         match $image {
@@ -90,6 +93,28 @@ macro_rules! dynamic_copy_region_dispatch {
     };
 }
 
+macro_rules! dynamic_try_clone_owned_dispatch {
+    ($image:expr; $( $(#[$attribute:meta])* $variant:ident($image_ty:ty), )+) => {
+        match $image {
+            $(DynamicImage::$variant(image) => {
+                image.try_clone_owned().map(DynamicImage::$variant)
+            },)+
+        }
+    };
+}
+
+macro_rules! dynamic_try_crop_dispatch {
+    (($image:expr, $x:expr, $y:expr, $width:expr, $height:expr);
+        $( $(#[$attribute:meta])* $variant:ident($image_ty:ty), )+) => {
+        match $image {
+            $(DynamicImage::$variant(image) => {
+                crop_buffer(image, $x, $y, $width, $height)
+                    .map(DynamicImage::$variant)
+            },)+
+        }
+    };
+}
+
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 #[inline]
 fn luma16_to_u8(sample: u16) -> u8 {
@@ -119,7 +144,7 @@ macro_rules! impl_dynamic_clone {
 
 for_each_raster_identity!(impl_dynamic_clone);
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn crop_buffer<P: Pixel>(
     image: &ImageBuffer<P, Vec<P::Subpixel>>,
@@ -127,8 +152,8 @@ pub(crate) fn crop_buffer<P: Pixel>(
     y: u32,
     width: u32,
     height: u32,
-) -> ImageBuffer<P, Vec<P::Subpixel>> {
-    let mut output = ImageBuffer::new(width, height);
+) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, PilError> {
+    let mut output = ImageBuffer::try_new(width, height)?;
     for dy in 0..height {
         for dx in 0..width {
             let pixel = *image.get_pixel(x.saturating_add(dx), y.saturating_add(dy));
@@ -137,21 +162,30 @@ pub(crate) fn crop_buffer<P: Pixel>(
     }
     let source_width = image.width() as usize;
     let output_width = width as usize;
-    output
-        .remap_hidden_pixel_lanes_from(image, |index| {
-            let output_x = index % output_width;
-            let output_y = index / output_width;
-            let source_x = x.saturating_add(output_x as u32) as usize;
-            let source_y = y.saturating_add(output_y as u32) as usize;
-            source_y * source_width + source_x
-        })
-        .expect("crop maps valid source pixels");
-    output
+    let lanes_mapped = output.remap_hidden_pixel_lanes_from(image, |index| {
+        let output_x = index % output_width;
+        let output_y = index / output_width;
+        let source_x = x.saturating_add(output_x as u32) as usize;
+        let source_y = y.saturating_add(output_y as u32) as usize;
+        source_y * source_width + source_x
+    })?;
+    if !lanes_mapped {
+        return Err(PilError::InternalError(
+            "crop lane map must reference source pixels".into(),
+        ));
+    }
+    Ok(output)
 }
 
 impl DynamicImage {
+    /// Clones this exact mode and its backing samples with fallible allocation.
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    pub(crate) fn try_clone_owned(&self) -> Result<Self, PilError> {
+        for_each_raster_identity!(dynamic_try_clone_owned_dispatch, self)
+    }
+
     /// Returns the exact raster identity from this image's existing variant tag.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[must_use]
     pub const fn mode(&self) -> Mode {
         for_each_raster_identity!(dynamic_image_mode, self)
@@ -165,11 +199,10 @@ impl DynamicImage {
     }
 
     /// Internal helper: convert to a generic pixel type using pixel conversion.
-    // TODO(pillow-rs#3ptb): verify direct DynamicImage::to_* conversion results
-    // for ImageI32/ImageF32. Their carrier is raw four-byte storage; Pillow's
-    // Convert strategies interpret samples explicitly. Public operation routes
-    // must continue using their mode-owned conversion strategies.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): define direct Rust DynamicImage::to_* projections
+    // for ImageI32/ImageF32. These helpers project the raw four-byte carrier;
+    // they are not Pillow Convert and must not be used by CPU mode strategies.
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     fn to_generic<Px>(&self) -> ImageBuffer<Px, Vec<<Px as Pixel>::Subpixel>>
     where
         Px: Pixel
@@ -416,40 +449,40 @@ impl DynamicImage {
     }
 
     /// Remaps omitted physical lanes from a same-mode source into this image.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn remap_hidden_pixel_lanes_from<F>(
         &mut self,
         source: &Self,
         source_index: F,
-    ) -> bool
+    ) -> Result<bool, PilError>
     where
         F: FnMut(usize) -> usize,
     {
         if self.mode() != source.mode() {
-            return false;
+            return Ok(false);
         }
         let expected_lanes = self.mode().hidden_pixel_lane_count();
         let Some(pixel_count) = (self.width() as usize).checked_mul(self.height() as usize) else {
-            return false;
+            return Ok(false);
         };
         let hidden_lanes = match source.hidden_pixel_lanes() {
             Some(lanes) if Some(lanes.lane_count()) == expected_lanes => {
-                let Some(lanes) = lanes.remap(pixel_count, source_index) else {
-                    return false;
+                let Some(lanes) = lanes.remap(pixel_count, source_index)? else {
+                    return Ok(false);
                 };
                 Some(lanes)
             }
-            Some(_) => return false,
+            Some(_) => return Ok(false),
             None => None,
         };
-        self.replace_hidden_pixel_lanes(hidden_lanes)
+        Ok(self.replace_hidden_pixel_lanes(hidden_lanes))
     }
 
     /// Copies a same-mode region selected by a row-major source mask.
     ///
     /// Native samples and omitted physical lanes move together. The caller
     /// supplies the mode-owned transform result and its validity policy.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub(crate) fn copy_masked_region_from(
         &mut self,
         source: &Self,
@@ -483,7 +516,7 @@ impl DynamicImage {
     }
 
     /// Copies a same-mode raster region together with its omitted physical lanes.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub(crate) fn copy_region_from(&mut self, source: &Self, x: u32, y: u32) -> bool {
         let (Some(right), Some(bottom)) = (
             x.checked_add(source.width()),
@@ -556,85 +589,24 @@ impl DynamicImage {
         self.mode().has_alpha()
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     /// Return a cropped copy of the image.
     #[must_use]
     pub fn crop_imm(&self, x: u32, y: u32, width: u32, height: u32) -> DynamicImage {
-        match self {
-            DynamicImage::One(image) => DynamicImage::One(crop_buffer(image, x, y, width, height)),
-            DynamicImage::ImageLuma8(image) => {
-                DynamicImage::ImageLuma8(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImagePalette8(image) => {
-                DynamicImage::ImagePalette8(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageLumaA8(image) => {
-                DynamicImage::ImageLumaA8(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageLaPremultiplied8(image) => {
-                DynamicImage::ImageLaPremultiplied8(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImagePaletteAlpha8(image) => {
-                DynamicImage::ImagePaletteAlpha8(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageRgb8(image) => {
-                DynamicImage::ImageRgb8(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageYCbCr8(image) => {
-                DynamicImage::ImageYCbCr8(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageLab8(image) => {
-                DynamicImage::ImageLab8(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageHsv8(image) => {
-                DynamicImage::ImageHsv8(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageRgba8(image) => {
-                DynamicImage::ImageRgba8(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageRgbPremultiplied8(image) => {
-                DynamicImage::ImageRgbPremultiplied8(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageRgbx8(image) => {
-                DynamicImage::ImageRgbx8(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageCmyk8(image) => {
-                DynamicImage::ImageCmyk8(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageI32(image) => {
-                DynamicImage::ImageI32(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageF32(image) => {
-                DynamicImage::ImageF32(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageI16(image) => {
-                DynamicImage::ImageI16(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageI16L(image) => {
-                DynamicImage::ImageI16L(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageI16B(image) => {
-                DynamicImage::ImageI16B(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageI16N(image) => {
-                DynamicImage::ImageI16N(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageLumaA16(image) => {
-                DynamicImage::ImageLumaA16(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageRgb16(image) => {
-                DynamicImage::ImageRgb16(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageRgba16(image) => {
-                DynamicImage::ImageRgba16(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageRgb32F(image) => {
-                DynamicImage::ImageRgb32F(crop_buffer(image, x, y, width, height))
-            }
-            DynamicImage::ImageRgba32F(image) => {
-                DynamicImage::ImageRgba32F(crop_buffer(image, x, y, width, height))
-            }
-        }
+        self.try_crop_imm(x, y, width, height)
+            .expect("DynamicImage crop allocation failed")
+    }
+
+    /// Returns a cropped copy while reporting allocation and shape failures.
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    pub(crate) fn try_crop_imm(
+        &self,
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+    ) -> Result<DynamicImage, PilError> {
+        for_each_raster_identity!(dynamic_try_crop_dispatch, (self, x, y, width, height))
     }
 }
 
@@ -743,7 +715,7 @@ impl GenericImageView for DynamicImage {
 use super::traits::GenericImage as GenericImageTrait;
 
 impl GenericImageTrait for DynamicImage {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn put_pixel(&mut self, x: u32, y: u32, pixel: Self::Pixel) {
         // These mode-tagged compact carriers retain bytes outside the logical
         // pixel. GenericImage writes only that logical pixel, so keep the
@@ -831,7 +803,7 @@ impl GenericImageTrait for DynamicImage {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; allocation=none; parity=pending; benchmark=pending
     fn copy_within(&mut self, source: super::error::Rect, x: u32, y: u32) -> bool {
         let (sx, sy, width, height) = (source.x, source.y, source.width, source.height);
         let (image_width, image_height) = self.dimensions();
@@ -862,50 +834,37 @@ impl GenericImageTrait for DynamicImage {
         // logical samples, so the pixel copy keeps those defaults in sync.
         // Retained payload must follow the original coordinate map because
         // the logical copy below may overlap its source region.
-        let hidden_lanes = match self.hidden_pixel_lanes() {
-            Some(lanes) => {
-                if lanes.lane_count() != expected_lane_count || lanes.pixel_count() != pixel_count {
-                    return false;
-                }
-                let Some(destination_right) = usize::try_from(x)
-                    .ok()
-                    .and_then(|left| left.checked_add(usize::try_from(width).ok()?))
-                else {
-                    return false;
-                };
-                let Some(destination_bottom) = usize::try_from(y)
-                    .ok()
-                    .and_then(|top| top.checked_add(usize::try_from(height).ok()?))
-                else {
-                    return false;
-                };
-                let source_x = usize::try_from(sx).expect("source x is within image bounds");
-                let source_y = usize::try_from(sy).expect("source y is within image bounds");
-                let destination_x =
-                    usize::try_from(x).expect("destination x is within image bounds");
-                let destination_y =
-                    usize::try_from(y).expect("destination y is within image bounds");
-                let Some(lanes) = lanes.remap(pixel_count, |index| {
-                    let output_x = index % width_usize;
-                    let output_y = index / width_usize;
-                    if output_x >= destination_x
-                        && output_x < destination_right
-                        && output_y >= destination_y
-                        && output_y < destination_bottom
-                    {
-                        (source_y + output_y - destination_y) * width_usize + source_x + output_x
-                            - destination_x
-                    } else {
-                        index
-                    }
-                }) else {
-                    return false;
-                };
-                Some(lanes)
-            }
-            None => None,
+        if self.hidden_pixel_lanes().is_some_and(|lanes| {
+            lanes.lane_count() != expected_lane_count || lanes.pixel_count() != pixel_count
+        }) {
+            return false;
+        }
+        let (Some(source_x), Some(source_y), Some(destination_x), Some(destination_y)) = (
+            usize::try_from(sx).ok(),
+            usize::try_from(sy).ok(),
+            usize::try_from(x).ok(),
+            usize::try_from(y).ok(),
+        ) else {
+            return false;
         };
-
+        let (Some(region_width), Some(region_height)) =
+            (usize::try_from(width).ok(), usize::try_from(height).ok())
+        else {
+            return false;
+        };
+        let mut hidden_lanes = self.take_hidden_pixel_lanes();
+        let lanes_copied = hidden_lanes.as_mut().map_or(true, |lanes| {
+            lanes.copy_region_within(
+                (width_usize, height_usize),
+                (source_x, source_y),
+                (destination_x, destination_y),
+                (region_width, region_height),
+            )
+        });
+        if !lanes_copied {
+            let _ = self.replace_hidden_pixel_lanes(hidden_lanes);
+            return false;
+        }
         if !self.replace_hidden_pixel_lanes(hidden_lanes) {
             return false;
         }

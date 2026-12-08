@@ -1,12 +1,10 @@
 //! Prepared raw decoder layout and row handling for `Image.frombytes`.
 
-use std::borrow::Cow;
-use std::sync::Arc;
-
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::raster::Mode;
 use crate::raster::buffer::HiddenPixelLanes;
+use std::borrow::Cow;
 
 use super::{FromBytesMode, Image};
 use crate::image::PaletteData;
@@ -105,7 +103,7 @@ impl RawDecoderPlan {
     }
 
     /// Decodes an immutable input buffer using this prepared row layout.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn decode(self, size: (u32, u32), data: &[u8]) -> Result<Image, PilError> {
         self.decode_prepared(size, Cow::Borrowed(data))
     }
@@ -290,7 +288,10 @@ impl RawDecoderPlan {
 
 impl Image {
     /// Copies complete decoded raw rows into this image at the requested row.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): verify instance frombytes row updates, truncated
+    // payload partial writes, palette cache invalidation, and metadata retention
+    // in the frozen CPU parity matrix.
+    // VERIFY: source=reviewed@2026-12-07; allocation=pending; parity=pending; benchmark=pending
     fn copy_frombytes_rows(&mut self, decoded: Image, top: u32) -> Result<(), PilError> {
         let source = match &decoded {
             Image::Loaded(data) => data.image.as_ref(),
@@ -301,9 +302,29 @@ impl Image {
                 ));
             }
         };
+
+        let destination_dimensions = self.size()?;
+        if self.mode_identity()? != source.mode()
+            || source.width() != destination_dimensions.0
+            || top
+                .checked_add(source.height())
+                .is_none_or(|bottom| bottom > destination_dimensions.1)
+        {
+            return Err(PilError::ValueError("images do not match".into()));
+        }
+
         let copied = match self {
-            Image::Loaded(data) => Arc::make_mut(&mut data.image).copy_region_from(source, 0, top),
-            Image::Paletted(data) => data.indices.copy_region_from(source, 0, top),
+            Image::Loaded(data) => {
+                let image = crate::image::try_make_dynamic_image_mut(&mut data.image)?;
+                data.known_zero_fill = false;
+                image.copy_region_from(source, 0, top)
+            }
+            Image::Paletted(data) => {
+                // Replacing indices invalidates any previously materialized
+                // palette-color view, including when a later row copy fails.
+                data.materialized = crate::image::materialization_cache();
+                data.indices.copy_region_from(source, 0, top)
+            }
             Image::Bytes { .. } | Image::Pipeline { .. } => {
                 return Err(PilError::InternalError(
                     "frombytes destination was not materialized".into(),
@@ -312,9 +333,6 @@ impl Image {
         };
         if !copied {
             return Err(PilError::ValueError("images do not match".into()));
-        }
-        if let Image::Loaded(data) = self {
-            data.known_zero_fill = false;
         }
         Ok(())
     }
@@ -325,9 +343,9 @@ impl Image {
     /// The decoded replacement must have the same mode and dimensions. This
     /// keeps `Image.frombytes`' instance route from dropping state owned by the
     /// existing image wrapper when it installs new raster storage.
-    // TODO(pillow-rs#3ptb): verify palette, format, info, EXIF, ICC, and
-    // decoder-fault retention through the public instance frombytes matrix.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): verify palette, format, info, EXIF, ICC, decoder
+    // faults, and allocation-fault retention through the public matrix.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn replace_frombytes_payload(&mut self, mut replacement: Image) -> Result<(), PilError> {
         if self.mode_identity()? != replacement.mode_identity()?
@@ -337,13 +355,13 @@ impl Image {
         }
 
         let palette_attached = self.has_attached_palette();
-        let palette = self.palette();
+        let palette = self.try_palette()?;
         let palette_data = self.palette_data().cloned();
         let palette_alpha = self.palette_alpha();
         let source_format = self.source_format();
         let info = self.image_info();
         let exif = self.exif_metadata();
-        let compatibility_icc_profile = self.compatibility_icc_profile().map(Arc::from);
+        let compatibility_icc_profile = self.compatibility_icc_profile_shared();
 
         match &mut replacement {
             Image::Loaded(data) => {
@@ -532,14 +550,16 @@ fn packed_image_bytes(row_bytes: usize, height: u32) -> Result<usize, PilError> 
         .ok_or_else(|| PilError::DimensionError("image buffer size overflow".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=pending; parity=pending; benchmark=pending
 fn attach_raw_hidden_lanes(image: &mut Image, lanes: HiddenPixelLanes) -> Result<(), PilError> {
     let Image::Loaded(data) = image else {
         return Err(PilError::InternalError(
             "raw hidden lanes require a loaded image".into(),
         ));
     };
-    if !Arc::make_mut(&mut data.image).replace_hidden_pixel_lanes(Some(lanes)) {
+    if !crate::image::try_make_dynamic_image_mut(&mut data.image)?
+        .replace_hidden_pixel_lanes(Some(lanes))
+    {
         return Err(PilError::InternalError(
             "raw decoder mode did not match its hidden pixel lanes".into(),
         ));

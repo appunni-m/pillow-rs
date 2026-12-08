@@ -1,5 +1,5 @@
 use super::{
-    Arc, Bytes, Image, PilError, PipelineOp, PutDataInput, PutDataValue, PutDataValueKind,
+    Bytes, Image, PilError, PipelineOp, PutDataInput, PutDataValue, PutDataValueKind,
     is_l16_identity, materialization_cache, putdata_byte_width, putdata_bytes,
     putdata_hidden_lane_bytes, putdata_hidden_lanes, unsupported_putdata_mode,
     uses_native_value_at_putdata,
@@ -186,7 +186,7 @@ impl Image {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=pending; parity=pending; benchmark=pending
     fn putdata_core_only_native_values(
         &mut self,
         mode: Mode,
@@ -217,9 +217,10 @@ impl Image {
         let mut completed = 0;
         let result = match self {
             Image::Loaded(data) => {
+                let image = crate::image::try_make_dynamic_image_mut(&mut data.image)?;
                 let result =
                     crate::compute::pool_cpu::ops::put::ops::execute_core_only_put_data_values(
-                        Arc::make_mut(&mut data.image),
+                        image,
                         values,
                         first,
                         selection,
@@ -427,13 +428,16 @@ impl Image {
         }
     }
 
-    /// Validates the sequence length before host-language value coercion.
+    /// Validates the input-entry count before host-language value coercion.
     ///
     /// Pillow rejects an oversized `putdata` sequence before converting any
     /// element, so bindings must delegate this check before they iterate a
-    /// Python sequence. Keeping it here also gives every binding the same
-    /// dimension and error behavior.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    /// Python sequence. For Pillow's `image8` bytes path, the count is the
+    /// physical byte length, including for I;16 modes; Pillow still bounds it
+    /// by the pixel count before copying at most one row width of raw bytes.
+    /// Keeping this check here gives every binding the same dimension and
+    /// error behavior.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn validate_putdata_length(&self, entry_count: usize) -> Result<(), PilError> {
         let (width, height) = self.size()?;
         let pixel_count = (width as usize)
@@ -450,7 +454,7 @@ impl Image {
     /// Returns `Ok(true)` when the current mode consumed the bytes. Other
     /// modes return `Ok(false)` so the binding can preserve Python's generic
     /// sequence and callback behavior.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn putdata_bytes_fast_path(
         &mut self,
         data: &[u8],
@@ -462,7 +466,7 @@ impl Image {
     }
 
     /// Applies byte-oriented fast paths under the wrapper-captured route.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putdata_bytes_fast_path_with_execution_context(
         &mut self,
@@ -512,11 +516,12 @@ impl Image {
     ///
     /// Pillow treats a `bytes` argument to `putdata` as byte-oriented storage
     /// for I;16 modes, rather than as one numeric sample per byte. Its
-    /// `_imaging.c:_putdata` image8 fast path copies at most one logical row's
-    /// worth of input bytes at a time. It updates only those raw bytes and
-    /// preserves all other existing sample bytes. With a scale or offset it
-    /// clips each input byte before placing it in that row layout.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    /// `_imaging.c:_putdata` image8 path counts physical bytes but rejects a
+    /// count greater than the image pixel count, then copies at most one row
+    /// width of raw bytes per row. It updates only those bytes and preserves
+    /// all other existing sample bytes. With a scale or offset it clips each
+    /// input byte before placing it in that row layout.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn putdata_l16_bytes(
         &mut self,
         data: &[u8],
@@ -526,7 +531,7 @@ impl Image {
         self.putdata_l16_bytes_with_count(data, data.len(), scale, offset, None)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=pending; parity=pending; benchmark=pending
     fn putdata_l16_bytes_with_count(
         &mut self,
         data: &[u8],
@@ -550,8 +555,9 @@ impl Image {
         if let Image::Loaded(image_data) = self {
             let selection =
                 crate::compute::pool_cpu::ops::put::ops::select_put_data_l16_bytes(mode, &context)?;
+            let image = crate::image::try_make_dynamic_image_mut(&mut image_data.image)?;
             crate::compute::pool_cpu::ops::put::ops::execute_put_data_l16_bytes(
-                Arc::make_mut(&mut image_data.image),
+                image,
                 data,
                 entry_count,
                 scale,
@@ -673,7 +679,7 @@ impl Image {
     /// The binding creates one context per host sequence and passes it through
     /// each synchronous write after coercing that value without holding the
     /// image borrow. A changed exact mode refreshes the cached mode strategy.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=pending; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putdata_value_at_with_context(
         &mut self,
@@ -740,8 +746,8 @@ impl Image {
             Image::Loaded(data) => {
                 // Invalidate before writing so a partial failed write cannot
                 // leave stale zero-fill metadata on the mutated raster.
+                let image = crate::image::try_make_dynamic_image_mut(&mut data.image)?;
                 data.known_zero_fill = false;
-                let image = Arc::make_mut(&mut data.image);
                 crate::compute::pool_cpu::ops::put::ops::execute_put_data_value_at(
                     image,
                     pixel_index,

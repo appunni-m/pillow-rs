@@ -7,6 +7,16 @@ use crate::raster::{DynamicImage, ImageBuffer, Mode, Rgba};
 
 type Source = ImageBuffer<Rgba<u16>, Vec<u16>>;
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+pub(crate) fn execute_binary(
+    source: &Source,
+    dither: Option<&DitherMethod>,
+) -> Result<DynamicImage, PilError> {
+    crate::compute::pool_cpu::ops::color::helpers::convert::high_depth::execute_binary(
+        source, dither,
+    )
+}
+
 pub(crate) fn execute(source: &Source, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(

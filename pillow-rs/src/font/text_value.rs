@@ -1,4 +1,5 @@
 use super::ImageFontTextInput;
+use crate::checked_dims::{try_copy_slice, try_vec_with_capacity};
 use crate::error::PilError;
 use std::iter::Copied;
 use std::slice::Iter;
@@ -26,10 +27,11 @@ impl FontText {
 }
 
 impl<'a> FontTextRef<'a> {
-    pub(crate) fn to_input(self) -> ImageFontTextInput {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    pub(crate) fn try_to_input(self) -> Result<ImageFontTextInput, PilError> {
         match self {
-            Self::String(text) => ImageFontTextInput::Text(text.to_owned()),
-            Self::Codepoints(text) => ImageFontTextInput::TextCodepoints(text.to_vec()),
+            Self::String(text) => Ok(ImageFontTextInput::Text(try_clone_string(text)?)),
+            Self::Codepoints(text) => Ok(ImageFontTextInput::TextCodepoints(try_copy_slice(text)?)),
         }
     }
 
@@ -52,13 +54,38 @@ impl<'a> FontTextRef<'a> {
             .any(|codepoint| codepoint == u32::from(value))
     }
 
-    pub(crate) fn split(self, separator: char) -> Vec<Self> {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    pub(crate) fn try_split(self, separator: char) -> Result<Vec<Self>, PilError> {
         match self {
-            Self::String(text) => text.split(separator).map(Self::String).collect(),
-            Self::Codepoints(text) => text
-                .split(|codepoint| *codepoint == u32::from(separator))
-                .map(Self::Codepoints)
-                .collect(),
+            Self::String(text) => {
+                let capacity = text
+                    .matches(separator)
+                    .count()
+                    .checked_add(1)
+                    .ok_or_else(|| {
+                        PilError::MemoryError("font text split count overflows".into())
+                    })?;
+                let mut parts = try_vec_with_capacity(capacity)?;
+                parts.extend(text.split(separator).map(Self::String));
+                Ok(parts)
+            }
+            Self::Codepoints(text) => {
+                let separator = u32::from(separator);
+                let capacity = text
+                    .iter()
+                    .filter(|codepoint| **codepoint == separator)
+                    .count()
+                    .checked_add(1)
+                    .ok_or_else(|| {
+                        PilError::MemoryError("font text split count overflows".into())
+                    })?;
+                let mut parts = try_vec_with_capacity(capacity)?;
+                parts.extend(
+                    text.split(|codepoint| *codepoint == separator)
+                        .map(Self::Codepoints),
+                );
+                Ok(parts)
+            }
         }
     }
 
@@ -68,6 +95,15 @@ impl<'a> FontTextRef<'a> {
             Self::Codepoints(text) => FontTextCodepoints::Codepoints(text.iter().copied()),
         }
     }
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn try_clone_string(value: &str) -> Result<String, PilError> {
+    let mut copy = String::new();
+    copy.try_reserve_exact(value.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    copy.push_str(value);
+    Ok(copy)
 }
 
 #[derive(Clone)]
@@ -88,11 +124,12 @@ impl Iterator for FontTextCodepoints<'_> {
 }
 
 impl ImageFontTextInput {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn into_font_text(self) -> Result<FontText, PilError> {
         match self {
             Self::Text(text) => Ok(FontText::String(text)),
             Self::TextCodepoints(text) => Ok(FontText::Codepoints(text)),
-            Self::Bytes(bytes) => Ok(FontText::String(super::pillow_bytes_to_text(&bytes))),
+            Self::Bytes(bytes) => Ok(FontText::String(super::pillow_bytes_to_text(&bytes)?)),
             Self::InvalidType => Err(PilError::TypeError("expected string or bytes".into())),
         }
     }

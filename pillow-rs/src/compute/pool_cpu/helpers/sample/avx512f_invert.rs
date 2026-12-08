@@ -3,20 +3,21 @@
 #![allow(unsafe_code)] // The exact-mode prepared strategy selects AVX-512F.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::sample::copy::try_copy_samples;
 use crate::error::PilError;
 use crate::raster::buffer::ImageBuffer;
 use crate::raster::traits::Pixel;
 
 const VECTOR_BYTES: usize = 64;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn invert_u16<P: Pixel<Subpixel = u16>>(
     image: &ImageBuffer<P, Vec<u16>>,
 ) -> Result<ImageBuffer<P, Vec<u16>>, PilError> {
     let byte_len = checked_sample_layout(image, 2)?;
     let full_bytes = byte_len / VECTOR_BYTES * VECTOR_BYTES;
     let source_bytes = bytemuck::cast_slice(image.as_raw().as_slice());
-    let mut output = image.as_raw().clone();
+    let mut output = try_copy_samples(image.as_raw())?;
     let output_bytes = bytemuck::cast_slice_mut(output.as_mut_slice());
     // SAFETY: the prepared exact-mode strategy selects AVX-512F; both byte slices
     // are checked to contain the complete blocks passed to the intrinsic leaf.
@@ -33,14 +34,14 @@ pub(crate) fn invert_u16<P: Pixel<Subpixel = u16>>(
         .ok_or_else(|| PilError::InternalError("Chops u16 inversion shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn invert_f32<P: Pixel<Subpixel = f32>>(
     image: &ImageBuffer<P, Vec<f32>>,
 ) -> Result<ImageBuffer<P, Vec<f32>>, PilError> {
     let byte_len = checked_sample_layout(image, 4)?;
     let full_bytes = byte_len / VECTOR_BYTES * VECTOR_BYTES;
     let source_bytes = bytemuck::cast_slice(image.as_raw().as_slice());
-    let mut output = image.as_raw().clone();
+    let mut output = try_copy_samples(image.as_raw())?;
     let output_bytes = bytemuck::cast_slice_mut(output.as_mut_slice());
     // SAFETY: the prepared exact-mode strategy selects AVX-512F; both byte slices
     // are checked to contain the complete blocks passed to the intrinsic leaf.

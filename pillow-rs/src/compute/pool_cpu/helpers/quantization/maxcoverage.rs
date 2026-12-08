@@ -1,5 +1,8 @@
 //! Pillow-compatible MAXCOVERAGE quantization.
 
+use crate::compute::pool_cpu::helpers::allocation::{try_buffer_with_capacity, try_filled_buffer};
+use crate::error::PilError;
+
 use super::RgbPixelSource;
 
 // ── MAXCOVERAGE (Pillow Quant.c quantize2) ────────────────────────────────
@@ -66,16 +69,17 @@ struct MaxCoverageHash<'a, S: RgbPixelSource + ?Sized> {
 }
 
 impl<'a, S: RgbPixelSource + ?Sized> MaxCoverageHash<'a, S> {
-    fn new(pixels: &'a S) -> Self {
-        Self {
-            table: vec![Vec::new(); 11],
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    fn try_new(pixels: &'a S) -> Result<Self, PilError> {
+        Ok(Self {
+            table: empty_bucket_table(11)?,
             length: 11,
             count: 0,
             // QuantHash only needs an indexed read of the source colors. The
             // old owned copy doubled the color-list memory and copied every
             // pixel before the first MAXCOVERAGE phase.
             pixels,
-        }
+        })
     }
 
     fn hash_of(&self, v: u32) -> u32 {
@@ -102,18 +106,20 @@ impl<'a, S: RgbPixelSource + ?Sized> MaxCoverageHash<'a, S> {
 
     /// QuantHash.c `_hashtable_insert` with sorted-chain insertion and
     /// Pillow's resize rules.
-    fn insert(&mut self, v: u32, val: u32) {
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    fn insert(&mut self, v: u32, val: u32) -> Result<(), PilError> {
         let hash = self.hash_of(v);
-        if self.chain_insert(hash as usize, v, val) {
-            return;
+        if self.chain_insert(hash as usize, v, val)? {
+            return Ok(());
         }
         self.count += 1;
-        self.resize();
+        self.resize()
     }
 
     /// Inserts into the sorted chain; returns true when an existing key was
     /// updated in place (no count change).
-    fn chain_insert(&mut self, bucket: usize, v: u32, val: u32) -> bool {
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    fn chain_insert(&mut self, bucket: usize, v: u32, val: u32) -> Result<bool, PilError> {
         let p = self.pixels.rgb_at(v as usize);
         let chain = &mut self.table[bucket];
         let mut pos = 0usize;
@@ -122,15 +128,18 @@ impl<'a, S: RgbPixelSource + ?Sized> MaxCoverageHash<'a, S> {
             let cmp = maxcoverage_pixel_cmp(existing, p);
             if cmp == 0 {
                 chain[pos].1 = val;
-                return true;
+                return Ok(true);
             }
             if cmp > 0 {
                 break;
             }
             pos += 1;
         }
+        chain
+            .try_reserve(1)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
         chain.insert(pos, (v, val));
-        false
+        Ok(false)
     }
 
     fn for_each_update(&mut self, mut f: impl FnMut(u32, &mut u32)) {
@@ -141,7 +150,8 @@ impl<'a, S: RgbPixelSource + ?Sized> MaxCoverageHash<'a, S> {
         }
     }
 
-    fn resize(&mut self) {
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    fn resize(&mut self) -> Result<(), PilError> {
         let mut new_size = self.length;
         if self.count * 3 < self.length {
             new_size = maxcoverage_find_prime(self.length / 2 - 1, -1);
@@ -152,73 +162,85 @@ impl<'a, S: RgbPixelSource + ?Sized> MaxCoverageHash<'a, S> {
             new_size = self.length;
         }
         if new_size != self.length {
-            let old = std::mem::take(&mut self.table);
-            self.table = vec![Vec::new(); new_size as usize];
+            let new_table = empty_bucket_table(new_size as usize)?;
+            let old = std::mem::replace(&mut self.table, new_table);
             self.length = new_size;
             self.count = 0;
             for chain in old {
                 for (k, val) in chain {
                     let hash = self.hash_of(k);
-                    let _ = self.chain_insert(hash as usize, k, val);
+                    let _ = self.chain_insert(hash as usize, k, val)?;
                     self.count += 1;
                 }
             }
         }
+        Ok(())
     }
+}
+
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn empty_bucket_table<T>(bucket_count: usize) -> Result<Vec<Vec<T>>, PilError> {
+    let mut table = try_buffer_with_capacity(bucket_count)?;
+    table.resize_with(bucket_count, Vec::new);
+    Ok(table)
 }
 
 /// Pillow's MAXCOVERAGE quantizer (Quant.c `quantize2`).
 ///
 /// Returns (palette RGB triples, per-pixel palette indices).
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn maxcoverage_quantize_rgb(
     pixels: &[u8],
     n_colors: usize,
     kmeans: u32,
-) -> (Vec<u8>, Vec<[u8; 3]>) {
+) -> Result<(Vec<u8>, Vec<[u8; 3]>), PilError> {
     maxcoverage_quantize_source(pixels, n_colors, kmeans)
 }
 
 /// Quantizes a statically dispatched mode-specific RGB source.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn maxcoverage_quantize_source<S>(
     source: &S,
     n_colors: usize,
     kmeans: u32,
-) -> (Vec<u8>, Vec<[u8; 3]>)
+) -> Result<(Vec<u8>, Vec<[u8; 3]>), PilError>
 where
     S: RgbPixelSource + ?Sized,
 {
     let n_pixels = source.pixel_count();
     let n_quant = n_colors.clamp(1, 256);
     if n_pixels == 0 {
-        return (Vec::new(), Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
 
     // Preserve Pillow's repeated furthest-pixel palette for single-color input.
     let first = source.rgb_at(0);
     if (1..n_pixels).all(|index| source.rgb_at(index) == first) {
-        return (vec![0u8; n_pixels], vec![first; n_quant]);
+        let indices = try_filled_buffer(n_pixels, 0u8)?;
+        let palette = try_filled_buffer(n_quant, first)?;
+        return Ok((indices, palette));
     }
 
-    let mut palette = maxcoverage_palette(source, n_quant);
-    let mut quantized = map_maxcoverage_pixels(source, &palette);
+    let mut palette = maxcoverage_palette(source, n_quant)?;
+    let mut quantized = map_maxcoverage_pixels(source, &palette)?;
     if kmeans > 0 {
-        kmeans_refine_source(source, &mut palette, &mut quantized, kmeans - 1);
+        kmeans_refine_source(source, &mut palette, &mut quantized, kmeans - 1)?;
     }
 
-    (
-        quantized.iter().map(|&index| index as u8).collect(),
-        palette,
-    )
+    let mut indices = try_buffer_with_capacity(quantized.len())?;
+    indices.extend(quantized.into_iter().map(|index| index as u8));
+    Ok((indices, palette))
 }
 
-fn maxcoverage_palette<S>(pixel_list: &S, n_quant: usize) -> Vec<[u8; 3]>
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
+fn maxcoverage_palette<S>(pixel_list: &S, n_quant: usize) -> Result<Vec<[u8; 3]>, PilError>
 where
     S: RgbPixelSource + ?Sized,
 {
     let n_pixels = pixel_list.pixel_count();
     // Collect unique colors and the RGB mean (Quant.c quantize2 setup).
     let mut mean = [0u64; 3];
-    let mut h = MaxCoverageHash::new(pixel_list);
+    let mut h = MaxCoverageHash::try_new(pixel_list)?;
     for index in 0..n_pixels {
         let p = pixel_list.rgb_at(index);
         mean[0] += u64::from(p[0]);
@@ -232,12 +254,12 @@ where
     ];
     for idx in 0..n_pixels {
         if h.lookup(idx as u32).is_none() {
-            h.insert(idx as u32, 0xffff_ffff);
+            h.insert(idx as u32, 0xffff_ffff)?;
         }
     }
 
     // Iteratively pick the pixel farthest from the current palette set.
-    let mut palette: Vec<[u8; 3]> = Vec::with_capacity(n_quant);
+    let mut palette: Vec<[u8; 3]> = try_buffer_with_capacity(n_quant)?;
     for i in 0..n_quant {
         let mut furthest_distance = 0u32;
         let mut furthest_v = pixel_list.rgb_at(0);
@@ -256,13 +278,19 @@ where
         palette.push(furthest_v);
         new_color = furthest_v;
     }
-    palette
+    Ok(palette)
 }
 
-fn maxcoverage_distance_order(palette: &[[u8; 3]]) -> (Vec<u32>, Vec<Vec<usize>>) {
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn maxcoverage_distance_order(
+    palette: &[[u8; 3]],
+) -> Result<(Vec<u32>, Vec<Vec<usize>>), PilError> {
     let n_quant = palette.len();
-    let mut avg_dist = vec![0u32; n_quant * n_quant];
-    let mut avg_dist_sort: Vec<Vec<usize>> = vec![Vec::new(); n_quant];
+    let distance_count = n_quant
+        .checked_mul(n_quant)
+        .ok_or_else(|| PilError::InternalError("MAXCOVERAGE distance size overflow".into()))?;
+    let mut avg_dist = try_filled_buffer(distance_count, 0u32)?;
+    let mut avg_dist_sort = try_filled_buffer(n_quant, Vec::new())?;
     for i in 0..n_quant {
         avg_dist[i * n_quant + i] = 0;
         for j in 0..i {
@@ -272,26 +300,30 @@ fn maxcoverage_distance_order(palette: &[[u8; 3]]) -> (Vec<u32>, Vec<Vec<usize>>
         }
     }
     for i in 0..n_quant {
-        let mut row: Vec<(u32, usize)> = (0..n_quant)
-            .map(|j| (avg_dist[i * n_quant + j], j))
-            .collect();
+        let mut row = try_buffer_with_capacity(n_quant)?;
+        for j in 0..n_quant {
+            row.push((avg_dist[i * n_quant + j], j));
+        }
         // _distance_index_cmp: distance ascending, then index ascending.
-        row.sort_by_key(|&(d, idx)| (d, idx));
-        avg_dist_sort[i] = row.into_iter().map(|(_, idx)| idx).collect();
+        row.sort_unstable_by_key(|&(distance, index)| (distance, index));
+        let mut sorted_indices = try_buffer_with_capacity(n_quant)?;
+        sorted_indices.extend(row.into_iter().map(|(_, index)| index));
+        avg_dist_sort[i] = sorted_indices;
     }
-    (avg_dist, avg_dist_sort)
+    Ok((avg_dist, avg_dist_sort))
 }
 
-fn map_maxcoverage_pixels<S>(pixel_list: &S, palette: &[[u8; 3]]) -> Vec<u32>
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
+fn map_maxcoverage_pixels<S>(pixel_list: &S, palette: &[[u8; 3]]) -> Result<Vec<u32>, PilError>
 where
     S: RgbPixelSource + ?Sized,
 {
     let n_pixels = pixel_list.pixel_count();
     let n_quant = palette.len();
-    let (avg_dist, avg_dist_sort) = maxcoverage_distance_order(palette);
+    let (avg_dist, avg_dist_sort) = maxcoverage_distance_order(palette)?;
     // map_image_pixels: nearest palette index per pixel, with early exit.
-    let mut quantized = vec![0u32; n_pixels];
-    let mut lookup = MaxCoverageHash::new(pixel_list);
+    let mut quantized = try_filled_buffer(n_pixels, 0u32)?;
+    let mut lookup = MaxCoverageHash::try_new(pixel_list)?;
     for i in 0..n_pixels {
         let px = pixel_list.rgb_at(i);
         let bestmatch = if let Some(v) = lookup.lookup(i as u32) {
@@ -316,40 +348,46 @@ where
                     break;
                 }
             }
-            lookup.insert(i as u32, bestmatch);
+            lookup.insert(i as u32, bestmatch)?;
             bestmatch
         };
         quantized[i] = bestmatch;
     }
-    quantized
+    Ok(quantized)
 }
 
 /// Pillow's k-means refinement (Quant.c `k_means`): recompute palette entries
 /// as the mean of assigned pixels and remap until changes stabilize.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn kmeans_refine(
     pixel_list: &[[u8; 3]],
     palette: &mut [[u8; 3]],
     quantized: &mut [u32],
     threshold: u32,
-) {
-    kmeans_refine_source(pixel_list, palette, quantized, threshold);
+) -> Result<(), PilError> {
+    kmeans_refine_source(pixel_list, palette, quantized, threshold)
 }
 
 /// Refines palette entries from native RGB samples without staging a pixel list.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn kmeans_refine_source<S>(
     pixel_list: &S,
     palette: &mut [[u8; 3]],
     quantized: &mut [u32],
     threshold: u32,
-) where
+) -> Result<(), PilError>
+where
     S: RgbPixelSource + ?Sized,
 {
     let n_entries = palette.len();
-    let mut count = vec![0u32; n_entries];
-    let mut avg = vec![[0u64; 3]; n_entries];
+    let mut count = try_filled_buffer(n_entries, 0u32)?;
+    let mut avg = try_filled_buffer(n_entries, [0u64; 3])?;
     let mut built = false;
-    let mut avg_dist = vec![0u32; n_entries * n_entries];
-    let mut avg_dist_sort: Vec<Vec<usize>> = vec![Vec::new(); n_entries];
+    let distance_count = n_entries
+        .checked_mul(n_entries)
+        .ok_or_else(|| PilError::InternalError("MAXCOVERAGE distance size overflow".into()))?;
+    let mut avg_dist = try_filled_buffer(distance_count, 0u32)?;
+    let mut avg_dist_sort = try_filled_buffer(n_entries, Vec::new())?;
 
     loop {
         if !built {
@@ -361,7 +399,7 @@ pub(crate) fn kmeans_refine_source<S>(
             for i in 0..pixel_list.pixel_count() {
                 let q = quantized[i] as usize;
                 if q >= n_entries {
-                    return;
+                    return Ok(());
                 }
                 let px = pixel_list.rgb_at(i);
                 avg[q][0] += u64::from(px[0]);
@@ -377,7 +415,7 @@ pub(crate) fn kmeans_refine_source<S>(
                     (0.5 + avg[i][2] as f64 / c as f64) as u8,
                 ];
             }
-            build_distance_tables(palette, &mut avg_dist, &mut avg_dist_sort);
+            build_distance_tables(palette, &mut avg_dist, &mut avg_dist_sort)?;
             built = true;
         } else {
             // recompute_palette_from_averages
@@ -399,18 +437,20 @@ pub(crate) fn kmeans_refine_source<S>(
             &avg_dist_sort,
             &mut avg,
             &mut count,
-        );
+        )?;
         if changes <= threshold {
             break;
         }
     }
+    Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn build_distance_tables(
     palette: &[[u8; 3]],
     avg_dist: &mut [u32],
     avg_dist_sort: &mut [Vec<usize>],
-) {
+) -> Result<(), PilError> {
     let n = palette.len();
     for i in 0..n {
         avg_dist[i * n + i] = 0;
@@ -421,10 +461,16 @@ fn build_distance_tables(
         }
     }
     for i in 0..n {
-        let mut row: Vec<(u32, usize)> = (0..n).map(|j| (avg_dist[i * n + j], j)).collect();
-        row.sort_by_key(|&(d, idx)| (d, idx));
-        avg_dist_sort[i] = row.into_iter().map(|(_, idx)| idx).collect();
+        let mut row = try_buffer_with_capacity(n)?;
+        for j in 0..n {
+            row.push((avg_dist[i * n + j], j));
+        }
+        row.sort_unstable_by_key(|&(distance, index)| (distance, index));
+        let mut sorted_indices = try_buffer_with_capacity(n)?;
+        sorted_indices.extend(row.into_iter().map(|(_, index)| index));
+        avg_dist_sort[i] = sorted_indices;
     }
+    Ok(())
 }
 
 fn resort_distance_tables(
@@ -469,6 +515,7 @@ fn resort_distance_tables(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn remap_pixels<S>(
     pixel_list: &S,
     palette: &[[u8; 3]],
@@ -477,13 +524,13 @@ fn remap_pixels<S>(
     avg_dist_sort: &[Vec<usize>],
     avg: &mut [[u64; 3]],
     count: &mut [u32],
-) -> u32
+) -> Result<u32, PilError>
 where
     S: RgbPixelSource + ?Sized,
 {
     let n_entries = palette.len();
     let mut changes = 0u32;
-    let mut lookup = MaxCoverageHash::new(pixel_list);
+    let mut lookup = MaxCoverageHash::try_new(pixel_list)?;
     for i in 0..pixel_list.pixel_count() {
         let px = pixel_list.rgb_at(i);
         let bestmatch = if let Some(v) = lookup.lookup(i as u32) {
@@ -508,7 +555,7 @@ where
                     break;
                 }
             }
-            lookup.insert(i as u32, bestmatch);
+            lookup.insert(i as u32, bestmatch)?;
             bestmatch
         };
         if bestmatch != quantized[i] {
@@ -526,5 +573,5 @@ where
             changes += 1;
         }
     }
-    changes
+    Ok(changes)
 }

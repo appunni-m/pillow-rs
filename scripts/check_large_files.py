@@ -16,12 +16,16 @@ LIMIT_BYTES = 1 * 1024 * 1024
 # Reviewed exact-path approvals: path -> (maximum bytes, reason).
 APPROVED_FILES: dict[str, tuple[int, str]] = {
     "docs/CPU_REFACTOR_INVENTORY.md": (
-        2_310_000,
-        "CPU refactor source/evidence ledger with reviewed mode-family and operation crosswalks, parity batches, Put helper, raster identity, lazy pipeline, strategy guards, request facts, support contracts, registry selection, pre-push verification, and the 2026-12-04 Quantize source note; keep capped at 2,310,000 bytes.",
+        2_800_000,
+        "CPU refactor source/evidence ledger with reviewed mode-family and operation crosswalks, architecture strategy audits, AVX-512F source reviews, fallback checks, and verification state; keep capped at 2,800,000 bytes.",
+    ),
+    "docs/CPU_REFACTOR_PLAN.md": (
+        1_300_000,
+        "CPU mode/architecture refactor plan and support matrix, including source review notes and pending parity/benchmark evidence; keep capped at 1,300,000 bytes.",
     ),
     "scripts/build_migration_parity_inputs.py": (
-        2_535_515,
-        "Maintained deterministic parity and benchmark input generator with the F32-to-I target-output case; reviewed 2026-12-04 and capped at 2,535,515 bytes.",
+        2_650_000,
+        "Maintained deterministic parity and benchmark input generator with mode/size matrices and target-output cases; reviewed 2026-12-08 and capped at 2,650,000 bytes.",
     ),
     "docs/PERFORMANCE_CAMPAIGN.md": (
         2_500_000,
@@ -72,8 +76,8 @@ APPROVED_FILES: dict[str, tuple[int, str]] = {
         "Generated Image mode/size coverage requirements for the expanded matrix; keep its growth capped.",
     ),
     "pillow-rs/tests/fixtures/manifest.yaml": (
-        1_500_000,
-        "Generated index for the expanded fixed parity and benchmark matrix inputs.",
+        1_600_000,
+        "Generated index for the expanded fixed mode/size parity and benchmark matrix inputs; keep metadata under 1,600,000 bytes.",
     ),
 }
 

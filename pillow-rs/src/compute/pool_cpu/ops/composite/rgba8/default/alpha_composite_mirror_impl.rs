@@ -4,6 +4,7 @@ use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 
 /// Composites and mirrors native RGBA pixels without an intermediate image.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &[u8],
     destination: &[u8],
@@ -17,7 +18,7 @@ pub(crate) fn execute(
         ));
     }
 
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     if let (Some(source_pixel), Some(destination_pixel)) =
         (uniform_rgba_pixel(source), uniform_rgba_pixel(destination))
     {

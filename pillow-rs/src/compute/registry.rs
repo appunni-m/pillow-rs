@@ -205,7 +205,7 @@ pub fn variant_key(op: &PipelineOp) -> &'static str {
 }
 
 /// Returns whether the CPU backend has an implementation for `op`.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub fn cpu_supports(op: &PipelineOp) -> Result<bool, PilError> {
     Ok(registry()?
         .get(variant_key(op))

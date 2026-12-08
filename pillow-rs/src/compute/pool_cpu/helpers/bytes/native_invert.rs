@@ -1,6 +1,7 @@
 //! Shared native-byte inversion kernel for typed CPU operation strategies.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use wide::u8x16;
 
@@ -51,7 +52,7 @@ pub(crate) enum NativeInvertOutput {
     Prefix(Vec<u8>),
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn invert(
     source: &[u8],
     width: u32,
@@ -80,7 +81,7 @@ pub(crate) fn invert(
         row_bytes,
         height as usize,
         mask,
-    )))
+    )?))
 }
 
 /// Invert an owned native image buffer without allocating a replacement.
@@ -88,7 +89,7 @@ pub(crate) fn invert(
 /// The caller must select the exact mode and architecture strategy first.
 /// Row tails use the same padded vector path as `invert`, and storage after
 /// the checked image prefix remains untouched.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn invert_in_place(
     source: &mut [u8],
     width: u32,
@@ -127,7 +128,7 @@ pub(crate) fn invert_in_place(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn active_mask(channels: usize, invert_alpha: bool) -> Result<[u8; 16], PilError> {
     match channels {
         1 | 3 => Ok(ALL),
@@ -141,13 +142,16 @@ fn active_mask(channels: usize, invert_alpha: bool) -> Result<[u8; 16], PilError
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn exact_copy(source: &[u8], mask: [u8; 16], channels: usize) -> Result<Vec<u8>, PilError> {
     if channels == 1 {
         return invert_single_channel(source);
     }
     let active = u8x16::new(mask);
-    let mut output = Vec::with_capacity(source.len());
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(source.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     let mut chunks = source.chunks_exact(16);
     for chunk in &mut chunks {
         let block = block(chunk)?;
@@ -166,10 +170,14 @@ fn exact_copy(source: &[u8], mask: [u8; 16], channels: usize) -> Result<Vec<u8>,
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn invert_single_channel(source: &[u8]) -> Result<Vec<u8>, PilError> {
     let full_len = source.len() / 16 * 16;
-    let mut output = vec![0; source.len()];
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(source.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output.resize(source.len(), 0);
     let active = u8x16::splat(u8::MAX);
     for (input, destination) in source[..full_len]
         .chunks_exact(16)
@@ -185,21 +193,26 @@ fn invert_single_channel(source: &[u8]) -> Result<Vec<u8>, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
-fn transform_rows(source: &[u8], row_bytes: usize, height: usize, mask: [u8; 16]) -> Vec<u8> {
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn transform_rows(
+    source: &[u8],
+    row_bytes: usize,
+    height: usize,
+    mask: [u8; 16],
+) -> Result<Vec<u8>, PilError> {
     if row_bytes == 0 || height == 0 {
-        return source.to_vec();
+        return try_copy_bytes(source);
     }
-    let mut output = source.to_vec();
+    let mut output = try_copy_bytes(source)?;
     for row in output.chunks_mut(row_bytes).take(height) {
         transform_row(row, mask);
     }
     let blocks = row_bytes.div_ceil(16).saturating_mul(height);
     crate::compute::record_pipeline_operation_vector_blocks(blocks as u64);
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn transform_row(row: &mut [u8], mask: [u8; 16]) {
     let active = u8x16::new(mask);
     let mut chunks = row.chunks_exact_mut(16);
@@ -219,7 +232,7 @@ fn transform_row(row: &mut [u8], mask: [u8; 16]) {
     remainder.copy_from_slice(&output[..remainder.len()]);
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn block(source: &[u8]) -> Result<u8x16, PilError> {
     let bytes = <[u8; 16]>::try_from(source)
         .map_err(|_| PilError::InternalError("invert SIMD block has invalid width".into()))?;

@@ -41,10 +41,11 @@ pub(crate) fn prepare<'a>(
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     match strategy.implementation {
         ArchitectureStrategy::Default(implementation) => {
-            Ok(super::default::crop_impl::execute(implementation))
+            super::default::crop_impl::execute(implementation)
         }
     }
 }

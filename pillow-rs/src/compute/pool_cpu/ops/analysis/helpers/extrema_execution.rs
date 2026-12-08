@@ -6,7 +6,7 @@ use crate::error::PilError;
 use crate::image::FormattedExtrema;
 use crate::raster::{DynamicImage, Mode};
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) const fn support(
     mode: Mode,
     category: GetExtremaSupportCategory,
@@ -79,16 +79,17 @@ pub(crate) use declare_getextrema_support;
 pub(crate) struct PreparedGetExtrema<'a> {
     image: &'a DynamicImage,
     mode: Mode,
+    context: ExecutionContext,
     selection: StrategySelection,
 }
 
 impl PreparedGetExtrema<'_> {
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<FormattedExtrema, PilError> {
         if self.image.mode() != self.mode {
             return Err(PilError::InternalError(
@@ -103,6 +104,7 @@ impl PreparedGetExtrema<'_> {
             });
         }
         let selection = self.selection;
+        let context = self.context;
         match self.image {
             DynamicImage::One(image) => {
                 super::super::one::ops::execute_getextrema(image, selection)
@@ -147,7 +149,7 @@ impl PreparedGetExtrema<'_> {
                 super::super::hsv8::ops::execute_getextrema(image, selection)
             }
             DynamicImage::ImageI32(image) => {
-                super::super::i32::ops::execute_getextrema(image, selection)
+                super::super::i32::ops::execute_getextrema(image, selection, &context)
             }
             DynamicImage::ImageF32(image) => {
                 super::super::f32::ops::execute_getextrema(image, selection)
@@ -179,7 +181,7 @@ impl PreparedGetExtrema<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 /// Selects exact-mode GetExtrema from the injected CPU context.
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,
@@ -199,6 +201,7 @@ pub(crate) fn prepare<'a>(
     Ok(PreparedGetExtrema {
         image,
         mode,
+        context: *context,
         selection,
     })
 }

@@ -25,7 +25,7 @@ pub(crate) fn execute_boxed<const CHANNELS: usize>(
     execute_for_bounds::<CHANNELS>(source, source_size, output_size, Some(bounds))
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_for_bounds<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -46,11 +46,11 @@ fn execute_for_bounds<const CHANNELS: usize>(
         Some((left, top, right, bottom)) => (Some((left, right)), Some((top, bottom))),
         None => (None, None),
     };
-    let x_indices = resize_indices(source_size.0, output_size.0, x_bounds)
+    let x_indices = resize_indices(source_size.0, output_size.0, x_bounds)?
         .ok_or_else(invalid_nearest_layout)?;
-    let y_indices = resize_indices(source_size.1, output_size.1, y_bounds)
+    let y_indices = resize_indices(source_size.1, output_size.1, y_bounds)?
         .ok_or_else(invalid_nearest_layout)?;
-    let mut output = output_dims.alloc_buffer();
+    let mut output = output_dims.try_alloc_buffer()?;
     let mut vector_blocks = 0u64;
     let mut scalar_tail = 0u64;
     for (output_y, &source_y) in y_indices.iter().enumerate() {
@@ -80,62 +80,78 @@ fn execute_for_bounds<const CHANNELS: usize>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn resize_indices(
     source_size: u32,
     output_size: u32,
     bounds: Option<(f64, f64)>,
-) -> Option<Vec<usize>> {
+) -> Result<Option<Vec<usize>>, PilError> {
     match bounds {
         Some((start, end)) => boxed_nearest_indices(source_size, output_size, start, end),
         None => nearest_indices(source_size, output_size),
     }
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::resize) fn nearest_indices(
     source_size: u32,
     output_size: u32,
-) -> Option<Vec<usize>> {
+) -> Result<Option<Vec<usize>>, PilError> {
     if source_size == 0 || output_size == 0 {
-        return None;
+        return Ok(None);
     }
+    let Some(output_len) = usize::try_from(output_size).ok() else {
+        return Ok(None);
+    };
     let scale = f64::from(source_size) / f64::from(output_size);
     let mut position = scale * 0.5;
-    let mut indices = Vec::with_capacity(usize::try_from(output_size).ok()?);
+    let mut indices = Vec::new();
+    indices
+        .try_reserve_exact(output_len)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for _ in 0..output_size {
         let index = position as u32;
-        indices.push(if index >= source_size {
-            usize::try_from(source_size - 1).ok()?
+        let index = if index >= source_size {
+            usize::try_from(source_size - 1).ok()
         } else {
-            usize::try_from(index).ok()?
-        });
+            usize::try_from(index).ok()
+        };
+        let Some(index) = index else {
+            return Ok(None);
+        };
+        indices.push(index);
         position += scale;
     }
-    Some(indices)
+    Ok(Some(indices))
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::resize) fn boxed_nearest_indices(
     source_size: u32,
     output_size: u32,
     box_start: f64,
     box_end: f64,
-) -> Option<Vec<usize>> {
+) -> Result<Option<Vec<usize>>, PilError> {
     if source_size == 0 || output_size == 0 || !box_start.is_finite() || !box_end.is_finite() {
-        return None;
+        return Ok(None);
     }
+    let Some(output_len) = usize::try_from(output_size).ok() else {
+        return Ok(None);
+    };
     let box_start = box_start as f32 as f64;
     let box_end = box_end as f32 as f64;
     let scale = (box_end as f32 - box_start as f32) as f64 / f64::from(output_size);
     let last = f64::from(source_size - 1);
-    let mut indices = Vec::with_capacity(usize::try_from(output_size).ok()?);
+    let mut indices = Vec::new();
+    indices
+        .try_reserve_exact(output_len)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     let mut coordinate = box_start + scale * 0.5;
     for _ in 0..output_size {
         indices.push(coordinate.floor().clamp(0.0, last) as usize);
         coordinate += scale;
     }
-    Some(indices)
+    Ok(Some(indices))
 }
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending

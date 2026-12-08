@@ -1,6 +1,7 @@
 use super::{Arithmetic, PilError, ResampleFilter, sample_transform_scalar32};
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar32<
     const IS_FLOAT: bool,
     A: Arithmetic,
@@ -25,7 +26,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar3
         })
         .and_then(|pixels| pixels.checked_mul(4))
         .ok_or_else(|| PilError::ValueError("image dimensions are too large".into()))?;
-    let mut output = vec![0; output_len];
+    let mut output = try_filled_buffer(output_len, 0)?;
     let fill_word = fill
         .map(|color| [color.0, color.1, color.2, color.3])
         .unwrap_or([0; 4]);

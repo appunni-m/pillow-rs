@@ -168,6 +168,9 @@ impl PilError {
 
 impl From<std::io::Error> for PilError {
     fn from(error: std::io::Error) -> Self {
+        // TODO(pillow-rs#3ptb): this Clone-preserving I/O wrapper needs an
+        // infallible Arc control block; `From` cannot return allocation errors.
+        // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
         Self::Io(Arc::new(error))
     }
 }

@@ -1,7 +1,9 @@
 //! Luma source-mode support and architecture selection for Convert.
 
-crate::compute::pool_cpu::ops::color::helpers::convert::binary::declare_mode_strategy!(
-    crate::raster::Mode::ImageLuma8
+crate::compute::pool_cpu::ops::color::helpers::convert::binary::declare_mode_strategy_avx512f!(
+    crate::raster::GrayImage,
+    super::default::convert_impl::execute_binary,
+    super::avx512f::convert_impl::execute_binary
 );
 
 use crate::compute::{
@@ -19,8 +21,9 @@ const SSE2_AVAILABLE: bool = cfg!(any(
     all(target_arch = "x86", target_feature = "sse2")
 ));
 const WASM_SIMD128_AVAILABLE: bool = cfg!(all(target_arch = "wasm32", target_feature = "simd128"));
+const AVX512F_AVAILABLE: bool = cfg!(any(target_arch = "x86_64", target_arch = "x86"));
 
-static ARCHITECTURES: [ImplementationSupport; 36] = [
+static ARCHITECTURES: [ImplementationSupport; 37] = [
     ImplementationSupport::cpu(
         OperationId::Convert,
         Mode::ImageLuma8,
@@ -308,6 +311,16 @@ static ARCHITECTURES: [ImplementationSupport; 36] = [
         WASM_SIMD128_AVAILABLE,
         &[Architecture::WasmSimd128],
         StrategyGuard::ConvertTargetMode(Mode::ImageI16N),
+    ),
+    ImplementationSupport::cpu(
+        OperationId::Convert,
+        Mode::ImageLuma8,
+        Architecture::Avx512F,
+        AVX512F_AVAILABLE,
+        &[Architecture::Avx512F],
+        StrategyGuard::ConvertBinaryAvx512F {
+            source_bytes_per_pixel: 1,
+        },
     ),
 ];
 
@@ -328,7 +341,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &GrayImage,
     target: Mode,

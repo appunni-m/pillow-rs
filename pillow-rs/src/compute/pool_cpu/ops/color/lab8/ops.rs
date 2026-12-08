@@ -3,7 +3,7 @@
 use crate::compute::{
     Architecture,
     registry::support::{
-        InputContract, ModeSupport, OperationId, OperationInputs, OutputModeRule, StrategySelection,
+        InputContract, ModeSupport, OperationId, OutputModeRule, StrategySelection,
     },
 };
 use crate::error::PilError;
@@ -34,8 +34,13 @@ const TARGETS: &[Mode] = &[
 ];
 // TODO(pillow-rs#3ptb): verify Pillow-supported and CoreOnly LAB target
 // outputs, ImageCms routes, error behavior, and selection receipts.
-// TODO(pillow-rs#3ptb): assess an architecture-specific LAB LUT kernel only
-// after it can preserve exact RGB/RGBA/RGBX output bytes.
+// TODO(pillow-rs#3ptb): assess architecture-specific LAB conversion only after
+// exact RGB-family outputs are covered. The RGB-to-One candidate would load
+// packed three-byte LAB pixels, resolve per-pixel tetrahedron order, gather
+// multiple nodes from the interleaved 33^3 u16 CLUT, interpolate exactly, and
+// threshold the projected RGB. AVX-512F has no byte-lane gather/shuffle path;
+// current source does not establish a gain over the cached scalar lookup, so
+// retain Default until a concrete candidate has a full-call gain case.
 // NO_PILLOW_SUPPORT: Pillow's LAB wrapper exposes identity and ImageCms
 // conversion to RGB, RGBA, and RGBX; the remaining native outputs extend it.
 const CORE_ONLY_TARGETS: &[Mode] = &[
@@ -71,27 +76,18 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &[],
 );
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
-    inputs: OperationInputs<'_>,
+    source: &RgbImage,
     dither: Option<&DitherMethod>,
     selection: StrategySelection,
 ) -> Result<DynamicImage, PilError> {
-    if selection.implementation.architecture != Architecture::Default {
-        return Err(PilError::InternalError(
+    match selection.implementation.architecture {
+        Architecture::Default => super::default::convert_impl::execute_binary(source, dither),
+        _ => Err(PilError::InternalError(
             "Convert selected an undeclared LAB binary architecture".into(),
-        ));
+        )),
     }
-    if inputs.mode() != Mode::ImageLab8 {
-        return Err(PilError::InternalError(
-            "Convert LAB binary strategy received a different source mode".into(),
-        ));
-    }
-    let DynamicImage::ImageLab8(source) = inputs.image else {
-        return Err(PilError::InternalError(
-            "Convert LAB binary strategy received a different image carrier".into(),
-        ));
-    };
-    super::default::convert_impl::execute_binary(source, dither)
 }
 
 pub(crate) fn execute_palette_target(

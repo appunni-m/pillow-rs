@@ -1,5 +1,6 @@
 //! Default RadialGradient implementation for native F samples.
 
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::compute::pool_cpu::ops::effects::helpers::{generator::GeneratedImage, radial_gradient};
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbaImage};
@@ -8,8 +9,9 @@ const WIDTH: usize = 256;
 const HEIGHT: usize = 256;
 const ROW_BYTES: usize = WIDTH * 4;
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute() -> Result<GeneratedImage, PilError> {
-    let mut pixels = vec![0u8; ROW_BYTES * HEIGHT];
+    let mut pixels = try_filled_buffer(ROW_BYTES * HEIGHT, 0u8)?;
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
             let sample = f32::from(radial_gradient::sample(x, y)).to_le_bytes();

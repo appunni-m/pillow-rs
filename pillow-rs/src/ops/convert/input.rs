@@ -300,6 +300,12 @@ impl ConvertInputPlan {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ConvertQuantizePath {
+    RgbaToPalette,
+    AdaptivePalette,
+}
+
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn copy_with_context(image: &Image, context: Option<crate::compute::ExecutionContext>) -> Image {
     match context {
@@ -377,7 +383,7 @@ impl Image {
     /// Selects Convert after its wrapper-visible transparency value is staged.
     // TODO(pillow-rs#3ptb): parity-check P-to-alpha, transparent-alpha, and
     // matrix-transparency outputs and fault ordering.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_convert_input_plan_with_transparency_preflight(
         &self,
@@ -428,7 +434,13 @@ impl Image {
             });
         };
         if target_mode == Mode::ImagePalette8 && source_mode == Mode::ImageRgba8 {
-            return Ok(ConvertInputPlan::Quantize { target_mode });
+            return Ok(match palette_adaptive {
+                Some(true) => ConvertInputPlan::AdaptiveQuantize {
+                    target_mode,
+                    transparency,
+                },
+                None | Some(false) => ConvertInputPlan::Quantize { target_mode },
+            });
         }
         if target_mode == Mode::ImagePalette8 {
             return Ok(palette_convert_plan(
@@ -523,7 +535,7 @@ impl Image {
     // quantize, and transparent-alpha routes; verify pin/context and selected
     // or fallback receipts when ordinary Convert remains lazy. Public Python
     // Convert loads its source first, so pinning must not reroute that load.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn execute_convert_input_plan_with_route(
         &self,
@@ -567,7 +579,12 @@ impl Image {
                     ));
                 }
                 Ok(ConvertInputOutput {
-                    image: self.execute_convert_quantize(colors, context, requested_backend)?,
+                    image: self.execute_convert_quantize(
+                        colors,
+                        context,
+                        requested_backend,
+                        ConvertQuantizePath::RgbaToPalette,
+                    )?,
                     transparency_info: ConvertTransparencyInfoDelta::Preserve,
                     warning: None,
                 })
@@ -581,7 +598,15 @@ impl Image {
                         "Convert adaptive quantize plan has a non-P target".into(),
                     ));
                 }
-                let image = self.execute_convert_quantize(colors, context, requested_backend)?;
+                // NO_PILLOW_SUPPORT: adaptive Convert delegates to the exact-mode
+                // Rust Quantize strategy; its CoreOnly sources extend Pillow's
+                // `palette=ADAPTIVE` input contract.
+                let image = self.execute_convert_quantize(
+                    colors,
+                    context,
+                    requested_backend,
+                    ConvertQuantizePath::AdaptivePalette,
+                )?;
                 self.finish_convert_transparency(image, target_mode, transparency, true)
             }
             ConvertInputPlan::Convert {
@@ -602,23 +627,14 @@ impl Image {
                 }?;
                 self.finish_convert_transparency(image, target_mode, transparency, false)
             }
-            ConvertInputPlan::TransparentAlpha { target_mode, key } => {
-                let image = match context {
-                    Some(context) => self.imaging_core_convert_transparent_with_execution_context(
-                        target_mode,
-                        key,
-                        requested_backend,
-                        pinned_backend,
-                        context,
-                    ),
-                    None => self.imaging_core_convert_transparent(target_mode, key),
-                }?;
-                Ok(ConvertInputOutput {
-                    image,
-                    transparency_info: ConvertTransparencyInfoDelta::Remove,
-                    warning: None,
-                })
-            }
+            ConvertInputPlan::TransparentAlpha { target_mode, key } => self
+                .execute_convert_transparent_alpha(
+                    target_mode,
+                    key,
+                    context,
+                    requested_backend,
+                    pinned_backend,
+                ),
             ConvertInputPlan::NeedsMatrixTruthiness
             | ConvertInputPlan::NeedsMatrixTruthinessAgain { .. }
             | ConvertInputPlan::NeedsTransparencyValue { .. }
@@ -626,6 +642,32 @@ impl Image {
                 "Convert input plan was executed before host staging completed".into(),
             )),
         }
+    }
+
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn execute_convert_transparent_alpha(
+        &self,
+        target_mode: Mode,
+        key: ImagingCoreTransparencyKey,
+        context: Option<crate::compute::ExecutionContext>,
+        requested_backend: Option<crate::compute::Backend>,
+        pinned_backend: Option<crate::compute::Backend>,
+    ) -> Result<ConvertInputOutput, PilError> {
+        let image = match context {
+            Some(context) => self.imaging_core_convert_transparent_with_execution_context(
+                target_mode,
+                key,
+                requested_backend,
+                pinned_backend,
+                context,
+            ),
+            None => self.imaging_core_convert_transparent(target_mode, key),
+        }?;
+        Ok(ConvertInputOutput {
+            image,
+            transparency_info: ConvertTransparencyInfoDelta::Remove,
+            warning: None,
+        })
     }
 
     /// Prepares a cloned source with the palette alpha requested by Convert.
@@ -652,16 +694,20 @@ impl Image {
         Ok(source)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn execute_convert_quantize(
         &self,
         colors: Option<i64>,
         context: Option<crate::compute::ExecutionContext>,
         requested_backend: Option<crate::compute::Backend>,
+        path: ConvertQuantizePath,
     ) -> Result<Image, PilError> {
         let colors = i32::try_from(colors.unwrap_or(256)).map_err(|_| {
             PilError::OverflowError("Python int too large to convert to C int".into())
         })?;
+        if path == ConvertQuantizePath::AdaptivePalette {
+            require_adaptive_quantize_composition(self.mode_identity()?, Mode::ImagePalette8)?;
+        }
         match context {
             Some(context) => self.quantize_with_visible_mode_and_route(
                 Some(colors),
@@ -710,6 +756,51 @@ impl Image {
         let plan = self.prepare_convert_input_plan(mode, matrix_truthiness, palette_adaptive)?;
         self.execute_convert_input_plan(plan, matrix, dither, colors.map(i64::from), context)
     }
+}
+
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+fn require_adaptive_quantize_composition(source: Mode, target: Mode) -> Result<(), PilError> {
+    use crate::compute::registry::support::{
+        OperationId, OperationRouteOutcome, OperationTargetCompositionKind, RequestFacts,
+    };
+
+    let support = &crate::compute::pool_cpu::ops::color::ops::CONVERT_SUPPORT;
+    let request = RequestFacts::ConvertTarget {
+        target_mode: target,
+        no_dither: false,
+        adaptive_palette: true,
+    };
+    let composition = support
+        .target_composition_for_request(source, target, request)
+        .ok_or_else(|| {
+            PilError::InternalError(
+                "Convert support omitted its adaptive Quantize composition".into(),
+            )
+        })?;
+    let quantize_support = OperationId::Quantize.support().for_mode(source);
+    let declared_scope = support.scope_for_target_request(source, target, request);
+    let child_support_matches = composition.prepared_support == quantize_support
+        && declared_scope == Some(composition.scope)
+        && quantize_support
+            .scope()
+            .is_some_and(|scope| scope == composition.scope);
+    if composition.kind != OperationTargetCompositionKind::ConvertAdaptiveQuantize
+        || !matches!(composition.outcome, OperationRouteOutcome::Produces)
+        || !matches!(
+            composition.transitions,
+            [transition]
+                if transition.operation == OperationId::Quantize
+                    && transition.source
+                        == crate::compute::registry::support::OperationTransitionSource::Input
+                    && transition.target == target
+        )
+        || !child_support_matches
+    {
+        return Err(PilError::InternalError(
+            "Convert adaptive Quantize composition does not match its child strategy".into(),
+        ));
+    }
+    Ok(())
 }
 
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
@@ -805,7 +896,7 @@ fn staged_convert_transparency(
     transparency.map(Some)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn palette_convert_plan(
     target_mode: Mode,
     transparency: Option<ConvertTransparencyPreflight>,

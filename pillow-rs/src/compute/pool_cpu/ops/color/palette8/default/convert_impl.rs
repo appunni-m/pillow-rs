@@ -6,6 +6,20 @@ use crate::raster::{
     DynamicImage, GrayAlphaImage, GrayImage, Luma, LumaA, Mode, Rgb, RgbImage, Rgba, RgbaImage,
 };
 
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+pub(crate) fn execute_binary(
+    source: &GrayImage,
+    palette: PaletteInput<'_>,
+) -> Result<DynamicImage, PilError> {
+    crate::compute::pool_cpu::ops::color::helpers::convert::binary::palette_indices_to_binary(
+        source.width(),
+        source.height(),
+        source.pixels().map(|pixel| pixel[0]),
+        palette,
+    )
+}
+
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible-target-allocations; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &GrayImage,
     palette: PaletteInput<'_>,
@@ -35,22 +49,24 @@ pub(crate) fn execute(
         )?;
         return Ok(output);
     }
-    // Pillow emits opaque X for palette-to-RGB, YCbCr, and HSV conversions.
+    // P-to-RGB sets its hidden lane opaque; P-to-RGBX shares P-to-RGBA and
+    // retains palette alpha. YCbCr and HSV also use opaque padding internally.
     match target {
-        Mode::ImageLuma8 => Ok(DynamicImage::ImageLuma8(luma(source, palette))),
-        Mode::ImageLumaA8 => Ok(DynamicImage::ImageLumaA8(luma_alpha(source, palette))),
-        Mode::ImageRgb8 => Ok(DynamicImage::ImageRgb8(rgb(source, palette))),
-        Mode::ImageRgbx8 => Ok(DynamicImage::ImageRgbx8(rgbx(source, palette))),
-        Mode::ImageRgba8 => Ok(DynamicImage::ImageRgba8(rgba(source, palette))),
-        Mode::ImageCmyk8 => Ok(DynamicImage::ImageCmyk8(cmyk(source, palette))),
-        Mode::ImageYCbCr8 => Ok(DynamicImage::ImageYCbCr8(ycbcr(source, palette))),
-        Mode::ImageHsv8 => Ok(DynamicImage::ImageHsv8(hsv(source, palette))),
-        Mode::ImageI32 => Ok(DynamicImage::ImageI32(to_i32(source, palette))),
-        Mode::ImageF32 => Ok(DynamicImage::ImageF32(to_f32(source, palette))),
+        Mode::ImageLuma8 => luma(source, palette).map(DynamicImage::ImageLuma8),
+        Mode::ImageLumaA8 => luma_alpha(source, palette).map(DynamicImage::ImageLumaA8),
+        Mode::ImageRgb8 => rgb(source, palette).map(DynamicImage::ImageRgb8),
+        Mode::ImageRgbx8 => rgbx(source, palette).map(DynamicImage::ImageRgbx8),
+        Mode::ImageRgba8 => rgba(source, palette).map(DynamicImage::ImageRgba8),
+        Mode::ImageCmyk8 => cmyk(source, palette).map(DynamicImage::ImageCmyk8),
+        Mode::ImageYCbCr8 => ycbcr(source, palette).map(DynamicImage::ImageYCbCr8),
+        Mode::ImageHsv8 => hsv(source, palette).map(DynamicImage::ImageHsv8),
+        Mode::ImageI32 => to_i32(source, palette).map(DynamicImage::ImageI32),
+        Mode::ImageF32 => to_f32(source, palette).map(DynamicImage::ImageF32),
         _ => Err(PilError::ValueError("image has wrong mode".into())),
     }
 }
 
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &GrayImage,
     palette: PaletteInput<'_>,
@@ -59,7 +75,7 @@ pub(crate) fn execute_palette_target(
     if target != Mode::ImagePaletteAlpha8 {
         return Err(PilError::ValueError("image has wrong mode".into()));
     }
-    let mut output = GrayAlphaImage::new(source.width(), source.height());
+    let mut output = GrayAlphaImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
         let alpha = crate::compute::pool_cpu::ops::color::helpers::convert::palette::alpha(
             index[0], palette,
@@ -68,14 +84,18 @@ pub(crate) fn execute_palette_target(
     }
     Ok(super::super::super::ops::PreparedConvertOutput {
         image: DynamicImage::ImagePaletteAlpha8(output),
-        palette: palette.rgb.map(|entries| entries.to_vec()),
+        palette: palette
+            .rgb
+            .map(crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes)
+            .transpose()?,
         palette_alpha: None,
         wrapper_metadata: Some(super::super::super::ops::ConvertWrapperMetadata::ExifOnly),
     })
 }
 
-fn luma(source: &GrayImage, palette: PaletteInput<'_>) -> GrayImage {
-    let mut output = GrayImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn luma(source: &GrayImage, palette: PaletteInput<'_>) -> Result<GrayImage, PilError> {
+    let mut output = GrayImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
         let [red, green, blue] =
             crate::compute::pool_cpu::ops::color::helpers::convert::palette::color(
@@ -83,11 +103,12 @@ fn luma(source: &GrayImage, palette: PaletteInput<'_>) -> GrayImage {
             );
         *destination = Luma([crate::color::rgb_to_luma_u8(red, green, blue)]);
     }
-    output
+    Ok(output)
 }
 
-fn luma_alpha(source: &GrayImage, palette: PaletteInput<'_>) -> GrayAlphaImage {
-    let mut output = GrayAlphaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn luma_alpha(source: &GrayImage, palette: PaletteInput<'_>) -> Result<GrayAlphaImage, PilError> {
+    let mut output = GrayAlphaImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
         let [red, green, blue] =
             crate::compute::pool_cpu::ops::color::helpers::convert::palette::color(
@@ -99,11 +120,12 @@ fn luma_alpha(source: &GrayImage, palette: PaletteInput<'_>) -> GrayAlphaImage {
         );
         *destination = LumaA([luma, alpha]);
     }
-    output
+    Ok(output)
 }
 
-fn rgb(source: &GrayImage, palette: PaletteInput<'_>) -> RgbImage {
-    let mut output = RgbImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn rgb(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbImage, PilError> {
+    let mut output = RgbImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
         *destination = Rgb(
             crate::compute::pool_cpu::ops::color::helpers::convert::palette::color(
@@ -111,11 +133,12 @@ fn rgb(source: &GrayImage, palette: PaletteInput<'_>) -> RgbImage {
             ),
         );
     }
-    output
+    Ok(output)
 }
 
-fn rgba(source: &GrayImage, palette: PaletteInput<'_>) -> RgbaImage {
-    let mut output = RgbaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn rgba(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
         let color = crate::compute::pool_cpu::ops::color::helpers::convert::palette::color(
             index[0], palette,
@@ -125,11 +148,12 @@ fn rgba(source: &GrayImage, palette: PaletteInput<'_>) -> RgbaImage {
         );
         *destination = Rgba([color[0], color[1], color[2], alpha]);
     }
-    output
+    Ok(output)
 }
 
-fn rgbx(source: &GrayImage, palette: PaletteInput<'_>) -> RgbaImage {
-    let mut output = RgbaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn rgbx(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
         let color = crate::compute::pool_cpu::ops::color::helpers::convert::palette::color(
             index[0], palette,
@@ -139,20 +163,22 @@ fn rgbx(source: &GrayImage, palette: PaletteInput<'_>) -> RgbaImage {
         );
         *destination = Rgba([color[0], color[1], color[2], padding]);
     }
-    output
+    Ok(output)
 }
 
-fn cmyk(source: &GrayImage, palette: PaletteInput<'_>) -> RgbaImage {
-    let mut output = RgbaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn cmyk(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
         *destination = Rgba(crate::compute::pool_cpu::helpers::palette::cmyk(
             index[0], palette,
         ));
     }
-    output
+    Ok(output)
 }
 
-fn ycbcr(source: &GrayImage, palette: PaletteInput<'_>) -> RgbImage {
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn ycbcr(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbImage, PilError> {
     crate::color::rgb_pixels_to_ycbcr(
         source.width(),
         source.height(),
@@ -164,7 +190,8 @@ fn ycbcr(source: &GrayImage, palette: PaletteInput<'_>) -> RgbImage {
     )
 }
 
-fn hsv(source: &GrayImage, palette: PaletteInput<'_>) -> RgbImage {
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn hsv(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbImage, PilError> {
     crate::color::rgb_pixels_to_hsv(
         source.width(),
         source.height(),
@@ -176,8 +203,9 @@ fn hsv(source: &GrayImage, palette: PaletteInput<'_>) -> RgbImage {
     )
 }
 
-fn to_i32(source: &GrayImage, palette: PaletteInput<'_>) -> RgbaImage {
-    let mut output = RgbaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn to_i32(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
         let [red, green, blue] =
             crate::compute::pool_cpu::ops::color::helpers::convert::palette::color(
@@ -189,11 +217,12 @@ fn to_i32(source: &GrayImage, palette: PaletteInput<'_>) -> RgbaImage {
             ),
         );
     }
-    output
+    Ok(output)
 }
 
-fn to_f32(source: &GrayImage, palette: PaletteInput<'_>) -> RgbaImage {
-    let mut output = RgbaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn to_f32(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
         let [red, green, blue] =
             crate::compute::pool_cpu::ops::color::helpers::convert::palette::color(
@@ -205,5 +234,5 @@ fn to_f32(source: &GrayImage, palette: PaletteInput<'_>) -> RgbaImage {
             ),
         );
     }
-    output
+    Ok(output)
 }

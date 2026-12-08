@@ -5,6 +5,7 @@
 //! Coordinates are integer pixel coordinates. Colors are normalized RGBA byte
 //! tuples before mode-specific drawing rules are applied.
 
+use crate::checked_dims::try_vec_with_capacity;
 use crate::compute::{Backend, ExecutionContext};
 use crate::error::PilError;
 use crate::image::{Image, ImageInfoValue, PaletteColorComponent};
@@ -48,40 +49,6 @@ fn validate_draw_mode_pair(requested: Mode, actual: Mode) -> Result<(), PilError
     Ok(())
 }
 
-/// Packs Pillow's logical LAB ink into the raster's biased a/b byte lanes.
-// VERIFY: source=reviewed@2026-11-26; parity=pass@draw-rerun-3; benchmark=pending
-pub(crate) fn lab_storage_ink((l, a, b, alpha): DrawColor) -> DrawColor {
-    (l, a.wrapping_add(128), b.wrapping_add(128), alpha)
-}
-
-// VERIFY: source=reviewed@2026-11-26; parity=pass@draw-rerun-3; benchmark=pending
-fn encode_lab_draw_inks(operation: &mut crate::pipeline::PipelineOp) {
-    use crate::pipeline::PipelineOp;
-
-    let encode_optional = |ink: &mut Option<DrawColor>| {
-        if let Some(ink) = ink {
-            *ink = lab_storage_ink(*ink);
-        }
-    };
-    match operation {
-        PipelineOp::DrawLine { fill, .. } | PipelineOp::DrawPoint { fill, .. } => {
-            *fill = lab_storage_ink(*fill);
-        }
-        PipelineOp::DrawRectangle { fill, outline, .. }
-        | PipelineOp::DrawRoundedRect { fill, outline, .. }
-        | PipelineOp::DrawEllipse { fill, outline, .. }
-        | PipelineOp::DrawCircle { fill, outline, .. }
-        | PipelineOp::DrawPolygon { fill, outline, .. }
-        | PipelineOp::DrawChord { fill, outline, .. }
-        | PipelineOp::DrawPieslice { fill, outline, .. } => {
-            encode_optional(fill);
-            encode_optional(outline);
-        }
-        PipelineOp::DrawArc { fill, .. } => encode_optional(fill),
-        _ => {}
-    }
-}
-
 /// Native Python value passed from Draw's resolved ink to a font mask.
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -116,19 +83,21 @@ pub struct Draw {
     palette_color_cache: Vec<(Vec<PaletteColorComponent>, u8)>,
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-fn image_with_draw_output(source: &Image, output: DynamicImage) -> Image {
+// TODO(pillow-rs#3ptb): ImageInfo and EXIF metadata still cross infallible
+// clone APIs; retain those owner-local issues until allocation failures can be
+// reported without changing the public metadata contract.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+fn image_with_draw_output(source: &Image, output: DynamicImage) -> Result<Image, PilError> {
     let mut image = Image::from_dynamic(output);
     if let Image::Loaded(data) = &mut image {
-        data.palette = source.palette();
-        data.palette_alpha = source.palette_alpha();
+        data.palette = source.try_palette()?;
+        data.palette_alpha = source.try_palette_alpha()?;
         data.source_format = source.source_format();
         data.info = source.image_info();
         data.exif = source.exif_metadata();
-        data.compatibility_icc_profile =
-            source.compatibility_icc_profile().map(std::sync::Arc::from);
+        data.compatibility_icc_profile = source.compatibility_icc_profile_shared();
     }
-    image
+    Ok(image)
 }
 
 /// Host-neutral coordinate input for ImageDraw point-based primitives.
@@ -294,6 +263,31 @@ pub fn normalize_rounded_rectangle_box(
     normalize_draw_box(input)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn try_map_flat_points<T: Copy, U>(
+    values: &[T],
+    mut map: impl FnMut(T, T) -> U,
+) -> Result<Vec<U>, PilError> {
+    let mut points = try_vec_with_capacity(values.len() / 2)?;
+    for pair in values.chunks_exact(2) {
+        points.push(map(pair[0], pair[1]));
+    }
+    Ok(points)
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn try_map_nested_points<T: Copy, U>(
+    values: Vec<Vec<T>>,
+    mut map: impl FnMut(T, T) -> U,
+) -> Result<Vec<U>, PilError> {
+    let mut points = try_vec_with_capacity(values.len())?;
+    for point in values {
+        points.push(map(point[0], point[1]));
+    }
+    Ok(points)
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn normalize_draw_points(
     input: DrawPointsInput,
     allow_short: bool,
@@ -317,10 +311,7 @@ fn normalize_draw_points(
             if values.len() < 4 {
                 return Err(too_few());
             }
-            Ok(values
-                .chunks_exact(2)
-                .map(|point| (point[0], point[1]))
-                .collect())
+            try_map_flat_points(&values, |x, y| (x, y))
         }
         DrawPointsInput::PillowCoordinates(values) => {
             if values.len() % 2 != 0 {
@@ -332,15 +323,12 @@ fn normalize_draw_points(
             if values.len() < 4 {
                 return Err(too_few());
             }
-            Ok(values
-                .chunks_exact(2)
-                .map(|point| {
-                    (
-                        pillow_path_coordinate_to_i32(point[0]),
-                        pillow_path_coordinate_to_i32(point[1]),
-                    )
-                })
-                .collect())
+            try_map_flat_points(&values, |x, y| {
+                (
+                    pillow_path_coordinate_to_i32(x),
+                    pillow_path_coordinate_to_i32(y),
+                )
+            })
         }
         DrawPointsInput::Nested(values) => {
             if values.iter().any(|point| point.len() != 2) {
@@ -352,16 +340,14 @@ fn normalize_draw_points(
                 }
                 return Err(too_few());
             }
-            Ok(values
-                .into_iter()
-                .map(|point| (point[0], point[1]))
-                .collect())
+            try_map_nested_points(values, |x, y| (x, y))
         }
         DrawPointsInput::InvalidSequence => Err(wrong_point()),
         DrawPointsInput::Invalid => Err(invalid_input()),
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn normalize_draw_points_f64(
     input: DrawPointsInput,
     allow_short: bool,
@@ -382,10 +368,7 @@ fn normalize_draw_points_f64(
             if values.len() < 4 {
                 return Err(too_few());
             }
-            Ok(values
-                .chunks_exact(2)
-                .map(|point| (f64::from(point[0]), f64::from(point[1])))
-                .collect())
+            try_map_flat_points(&values, |x, y| (f64::from(x), f64::from(y)))
         }
         DrawPointsInput::PillowCoordinates(values) => {
             if values.len() % 2 != 0 {
@@ -397,10 +380,7 @@ fn normalize_draw_points_f64(
             if values.len() < 4 {
                 return Err(too_few());
             }
-            Ok(values
-                .chunks_exact(2)
-                .map(|point| (point[0], point[1]))
-                .collect())
+            try_map_flat_points(&values, |x, y| (x, y))
         }
         DrawPointsInput::Nested(values) => {
             if values.iter().any(|point| point.len() != 2) {
@@ -412,16 +392,14 @@ fn normalize_draw_points_f64(
                 }
                 return Err(too_few());
             }
-            Ok(values
-                .into_iter()
-                .map(|point| (f64::from(point[0]), f64::from(point[1])))
-                .collect())
+            try_map_nested_points(values, |x, y| (f64::from(x), f64::from(y)))
         }
         DrawPointsInput::InvalidSequence => Err(wrong_point()),
         DrawPointsInput::Invalid => Err(invalid_input()),
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn normalize_draw_point_input(input: DrawPointsInput) -> Result<Vec<(i32, i32)>, PilError> {
     let invalid_input = || PilError::TypeError("argument must be sequence".into());
     let wrong_number = || PilError::ValueError("wrong number of coordinates".into());
@@ -434,10 +412,7 @@ fn normalize_draw_point_input(input: DrawPointsInput) -> Result<Vec<(i32, i32)>,
             if values.len() % 2 != 0 {
                 return Err(wrong_number());
             }
-            Ok(values
-                .chunks_exact(2)
-                .map(|point| (point[0], point[1]))
-                .collect())
+            try_map_flat_points(&values, |x, y| (x, y))
         }
         DrawPointsInput::PillowCoordinates(values) => {
             if values.is_empty() {
@@ -446,24 +421,18 @@ fn normalize_draw_point_input(input: DrawPointsInput) -> Result<Vec<(i32, i32)>,
             if values.len() % 2 != 0 {
                 return Err(wrong_number());
             }
-            Ok(values
-                .chunks_exact(2)
-                .map(|point| {
-                    (
-                        pillow_path_coordinate_to_i32(point[0]),
-                        pillow_path_coordinate_to_i32(point[1]),
-                    )
-                })
-                .collect())
+            try_map_flat_points(&values, |x, y| {
+                (
+                    pillow_path_coordinate_to_i32(x),
+                    pillow_path_coordinate_to_i32(y),
+                )
+            })
         }
         DrawPointsInput::Nested(values) => {
             if values.iter().any(|point| point.len() != 2) {
                 return Err(wrong_point());
             }
-            Ok(values
-                .into_iter()
-                .map(|point| (point[0], point[1]))
-                .collect())
+            try_map_nested_points(values, |x, y| (x, y))
         }
         DrawPointsInput::InvalidSequence => Err(wrong_point()),
         DrawPointsInput::Invalid => Err(invalid_input()),
@@ -519,12 +488,14 @@ impl Draw {
     /// `explicit_mode` may select Pillow's RGBA drawing context over an RGB image.
     /// An invalid explicit mode is reported by `validate_mode` and by the first
     /// mode-sensitive drawing operation.
+    // TODO(pillow-rs#3ptb): this infallible constructor copies reserved
+    // compatibility indices into an owned vector.
     // Direct Rust construction is intentionally infallible; callers can invoke
     // validate_mode explicitly, while mode-sensitive operations validate the
     // stored context when they prepare or queue work.
     // TODO(pillow-rs#3ptb): verify direct Rust validation timing, no-op paths,
     // and RGBA-context-over-RGB output against the frozen API cases.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub fn new(image: Image, explicit_mode: Option<Mode>) -> Self {
         Self::new_with_execution_route(image, explicit_mode, None, None)
     }
@@ -581,6 +552,9 @@ impl Draw {
     /// Rust image was created, so the binding refreshes these values before
     /// each drawing operation that may resolve a palette color.
     #[doc(hidden)]
+    // TODO(pillow-rs#3ptb): this infallible setter may grow the reserved-index
+    // vector when wrapper metadata supplies more entries.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub fn set_palette_reserved_indices(&mut self, indices: &[u32]) {
         self.palette_reserved_indices.clear();
         self.palette_reserved_indices.extend_from_slice(indices);
@@ -597,12 +571,8 @@ impl Draw {
     /// Appends a primitive while keeping this drawing context's route attached.
     // TODO(pillow-rs#3ptb): verify queued Draw selection/fallback receipts and
     // explicit pin retention across the frozen CPU mode/architecture matrix.
-    // VERIFY: source=reviewed@2026-11-26; parity=pass@draw-rerun-3; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub(super) fn queue_draw_op(&mut self, operation: crate::pipeline::PipelineOp) {
-        let mut operation = operation;
-        if self.draw_mode == Some(Mode::ImageLab8) {
-            encode_lab_draw_inks(&mut operation);
-        }
         let mut image = Image::push_op(&self.image, operation);
         if let Some(backend) = self.pinned_backend {
             image = image.use_backend(backend);
@@ -630,6 +600,7 @@ impl Draw {
     }
 
     /// Replaces PA samples while keeping palette and source metadata attached.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(super) fn replace_palette_alpha_output(
         &mut self,
         image: DynamicImage,
@@ -639,14 +610,14 @@ impl Draw {
                 "Draw PA strategy returned another raster mode".into(),
             ));
         }
-        self.replace_draw_output(image);
-        Ok(())
+        self.replace_draw_output(image)
     }
 
     /// Replaces eagerly drawn pixels while retaining their Image metadata.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-    pub(super) fn replace_draw_output(&mut self, image: DynamicImage) {
-        self.image = image_with_draw_output(&self.image, image);
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    pub(super) fn replace_draw_output(&mut self, image: DynamicImage) -> Result<(), PilError> {
+        self.image = image_with_draw_output(&self.image, image)?;
+        Ok(())
     }
 
     /// Validate Pillow's optional draw-mode override against the destination.
@@ -842,7 +813,7 @@ impl Draw {
     ///
     /// The only public path that changes the stored mode during drawing is an
     /// explicit RGBA context over an RGB image; this method restores RGB.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn image_clone(&self) -> Result<Image, PilError> {
         let img = self.image.clone();
         if self.orig_mode != Some(Mode::ImageRgb8) || img.mode_identity()? == Mode::ImageRgb8 {
@@ -852,10 +823,7 @@ impl Draw {
         // The RGBA draw context over RGB is the one public path whose backing
         // storage intentionally differs from the logical destination mode.
         let img_loaded = img.materialize()?;
-        Ok(image_with_draw_output(
-            &img,
-            DynamicImage::ImageRgb8(img_loaded.to_rgb8()),
-        ))
+        image_with_draw_output(&img, DynamicImage::ImageRgb8(img_loaded.to_rgb8()))
     }
 
     /// Consume the drawing context and return its current image graph.

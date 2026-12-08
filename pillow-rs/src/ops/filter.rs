@@ -3,6 +3,7 @@
 //! Built-in filter names use Pillow `ImageFilter` kernel definitions. The
 //! public methods return lazy pipeline images where possible.
 
+use crate::checked_dims::try_vec_with_capacity;
 use crate::compute::registry::support::OperationId;
 use crate::error::PilError;
 use crate::image::Image;
@@ -15,41 +16,84 @@ use crate::raster::Mode;
 /// the default kernel, scale derivation, size validation, and offset
 /// conversion here means every binding observes the same convolution
 /// contract.
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub fn prepare_kernel(
     kernel: Option<Vec<f64>>,
     scale: Option<f64>,
     offset: f64,
     size: (u32, u32),
 ) -> Result<(Vec<f64>, f64, f32, u32), PilError> {
-    let (size_x, size_y) = size;
-    if size_x != size_y || (size_x != 3 && size_x != 5) {
-        return Err(PilError::ValueError("bad kernel size".into()));
-    }
-    let numel = (size_x * size_y) as usize;
-    let kernel = kernel.unwrap_or_else(|| vec![1.0; numel]);
-    validate_kernel_coefficients(Some(&kernel), size)?;
+    let coefficient_count =
+        expected_kernel_coefficient_count((i128::from(size.0), i128::from(size.1)))?;
+    let (kernel, scale, offset) =
+        normalize_kernel_coefficients(kernel, scale, offset, coefficient_count)?;
+    let kernel_size = validate_kernel_size(size)?;
+    Ok((kernel, scale, offset, kernel_size))
+}
+
+/// Converts the host-neutral kernel values before Pillow's image-mode and
+/// kernel-shape checks run.
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn normalize_kernel_coefficients(
+    kernel: Option<Vec<f64>>,
+    scale: Option<f64>,
+    offset: f64,
+    coefficient_count: usize,
+) -> Result<(Vec<f64>, f64, f32), PilError> {
+    let kernel = match kernel {
+        Some(kernel) => kernel,
+        None => {
+            let mut kernel = try_vec_with_capacity(coefficient_count)?;
+            kernel.resize(coefficient_count, 1.0);
+            kernel
+        }
+    };
+    validate_kernel_coefficient_count(Some(&kernel), coefficient_count)?;
     let scale = scale.unwrap_or_else(|| kernel.iter().sum());
     // `_imaging.filter` parses both scale and offset with the C `float`
     // format. Preserve that narrowing (including fractions and IEEE values)
     // until the CPU convolution, rather than truncating offset to an integer.
-    Ok((kernel, scale, offset as f32, size_x))
+    Ok((kernel, scale, offset as f32))
 }
 
-/// Validates the coefficient count shared by `Kernel` construction and
-/// application. Size-shape validation intentionally remains in
-/// [`prepare_kernel`], because Pillow defers that particular error until the
-/// filter is applied.
+/// Validates the kernel shape after Pillow's too-small-image copy check.
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+fn validate_kernel_size(size: (u32, u32)) -> Result<u32, PilError> {
+    let (size_x, size_y) = size;
+    if size_x != size_y || (size_x != 3 && size_x != 5) {
+        return Err(PilError::ValueError("bad kernel size".into()));
+    }
+    Ok(size_x)
+}
+
+/// Validates the coefficient count before mode and shape checks, matching
+/// Pillow's generic ImagingCore filter argument parsing order.
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub fn validate_kernel_coefficients(
     kernel: Option<&[f64]>,
     size: (u32, u32),
 ) -> Result<(), PilError> {
-    let expected = (size.0 as usize).saturating_mul(size.1 as usize);
+    let expected = expected_kernel_coefficient_count((i128::from(size.0), i128::from(size.1)))?;
+    validate_kernel_coefficient_count(kernel, expected)
+}
+
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+fn validate_kernel_coefficient_count(
+    kernel: Option<&[f64]>,
+    expected: usize,
+) -> Result<(), PilError> {
     if kernel.is_some_and(|values| values.len() != expected) {
-        return Err(PilError::ValueError(
-            "not enough coefficients in kernel".into(),
-        ));
+        return Err(PilError::ValueError("bad kernel size".into()));
     }
     Ok(())
+}
+
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+fn expected_kernel_coefficient_count(size: (i128, i128)) -> Result<usize, PilError> {
+    let Some(count) = size.0.checked_mul(size.1) else {
+        return Err(PilError::ValueError("bad kernel size".into()));
+    };
+    usize::try_from(count).map_err(|_| PilError::ValueError("bad kernel size".into()))
 }
 
 /// Pre-defined filter kernels matching PIL's ImageFilter module exactly.
@@ -148,6 +192,7 @@ const SMOOTH: FilterKernel =
 
 impl Image {
     /// Validates whether a Python-facing filter may run for this image mode.
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub fn validate_filter(&self, filter_name: &str) -> Result<(), PilError> {
         let mode = self.mode_identity()?;
         // Keep early rejection on the existing palette, F32, and eager filter
@@ -182,6 +227,7 @@ impl Image {
     ///
     /// Returns [`PilError::ValueError`] for an unknown filter name, or another
     /// [`PilError`] when mode conversion or materialization fails.
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub fn filter(&self, filter_type: &str) -> Result<Image, PilError> {
         self.validate_filter(filter_type)?;
         self.filter_push(filter_type)
@@ -237,13 +283,14 @@ impl Image {
 
     /// Applies a custom convolution kernel.
     ///
-    /// `size` must be `3` or `5`. `kernel` must contain at least
-    /// `size * size` coefficients; extra coefficients are ignored.
+    /// `size` must be square and either `3` or `5` for images large enough to
+    /// apply the kernel. `kernel` must contain exactly `size * size` values.
     ///
     /// # Errors
     ///
-    /// Returns [`PilError::ValueError`] when `size` is unsupported or `kernel`
-    /// does not contain enough coefficients.
+    /// Returns [`PilError::ValueError`] when the image is large enough to
+    /// apply an unsupported kernel shape, or the coefficient count is wrong.
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
     pub fn kernel_filter(
         &self,
         kernel: Option<Vec<f64>>,
@@ -251,8 +298,57 @@ impl Image {
         offset: f64,
         size: (u32, u32),
     ) -> Result<Image, PilError> {
+        self.kernel_filter_with_dimensions(
+            kernel,
+            scale,
+            offset,
+            (i128::from(size.0), i128::from(size.1)),
+        )
+    }
+
+    /// Applies a custom kernel using the signed dimensions parsed by Pillow's
+    /// ImagingCore adapter.
+    #[doc(hidden)]
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    pub fn kernel_filter_with_pillow_size(
+        &self,
+        kernel: Vec<f64>,
+        scale: f64,
+        offset: f64,
+        size: (i32, i32),
+    ) -> Result<Image, PilError> {
+        self.kernel_filter_with_dimensions(
+            Some(kernel),
+            Some(scale),
+            offset,
+            (i128::from(size.0), i128::from(size.1)),
+        )
+    }
+
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    fn kernel_filter_with_dimensions(
+        &self,
+        kernel: Option<Vec<f64>>,
+        scale: Option<f64>,
+        offset: f64,
+        size: (i128, i128),
+    ) -> Result<Image, PilError> {
+        let coefficient_count = expected_kernel_coefficient_count(size)?;
+        let (kernel, scale, offset) =
+            normalize_kernel_coefficients(kernel, scale, offset, coefficient_count)?;
         self.validate_filter("Kernel")?;
-        let (kernel, scale, offset, size) = prepare_kernel(kernel, scale, offset, size)?;
+        if size.0 < 0 || size.1 < 0 {
+            return Err(PilError::ValueError("bad kernel size".into()));
+        }
+        let size = (
+            u32::try_from(size.0).map_err(|_| PilError::ValueError("bad kernel size".into()))?,
+            u32::try_from(size.1).map_err(|_| PilError::ValueError("bad kernel size".into()))?,
+        );
+        let (width, height) = self.size()?;
+        if width < size.0 || height < size.1 {
+            return Ok(self.copy());
+        }
+        let size = validate_kernel_size(size)?;
         // Pillow passes the raw `float` divisor to the C filter. In
         // particular, zero, negative, and non-finite scales are not replaced
         // with a positive sentinel; retaining them lets the CPU path follow

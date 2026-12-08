@@ -8,7 +8,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 use std::sync::Arc;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 const fn rgb_ssse3_mask(output_chunk: usize, source_channel: usize) -> [u8; 16] {
     let mut mask = [0x80; 16];
     let mut lane = 0;
@@ -40,12 +40,11 @@ const RGB_SSSE3_MASKS: [[[u8; 16]; 3]; 3] = [
     ],
 ];
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 #[allow(
     unsafe_code,
     reason = "the SSSE3 architecture strategy and merge guard validate this kernel's preconditions"
 )]
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 pub(crate) fn merge(
     source: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -72,7 +71,7 @@ pub(crate) fn merge(
     // SAFETY: the prepared Merge declaration requires SSSE3 capability and
     // its request guard validates the exact RGB band layout and vector size.
     let (output, vector_blocks, scalar_tail) =
-        unsafe { interleave_rgb_ssse3(red, green, blue, pixels, output_len) };
+        unsafe { interleave_rgb_ssse3(red, green, blue, pixels, output_len) }?;
     let mut image = native_bytes::construct(width, height, Mode::ImageRgb8, output)?;
     merge::preserve_merged_padding(&mut image, Mode::ImageRgb8, MergeLayout::Three, pixels)?;
     crate::compute::record_pipeline_allocation(output_len);
@@ -82,29 +81,33 @@ pub(crate) fn merge(
     Ok(image)
 }
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 #[allow(unsafe_code)]
 #[inline]
 #[target_feature(enable = "ssse3")]
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 unsafe fn interleave_rgb_ssse3(
     red: &[u8],
     green: &[u8],
     blue: &[u8],
     pixels: usize,
     output_len: usize,
-) -> (Vec<u8>, u64, u64) {
+) -> Result<(Vec<u8>, u64, u64), PilError> {
     use core::arch::x86_64::{
         __m128i, _mm_loadu_si128, _mm_or_si128, _mm_shuffle_epi8, _mm_storeu_si128,
     };
 
     let vector_pixels = pixels / 16 * 16;
-    let mut output = Vec::<u8>::with_capacity(output_len);
+    let mut output = Vec::<u8>::new();
+    output
+        .try_reserve_exact(output_len)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     // SAFETY: strategy admission checks the CPU's SSSE3 capability and the
     // Merge guard checks three equally sized one-byte bands with at least
     // sixteen pixels. Each load below is within those bands. The stores cover
     // disjoint 16-byte regions through vector_pixels * 3, and the scalar tail
-    // stays within output_len. The fresh allocation cannot alias the inputs;
-    // its length is set only after all bytes have been initialized.
+    // stays within output_len. `try_reserve_exact` guarantees sufficient
+    // capacity; the fresh allocation cannot alias the inputs, and its length
+    // is set only after all bytes in the checked output extent are initialized.
     unsafe {
         let masks: [[__m128i; 3]; 3] = std::array::from_fn(|chunk| {
             std::array::from_fn(|channel| {
@@ -158,9 +161,9 @@ unsafe fn interleave_rgb_ssse3(
         output.set_len(output_len);
     }
 
-    (
+    Ok((
         output,
         (vector_pixels / 16) as u64,
         ((pixels - vector_pixels) * 3) as u64,
-    )
+    ))
 }

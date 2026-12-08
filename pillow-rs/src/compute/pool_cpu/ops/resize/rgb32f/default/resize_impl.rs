@@ -3,13 +3,13 @@
 use crate::pipeline::ResampleFilter;
 use crate::raster::Rgb32FImage;
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &Rgb32FImage,
     width: u32,
     height: u32,
     filter: ResampleFilter,
     bounds: super::super::super::helpers::typed_nearest::BoxBounds,
-) -> Rgb32FImage {
+) -> Result<Rgb32FImage, crate::error::PilError> {
     super::super::super::helpers::typed_f32::resize(input, width, height, filter, bounds)
 }

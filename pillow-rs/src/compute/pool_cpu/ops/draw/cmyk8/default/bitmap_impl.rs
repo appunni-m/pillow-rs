@@ -46,7 +46,7 @@ pub(crate) fn apply(
     Ok(DynamicImage::ImageCmyk8(canvas))
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_luma_mask(
     image: &DynamicImage,
     mask_image: &DynamicImage,
@@ -55,16 +55,16 @@ pub(crate) fn apply_luma_mask(
     mask_width: u32,
     mask_height: u32,
     color: (u8, u8, u8, u8),
-) -> Option<DynamicImage> {
+) -> Result<Option<DynamicImage>, PilError> {
     let (DynamicImage::ImageCmyk8(source), DynamicImage::ImageLuma8(mask)) = (image, mask_image)
     else {
-        return None;
+        return Ok(None);
     };
     let (image_width, image_height) = source.dimensions();
     let region = BitmapRegion::clipped(x, y, image_width, image_height, mask_width, mask_height);
-    let mut canvas = source.clone();
+    let mut canvas = source.try_clone_owned()?;
     blend_luma_rows(&mut canvas, mask.as_raw(), mask_width, region, x, y, color);
-    Some(DynamicImage::ImageCmyk8(canvas))
+    Ok(Some(DynamicImage::ImageCmyk8(canvas)))
 }
 
 // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending

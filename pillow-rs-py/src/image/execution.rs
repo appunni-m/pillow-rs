@@ -15,7 +15,7 @@ pub(crate) type ExecutionRoute = Option<PythonExecutionRoute>;
 
 // Direct ImagingCore calls made inside wrapper callbacks have no explicit
 // context argument. Resolve the active owner at the binding boundary.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn route_from_active_wrapper(py: Python<'_>) -> ExecutionRoute {
     let module = PyModule::import(py, "pillow_rs.image").ok()?;
     let scope = module
@@ -45,7 +45,7 @@ pub(crate) fn route_from_active_wrapper(py: Python<'_>) -> ExecutionRoute {
         })
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn route_from_context(
     context: Option<PyRef<'_, PyExecutionContext>>,
     py: Python<'_>,
@@ -69,7 +69,7 @@ pub(crate) struct PyExecutionContext {
 
 // TODO(pillow-rs#3ptb): verify terminal bytes/faults and selected/fallback
 // receipts for pending graphs across CPU and declared architectures.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn route_pending_image(
     image: pillow_rs::Image,
     route: ExecutionRoute,
@@ -87,7 +87,7 @@ pub(crate) fn route_pending_image(
     image.with_execution_context(route.context)
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn pyimage_from_active_route(image: pillow_rs::Image, py: Python<'_>) -> PyImage {
     PyImage {
         inner: route_pending_image(image, route_from_active_wrapper(py)),
@@ -96,7 +96,7 @@ pub(crate) fn pyimage_from_active_route(image: pillow_rs::Image, py: Python<'_>)
 
 #[pymethods]
 impl PyImage {
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn _capture_execution_context(&self) -> PyResult<PyExecutionContext> {
         self.inner
             .capture_cpu_execution_route()
@@ -110,7 +110,7 @@ impl PyImage {
 
     // TODO(pillow-rs#3ptb): verify pinned-backend and Architecture handoff on
     // lazy Python-derived results through the frozen selected/fallback matrix.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn _with_execution_context(
         &self,
         execution_context: pyo3::PyRef<'_, PyExecutionContext>,

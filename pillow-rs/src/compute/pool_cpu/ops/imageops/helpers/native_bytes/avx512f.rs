@@ -9,7 +9,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn posterize(source: &[u8], bits: u8) -> Result<Vec<u8>, PilError> {
     if !(1..=8).contains(&bits) {
         return Err(PilError::ValueError(
@@ -18,7 +18,11 @@ pub(crate) fn posterize(source: &[u8], bits: u8) -> Result<Vec<u8>, PilError> {
     }
     let mask = !((1u8 << u32::from(8 - bits)) - 1);
     let vector_bytes = source.len() / 64 * 64;
-    let mut output = vec![0; source.len()];
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(source.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output.resize(source.len(), 0);
     for offset in (0..vector_bytes).step_by(64) {
         // SAFETY: the exact-mode strategy reaches this leaf only after its
         // injected context confirms AVX-512F. Its request guard requires exact

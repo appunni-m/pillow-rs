@@ -1,6 +1,7 @@
 //! Original CMYK vector arithmetic with its NEON token injected at preparation.
 
 use super::super::default::grayscale_impl as scalar;
+use crate::error::PilError;
 use crate::raster::RgbaImage;
 use fearless_simd::prelude::{SimdBase, SimdInterleaved, SimdNarrow, SimdWiden};
 use fearless_simd::{Neon, u8x16 as SafeU8x16, u16x8 as SafeU16x8};
@@ -97,11 +98,15 @@ pub(crate) fn dimensions(input: &Kernel<'_>) -> (u32, u32) {
     input.input.dimensions()
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-pub(crate) fn execute(input: Kernel<'_>) -> (Vec<u8>, u64, u64) {
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn execute(input: Kernel<'_>) -> Result<(Vec<u8>, u64, u64), PilError> {
     let source = input.input.as_raw();
     let pixels = source.len() / 4;
-    let mut output = vec![0u8; pixels];
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(pixels)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output.resize(pixels, 0);
     let mut vector_blocks = 0u64;
     let mut input_blocks = source.chunks_exact(64);
     let mut output_blocks = output.chunks_exact_mut(16);
@@ -116,5 +121,5 @@ pub(crate) fn execute(input: Kernel<'_>) -> (Vec<u8>, u64, u64) {
         tail.copy_from_slice(&block(input.neon, &padded)[..tail.len()]);
         vector_blocks = vector_blocks.saturating_add(1);
     }
-    (output, vector_blocks, 0)
+    Ok((output, vector_blocks, 0))
 }

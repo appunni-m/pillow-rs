@@ -9,11 +9,13 @@ impl Image {
     /// Copies Pillow `_new` metadata onto an already allocated derived image.
     /// The output's mode-specific palette and pixels remain owned by the
     /// destination; source-format provenance is intentionally not copied.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): ImageInfo and EXIF clones still allocate through
+    // infallible Clone; immutable ICC bytes now share their existing Arc.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn copy_derived_metadata_to(&self, result: &mut Image) -> Result<(), PilError> {
         let info = self.image_info();
         let exif = self.exif_metadata();
-        let compatibility_icc_profile = self.compatibility_icc_profile().map(Arc::from);
+        let compatibility_icc_profile = self.compatibility_icc_profile_shared();
         match result {
             Image::Loaded(data) => {
                 data.source_format = None;
@@ -53,7 +55,7 @@ impl Image {
 
     /// Builds a mode-preserving derived result after assigning its declared
     /// carrier identity.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn from_derived_dynamic_with_mode(
         &self,
         image: DynamicImage,
@@ -66,15 +68,19 @@ impl Image {
     /// Builds a materialized result with a new mode and Pillow `_new` metadata.
     /// Preserve `info`, EXIF, and a palette only for indexed P/PA outputs;
     /// operation-created images do not retain the encoded source format.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): wrapping newly owned raster storage allocates an
+    // infallible Arc control block.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn from_mode_changed_dynamic(&self, image: DynamicImage) -> Result<Image, PilError> {
         let mode = image.mode();
         let info = self.image_info();
         let exif = self.exif_metadata();
-        let compatibility_icc_profile = self.compatibility_icc_profile().map(Arc::from);
-        let palette = matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8)
-            .then(|| self.palette())
-            .flatten();
+        let compatibility_icc_profile = self.compatibility_icc_profile_shared();
+        let palette = if matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) {
+            self.try_palette()?
+        } else {
+            None
+        };
         let palette_attached = palette.is_some();
         let palette_alpha = (mode == Mode::ImagePaletteAlpha8 && palette_attached)
             .then(|| self.palette_alpha().unwrap_or_default());
@@ -123,7 +129,7 @@ impl Image {
 
     /// Builds a mode-changing derived result after assigning its declared
     /// carrier identity.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn from_mode_changed_dynamic_with_mode(
         &self,
         image: DynamicImage,
@@ -133,7 +139,7 @@ impl Image {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn retag_dynamic_image(image: DynamicImage, mode: Mode) -> Result<DynamicImage, PilError> {
     image.with_mode(mode).map_err(|image| {
         PilError::InternalError(format!(

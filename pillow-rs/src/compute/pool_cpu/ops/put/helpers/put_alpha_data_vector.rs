@@ -2,6 +2,7 @@
 
 use super::put_alpha_data::AlphaDataInput;
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::compute::pool_cpu::ops::put::helpers::alpha_mask::{MaskStrategy, normalize_sample};
 use crate::compute::pool_cpu::ops::put::helpers::put_alpha_vector::{
     simd_put_alpha_block, write_put_alpha_scalar,
@@ -83,7 +84,7 @@ fn finish<P: Pixel<Subpixel = u8>>(
     crate::image_utils::typed_bytes_to_buffer(dimensions, bytes)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn preserve_unchanged_lanes<P: Pixel<Subpixel = u8>, O: Pixel<Subpixel = u8>>(
     source: &ImageBuffer<P, Vec<u8>>,
     output: &mut ImageBuffer<O, Vec<u8>>,
@@ -91,9 +92,10 @@ fn preserve_unchanged_lanes<P: Pixel<Subpixel = u8>, O: Pixel<Subpixel = u8>>(
     if P::CHANNEL_COUNT != O::CHANNEL_COUNT {
         return Ok(());
     }
-    let Some(lanes) = source.hidden_pixel_lanes().cloned() else {
+    let Some(source_lanes) = source.hidden_pixel_lanes() else {
         return Ok(());
     };
+    let lanes = source_lanes.try_clone()?;
     if !output.replace_hidden_pixel_lanes(Some(lanes)) {
         return Err(unsupported());
     }
@@ -105,7 +107,7 @@ pub(crate) fn rgb_mask(input: NativeInput<'_, Rgb<u8>>) -> Result<RgbaImage, Pil
     native_mask::<3, 4, false, _, _>(input)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn native_mask<
     const SOURCE: usize,
     const OUTPUT: usize,
@@ -122,7 +124,7 @@ pub(crate) fn native_mask<
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn native_mask_samples<
     const SOURCE: usize,
     const OUTPUT: usize,
@@ -151,7 +153,7 @@ fn native_mask_samples<
         let output_length = pixels
             .checked_mul(OUTPUT)
             .ok_or_else(|| PilError::ValueError("SIMD PutAlphaData output overflow".into()))?;
-        let mut output = vec![0u8; output_length];
+        let mut output = try_filled_buffer(output_length, 0u8)?;
         for y in 0..height {
             let source_start = y * source_stride;
             let mask_start = y * width;
@@ -168,9 +170,11 @@ fn native_mask_samples<
         preserve_unchanged_lanes(source, &mut output)?;
         return Ok(output);
     }
-    let (output, vectors, tail) =
-        interleave::<SOURCE, OUTPUT, CMYK, ONE>(source.as_raw(), mask, pixels)
-            .ok_or_else(unsupported)?;
+    let Some((output, vectors, tail)) =
+        interleave::<SOURCE, OUTPUT, CMYK, ONE>(source.as_raw(), mask, pixels)?
+    else {
+        return Err(unsupported());
+    };
     if vectors != 0 {
         crate::compute::record_pipeline_operation_vector_blocks(vectors);
     }
@@ -182,21 +186,27 @@ fn native_mask_samples<
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn interleave<const SOURCE: usize, const OUTPUT: usize, const CMYK: bool, const ONE: bool>(
     source: &[u8],
     mask: &[u8],
     pixels: usize,
-) -> Option<(Vec<u8>, u64, u64)> {
+) -> Result<Option<(Vec<u8>, u64, u64)>, PilError> {
     let group = match (SOURCE, OUTPUT) {
         (1, 2) | (2, 2) => 8,
         (3, 4) | (4, 4) => 4,
-        _ => return None,
+        _ => return Ok(None),
     };
-    if source.len() != pixels.checked_mul(SOURCE)? || mask.len() != pixels {
-        return None;
+    let Some(source_length) = pixels.checked_mul(SOURCE) else {
+        return Ok(None);
+    };
+    let Some(output_length) = pixels.checked_mul(OUTPUT) else {
+        return Ok(None);
+    };
+    if source.len() != source_length || mask.len() != pixels {
+        return Ok(None);
     }
-    let mut output = vec![0u8; pixels.checked_mul(OUTPUT)?];
+    let mut output = try_filled_buffer(output_length, 0u8)?;
     let mut pixel = 0usize;
     while pixel + group <= pixels {
         let source_start = pixel * SOURCE;
@@ -213,18 +223,26 @@ fn interleave<const SOURCE: usize, const OUTPUT: usize, const CMYK: bool, const 
         } else {
             alpha[..group].copy_from_slice(&mask[pixel..pixel + group]);
         }
-        let result = simd_put_alpha_block::<SOURCE, OUTPUT, CMYK>(block, alpha)?;
+        let Some(result) = simd_put_alpha_block::<SOURCE, OUTPUT, CMYK>(block, alpha) else {
+            return Ok(None);
+        };
         output[output_start..output_start + output_bytes].copy_from_slice(&result[..output_bytes]);
         pixel += group;
     }
     for index in pixel..pixels {
-        write_put_alpha_scalar::<SOURCE, OUTPUT, CMYK>(
+        let Some(()) = write_put_alpha_scalar::<SOURCE, OUTPUT, CMYK>(
             source,
             index * SOURCE,
             &mut output,
             index * OUTPUT,
             normalize_sample::<ONE>(mask[index]),
-        )?;
+        ) else {
+            return Ok(None);
+        };
     }
-    Some((output, (pixel / group) as u64, (pixels - pixel) as u64))
+    Ok(Some((
+        output,
+        (pixel / group) as u64,
+        (pixels - pixel) as u64,
+    )))
 }

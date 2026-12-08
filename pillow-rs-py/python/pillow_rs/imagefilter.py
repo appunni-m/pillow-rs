@@ -13,7 +13,7 @@ class Filter(ABC):
 
     # TODO(pillow-rs#3ptb): verify callback outputs, callback fault order, and
     # selected/fallback receipts through the live ImagingCore carrier.
-    # VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def _filter_with_execution_context(self, rust_image, _execution_context):
         # Pillow passes the live ImagingCore to user filters. Keep the same
         # PyImage object so callback mutations remain visible on Image.im;
@@ -33,7 +33,7 @@ class BuiltinFilter(MultibandFilter):
     _kernel_name = ""
     _kernel_filterargs = None
 
-    # VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=n/a
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
     def filter(self, rust_image):
         if rust_image.mode == "P":
             raise ValueError("cannot filter palette images")
@@ -143,12 +143,13 @@ class SMOOTH_MORE(BuiltinFilter):
 class GaussianBlur(MultibandFilter):
     name = "GaussianBlur"
 
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
     def __init__(self, radius=2):
         self.radius = radius
 
     # TODO(pillow-rs#3ptb): freeze exact-zero copy and radius coercion faults
     # against Pillow's parity receipt.
-    # VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=n/a
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
     def filter(self, rust_image):
         xy = self.radius
         if xy == (0, 0) or xy == 0:
@@ -163,7 +164,7 @@ class BoxBlur(MultibandFilter):
 
     # TODO(pillow-rs#3ptb): freeze constructor rejection, exact-zero copy, and
     # delayed malformed pair parsing against Pillow's parity receipt.
-    # VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=n/a
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
     def __init__(self, radius):
         xy = radius if isinstance(radius, (tuple, list)) else (radius, radius)
         if not all(value >= 0 for value in xy):
@@ -172,7 +173,7 @@ class BoxBlur(MultibandFilter):
             raise ValueError("radius too large")
         self.radius = radius
 
-    # VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=n/a
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
     def filter(self, rust_image):
         xy = self.radius
         if xy == (0, 0) or xy == 0:
@@ -250,11 +251,11 @@ class ModeFilter(Filter):
     def __init__(self, size=3):
         self.size = size
 
-    # VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def filter(self, rust_image):
         return self._filter_with_execution_context(rust_image, None)
 
-    # VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def _filter_with_execution_context(self, rust_image, execution_context):
         return rust_image.modefilter(self.size, execution_context)
 
@@ -276,17 +277,13 @@ class Kernel(BuiltinFilter):
 
     # TODO(pillow-rs#3ptb): freeze empty/default-scale and custom numeric
     # coefficient conversion faults against Pillow's parity receipt.
-    # VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=n/a
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
     def __init__(self, size, kernel, scale=None, offset=0):
         # Pillow computes the default scale before validating coefficient count.
         if scale is None:
             scale = sum(kernel)
         if size[0] * size[1] != len(kernel):
             raise ValueError("not enough coefficients in kernel")
-        self.size = size
-        self.kernel = kernel
-        self.scale = scale
-        self.offset = offset
         self.filterargs = size, scale, offset, kernel
 
 

@@ -7,6 +7,9 @@ use crate::compute::{Architecture, Backend};
 use crate::error::PilError;
 use crate::raster::Mode;
 
+const AVX512F_REQUIRES: &[Architecture] = &[Architecture::Avx512F];
+
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn selected_architecture(
     selection: &StrategySelection,
     mode: Mode,
@@ -23,24 +26,14 @@ pub(crate) fn selected_architecture(
     ))
 }
 
-pub(crate) fn require_default_selection(
-    selection: &StrategySelection,
-    mode: Mode,
-) -> Result<(), PilError> {
-    if selected_architecture(selection, mode)? == Architecture::Default {
-        return Ok(());
-    }
-    Err(PilError::InternalError(
-        "Pad Default mode received a non-Default strategy selection".into(),
-    ))
-}
-
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) const fn byte_vector_architectures(
     mode: Mode,
     channels: u8,
-) -> [ImplementationSupport; 3] {
+) -> [ImplementationSupport; 4] {
     let guard = StrategyGuard::NativeBytes { channels };
     [
+        avx512f_architecture(mode, channels, 1),
         ImplementationSupport::cpu(
             OperationId::Pad,
             mode,
@@ -69,4 +62,24 @@ pub(crate) const fn byte_vector_architectures(
             guard,
         ),
     ]
+}
+
+/// Declares the exact native-sample Pad candidate for one mode and carrier width.
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+pub(crate) const fn avx512f_architecture(
+    mode: Mode,
+    channels: u8,
+    sample_bytes: u8,
+) -> ImplementationSupport {
+    ImplementationSupport::cpu(
+        OperationId::Pad,
+        mode,
+        Architecture::Avx512F,
+        cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+        AVX512F_REQUIRES,
+        StrategyGuard::PadAvx512F {
+            channels,
+            sample_bytes,
+        },
+    )
 }

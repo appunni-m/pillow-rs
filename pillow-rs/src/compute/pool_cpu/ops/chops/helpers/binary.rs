@@ -63,7 +63,7 @@ pub(crate) enum BinaryOperation {
 }
 
 impl BinaryOperation {
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     // Scope: all binary Chops formulas applied to retained physical byte lanes.
     /// Applies the same byte arithmetic as the native Chops strategy to an
     /// omitted physical pixel lane.
@@ -100,7 +100,7 @@ impl BinaryOperation {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 // Scope: Chops byte binaries map the RGB physical fourth byte and fallback.
 /// Produces Chops results for retained physical lanes, resolving missing
 /// producer state with the same canonical mode fallback used by Paste.
@@ -114,7 +114,7 @@ pub(crate) fn output_hidden_lanes(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 // Scope: Chops byte binaries clip sidecars, map lanes, and resolve fallbacks.
 /// Produces retained physical lanes using an operation-specific byte mapping.
 pub(crate) fn output_hidden_lanes_with<F>(
@@ -125,10 +125,12 @@ pub(crate) fn output_hidden_lanes_with<F>(
 where
     F: FnMut(u8, u8) -> u8,
 {
-    let Some(lane_count) = image.mode().hidden_pixel_lane_count() else {
+    let image_mode = image.mode();
+    let Some(lane_count) = image_mode.hidden_pixel_lane_count() else {
         return Ok(None);
     };
-    if other.mode().hidden_pixel_lane_count() != Some(lane_count) {
+    let other_mode = other.mode();
+    if other_mode.hidden_pixel_lane_count() != Some(lane_count) {
         return Err(PilError::InternalError(
             "Chops operands did not have matching physical pixel layouts".into(),
         ));
@@ -156,7 +158,7 @@ where
                 (other.width() as usize, other.height() as usize),
                 output_dimensions,
                 &mut map,
-            )
+            )?
             .map(Some)
             .ok_or_else(|| {
                 PilError::InternalError("Chops physical lane extents did not match".into())
@@ -168,10 +170,10 @@ where
         if lane_count == 2 {
             return Ok(None);
         }
-        let left_default = default_hidden_pixel_lanes(image.mode(), 0).ok_or_else(|| {
+        let left_default = default_hidden_pixel_lanes(image_mode, 0).ok_or_else(|| {
             PilError::InternalError("Chops left mode omitted its physical-lane fallback".into())
         })?;
-        let right_default = default_hidden_pixel_lanes(other.mode(), 0).ok_or_else(|| {
+        let right_default = default_hidden_pixel_lanes(other_mode, 0).ok_or_else(|| {
             PilError::InternalError("Chops right mode omitted its physical-lane fallback".into())
         })?;
         let output_lane = map(left_default[0], right_default[0]);
@@ -189,6 +191,8 @@ where
     output_hidden_lanes_with_fallbacks(
         image,
         other,
+        image_mode,
+        other_mode,
         left_lanes,
         right_lanes,
         lane_count,
@@ -198,7 +202,7 @@ where
     )
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn validate_hidden_lane_source(
     image: &DynamicImage,
     lanes: Option<&HiddenPixelLanes>,
@@ -217,11 +221,13 @@ fn validate_hidden_lane_source(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 // Scope: Chops byte binaries map retained lanes over clipped row extents.
 fn output_hidden_lanes_with_fallbacks<F>(
     image: &DynamicImage,
     other: &DynamicImage,
+    image_mode: Mode,
+    other_mode: Mode,
     left_lanes: Option<&HiddenPixelLanes>,
     right_lanes: Option<&HiddenPixelLanes>,
     lane_count: usize,
@@ -232,11 +238,13 @@ fn output_hidden_lanes_with_fallbacks<F>(
 where
     F: FnMut(u8, u8) -> u8,
 {
-    let mut values = Vec::with_capacity(
-        output_pixel_count
-            .checked_mul(lane_count)
-            .ok_or_else(|| PilError::InternalError("Chops output lane size overflow".into()))?,
-    );
+    let value_count = output_pixel_count
+        .checked_mul(lane_count)
+        .ok_or_else(|| PilError::InternalError("Chops output lane size overflow".into()))?;
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(value_count)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     let left_width = image.width() as usize;
     let right_width = other.width() as usize;
     for y in 0..output_dimensions.1 {
@@ -245,8 +253,9 @@ where
         for x in 0..output_dimensions.0 {
             let left_index = left_row + x;
             let right_index = right_row + x;
-            let left = input_hidden_lanes(image, left_lanes, left_index, lane_count)?;
-            let right = input_hidden_lanes(other, right_lanes, right_index, lane_count)?;
+            let left = input_hidden_lanes(image, image_mode, left_lanes, left_index, lane_count)?;
+            let right =
+                input_hidden_lanes(other, other_mode, right_lanes, right_index, lane_count)?;
             for lane in 0..lane_count {
                 values.push(map(left[lane], right[lane]));
             }
@@ -257,10 +266,11 @@ where
         .ok_or_else(|| PilError::InternalError("Chops physical lane result was invalid".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 // Scope: Chops byte binaries compute RGB physical lanes when sidecars are absent.
 fn input_hidden_lanes(
     image: &DynamicImage,
+    mode: Mode,
     lanes: Option<&HiddenPixelLanes>,
     pixel_index: usize,
     lane_count: usize,
@@ -268,7 +278,6 @@ fn input_hidden_lanes(
     if lanes.is_some() {
         return hidden_lanes_for_pixel_ref(lanes, pixel_index, lane_count, [0, 0]);
     }
-    let mode = image.mode();
     let carrier_width = mode.byte_carrier_pixel_width().ok_or_else(|| {
         PilError::InternalError("Chops mode omitted its byte-carrier width".into())
     })?;
@@ -287,7 +296,7 @@ fn input_hidden_lanes(
 
 // TODO(pillow-rs#3ptb): Freeze raw-byte follow-on Paste parity for binary
 // Chops across each declared CPU architecture and hidden-lane producer state.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 // Scope: Chops byte binaries attach their computed physical-lane sidecars.
 /// Attaches Chops arithmetic for omitted bytes to an already computed image.
 pub(crate) fn carry_hidden_lanes(
@@ -304,8 +313,8 @@ pub(crate) fn carry_hidden_lanes(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pass@migration-parity-9151618946984508b6673146ca4f53d0; benchmark=pending
-// Scope: ChopsAdd typed bytes, clipped rows, and exact primary-mode output.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// Scope: raw three-band byte Chops, clipped rows, and exact primary-mode output.
 /// Clips two admitted native-byte inputs and applies the operation to the
 /// primary mode's typed buffer. The mode owner wraps the result in its exact
 /// `DynamicImage` variant.
@@ -317,44 +326,11 @@ pub(crate) fn execute<P>(
 where
     P: Pixel<Subpixel = u8>,
 {
-    execute_with_chroma_encoding::<P, false, false, false>(image, other, operation)
+    execute_native_bytes(image, other, operation)
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pass@migration-parity-9151618946984508b6673146ca4f53d0; benchmark=pending
-// Scope: three-band Chops translates LAB's centered lanes per operand.
-pub(crate) fn execute_with_modes<P>(
-    image: &ImageBuffer<P, Vec<u8>>,
-    other: &ImageBuffer<P, Vec<u8>>,
-    operation: BinaryOperation,
-    left_mode: Mode,
-    right_mode: Mode,
-) -> Result<ImageBuffer<P, Vec<u8>>, PilError>
-where
-    P: Pixel<Subpixel = u8>,
-{
-    let left_lab = left_mode == Mode::ImageLab8;
-    let right_lab = right_mode == Mode::ImageLab8;
-    match (left_lab, right_lab) {
-        (false, false) => execute(image, other, operation),
-        (false, true) => {
-            execute_with_chroma_encoding::<P, false, true, false>(image, other, operation)
-        }
-        (true, false) => {
-            execute_with_chroma_encoding::<P, true, false, true>(image, other, operation)
-        }
-        (true, true) => {
-            execute_with_chroma_encoding::<P, true, true, true>(image, other, operation)
-        }
-    }
-}
-
-// VERIFY: source=reviewed@2026-11-26; parity=pass@migration-parity-9151618946984508b6673146ca4f53d0; benchmark=pending
-fn execute_with_chroma_encoding<
-    P,
-    const LEFT_LAB: bool,
-    const RIGHT_LAB: bool,
-    const OUTPUT_LAB: bool,
->(
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+fn execute_native_bytes<P>(
     image: &ImageBuffer<P, Vec<u8>>,
     other: &ImageBuffer<P, Vec<u8>>,
     operation: BinaryOperation,
@@ -370,8 +346,8 @@ where
     } else {
         CheckedDims::new(width, height, channels)?
     };
-    let mut output = dimensions.alloc_buffer();
-    apply::<LEFT_LAB, RIGHT_LAB, OUTPUT_LAB>(
+    let mut output = dimensions.try_alloc_buffer()?;
+    apply(
         image.as_raw().as_slice(),
         other.as_raw().as_slice(),
         &mut output,
@@ -386,9 +362,9 @@ where
         .ok_or_else(|| PilError::ValueError("channel_op_binary buffer error".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pass@migration-parity-9151618946984508b6673146ca4f53d0; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 // Scope: binary Chops per-channel arithmetic and independent-stride row clipping.
-fn apply<const LEFT_LAB: bool, const RIGHT_LAB: bool, const OUTPUT_LAB: bool>(
+fn apply(
     left: &[u8],
     right: &[u8],
     output: &mut [u8],
@@ -401,7 +377,7 @@ fn apply<const LEFT_LAB: bool, const RIGHT_LAB: bool, const OUTPUT_LAB: bool>(
 ) {
     macro_rules! rows {
         ($map:expr) => {
-            apply_rows::<LEFT_LAB, RIGHT_LAB, OUTPUT_LAB, _>(
+            apply_rows(
                 left,
                 right,
                 output,
@@ -417,7 +393,7 @@ fn apply<const LEFT_LAB: bool, const RIGHT_LAB: bool, const OUTPUT_LAB: bool>(
 
     macro_rules! lut {
         ($table:expr) => {
-            apply_lut::<LEFT_LAB, RIGHT_LAB, OUTPUT_LAB>(
+            apply_lut(
                 left,
                 right,
                 output,
@@ -432,25 +408,25 @@ fn apply<const LEFT_LAB: bool, const RIGHT_LAB: bool, const OUTPUT_LAB: bool>(
     }
 
     match operation {
-        // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
         BinaryOperation::Add { scale, offset, .. } if scale == 1.0 && offset == 0.0 => {
             rows!(u8::saturating_add)
         }
-        // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
         BinaryOperation::Add { scale, offset, .. } => {
             rows!(|a, b| ((f32::from(a) + f32::from(b)) / scale + offset).clamp(0.0, 255.0) as u8)
         }
-        // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
         BinaryOperation::Subtract { scale, offset, .. } if scale == 1.0 && offset == 0.0 => {
             rows!(u8::saturating_sub)
         }
-        // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
         BinaryOperation::Subtract { scale, offset, .. } => {
             rows!(|a, b| ((f32::from(a) - f32::from(b)) / scale + offset).clamp(0.0, 255.0) as u8)
         }
-        // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
         BinaryOperation::Multiply => rows!(|a, b| ((u32::from(a) * u32::from(b)) / 255) as u8),
-        // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
         BinaryOperation::Screen => {
             rows!(|a, b| { (255 - ((255 - u32::from(a)) * (255 - u32::from(b)) / 255)) as u8 })
         }
@@ -468,9 +444,9 @@ fn apply<const LEFT_LAB: bool, const RIGHT_LAB: bool, const OUTPUT_LAB: bool>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pass@migration-parity-9151618946984508b6673146ca4f53d0; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 // Scope: LUT Chops use Pillow's left-major index and independent row strides.
-fn apply_lut<const LEFT_LAB: bool, const RIGHT_LAB: bool, const OUTPUT_LAB: bool>(
+fn apply_lut(
     left: &[u8],
     right: &[u8],
     output: &mut [u8],
@@ -481,7 +457,7 @@ fn apply_lut<const LEFT_LAB: bool, const RIGHT_LAB: bool, const OUTPUT_LAB: bool
     right_stride: usize,
     lut: &[u8; 65_536],
 ) {
-    apply_rows::<LEFT_LAB, RIGHT_LAB, OUTPUT_LAB, _>(
+    apply_rows(
         left,
         right,
         output,
@@ -494,14 +470,9 @@ fn apply_lut<const LEFT_LAB: bool, const RIGHT_LAB: bool, const OUTPUT_LAB: bool
     );
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pass@migration-parity-9151618946984508b6673146ca4f53d0; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 // Scope: byte Chops map clipped rows while retaining each source stride.
-fn apply_rows<
-    const LEFT_LAB: bool,
-    const RIGHT_LAB: bool,
-    const OUTPUT_LAB: bool,
-    F: Fn(u8, u8) -> u8,
->(
+fn apply_rows<F: Fn(u8, u8) -> u8>(
     left: &[u8],
     right: &[u8],
     output: &mut [u8],
@@ -525,16 +496,8 @@ fn apply_rows<
         let right_start = y * right_stride;
         let left_row = &left[left_start..left_start + output_stride];
         let right_row = &right[right_start..right_start + output_stride];
-        for (index, ((destination, &a), &b)) in
-            row.iter_mut().zip(left_row).zip(right_row).enumerate()
-        {
-            let is_chroma = index % channels != 0;
-            let left_offset = if LEFT_LAB && is_chroma { 128 } else { 0 };
-            let right_offset = if RIGHT_LAB && is_chroma { 128 } else { 0 };
-            let output_offset = if OUTPUT_LAB && is_chroma { 128 } else { 0 };
-            let left = a.wrapping_add(left_offset);
-            let right = b.wrapping_add(right_offset);
-            *destination = operation(left, right).wrapping_add(output_offset);
+        for ((destination, &a), &b) in row.iter_mut().zip(left_row).zip(right_row) {
+            *destination = operation(a, b);
         }
     }
 }

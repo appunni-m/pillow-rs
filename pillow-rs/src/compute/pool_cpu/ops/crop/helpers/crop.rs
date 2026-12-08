@@ -77,13 +77,16 @@ impl<'a, P: Pixel<Subpixel = u8>> ByteCrop<'a, P> {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<ImageBuffer<P, Vec<u8>>, PilError> {
         let channels = usize::from(P::CHANNEL_COUNT);
         let source_stride = self.image.width() as usize * channels;
         let output_stride = self.dimensions.row_stride();
         let source = self.image.as_raw();
-        let mut output = Vec::with_capacity(self.dimensions.total_bytes());
+        let mut output = Vec::new();
+        output
+            .try_reserve_exact(self.dimensions.total_bytes())
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
         crate::compute::record_pipeline_allocation(self.dimensions.total_bytes());
         for y in 0..self.region.height as usize {
             let source_start = (self.region.top as usize + y) * source_stride
@@ -96,14 +99,11 @@ impl<'a, P: Pixel<Subpixel = u8>> ByteCrop<'a, P> {
         let left = self.region.left as usize;
         let top = self.region.top as usize;
         let output_width = self.region.width as usize;
-        if output
-            .remap_hidden_pixel_lanes_from(self.image, |destination_index| {
-                let x = destination_index % output_width;
-                let y = destination_index / output_width;
-                (top + y) * source_width + left + x
-            })
-            .is_none()
-        {
+        if !output.remap_hidden_pixel_lanes_from(self.image, |destination_index| {
+            let x = destination_index % output_width;
+            let y = destination_index / output_width;
+            (top + y) * source_width + left + x
+        })? {
             return Err(PilError::InternalError(
                 "crop hidden pixel lanes did not match the output extent".into(),
             ));
@@ -123,14 +123,64 @@ impl<'a, P: Pixel> SampleCrop<'a, P> {
         Self { image, region }
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
-    pub(crate) fn execute(self) -> ImageBuffer<P, Vec<P::Subpixel>> {
-        crate::raster::dynamic::crop_buffer(
-            self.image,
-            self.region.left,
-            self.region.top,
-            self.region.width,
-            self.region.height,
-        )
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    pub(crate) fn execute(self) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, PilError> {
+        CheckedDims::new_allow_empty(self.region.width, self.region.height, P::CHANNEL_COUNT)?;
+        let channels = usize::from(P::CHANNEL_COUNT);
+        let source_stride = (self.image.width() as usize)
+            .checked_mul(channels)
+            .ok_or_else(|| PilError::DimensionError("crop source stride overflow".into()))?;
+        let output_stride = (self.region.width as usize)
+            .checked_mul(channels)
+            .ok_or_else(|| PilError::DimensionError("crop output stride overflow".into()))?;
+        let mut output =
+            ImageBuffer::<P, Vec<P::Subpixel>>::try_new(self.region.width, self.region.height)?;
+        let source = self.image.as_raw();
+        let destination = output.as_mut();
+        for row in 0..self.region.height as usize {
+            let source_y = (self.region.top as usize)
+                .checked_add(row)
+                .ok_or_else(|| PilError::DimensionError("crop source row overflow".into()))?;
+            let source_start = source_y
+                .checked_mul(source_stride)
+                .and_then(|offset| {
+                    (self.region.left as usize)
+                        .checked_mul(channels)
+                        .and_then(|left| offset.checked_add(left))
+                })
+                .ok_or_else(|| PilError::DimensionError("crop source offset overflow".into()))?;
+            let source_end = source_start
+                .checked_add(output_stride)
+                .ok_or_else(|| PilError::DimensionError("crop source range overflow".into()))?;
+            let destination_start = row
+                .checked_mul(output_stride)
+                .ok_or_else(|| PilError::DimensionError("crop output offset overflow".into()))?;
+            let destination_end = destination_start
+                .checked_add(output_stride)
+                .ok_or_else(|| PilError::DimensionError("crop output range overflow".into()))?;
+            let source_row = source.get(source_start..source_end).ok_or_else(|| {
+                PilError::InternalError("crop source buffer shape mismatch".into())
+            })?;
+            let destination_row = destination
+                .get_mut(destination_start..destination_end)
+                .ok_or_else(|| {
+                    PilError::InternalError("crop output buffer shape mismatch".into())
+                })?;
+            destination_row.copy_from_slice(source_row);
+        }
+        let source_width = self.image.width() as usize;
+        let output_width = self.region.width as usize;
+        let left = self.region.left as usize;
+        let top = self.region.top as usize;
+        if !output.remap_hidden_pixel_lanes_from(self.image, |index| {
+            let x = index % output_width;
+            let y = index / output_width;
+            (top + y) * source_width + left + x
+        })? {
+            return Err(PilError::InternalError(
+                "crop hidden pixel lanes did not match the output extent".into(),
+            ));
+        }
+        Ok(output)
     }
 }

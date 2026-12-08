@@ -1,13 +1,16 @@
 //! I32 source-mode support and architecture selection for Convert.
 
-crate::compute::pool_cpu::ops::color::helpers::convert::binary::declare_mode_strategy!(
-    crate::raster::Mode::ImageI32
+crate::compute::pool_cpu::ops::color::helpers::convert::binary::declare_mode_strategy_avx512f!(
+    crate::raster::RgbaImage,
+    super::default::convert_impl::execute_binary,
+    super::avx512f::convert_impl::execute_binary
 );
 
 use crate::compute::{
     Architecture,
     registry::support::{
-        InputContract, ModeSupport, OperationId, OutputModeRule, StrategySelection,
+        ImplementationSupport, InputContract, ModeSupport, OperationId, OutputModeRule,
+        StrategyGuard, StrategySelection,
     },
 };
 use crate::error::PilError;
@@ -16,8 +19,16 @@ use crate::raster::{DynamicImage, Mode, RgbaImage};
 // The declared I source/target row includes Pillow's L-derived results where
 // a direct I converter is absent. I;16 targets retain their full unsigned
 // 16-bit range; the selected identity determines the byte order.
-// TODO(pillow-rs#3ptb): after Default parity, assess whether an exact typed-I32
-// architecture strategy is justified; do not dispatch the raw four-byte path.
+const ARCHITECTURES: [ImplementationSupport; 1] = [ImplementationSupport::cpu(
+    OperationId::Convert,
+    Mode::ImageI32,
+    Architecture::Avx512F,
+    cfg!(any(target_arch = "x86_64", target_arch = "x86")),
+    &[Architecture::Avx512F],
+    StrategyGuard::ConvertBinaryAvx512F {
+        source_bytes_per_pixel: 4,
+    },
+)];
 const INPUTS: &[InputContract] = &[InputContract::ConvertTarget {
     targets: super::super::ops::SCALAR_TARGETS,
     core_only_targets: &[],
@@ -30,7 +41,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     Mode::ImageI32,
     crate::compute::registry::support::OutputModeRule::ByTargetModeWithPalette,
     INPUTS,
-    &[],
+    &ARCHITECTURES,
 );
 
 pub(crate) const CONVERT_TRANSPARENT_SUPPORT: ModeSupport = ModeSupport::cpu(
@@ -41,6 +52,7 @@ pub(crate) const CONVERT_TRANSPARENT_SUPPORT: ModeSupport = ModeSupport::cpu(
     &[],
 );
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbaImage,
     target: Mode,
@@ -54,7 +66,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute_transparent(
     source: &RgbaImage,
     target: Mode,

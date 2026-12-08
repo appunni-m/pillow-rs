@@ -1,5 +1,6 @@
 //! Pillow `ImageEnhance`-style adjustment methods.
 
+use crate::checked_dims::try_vec_with_capacity;
 use crate::compute::helpers::enhance::{contrast_base, contrast_base_hidden_lanes};
 use crate::compute::registry::support::{ModeSupport, OperationId};
 use crate::error::PilError;
@@ -46,7 +47,7 @@ impl Image {
     /// Returns the source pixel coercion, palette, or conversion error.
     // TODO(pillow-rs#3ptb): verify mode output and selected strategy/fallback
     // receipts for the captured context across the frozen CPU parity matrix.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn color_transparency(
         &self,
         value: crate::image::PutPixelValue,
@@ -56,7 +57,7 @@ impl Image {
     }
 
     /// Converts Color's transparent color under its parent execution route.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn color_transparency_with_execution_route(
         &self,
@@ -70,17 +71,19 @@ impl Image {
         // the full integer here before delegating to its component coercion.
         let value = match value {
             crate::image::PutPixelValue::Integer(value) if mode_identity == Mode::ImageRgb8 => {
-                crate::image::PutPixelValue::Components(vec![
+                let mut components = try_vec_with_capacity(3)?;
+                components.extend_from_slice(&[
                     value & 255,
                     (value >> 8) & 255,
                     (value >> 16) & 255,
-                ])
+                ]);
+                crate::image::PutPixelValue::Components(components)
             }
             value => value,
         };
         let mut pixel = Image::new(1, 1, mode_identity, (0, 0, 0, 0))?;
         if mode_identity == Mode::ImagePalette8
-            && let Some(palette) = self.palette()
+            && let Some(palette) = self.try_palette()?
         {
             pixel.putpalette(&palette, "RGB")?;
         }
@@ -91,7 +94,9 @@ impl Image {
         let gray = inherit_pipeline_backend(self, gray).with_execution_context(context);
         let gray = gray.materialized_shared()?.as_bytes()[0];
         Ok(if mode_identity == Mode::ImageRgb8 {
-            crate::image::ImageInfoValue::IntegerTuple(vec![i64::from(gray); 3])
+            let mut components = try_vec_with_capacity(3)?;
+            components.resize(3, i64::from(gray));
+            crate::image::ImageInfoValue::IntegerTuple(components)
         } else {
             crate::image::ImageInfoValue::Integer(i64::from(gray))
         })
@@ -107,14 +112,14 @@ impl Image {
     /// Returns conversion or materialization failures during construction.
     // TODO(pillow-rs#3ptb): verify the converted base and construction-time
     // fault order across the frozen CPU mode/architecture matrix.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub fn color_degenerate(&self) -> Result<Image, PilError> {
         let (_, context) = self.cpu_arch_execution_route_advisory();
         self.color_degenerate_with_execution_context(context)
     }
 
     /// Builds Color's retained base under a route captured by its host wrapper.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn color_degenerate_with_execution_context(
         &self,
@@ -126,7 +131,7 @@ impl Image {
             .map(|image| image.with_execution_context(context))
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn color_degenerate_with_context(
         &self,
         context: crate::compute::ExecutionContext,
@@ -180,11 +185,14 @@ impl Image {
             // RGBX's padding sample becomes 255 through L conversion and
             // participates in the later blend, unlike uppercase alpha.
             let gray = base.materialized_shared()?;
-            let bytes = gray
-                .as_bytes()
-                .iter()
-                .flat_map(|&v| [v, v, v, 255])
-                .collect();
+            let capacity =
+                gray.as_bytes().len().checked_mul(4).ok_or_else(|| {
+                    PilError::MemoryError("RGBX conversion size overflows".into())
+                })?;
+            let mut bytes = try_vec_with_capacity(capacity)?;
+            for &value in gray.as_bytes() {
+                bytes.extend_from_slice(&[value, value, value, u8::MAX]);
+            }
             let image = crate::image_utils::raw_bytes_to_image_allow_empty(
                 gray.width(),
                 gray.height(),
@@ -239,14 +247,14 @@ impl Image {
     /// error. Modes rejected by blending can still construct a base image.
     // TODO(pillow-rs#3ptb): verify base pixels, alpha, error order, and context
     // receipts across the frozen CPU mode/architecture matrix.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub fn contrast_degenerate(&self) -> Result<Image, PilError> {
         let (_, context) = self.cpu_arch_execution_route_advisory();
         self.contrast_degenerate_with_execution_context(context)
     }
 
     /// Builds Contrast's retained base under a route captured by its host wrapper.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn contrast_degenerate_with_execution_context(
         &self,
@@ -258,7 +266,7 @@ impl Image {
             .map(|image| image.with_execution_context(context))
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn contrast_degenerate_with_context(
         &self,
         context: crate::compute::ExecutionContext,
@@ -363,7 +371,7 @@ impl Image {
     // TODO(pillow-rs#3ptb): verify fallback Blend pixels, errors, and context
     // receipts for every frozen mode and CPU architecture. The LAB native
     // strategy is a Rust extension; Pillow rejects LAB while converting to L.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub fn enhance_contrast(&self, factor: f64) -> Result<Image, PilError> {
         let mode = exact_mode(self)?;
         if has_prepared_mode_strategy(OperationId::Contrast, mode) {
@@ -381,7 +389,7 @@ impl Image {
     /// Adjusts contrast using the architecture captured by the host wrapper.
     // TODO(pillow-rs#3ptb): verify fallback Blend pixels, faults, and route
     // receipts for each frozen CPU mode/architecture case.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn enhance_contrast_with_execution_context(
         &self,
@@ -410,7 +418,7 @@ impl Image {
     // TODO(pillow-rs#3ptb): verify fallback Blend pixels, errors, and context
     // receipts for every frozen mode and CPU architecture. The base children
     // and queued Blend graph already receive the captured context.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub fn enhance_color(&self, factor: f64) -> Result<Image, PilError> {
         let mode = exact_mode(self)?;
         if has_prepared_mode_strategy(OperationId::ColorSaturation, mode) {
@@ -425,7 +433,7 @@ impl Image {
     /// Adjusts color saturation using the architecture captured by the host wrapper.
     // TODO(pillow-rs#3ptb): verify fallback Blend pixels, faults, and route
     // receipts for each frozen CPU mode/architecture case.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn enhance_color_with_execution_context(
         &self,

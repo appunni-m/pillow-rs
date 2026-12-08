@@ -5,6 +5,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, ImageBuffer, Mode, RgbImage};
 
 /// Executes the ImageRgb8 strategy and retains its physical padding lane.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(input: &RgbImage) -> Result<DynamicImage, PilError> {
     let (width, height) = input.dimensions();
     let pixels = lab_kernel::pixel_count(width, height)?;

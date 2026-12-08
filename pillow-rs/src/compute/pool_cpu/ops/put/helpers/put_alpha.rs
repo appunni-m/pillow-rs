@@ -31,13 +31,13 @@ pub(crate) fn logical_pixel_count(width: u32, height: u32) -> usize {
     (width as usize) * (height as usize)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn luma_constant(
     luma: &GrayImage,
     alpha: u8,
     output_mode: Mode,
 ) -> Result<GrayAlphaImage, PilError> {
-    let mut output = GrayAlphaImage::new(luma.width(), luma.height());
+    let mut output = GrayAlphaImage::try_new(luma.width(), luma.height())?;
     for (destination, source) in output.pixels_mut().zip(luma.pixels()) {
         destination[0] = source[0];
         destination[1] = alpha;
@@ -65,9 +65,12 @@ pub(crate) fn set_default_alpha_output_hidden_lanes(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub(crate) fn replace_luma_alpha(source: &GrayAlphaImage, alpha: u8) -> GrayAlphaImage {
-    let mut output = source.clone();
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn replace_luma_alpha(
+    source: &GrayAlphaImage,
+    alpha: u8,
+) -> Result<GrayAlphaImage, PilError> {
+    let mut output = source.try_clone_owned()?;
     let hidden_lanes = output.take_hidden_pixel_lanes();
     let pixel_count = logical_pixel_count(output.width(), output.height());
     for pixel in output.as_mut().chunks_exact_mut(2).take(pixel_count) {
@@ -77,12 +80,12 @@ pub(crate) fn replace_luma_alpha(source: &GrayAlphaImage, alpha: u8) -> GrayAlph
     // The compact Rust carrier omits the two intervening physical lanes.
     let lanes_restored = output.replace_hidden_pixel_lanes(hidden_lanes);
     debug_assert!(lanes_restored);
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-pub(crate) fn rgb_constant(rgb: &RgbImage, alpha: u8) -> RgbaImage {
-    let mut output = RgbaImage::new(rgb.width(), rgb.height());
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn rgb_constant(rgb: &RgbImage, alpha: u8) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(rgb.width(), rgb.height())?;
     for (destination, source) in output
         .as_mut()
         .chunks_exact_mut(4)
@@ -91,7 +94,7 @@ pub(crate) fn rgb_constant(rgb: &RgbImage, alpha: u8) -> RgbaImage {
         destination[..3].copy_from_slice(source);
         destination[3] = alpha;
     }
-    output
+    Ok(output)
 }
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
@@ -115,71 +118,74 @@ pub(crate) fn alpha_u8_to_f32(alpha: u8) -> f32 {
     f32::from(alpha) / 255.0
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn luma16_with_alpha(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     alpha: u16,
-) -> ImageBuffer<LumaA<u16>, Vec<u16>> {
-    let mut output = ImageBuffer::new(image.width(), image.height());
+) -> Result<ImageBuffer<LumaA<u16>, Vec<u16>>, PilError> {
+    let mut output = ImageBuffer::try_new(image.width(), image.height())?;
     for (destination, source) in output.pixels_mut().zip(image.pixels()) {
         *destination = LumaA([source[0], alpha]);
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn replace_luma_alpha16(
     image: &ImageBuffer<LumaA<u16>, Vec<u16>>,
     alpha: u16,
-) -> ImageBuffer<LumaA<u16>, Vec<u16>> {
-    let mut output = image.clone();
+) -> Result<ImageBuffer<LumaA<u16>, Vec<u16>>, PilError> {
+    let mut output = image.try_clone_owned()?;
     let pixel_count = logical_pixel_count(output.width(), output.height());
     for pixel in output.pixels_mut().take(pixel_count) {
         pixel[1] = alpha;
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb16_with_alpha(
     image: &ImageBuffer<Rgb<u16>, Vec<u16>>,
     alpha: u16,
-) -> ImageBuffer<Rgba<u16>, Vec<u16>> {
-    let mut output = ImageBuffer::new(image.width(), image.height());
+) -> Result<ImageBuffer<Rgba<u16>, Vec<u16>>, PilError> {
+    let mut output = ImageBuffer::try_new(image.width(), image.height())?;
     for (destination, source) in output.pixels_mut().zip(image.pixels()) {
         *destination = Rgba([source[0], source[1], source[2], alpha]);
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgba16_with_alpha(
     image: &ImageBuffer<Rgba<u16>, Vec<u16>>,
     alpha: u16,
-) -> ImageBuffer<Rgba<u16>, Vec<u16>> {
-    let mut output = image.clone();
+) -> Result<ImageBuffer<Rgba<u16>, Vec<u16>>, PilError> {
+    let mut output = image.try_clone_owned()?;
     let pixel_count = logical_pixel_count(output.width(), output.height());
     for pixel in output.pixels_mut().take(pixel_count) {
         pixel[3] = alpha;
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub(crate) fn rgb32f_with_alpha(image: &Rgb32FImage, alpha: f32) -> Rgba32FImage {
-    let mut output = Rgba32FImage::new(image.width(), image.height());
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn rgb32f_with_alpha(image: &Rgb32FImage, alpha: f32) -> Result<Rgba32FImage, PilError> {
+    let mut output = Rgba32FImage::try_new(image.width(), image.height())?;
     for (destination, source) in output.pixels_mut().zip(image.pixels()) {
         *destination = Rgba([source[0], source[1], source[2], alpha]);
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub(crate) fn rgba32f_with_alpha(image: &Rgba32FImage, alpha: f32) -> Rgba32FImage {
-    let mut output = image.clone();
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn rgba32f_with_alpha(
+    image: &Rgba32FImage,
+    alpha: f32,
+) -> Result<Rgba32FImage, PilError> {
+    let mut output = image.try_clone_owned()?;
     let pixel_count = logical_pixel_count(output.width(), output.height());
     for pixel in output.pixels_mut().take(pixel_count) {
         pixel[3] = alpha;
     }
-    output
+    Ok(output)
 }

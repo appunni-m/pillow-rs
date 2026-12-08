@@ -25,14 +25,14 @@ pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn execute_samples<const ONE: bool>(
     input: &Kernel<'_>,
     mask: &[u8],
 ) -> Result<DynamicImage, PilError> {
     // Apply the shared CMYK pixel arithmetic directly into the required RGBA
     // result so the scalar path does not allocate an intermediate RGB frame.
-    let mut output = crate::raster::RgbaImage::new(input.image.width(), input.image.height());
+    let mut output = crate::raster::RgbaImage::try_new(input.image.width(), input.image.height())?;
     for ((destination, source), alpha) in output.pixels_mut().zip(input.image.pixels()).zip(mask) {
         let [red, green, blue] = crate::color::cmyk_pixel_to_rgb(source.0);
         *destination = Rgba([red, green, blue, normalize_sample::<ONE>(*alpha)]);

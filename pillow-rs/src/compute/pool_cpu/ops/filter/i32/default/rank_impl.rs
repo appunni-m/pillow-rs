@@ -4,6 +4,7 @@ use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbaImage};
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(super) fn execute(
     image: &DynamicImage,
     size: u32,
@@ -37,7 +38,7 @@ pub(super) fn execute(
         ));
     }
 
-    let mut output = CheckedDims::new(image.width(), image.height(), 4)?.alloc_buffer();
+    let mut output = CheckedDims::new(image.width(), image.height(), 4)?.try_alloc_buffer()?;
     if width == 0 || height == 0 {
         return native_output(image.width(), image.height(), output);
     }
@@ -45,7 +46,10 @@ pub(super) fn execute(
     let side = size as usize;
     let area = area as usize;
     let half = side / 2;
-    let mut neighborhood = Vec::with_capacity(area);
+    let mut neighborhood = Vec::new();
+    neighborhood
+        .try_reserve_exact(area)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for y in 0..height {
         for x in 0..width {
             neighborhood.clear();

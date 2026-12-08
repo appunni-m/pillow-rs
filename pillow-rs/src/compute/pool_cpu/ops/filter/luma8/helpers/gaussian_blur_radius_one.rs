@@ -70,6 +70,7 @@ fn weighted_horizontal_radius_one_row(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn horizontal_radius_one_three_passes(
     source: &[u8],
     destination: &mut [u8],
@@ -77,9 +78,9 @@ fn horizontal_radius_one_three_passes(
     height: usize,
     whole_weight: u32,
     fractional_weight: u32,
-) {
-    let mut first = vec![0u8; width];
-    let mut second = vec![0u8; width];
+) -> Result<(), PilError> {
+    let mut first = crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(width, 0)?;
+    let mut second = crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(width, 0)?;
     for y in 0..height {
         let start = y * width;
         let end = start + width;
@@ -93,6 +94,7 @@ fn horizontal_radius_one_three_passes(
             fractional_weight,
         );
     }
+    Ok(())
 }
 
 fn vertical_radius_one_pass(
@@ -145,11 +147,18 @@ fn vertical_radius_one_pass(
     }
 }
 
-fn gaussian_radius_one(raw: &[u8], width: usize, height: usize, radius: f32) -> Vec<u8> {
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn gaussian_radius_one(
+    raw: &[u8],
+    width: usize,
+    height: usize,
+    radius: f32,
+) -> Result<Vec<u8>, PilError> {
     let whole_weight = (BLUR_SCALE as f32 / (radius * 2.0 + 1.0)) as u32;
     let fractional_weight = BLUR_SCALE.wrapping_sub(3u32.wrapping_mul(whole_weight)) / 2;
-    let mut work = vec![0u8; raw.len()];
-    let mut scratch = vec![0u8; raw.len()];
+    let mut work = crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(raw.len(), 0)?;
+    let mut scratch =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(raw.len(), 0)?;
     horizontal_radius_one_three_passes(
         raw,
         &mut work,
@@ -157,7 +166,7 @@ fn gaussian_radius_one(raw: &[u8], width: usize, height: usize, radius: f32) -> 
         height,
         whole_weight,
         fractional_weight,
-    );
+    )?;
     for _ in 0..3 {
         vertical_radius_one_pass(
             &work,
@@ -169,9 +178,10 @@ fn gaussian_radius_one(raw: &[u8], width: usize, height: usize, radius: f32) -> 
         );
         std::mem::swap(&mut work, &mut scratch);
     }
-    work
+    Ok(work)
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::luma8) fn execute_radius_one(
     image: &DynamicImage,
     sigma: f32,
@@ -203,7 +213,10 @@ pub(in crate::compute::pool_cpu::ops::filter::luma8) fn execute_radius_one(
         1,
         super::super::super::helpers::SMALL_UNIFORM_BYTE_MAX_PIXELS,
     ) {
-        let mut output = vec![0; input.as_raw().len()];
+        let mut output = crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(
+            input.as_raw().len(),
+            0,
+        )?;
         let (blocks, scalar_tail) =
             crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes(
                 input.as_raw(),
@@ -223,7 +236,7 @@ pub(in crate::compute::pool_cpu::ops::filter::luma8) fn execute_radius_one(
             dimensions.width as usize,
             dimensions.height as usize,
             radius,
-        )
+        )?
     };
     GrayImage::from_raw(input.width(), input.height(), output)
         .map(DynamicImage::ImageLuma8)

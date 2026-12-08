@@ -110,12 +110,12 @@ pub(crate) struct MirrorFusionExecution {
 }
 
 impl Strategy<'_> {
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let DynamicImage::ImageRgba8(source) = self.source.as_ref() else {
             return Err(PilError::InternalError(
@@ -150,7 +150,7 @@ impl Strategy<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     destination: &'a RgbaImage,
     source: Arc<DynamicImage>,
@@ -165,7 +165,7 @@ pub(crate) fn prepare<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn bind_architecture(selection: &StrategySelection) -> Result<ArchitectureStrategy, PilError> {
     super::super::helpers::strategy::require_operation_mode(
         selection,
@@ -358,7 +358,7 @@ pub(crate) fn merge(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn blend(
     source: &DynamicImage,
     other: &DynamicImage,

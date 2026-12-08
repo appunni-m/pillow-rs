@@ -12,7 +12,7 @@ pub(crate) fn prepare(input: &Input) -> Result<Kernel<'_>, PilError> {
     Checked::new(input)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<GrayImage, PilError> {
     native_luma16_clipped(
         input.input.as_raw(),

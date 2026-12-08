@@ -1,7 +1,8 @@
 //! Bilevel source-mode support and Default Convert strategy.
 
 crate::compute::pool_cpu::ops::color::helpers::convert::binary::declare_mode_strategy!(
-    crate::raster::Mode::One
+    crate::raster::GrayImage,
+    super::default::convert_impl::execute_binary
 );
 
 use crate::compute::{
@@ -86,7 +87,7 @@ pub(crate) const CONVERT_TRANSPARENT_SUPPORT: ModeSupport = ModeSupport::cpu(
     &[],
 );
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &GrayImage,
     target: Mode,
@@ -115,7 +116,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute_transparent(
     source: &GrayImage,
     target: Mode,

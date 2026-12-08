@@ -6,7 +6,7 @@ use crate::raster::DynamicImage;
 
 impl Draw {
     /// Replaces the wrapper raster while retaining source Image metadata.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(super) fn apply_text_output(
         &mut self,
         mode: Mode,
@@ -24,14 +24,11 @@ impl Draw {
             TextComposeResult::Updated(image) if mode == Mode::ImagePaletteAlpha8 => {
                 self.replace_palette_alpha_output(image)
             }
-            TextComposeResult::Updated(image) => {
-                self.replace_draw_output(image);
-                Ok(())
-            }
+            TextComposeResult::Updated(image) => self.replace_draw_output(image),
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn replace_paletted_text_output(&mut self, image: DynamicImage) -> Result<(), PilError> {
         let DynamicImage::ImagePalette8(indices) = image else {
             return Err(PilError::InternalError(
@@ -40,7 +37,7 @@ impl Draw {
         };
         let palette = self
             .image
-            .palette()
+            .try_palette()?
             .filter(|palette| !palette.is_empty())
             .ok_or_else(|| {
                 PilError::InternalError("prepared Draw Text palette disappeared".into())
@@ -54,10 +51,7 @@ impl Draw {
         let source_format = self.image.source_format();
         let info = self.image.image_info();
         let exif = self.image.exif_metadata();
-        let compatibility_icc_profile = self
-            .image
-            .compatibility_icc_profile()
-            .map(std::sync::Arc::from);
+        let compatibility_icc_profile = self.image.compatibility_icc_profile_shared();
         self.image = Image::Paletted(crate::image::PalettedData {
             indices: DynamicImage::ImagePalette8(indices),
             palette_attached: true,

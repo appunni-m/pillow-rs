@@ -21,7 +21,7 @@ enum ContrastColorSpace {
     Hsv,
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn contrast_luma(pixel: &[u8], color_space: ContrastColorSpace) -> u8 {
     match color_space {
         ContrastColorSpace::Luma => pixel[0],
@@ -41,13 +41,13 @@ fn contrast_luma(pixel: &[u8], color_space: ContrastColorSpace) -> u8 {
 }
 
 /// Native-mode equivalent of convert-to-L, rounded mean, and L-to-source base.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn contrast_base(img: &DynamicImage) -> Option<ContrastBase> {
     contrast_base_for_mode(img.mode(), img.as_bytes())
 }
 
 /// Projects a converted Contrast base's physical lanes omitted by its carrier.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn contrast_base_hidden_lanes(
     mode: Mode,
     base: &ContrastBase,
@@ -62,7 +62,7 @@ pub(crate) fn contrast_base_hidden_lanes(
 }
 
 /// Computes a Contrast base from one exact mode and its native byte samples.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn contrast_base_for_mode(mode: Mode, source: &[u8]) -> Option<ContrastBase> {
     let (channels, alpha, color_space) = match mode {
         Mode::ImageLuma8 => (1, None, ContrastColorSpace::Luma),
@@ -85,6 +85,8 @@ pub(crate) fn contrast_base_for_mode(mode: Mode, source: &[u8]) -> Option<Contra
     } else {
         (sum as f64 / count as f64 + 0.5) as u8
     };
+    // Pillow's L-to-RGB, L-to-HSV, and L-to-YCbCr converters set the
+    // physical fourth byte to 255; preserve it for later raw-lane operations.
     let values = match color_space {
         ContrastColorSpace::Cmyk => [0, 0, 0, 255 - mean],
         // The constant L-to-YCbCr conversion fixes chroma at its neutral byte.

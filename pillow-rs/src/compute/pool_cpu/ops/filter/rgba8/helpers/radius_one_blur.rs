@@ -236,6 +236,7 @@ fn vertical_radius_one_rows(
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn try_execute(
     image: &DynamicImage,
     request: FilterRequest,
@@ -272,8 +273,9 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn try_execute(
     crate::compute::record_pipeline_operation_path("vector");
     let width = dimensions.width as usize;
     let height = dimensions.height as usize;
-    let mut work = image.as_bytes().to_vec();
-    let mut scratch = dimensions.alloc_buffer();
+    let mut work =
+        crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(image.as_bytes())?;
+    let mut scratch = dimensions.try_alloc_buffer()?;
     for _ in 0..plan.passes {
         horizontal_radius_one_rows(
             &work,

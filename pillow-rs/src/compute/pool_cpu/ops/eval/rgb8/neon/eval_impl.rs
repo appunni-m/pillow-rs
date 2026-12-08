@@ -1,7 +1,8 @@
 //! AArch64 NEON specialization for native RGB Eval LUTs.
 //!
-//! The shared portable-wide LUT kernel remains the fallback for non-affine
-//! tables and for builds where this architecture strategy is unavailable.
+//! Little-endian AArch64 uses NEON table lookup for arbitrary non-identity
+//! tables and multiply/add for exact affine tables. Identity tables use a
+//! native copy; other layouts use the shared portable-wide path.
 
 #[cfg(all(
     target_arch = "aarch64",
@@ -13,7 +14,7 @@ use crate::compute::pool_cpu::ops::eval::helpers::vector::{self, Kernel, Output}
 use crate::error::PilError;
 
 /// Execute the RGB NEON path selected by the exact mode strategy.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::eval::rgb8) fn execute(
     kernel: Kernel<'_, 3>,
 ) -> Result<Output, PilError> {
@@ -27,9 +28,9 @@ pub(in crate::compute::pool_cpu::ops::eval::rgb8) fn execute(
     ))]
     {
         let mapped = if let Some(coefficients) = neon_affine_coefficients(kernel.lut()) {
-            neon_rgb_affine_map(&kernel, coefficients)
+            neon_rgb_affine_map(&kernel, coefficients)?
         } else {
-            neon_rgb_lut_map(&kernel)
+            neon_rgb_lut_map(&kernel)?
         };
         if let Some(mapped) = mapped {
             return vector::finish(mapped);
@@ -38,7 +39,7 @@ pub(in crate::compute::pool_cpu::ops::eval::rgb8) fn execute(
     vector::execute_neon(kernel)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[cfg(all(
     target_arch = "aarch64",
     target_feature = "neon",
@@ -55,22 +56,26 @@ fn neon_affine_coefficients(lut: &[u8]) -> Option<[(u8, u8); 3]> {
     ])
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[cfg(all(
     target_arch = "aarch64",
     target_feature = "neon",
     target_endian = "little"
 ))]
 #[allow(unsafe_code)]
-fn neon_rgb_lut_map(kernel: &Kernel<'_, 3>) -> Option<Mapped> {
+fn neon_rgb_lut_map(kernel: &Kernel<'_, 3>) -> Result<Option<Mapped>, PilError> {
     use core::arch::aarch64 as neon;
 
     const CHANNELS_RGB: usize = 3;
     const LANES: usize = 16;
-    let row_stride = (kernel.width() as usize).checked_mul(CHANNELS_RGB)?;
-    let expected_len = row_stride.checked_mul(kernel.height() as usize)?;
+    let Some(row_stride) = (kernel.width() as usize).checked_mul(CHANNELS_RGB) else {
+        return Ok(None);
+    };
+    let Some(expected_len) = row_stride.checked_mul(kernel.height() as usize) else {
+        return Ok(None);
+    };
     if row_stride == 0 || kernel.source().len() != expected_len {
-        return None;
+        return Ok(None);
     }
     // SAFETY: preparation validates three complete 256-entry LUTs. Each
     // offset selects a complete 64-byte bank within the borrowed LUT.
@@ -83,7 +88,7 @@ fn neon_rgb_lut_map(kernel: &Kernel<'_, 3>) -> Option<Mapped> {
         })
     };
     #[inline(always)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     fn lookup(
         input: core::arch::aarch64::uint8x16_t,
         tables: &[core::arch::aarch64::uint8x16x4_t; 4],
@@ -114,7 +119,12 @@ fn neon_rgb_lut_map(kernel: &Kernel<'_, 3>) -> Option<Mapped> {
     let width = kernel.width() as usize;
     let height = kernel.height() as usize;
     let vector_width = width / LANES * LANES;
-    let mut bytes = vec![0u8; expected_len];
+    let scalar_tail_pixels = (width - vector_width) * height;
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(expected_len)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    bytes.resize(expected_len, 0);
     for row in 0..height {
         let row_start = row * row_stride;
         let source_row = &kernel.source()[row_start..row_start + row_stride];
@@ -143,33 +153,40 @@ fn neon_rgb_lut_map(kernel: &Kernel<'_, 3>) -> Option<Mapped> {
             }
         }
     }
-    Some(Mapped {
+    Ok(Some(Mapped {
         output: Output {
             width: kernel.width(),
             height: kernel.height(),
             bytes,
         },
         vector_blocks: u64::try_from(vector_width / LANES * height).unwrap_or(u64::MAX),
-        scalar_tail: None,
-    })
+        scalar_tail: Some(u64::try_from(scalar_tail_pixels).unwrap_or(u64::MAX)),
+    }))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[cfg(all(
     target_arch = "aarch64",
     target_feature = "neon",
     target_endian = "little"
 ))]
 #[allow(unsafe_code)]
-fn neon_rgb_affine_map(kernel: &Kernel<'_, 3>, coefficients: [(u8, u8); 3]) -> Option<Mapped> {
+fn neon_rgb_affine_map(
+    kernel: &Kernel<'_, 3>,
+    coefficients: [(u8, u8); 3],
+) -> Result<Option<Mapped>, PilError> {
     use core::arch::aarch64 as neon;
 
     const CHANNELS_RGB: usize = 3;
     const LANES: usize = 16;
-    let row_stride = (kernel.width() as usize).checked_mul(CHANNELS_RGB)?;
-    let expected_len = row_stride.checked_mul(kernel.height() as usize)?;
+    let Some(row_stride) = (kernel.width() as usize).checked_mul(CHANNELS_RGB) else {
+        return Ok(None);
+    };
+    let Some(expected_len) = row_stride.checked_mul(kernel.height() as usize) else {
+        return Ok(None);
+    };
     if row_stride == 0 || kernel.source().len() != expected_len {
-        return None;
+        return Ok(None);
     }
     // SAFETY: duplicate intrinsics only construct vector constants.
     let multipliers = unsafe {
@@ -190,7 +207,12 @@ fn neon_rgb_affine_map(kernel: &Kernel<'_, 3>, coefficients: [(u8, u8); 3]) -> O
     let width = kernel.width() as usize;
     let height = kernel.height() as usize;
     let vector_width = width / LANES * LANES;
-    let mut bytes = vec![0u8; expected_len];
+    let scalar_tail_pixels = (width - vector_width) * height;
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(expected_len)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    bytes.resize(expected_len, 0);
     for row in 0..height {
         let row_start = row * row_stride;
         let source_row = &kernel.source()[row_start..row_start + row_stride];
@@ -221,13 +243,13 @@ fn neon_rgb_affine_map(kernel: &Kernel<'_, 3>, coefficients: [(u8, u8); 3]) -> O
             }
         }
     }
-    Some(Mapped {
+    Ok(Some(Mapped {
         output: Output {
             width: kernel.width(),
             height: kernel.height(),
             bytes,
         },
         vector_blocks: u64::try_from(vector_width / LANES * height).unwrap_or(u64::MAX),
-        scalar_tail: None,
-    })
+        scalar_tail: Some(u64::try_from(scalar_tail_pixels).unwrap_or(u64::MAX)),
+    }))
 }

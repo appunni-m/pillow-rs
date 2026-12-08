@@ -3,6 +3,7 @@
 use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn reduce_factors(source: (u32, u32), output: (u32, u32), enabled: bool) -> (u32, u32) {
     if !enabled || source.0 == 0 || source.1 == 0 || output.0 == 0 || output.1 == 0 {
         return (1, 1);
@@ -12,6 +13,7 @@ pub(crate) fn reduce_factors(source: (u32, u32), output: (u32, u32), enabled: bo
     (factor_x, factor_y)
 }
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn reduce_factors_with_gap(
     source: (u32, u32),
     output: (u32, u32),
@@ -40,6 +42,7 @@ pub(crate) fn reduce_factors_with_gap(
     Ok((factor(source.0, output.0)?, factor(source.1, output.1)?))
 }
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn uses_even_two_by_two_reduction(
     source: (u32, u32),
     output: (u32, u32),

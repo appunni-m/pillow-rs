@@ -9,6 +9,23 @@ use super::SMALL_UNIFORM_BYTE_MAX_PIXELS;
 
 use super::uniform_box;
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
+pub(super) fn try_u16_buffer(length: usize) -> Option<Vec<u16>> {
+    let mut values = Vec::new();
+    values.try_reserve_exact(length).ok()?;
+    values.resize(length, 0);
+    Some(values)
+}
+
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
+pub(crate) fn try_u16_rows<const ROWS: usize>(row_length: usize) -> Option<[Vec<u16>; ROWS]> {
+    let mut rows = std::array::from_fn(|_| Vec::new());
+    for row in &mut rows {
+        *row = try_u16_buffer(row_length)?;
+    }
+    Some(rows)
+}
+
 /// Apply one row of the byte 5x5 convolution. The arithmetic and tap order
 /// intentionally match the original scalar kernel exactly.
 #[inline]
@@ -220,6 +237,7 @@ pub(crate) fn filter_5x5_uniform_rgba_identity(
 /// at least 0.02 from a half-byte rounding boundary. Therefore Pillow's
 /// rounded byte is exactly `(sum + 12) / 25`, clipped to a byte. The copied
 /// two-pixel border and native interleaved L/A bytes are preserved.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(crate) fn filter_5x5_la_single_outlier_rows(
     raw: &[u8],
     out: &mut [u8],
@@ -239,7 +257,9 @@ pub(crate) fn filter_5x5_la_single_outlier_rows(
         return true;
     }
 
-    let mut horizontal_rows: [Vec<u16>; 5] = std::array::from_fn(|_| vec![0; row_stride]);
+    let Some(mut horizontal_rows) = try_u16_rows::<5>(row_stride) else {
+        return false;
+    };
     let fill_horizontal_row = |source_y: usize, destination: &mut [u16]| {
         let row_start = source_y * row_stride;
         let row = &raw[row_start..row_start + row_stride];
@@ -306,6 +326,7 @@ pub(crate) fn filter_5x5_la_single_outlier_rows(
 /// contribute less than 0.001, so Pillow's byte is exactly `(sum + 12) / 25`.
 /// Five horizontal rows retain exact sums; the two-pixel border stays copied
 /// from the source. Each successive horizontal sum needs only two byte loads.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(crate) fn filter_5x5_uniform_luma_rows(
     raw: &[u8],
     out: &mut [u8],
@@ -322,7 +343,9 @@ pub(crate) fn filter_5x5_uniform_luma_rows(
         return true;
     }
 
-    let mut horizontal_rows: [Vec<u16>; 5] = std::array::from_fn(|_| vec![0; width]);
+    let Some(mut horizontal_rows) = try_u16_rows::<5>(width) else {
+        return false;
+    };
     let fill_row = |source_y: usize, destination: &mut [u16]| {
         let row = &raw[source_y * width..(source_y + 1) * width];
         let mut sum: u16 = row[..5].iter().map(|&sample| u16::from(sample)).sum();
@@ -336,7 +359,9 @@ pub(crate) fn filter_5x5_uniform_luma_rows(
         fill_row(source_y, &mut horizontal_rows[source_y]);
     }
 
-    let mut vertical_sums = vec![0u16; width];
+    let Some(mut vertical_sums) = try_u16_buffer(width) else {
+        return false;
+    };
     for x in 2..width - 2 {
         vertical_sums[x] = horizontal_rows[0][x]
             + horizontal_rows[1][x]
@@ -381,6 +406,7 @@ pub(crate) fn filter_5x5_uniform_luma_rows(
 /// sum is at least 0.02 from a half-byte rounding boundary. Therefore Pillow's
 /// rounded byte is exactly `(sum + 12) / 25`. The untouched two-pixel border
 /// remains in the caller's output copy.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(crate) fn filter_5x5_uniform_rgba_rows(
     raw: &[u8],
     out: &mut [u8],
@@ -406,7 +432,9 @@ pub(crate) fn filter_5x5_uniform_rgba_rows(
         return true;
     }
 
-    let mut horizontal_rows: [Vec<u16>; 5] = std::array::from_fn(|_| vec![0; row_stride]);
+    let Some(mut horizontal_rows) = try_u16_rows::<5>(row_stride) else {
+        return false;
+    };
     let fill_horizontal_row = |source_y: usize, destination: &mut [u16]| {
         let row_start = source_y * row_stride;
         let row = &raw[row_start..row_start + row_stride];

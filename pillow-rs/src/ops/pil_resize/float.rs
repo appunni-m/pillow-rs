@@ -77,7 +77,7 @@ pub(crate) struct X86FmaToken {
 
 #[cfg(target_arch = "x86_64")]
 impl X86FmaToken {
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(crate) fn from_context(
         context: &ExecutionContext,
         implementation: Architecture,

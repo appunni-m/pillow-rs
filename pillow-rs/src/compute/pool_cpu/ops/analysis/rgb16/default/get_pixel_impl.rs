@@ -3,7 +3,7 @@ use crate::error::PilError;
 use crate::image::FormattedPixelValue;
 use crate::raster::{ImageBuffer, Rgb};
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 // NO_PILLOW_SUPPORT: this internal high-depth identity has no Pillow GetPixel mode.
 /// Reads one pixel from this exact mode's native carrier.
 pub(crate) fn execute(
@@ -11,5 +11,5 @@ pub(crate) fn execute(
     x: u32,
     y: u32,
 ) -> Result<FormattedPixelValue, PilError> {
-    Ok(pixel_access::components_u16_3(image, x, y))
+    pixel_access::components_u16_3(image, x, y)
 }

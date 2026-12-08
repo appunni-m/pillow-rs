@@ -1,8 +1,10 @@
 //! Native L uniform 5x5 filtering with exact portable eight-lane arithmetic.
 
+use crate::compute::pool_cpu::ops::filter::helpers::try_filter_u16_rows;
 use wide::{u8x16, u16x8};
 
 /// Apply the exact Pillow uniform 5x5 filter and preserve the copied border.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(super) fn filter(
     raw: &[u8],
     out: &mut [u8],
@@ -18,7 +20,7 @@ pub(super) fn filter(
     }
     let blocks = (width - 4) / 8;
     let vector_end = 2 + blocks * 8;
-    let mut horizontal_rows: [Vec<u16>; 5] = std::array::from_fn(|_| vec![0; width]);
+    let mut horizontal_rows = try_filter_u16_rows::<5>(width)?;
     let fill_row = |source_y: usize, destination: &mut [u16]| {
         let row = &raw[source_y * width..(source_y + 1) * width];
         let mut x = 2;

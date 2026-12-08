@@ -6,6 +6,7 @@ pub(super) const I32_UNIFORM_FILTER5X5_MAX_PIXELS: usize = 1024 * 1024;
 pub(super) const I32_BINOMIAL_FILTER5X5_WEIGHTS: [i32; 5] = [1, 4, 6, 4, 1];
 pub(super) const I32_BINOMIAL_FILTER5X5_MAX_ABS_SAMPLE: u32 = 65_535;
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(super) fn i32_filter5x5_binomial_kernel_is_applicable(kernel: &[f32; 25]) -> bool {
     for (y, vertical) in I32_BINOMIAL_FILTER5X5_WEIGHTS.iter().enumerate() {
         for (x, horizontal) in I32_BINOMIAL_FILTER5X5_WEIGHTS.iter().enumerate() {
@@ -21,6 +22,7 @@ pub(super) fn i32_filter5x5_binomial_kernel_is_applicable(kernel: &[f32; 25]) ->
 /// Whether an I-mode input can use the exact integer form of the normalized
 /// binomial 5x5 kernel. The 16-bit magnitude bound keeps every weighted
 /// partial sum below 2^24, so Pillow's f32 path is exact before its +0.5 cast.
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(super) fn i32_filter5x5_bounded_binomial_kernel_is_applicable(
     sample_count: usize,
     width: usize,

@@ -308,17 +308,17 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): Rerun LAB out-of-bounds Crop after switching the
+    // canvas fill to Pillow's zero-filled stored-channel result.
+    // TODO(pillow-rs#3ptb): ImageInfo/EXIF copies still use infallible Clone;
+    // immutable ICC profile bytes are shared through the existing Arc.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn crop_canvas(&self, width: u32, height: u32) -> Result<Image, PilError> {
         let mode = self.mode_identity()?;
         if mode == crate::raster::Mode::ImagePalette8 {
-            return Ok(Image::new_palette_index_from_source(self, width, height, 0));
+            return Image::new_palette_index_from_source(self, width, height, 0);
         }
-        let fill = if mode == crate::raster::Mode::ImageLab8 {
-            (0, 128, 128, 0)
-        } else {
-            (0, 0, 0, 0)
-        };
+        let fill = (0, 0, 0, 0);
         let mut canvas = Image::new(width, height, mode, fill)?;
         let Image::Loaded(data) = &mut canvas else {
             return Err(PilError::InternalError(
@@ -327,11 +327,11 @@ impl Image {
         };
         data.info = self.image_info();
         data.exif = self.exif_metadata();
-        data.compatibility_icc_profile = self.compatibility_icc_profile().map(std::sync::Arc::from);
+        data.compatibility_icc_profile = self.compatibility_icc_profile_shared();
         if mode == crate::raster::Mode::ImagePaletteAlpha8 {
             // Pillow carries the source palette through PA crops, including
             // padded crops whose transparent pixels are filled with index 0.
-            data.palette = self.palette();
+            data.palette = self.try_palette()?;
             data.palette_alpha = self.palette_alpha();
         }
         Ok(canvas)

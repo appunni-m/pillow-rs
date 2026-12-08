@@ -3,7 +3,7 @@ use crate::compute::pool_cpu::ops::analysis::helpers::logical_storage;
 use crate::error::PilError;
 use crate::raster::{GrayAlphaImage, Mode};
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn get_data(image: &GrayAlphaImage) -> Result<Vec<u8>, PilError> {
     logical_storage::copy_logical_byte_storage(image, Mode::ImagePaletteAlpha8)
 }

@@ -4,7 +4,7 @@ use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::raster::RgbaImage;
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &RgbaImage,
     width: u32,
@@ -13,7 +13,7 @@ pub(crate) fn execute(
 ) -> Result<RgbaImage, PilError> {
     let (source_width, source_height) = input.dimensions();
     let dims = CheckedDims::new_allow_empty(width, height, 4)?;
-    let mut output = vec![0; dims.total_bytes()];
+    let mut output = dims.try_alloc_buffer()?;
     let (left, top, scale_x, scale_y) = match bounds {
         Some((left, top, right, bottom)) => {
             let left = left as f32;

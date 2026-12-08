@@ -1,10 +1,8 @@
 //! Bulk pixel data access and mutation methods for [`Image`].
 
-use std::sync::Arc;
-
 use bytes::Bytes;
 
-use crate::checked_dims::CheckedDims;
+use crate::checked_dims::{CheckedDims, try_vec_with_capacity};
 use crate::error::PilError;
 use crate::pipeline::PipelineOp;
 use crate::raster::{DynamicImage, Mode};
@@ -158,24 +156,18 @@ fn append_three_channel_value(value: &PutDataValue, data: &mut Vec<u8>) -> Resul
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
-// Pillow's public LAB PutData values store A/B with the mode's +128 byte offset.
+// TODO(pillow-rs#3ptb): Rerun LAB PutData tuple/scalar inputs against direct
+// ImagingCore ink writes, including packed integer lane order.
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn append_lab_value(value: &PutDataValue, data: &mut Vec<u8>) -> Result<(), PilError> {
     match value {
-        PutDataValue::Packed(packed) => {
-            let bytes = packed.to_le_bytes();
-            data.extend_from_slice(&[
-                bytes[0],
-                bytes[1].wrapping_add(128),
-                bytes[2].wrapping_add(128),
-            ]);
-        }
+        PutDataValue::Packed(packed) => data.extend_from_slice(&packed.to_le_bytes()[..3]),
         PutDataValue::Components(components) => match components.as_slice() {
-            [luma] => data.extend_from_slice(&[putdata_clip_component(*luma), 128, 128]),
+            [luma] => data.extend_from_slice(&[putdata_clip_component(*luma), 0, 0]),
             [luma, a, b] | [luma, a, b, _] => data.extend_from_slice(&[
                 putdata_clip_component(*luma),
-                putdata_clip_component(*a).wrapping_add(128),
-                putdata_clip_component(*b).wrapping_add(128),
+                putdata_clip_component(*a),
+                putdata_clip_component(*b),
             ]),
             _ => {
                 return Err(PilError::TypeError(
@@ -240,6 +232,7 @@ fn append_putdata_value(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn putdata_bytes(
     mode: Mode,
     values: &[PutDataValue],
@@ -251,7 +244,7 @@ fn putdata_bytes(
         .len()
         .checked_mul(bytes_per_pixel)
         .ok_or_else(|| PilError::DimensionError("putdata byte count overflow".into()))?;
-    let mut data = Vec::with_capacity(capacity);
+    let mut data = try_vec_with_capacity(capacity)?;
     for value in values {
         append_putdata_value(mode, value, scale, offset, &mut data)?;
     }
@@ -309,6 +302,7 @@ fn putdata_hidden_lanes(mode: Mode, value: &PutDataValue) -> Result<Option<[u8; 
 }
 
 // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn putdata_hidden_lane_bytes(
     mode: Mode,
     values: &[PutDataValue],
@@ -322,7 +316,7 @@ fn putdata_hidden_lane_bytes(
         .len()
         .checked_mul(lane_count)
         .ok_or_else(|| PilError::DimensionError("putdata hidden lane size overflow".into()))?;
-    let mut lanes = Vec::with_capacity(capacity);
+    let mut lanes = try_vec_with_capacity(capacity)?;
     for value in values {
         let value = putdata_hidden_lanes(mode, value)?.ok_or_else(|| {
             PilError::InternalError("putdata hidden lane normalization was missing".into())
@@ -343,6 +337,7 @@ pub(super) fn putpixel_numeric_bytes(mode: Mode, value: f64) -> Result<[u8; 4], 
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn validated_band_index(band: i32, band_count: usize) -> Result<usize, PilError> {
     let band_index = usize::try_from(band)
         .map_err(|_| PilError::ValueError("band index out of range".into()))?;

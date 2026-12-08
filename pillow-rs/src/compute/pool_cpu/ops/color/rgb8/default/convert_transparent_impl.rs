@@ -6,7 +6,7 @@ use crate::error::PilError;
 use crate::raster::DynamicImage;
 use crate::raster::{Mode, RgbImage};
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbImage,
     target: Mode,
@@ -37,7 +37,7 @@ pub(crate) fn execute(
             }
         };
         let luma = crate::color::rgb_to_luma_u8(rgb[0], rgb[1], rgb[2]);
-        output.push_rgb(rgb, luma, matches_key, key);
+        output.push_rgb(rgb, luma, matches_key, key)?;
     }
     output.finish()
 }

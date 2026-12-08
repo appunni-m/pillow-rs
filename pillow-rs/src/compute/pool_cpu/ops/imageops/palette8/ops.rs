@@ -21,7 +21,7 @@ declare_invert_native_mode!(
     Some("ImageOps.invert extends Pillow with native P index inversion"),
 );
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn execute_quantize(
     image: &GrayImage,
     palette: PaletteInput<'_>,

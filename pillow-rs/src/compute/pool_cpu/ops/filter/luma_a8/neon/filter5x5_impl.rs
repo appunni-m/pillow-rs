@@ -3,9 +3,11 @@
 use crate::compute::helpers::filters::{
     binomial5x5_parameters_match, la_single_outlier5x5_parameters_match,
 };
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage};
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &DynamicImage,
     request: super::super::super::ops::FilterRequest,
@@ -35,7 +37,7 @@ pub(crate) fn execute(
             },
         );
     }
-    let mut output = source.as_raw().to_vec();
+    let mut output = try_copy_bytes(source.as_raw())?;
     let dimensions = (source.width() as usize, source.height() as usize);
     let result = if la_single_outlier5x5_parameters_match(&kernel, scale, offset) {
         super::super::helpers::single_outlier5x5_kernel::filter_5x5_single_outlier_la_rows(

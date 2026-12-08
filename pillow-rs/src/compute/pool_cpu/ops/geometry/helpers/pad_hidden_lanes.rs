@@ -8,7 +8,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode, buffer::HiddenPixelLanes};
 
 /// Carries known source lanes through a Pad whose content is not resampled.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn preserve_same_size_content(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -54,7 +54,7 @@ pub(crate) fn preserve_same_size_content(
         return match source.hidden_pixel_lanes() {
             Some(source_lanes) => {
                 let lanes = source_lanes
-                    .remap(0, |_| usize::MAX)
+                    .remap(0, |_| usize::MAX)?
                     .ok_or_else(invalid_lane_output)?;
                 replace_lanes(output, Some(lanes))
             }
@@ -62,7 +62,13 @@ pub(crate) fn preserve_same_size_content(
         };
     }
     if is_borderless(frame) {
-        return replace_lanes(output, source.hidden_pixel_lanes().cloned());
+        return replace_lanes(
+            output,
+            source
+                .hidden_pixel_lanes()
+                .map(HiddenPixelLanes::try_clone)
+                .transpose()?,
+        );
     }
     if source.hidden_pixel_lanes().is_none()
         && default_hidden_pixel_lanes(mode, frame.color.map_or(0, |color| color.0))
@@ -106,7 +112,7 @@ pub(crate) fn preserve_same_size_content(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn fill_lanes(mode: Mode, color: Option<(u8, u8, u8, u8)>) -> [u8; 2] {
     match mode {
         Mode::ImageLumaA8 | Mode::ImageLaPremultiplied8 | Mode::ImagePaletteAlpha8 => {
@@ -119,6 +125,7 @@ fn fill_lanes(mode: Mode, color: Option<(u8, u8, u8, u8)>) -> [u8; 2] {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn replace_lanes(
     output: &mut DynamicImage,
     lanes: Option<HiddenPixelLanes>,
@@ -130,6 +137,7 @@ fn replace_lanes(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn is_borderless(frame: PadFrame) -> bool {
     frame.offset_x == 0
         && frame.offset_y == 0
@@ -137,7 +145,7 @@ fn is_borderless(frame: PadFrame) -> bool {
         && frame.content_height == frame.height
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn compose_lanes(
     source: &HiddenPixelLanes,
     lane_count: usize,
@@ -192,6 +200,7 @@ fn compose_lanes(
     HiddenPixelLanes::per_pixel(lane_count, output_pixels, values).ok_or_else(invalid_lane_output)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn invalid_lane_output() -> PilError {
     PilError::InternalError("Pad physical lane output was invalid".into())
 }

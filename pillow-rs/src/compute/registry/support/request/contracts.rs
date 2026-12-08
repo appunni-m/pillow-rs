@@ -10,7 +10,7 @@ use crate::raster::Mode;
 
 mod request;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(super) fn assess(
     contract: InputContract,
     input: StrategyInputs,
@@ -61,6 +61,11 @@ pub(super) fn assess(
         InputContract::PaletteMetadata if input.palette == PaletteKnowledge::Unknown => {
             Ok(Some(UnresolvedGuard::PaletteMetadata))
         }
+        InputContract::RequiredPaletteMetadata => match input.palette {
+            PaletteKnowledge::Unknown => Ok(Some(UnresolvedGuard::PaletteMetadata)),
+            PaletteKnowledge::Absent => Err(PilError::ValueError("no palette".into())),
+            PaletteKnowledge::Present => Ok(None),
+        },
         InputContract::Color3DLutTarget { targets } => assess_color3dlut_target(input, targets),
         contract @ (InputContract::ConvertTarget { .. }
         | InputContract::ConvertMatrixTarget { .. }) => assess_conversion_targets(input, contract),
@@ -181,7 +186,7 @@ fn assess_composite_inputs(
     Ok(None)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn assess_blend_inputs(
     contract: InputContract,
     input: StrategyInputs,
@@ -354,7 +359,7 @@ fn assess_paste_inputs(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn assess_convert_target(
     input: StrategyInputs,
     targets: &'static [Mode],
@@ -371,7 +376,9 @@ fn assess_convert_target(
                 rejection_reason,
             },
         )))),
-        RequestFacts::ConvertTarget { target_mode } if targets.contains(&target_mode) => Ok(None),
+        RequestFacts::ConvertTarget { target_mode, .. } if targets.contains(&target_mode) => {
+            Ok(None)
+        }
         RequestFacts::ConvertTarget { .. } => Err(PilError::ValueError(rejection_reason.into())),
         _ => Err(PilError::InternalError(
             "Convert target validation received another operation request".into(),
@@ -379,7 +386,7 @@ fn assess_convert_target(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn assess_convert_matrix_target(
     input: StrategyInputs,
     contract: InputContract,
@@ -395,7 +402,7 @@ fn assess_convert_matrix_target(
     };
     match input.request {
         RequestFacts::Unspecified => Ok(Some(UnresolvedGuard::InputContract(Box::new(contract)))),
-        RequestFacts::ConvertTarget { target_mode } => {
+        RequestFacts::ConvertTarget { target_mode, .. } => {
             if targets.iter().any(|target| target.mode == target_mode) {
                 Ok(Some(UnresolvedGuard::InputContract(Box::new(contract))))
             } else {
@@ -426,7 +433,7 @@ fn assess_convert_matrix_target(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn assess_chops_binary_modes(
     input: StrategyInputs,
     contract: InputContract,
@@ -800,7 +807,7 @@ fn validate_imageops_mask(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn assess_exact_native_bytes(
     contract: InputContract,
     input: StrategyInputs,

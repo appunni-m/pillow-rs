@@ -132,7 +132,9 @@ impl ColorOutputMode {
 ///
 /// Returns [`crate::PilError::ValueError`] when `hex_str` is present but cannot
 /// be parsed as a color.
-// VERIFY: source=reviewed@2026-12-02; parity=pass@lab-image-new-tuple-focused-2026-12-02; benchmark=pending
+// TODO(pillow-rs#3ptb): Rerun LAB tuple/string Image.new parity after the
+// stored-carrier change; Python string colors resolve through ImageColor first.
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub fn resolve_new_color(
     mode: Mode,
     hex_str: Option<&str>,
@@ -144,7 +146,7 @@ pub fn resolve_new_color(
     float_val: Option<f64>,
 ) -> Result<(u8, u8, u8, u8), crate::error::PilError> {
     if let Some(s) = hex_str {
-        return parse_color_str(s);
+        return parse_color_str(s).map(|color| new_color_storage_sample(mode, color));
     }
     // For I mode with i32 value, pack as 4-byte LE
     if mode == Mode::ImageI32
@@ -170,12 +172,6 @@ pub fn resolve_new_color(
         return Ok((bytes[0], bytes[1], 0, 0));
     }
     if let Some(v) = single_value {
-        // PIL's scalar fill uses neutral chroma for LAB, while other ordinary
-        // multiband modes fill their remaining channels with zero.
-        if mode == Mode::ImageLab8 {
-            // LAB's neutral black/gray uses centered chroma channels.
-            return Ok((v, 128, 128, 0));
-        }
         return Ok((v, 0, 0, 0));
     }
     if let Some((l, a)) = la {
@@ -222,24 +218,16 @@ pub fn resolve_new_color(
     if let Some(rgba) = rgba {
         return Ok(new_color_storage_sample(mode, rgba));
     }
-    if mode == Mode::ImageLab8 {
-        // LAB's default black is neutral: L=0, a=128, b=128.
-        Ok((0, 128, 128, 0))
-    } else {
-        Ok((0, 0, 0, 0)) // default: black
-    }
+    Ok((0, 0, 0, 0)) // default: black
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@lab-image-new-tuple-focused-2026-12-02; benchmark=pending
-/// Convert tuple color components to the native storage bytes used by `Image.new`.
+/// Translates Pillow-facing tuple bytes into a mode's Rust carrier bytes.
 ///
-/// Pillow's LAB tuple fill represents a/b as unsigned mode values, while the
-/// Rust LAB raster stores their centered byte representation. Scalar LAB fills
-/// are resolved separately above as neutral chroma.
+/// LAB's public A/B samples are unsigned values centered at 128, while the
+/// Pillow-owned raster carrier stores those two channels centered at zero.
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn new_color_storage_sample(mode: Mode, color: (u8, u8, u8, u8)) -> (u8, u8, u8, u8) {
     if mode == Mode::ImageLab8 {
-        // TODO(pillow-rs#3ptb): freeze LAB scalar/tuple inputs for Image.new
-        // and GetProjection in the managed parity input corpus.
         (
             color.0,
             color.1.wrapping_sub(128),

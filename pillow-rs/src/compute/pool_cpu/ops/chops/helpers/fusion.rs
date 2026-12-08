@@ -26,7 +26,7 @@ impl<I> FusedChopsOutput<I> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_default<P>(
     image: &ImageBuffer<P, Vec<u8>>,
     other: &ImageBuffer<P, Vec<u8>>,
@@ -37,13 +37,13 @@ where
     let (dimensions, left, right) = native_operands(image, other)?;
     if left.is_empty() {
         return Ok(FusedChopsOutput {
-            image: image.clone(),
+            image: image.try_clone_owned()?,
             vector_blocks: 0,
             scalar_tail: 0,
             path: "cpu",
         });
     }
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     for ((destination, &left), &right) in output.iter_mut().zip(left).zip(right) {
         *destination = multiply_then_screen(left, right);
     }
@@ -57,7 +57,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_vector<P>(
     image: &ImageBuffer<P, Vec<u8>>,
     other: &ImageBuffer<P, Vec<u8>>,
@@ -68,13 +68,13 @@ where
     let (dimensions, left, right) = native_operands(image, other)?;
     if left.is_empty() {
         return Ok(FusedChopsOutput {
-            image: image.clone(),
+            image: image.try_clone_owned()?,
             vector_blocks: 0,
             scalar_tail: 0,
             path: "native-copy",
         });
     }
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     let (left_blocks, left_tail) = left.as_chunks::<16>();
     let (right_blocks, right_tail) = right.as_chunks::<16>();
     let (output_blocks, output_tail) = output.as_chunks_mut::<16>();
@@ -94,7 +94,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn native_operands<'a, P>(
     image: &'a ImageBuffer<P, Vec<u8>>,
     other: &'a ImageBuffer<P, Vec<u8>>,
@@ -118,14 +118,14 @@ where
     Ok((dimensions, left, right))
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 #[inline]
 fn multiply_then_screen(left: u8, right: u8) -> u8 {
     let multiplied = (u32::from(left) * u32::from(right) / 255) as u8;
     (255u32 - ((255 - u32::from(multiplied)) * (255 - u32::from(right)) / 255)) as u8
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 #[inline(always)]
 fn multiply_screen_block(left: [u8; 16], right: [u8; 16]) -> [u8; 16] {
     let left = u16x16::from(u8x16::new(left));

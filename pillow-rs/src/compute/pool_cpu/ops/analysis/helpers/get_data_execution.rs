@@ -10,7 +10,7 @@ use crate::raster::{DynamicImage, Mode};
 use super::super::helpers::get_data::{GetDataOutput, GetDataRequest};
 use super::GET_DATA_BAND_INTO_SUPPORT;
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 /// Returns the band count or the existing mode error for caller-owned reads.
 pub(crate) fn get_data_band_into_count(mode: Mode) -> Result<usize, PilError> {
     match GET_DATA_BAND_INTO_SUPPORT.for_mode(mode) {
@@ -27,7 +27,7 @@ pub(crate) fn get_data_band_into_count(mode: Mode) -> Result<usize, PilError> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 /// Returns whether caller-owned band reads have a declared mode strategy.
 pub(crate) fn supports_get_data_band_into(mode: Mode) -> bool {
     matches!(
@@ -36,37 +36,18 @@ pub(crate) fn supports_get_data_band_into(mode: Mode) -> bool {
     )
 }
 
-// TODO(pillow-rs#3ptb): Move GPU eligibility into its support declaration when
-// that descriptor can compose this CPU terminal contract.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): In the GPU stage, add a GPU-owned GetDataBand terminal
+// declaration that composes this CPU ExtractBand contract, then replace this
+// handwritten GPU mode list. Keep CPU Architecture admission on ExtractBand.
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 /// Returns whether the existing terminal band route can preserve this mode.
 pub(crate) fn supports_get_data_band_terminal(
     mode: Mode,
     backend: Backend,
     context: &ExecutionContext,
 ) -> bool {
-    match backend {
-        Backend::Simd => {
-            // GetData's SIMD terminal is the declared ExtractBand child route.
-            let ModeSupport::Supported { architectures, .. } =
-                OperationId::ExtractBand.support().for_mode(mode)
-            else {
-                return false;
-            };
-            context.backend() == Backend::Cpu
-                && architectures.iter().any(|implementation| {
-                    let architecture = implementation.id.architecture;
-                    architecture != Architecture::Default
-                        && implementation.compiled
-                        && context.permits_architecture(architecture)
-                        && context.supports_architecture(architecture)
-                        && implementation
-                            .requires
-                            .iter()
-                            .all(|&required| context.supports_architecture(required))
-                })
-        }
-        Backend::Gpu => !matches!(
+    if backend == Backend::Gpu {
+        return !matches!(
             mode,
             Mode::ImagePalette8
                 | Mode::ImageLab8
@@ -77,9 +58,31 @@ pub(crate) fn supports_get_data_band_terminal(
                 | Mode::ImageRgba16
                 | Mode::ImageRgb32F
                 | Mode::ImageRgba32F
-        ),
-        Backend::Cpu => false,
+        );
     }
+    if backend != Backend::Cpu
+        || context.backend() != Backend::Cpu
+        || context.architecture() == Architecture::Default
+    {
+        return false;
+    }
+    // CPU architecture requests use the declared ExtractBand child route.
+    let ModeSupport::Supported { architectures, .. } =
+        OperationId::ExtractBand.support().for_mode(mode)
+    else {
+        return false;
+    };
+    architectures.iter().any(|implementation| {
+        let architecture = implementation.id.architecture;
+        architecture != Architecture::Default
+            && implementation.compiled
+            && context.permits_architecture(architecture)
+            && context.supports_architecture(architecture)
+            && implementation
+                .requires
+                .iter()
+                .all(|&required| context.supports_architecture(required))
+    })
 }
 
 // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
@@ -187,7 +190,7 @@ fn execute_get_data_request(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Run the full-buffer strategy selected for a mode-bearing raster.
 pub(crate) fn get_data(
     image: &DynamicImage,
@@ -202,7 +205,7 @@ pub(crate) fn get_data(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 /// Allocate and fill one band using the selected GetDataBand strategy.
 pub(crate) fn get_data_band(
     image: &DynamicImage,
@@ -212,7 +215,7 @@ pub(crate) fn get_data_band(
     validate_get_data_selection(selection, image.mode(), OperationId::GetDataBand)?;
     let dimensions =
         crate::checked_dims::CheckedDims::new_allow_empty(image.width(), image.height(), 1)?;
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     super::super::helpers::get_data::validate_band_output(image.width(), image.height(), &output)?;
     get_data_band_into_request(image, band, selection, &mut output)?;
     Ok(output)
@@ -269,7 +272,7 @@ pub(crate) fn get_data_palette_indices_band_into(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Return scalar `I;16*` values through the exact mode's GetData implementation.
 pub(crate) fn get_data_integer_samples(
     image: &DynamicImage,
@@ -304,7 +307,7 @@ pub(crate) fn get_data_integer_samples(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Return scalar `I` and `F` values through their exact mode strategies.
 pub(crate) fn get_data_scalar_samples(
     image: &DynamicImage,

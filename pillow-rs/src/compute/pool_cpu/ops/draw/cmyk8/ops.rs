@@ -18,6 +18,7 @@ pub(crate) fn apply_bitmap(
     super::default::bitmap_impl::apply(image, x, y, mask_width, mask_height, mask, color)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_luma_mask(
     selection: &StrategySelection,
     image: &DynamicImage,
@@ -29,7 +30,7 @@ pub(crate) fn apply_luma_mask(
     color: (u8, u8, u8, u8),
 ) -> Result<Option<DynamicImage>, PilError> {
     super::super::helpers::strategy::require_default_selection(selection, MODE)?;
-    Ok(super::default::bitmap_impl::apply_luma_mask(
+    super::default::bitmap_impl::apply_luma_mask(
         image,
         mask_image,
         x,
@@ -37,7 +38,7 @@ pub(crate) fn apply_luma_mask(
         mask_width,
         mask_height,
         color,
-    ))
+    )
 }
 
 pub(crate) const MODE: Mode = Mode::ImageCmyk8;

@@ -16,6 +16,7 @@ use crate::raster::{DynamicImage, GenericImageView, Mode};
 /// 2, while the straight-LA wrapper converts back from `La` and repeats luma.
 /// Its filtered three-band callbacks leave lane 3 at the output image's
 /// zero-filled or explicit-fill value.
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn finish(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -39,12 +40,12 @@ pub(crate) fn finish(
                 match source.hidden_pixel_lanes() {
                     Some(_) => sample_source_lanes::<2>(source, mode, request, selection)?,
                     None if two_band_fill_matches_luma(mode, request) => {
-                        repeat_first_sample(output, pixel_count, lane_count)?
+                        repeat_first_sample(output, mode, pixel_count, lane_count)?
                     }
                     None => sample_source_lanes::<2>(source, mode, request, selection)?,
                 }
             } else {
-                repeat_first_sample(output, pixel_count, lane_count)?
+                repeat_first_sample(output, mode, pixel_count, lane_count)?
             }
         }
         Mode::ImageRgb8 | Mode::ImageYCbCr8 | Mode::ImageLab8 | Mode::ImageHsv8 => {
@@ -390,15 +391,15 @@ fn sample_vector<const CHANNELS: usize>(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// The caller has already selected this exact mode; reuse its physical layout.
 fn repeat_first_sample(
     image: &DynamicImage,
+    mode: Mode,
     pixel_count: usize,
     lane_count: usize,
 ) -> Result<HiddenPixelLanes, PilError> {
-    let carrier_width = image
-        .mode()
-        .byte_carrier_pixel_width()
-        .ok_or_else(invalid_lanes)?;
+    let carrier_width = mode.byte_carrier_pixel_width().ok_or_else(invalid_lanes)?;
     let logical = image.as_bytes();
     if logical.len()
         < pixel_count

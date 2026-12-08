@@ -1,6 +1,7 @@
 //! Native output assembly shared by the exact-mode ConvertTransparent strategies.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{DynamicImage, Mode};
@@ -15,7 +16,7 @@ pub(crate) struct TransparentOutput {
     hidden_lanes: Option<Vec<u8>>,
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_gray_samples(
     width: u32,
     height: u32,
@@ -23,16 +24,15 @@ pub(crate) fn execute_gray_samples(
     key: [u8; 3],
     samples: impl IntoIterator<Item = u8>,
 ) -> Result<DynamicImage, PilError> {
-    let gray_key = [key[0]; 3];
     let mut output = TransparentOutput::new(width, height, target)?;
     for sample in samples {
-        output.push_gray(sample, sample == gray_key[0], gray_key);
+        output.push_gray(sample, [sample; 3] == key, key)?;
     }
     output.finish()
 }
 
 impl TransparentOutput {
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn new(width: u32, height: u32, target: Mode) -> Result<Self, PilError> {
         let channels = match target {
             Mode::ImageRgba8 | Mode::ImageRgbPremultiplied8 => 4,
@@ -44,24 +44,36 @@ impl TransparentOutput {
             }
         };
         let dimensions = CheckedDims::new_allow_empty(width, height, channels)?;
+        let bytes = try_buffer_with_capacity(dimensions.total_bytes())?;
         Ok(Self {
             width,
             height,
             target,
             expected_pixels: dimensions.total_pixels(),
             expected_bytes: dimensions.total_bytes(),
-            bytes: Vec::with_capacity(dimensions.total_bytes()),
+            bytes,
             hidden_lanes: None,
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
-    pub(crate) fn push_gray(&mut self, sample: u8, transparent: bool, key: [u8; 3]) {
-        self.push_rgb([sample; 3], sample, transparent, key);
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    pub(crate) fn push_gray(
+        &mut self,
+        sample: u8,
+        transparent: bool,
+        key: [u8; 3],
+    ) -> Result<(), PilError> {
+        self.push_rgb([sample; 3], sample, transparent, key)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
-    pub(crate) fn push_rgb(&mut self, rgb: [u8; 3], luma: u8, transparent: bool, key: [u8; 3]) {
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    pub(crate) fn push_rgb(
+        &mut self,
+        rgb: [u8; 3],
+        luma: u8,
+        transparent: bool,
+        key: [u8; 3],
+    ) -> Result<(), PilError> {
         match self.target {
             Mode::ImageRgba8 => self.bytes.extend_from_slice(&[
                 rgb[0],
@@ -74,17 +86,22 @@ impl TransparentOutput {
                 self.bytes
                     .extend_from_slice(&[rgb[0], rgb[1], rgb[2], u8::MAX]);
             }
-            Mode::ImageLumaA8 if transparent => self.push_luma_alpha(key[0], 0, [key[1], key[2]]),
-            Mode::ImageLumaA8 => self.push_luma_alpha(luma, u8::MAX, [luma, luma]),
-            Mode::ImageLaPremultiplied8 if transparent => self.push_luma_alpha(0, 0, [0, 0]),
+            Mode::ImageLumaA8 if transparent => {
+                self.push_luma_alpha(key[0], 0, [key[1], key[2]])?;
+            }
+            Mode::ImageLumaA8 => self.push_luma_alpha(luma, u8::MAX, [luma, luma])?,
+            Mode::ImageLaPremultiplied8 if transparent => {
+                self.push_luma_alpha(0, 0, [0, 0])?;
+            }
             Mode::ImageLaPremultiplied8 => {
-                self.push_luma_alpha(luma, u8::MAX, [luma, luma]);
+                self.push_luma_alpha(luma, u8::MAX, [luma, luma])?;
             }
             _ => unreachable!("output mode was validated in TransparentOutput::new"),
         }
+        Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
     pub(crate) fn finish(self) -> Result<DynamicImage, PilError> {
         if self.bytes.len() != self.expected_bytes {
             return Err(PilError::InternalError(
@@ -99,7 +116,7 @@ impl TransparentOutput {
             self.width,
             self.height,
             self.bytes,
-        )
+        )?
         .ok_or_else(|| {
             PilError::InternalError("ConvertTransparent output allocation failed".into())
         })?;
@@ -120,10 +137,13 @@ impl TransparentOutput {
         Ok(output)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
-    fn push_luma_alpha(&mut self, luma: u8, alpha: u8, hidden: [u8; 2]) {
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    fn push_luma_alpha(&mut self, luma: u8, alpha: u8, hidden: [u8; 2]) -> Result<(), PilError> {
         if self.hidden_lanes.is_none() && hidden != [luma, luma] {
-            let mut lanes = Vec::with_capacity(self.expected_pixels.saturating_mul(2));
+            let lane_bytes = self.expected_pixels.checked_mul(2).ok_or_else(|| {
+                PilError::ValueError("ConvertTransparent dimensions overflow".into())
+            })?;
+            let mut lanes = try_buffer_with_capacity(lane_bytes)?;
             for pixel in self.bytes.chunks_exact(2) {
                 lanes.extend_from_slice(&[pixel[0], pixel[0]]);
             }
@@ -133,5 +153,6 @@ impl TransparentOutput {
         if let Some(lanes) = &mut self.hidden_lanes {
             lanes.extend_from_slice(&hidden);
         }
+        Ok(())
     }
 }

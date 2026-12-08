@@ -1,3 +1,4 @@
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::compute::registry::support::{
     OperationId, PaletteKnowledge, RequestFacts, StrategyInputs, SupportAssessment,
 };
@@ -96,6 +97,7 @@ fn validate_imaging_rank_selection(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_imaging_rank_filter(
     image: &DynamicImage,
     size: u32,
@@ -106,15 +108,17 @@ fn execute_imaging_rank_filter(
             "palette rank filter received a mismatched raster variant".into(),
         ));
     };
-    let output = super::super::helpers::rank::execute_native_bytes(
+    let output = match super::super::helpers::rank::execute_native_bytes(
         input.as_raw(),
         input.width(),
         input.height(),
         1,
         size,
         rank,
-    )?
-    .unwrap_or_else(|| input.as_raw().to_vec());
+    )? {
+        Some(output) => output,
+        None => try_copy_bytes(input.as_raw())?,
+    };
     let output = crate::raster::GrayImage::from_raw(input.width(), input.height(), output)
         .ok_or_else(|| {
             crate::error::PilError::InternalError(
@@ -124,7 +128,7 @@ fn execute_imaging_rank_filter(
     let half = size / 2;
     let width = input.width() - half * 2;
     let height = input.height() - half * 2;
-    Ok(DynamicImage::ImagePalette8(output).crop_imm(half, half, width, height))
+    DynamicImage::ImagePalette8(output).try_crop_imm(half, half, width, height)
 }
 
 pub(in crate::compute::pool_cpu::ops::filter) fn mode_filter_support()

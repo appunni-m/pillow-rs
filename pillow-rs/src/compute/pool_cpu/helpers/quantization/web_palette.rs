@@ -49,15 +49,19 @@ const WEB_PALETTE: [u8; 678] = [
 ];
 
 /// Builds the palette whose entries map each index to the same grayscale byte.
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
-pub(crate) fn identity_grayscale_palette() -> Vec<u8> {
-    (0u8..=u8::MAX)
-        .flat_map(|value| [value, value, value])
-        .collect()
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn identity_grayscale_palette() -> Result<Vec<u8>, PilError> {
+    let mut palette = crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity(
+        usize::from(u8::MAX) * 3 + 3,
+    )?;
+    for value in 0u8..=u8::MAX {
+        palette.extend_from_slice(&[value, value, value]);
+    }
+    Ok(palette)
 }
 
 /// Returns the fixed RGB browser palette used by Pillow's default conversion.
-// VERIFY: source=reviewed@2026-11-12; parity=pass@migration-parity-8c3385ccbd7043bcbc13eebfa0daf52f; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pass@migration-parity-8c3385ccbd7043bcbc13eebfa0daf52f; benchmark=pending
 pub(crate) fn web_palette_colors() -> &'static [u8] {
     &WEB_PALETTE
 }
@@ -70,6 +74,7 @@ pub(crate) fn web_palette_colors() -> &'static [u8] {
 /// # Returns
 ///
 /// A tuple of palette index bytes and flat RGB palette bytes.
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn web_palette_quantize(
     pixels: &[u8],
     w: u32,
@@ -77,36 +82,58 @@ pub(crate) fn web_palette_quantize(
     dither: bool,
 ) -> Result<(Vec<u8>, Vec<u8>), PilError> {
     let dims_pixels = CheckedDims::new_allow_empty(w, h, 1)?;
-    let mut out = dims_pixels.alloc_buffer();
+    let mut out = dims_pixels.try_alloc_buffer()?;
     if w == 0 || h == 0 {
         // Empty conversion still installs the normal WEB palette but has
         // neither pixel work nor a row of diffusion errors to allocate.
-        return Ok((out, WEB_PALETTE.to_vec()));
+        return Ok((out, copy_web_palette()?));
     }
 
     if dither {
-        web_palette_dither(pixels, &mut out, w, h);
+        web_palette_dither(pixels, &mut out, w, h)?;
     } else {
         // No dither: nearest-neighbor mapping
+        // Keep row-major first-touch order: each newly visited color-space
+        // cell builds its cache lazily after the output buffer is allocated.
         for (pi, out_pixel) in out.iter_mut().enumerate() {
             let src_i = pi * 3;
             let (best_idx, _, _, _) =
-                find_nearest_web(pixels[src_i], pixels[src_i + 1], pixels[src_i + 2]);
+                find_nearest_web(pixels[src_i], pixels[src_i + 1], pixels[src_i + 2])?;
             *out_pixel = best_idx;
         }
     }
 
-    Ok((out, WEB_PALETTE.to_vec()))
+    // Preserve fault ordering: output and pixel-work allocations precede the
+    // result palette copy, as in the original palette materialization path.
+    Ok((out, copy_web_palette()?))
 }
 
-#[inline(always)]
-fn web_palette_dither(pixels: &[u8], out: &mut [u8], w: u32, h: u32) {
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+fn copy_web_palette() -> Result<Vec<u8>, PilError> {
+    let mut palette = Vec::new();
+    palette
+        .try_reserve_exact(WEB_PALETTE.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    palette.extend_from_slice(&WEB_PALETTE);
+    Ok(palette)
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+fn web_palette_dither(pixels: &[u8], out: &mut [u8], w: u32, h: u32) -> Result<(), PilError> {
     // PIL-identical Floyd-Steinberg dither with WEB palette.
     // Uses PIL's 3x/5x/7x accumulator pattern (single division by 16 at read time)
     // instead of dividing each propagated fraction separately.
     let wu = w as usize;
     // Error array: one row + 1 column, 3 channels interleaved
-    let mut errors = vec![0i32; (wu + 1) * 3];
+    let error_count = wu
+        .checked_add(1)
+        .and_then(|columns| columns.checked_mul(3))
+        .ok_or_else(|| PilError::MemoryError("web palette error row is too large".into()))?;
+    let mut errors = Vec::new();
+    errors
+        .try_reserve_exact(error_count)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    errors.resize(error_count, 0i32);
 
     #[inline]
     fn clip8(v: i32) -> u8 {
@@ -139,7 +166,7 @@ fn web_palette_dither(pixels: &[u8], out: &mut [u8], w: u32, h: u32) {
             let g = l[1] as u8;
             let b = l[2] as u8;
 
-            let (best_idx, pr, pg, pb) = find_nearest_web(r, g, b);
+            let (best_idx, pr, pg, pb) = find_nearest_web(r, g, b)?;
             out[y * wu + x] = best_idx;
 
             // Compute error = corrected_input - palette_output
@@ -171,6 +198,7 @@ fn web_palette_dither(pixels: &[u8], out: &mut [u8], w: u32, h: u32) {
         errors[e_end + 1] = l1[2]; // b1: B channel's 1x delay (original error)
         errors[e_end + 2] = l1[2]; // b2: B channel's original error (same as b1)
     }
+    Ok(())
 }
 
 /// Number of colors in the WEB palette (11 reserved + 215 web-safe cube).
@@ -186,18 +214,22 @@ struct WebPaletteCache {
 }
 
 impl WebPaletteCache {
-    fn new() -> Self {
-        let mut cells = Vec::with_capacity(512);
-        for _ in 0..512 {
-            cells.push(None);
-        }
-        WebPaletteCache { cells }
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn new() -> Result<Self, PilError> {
+        let mut cells = Vec::new();
+        cells
+            .try_reserve_exact(512)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+        cells.resize_with(512, || None);
+        Ok(WebPaletteCache { cells })
     }
 
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn cell_index(r: u8, g: u8, b: u8) -> usize {
         ((r as usize) >> 5) | (((g as usize) >> 5) << 3) | (((b as usize) >> 5) << 6)
     }
 
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn sub_index(r: u8, g: u8, b: u8, r0: u8, g0: u8, b0: u8) -> usize {
         let ri = ((r.saturating_sub(r0)) >> 2) as usize;
         let gi = ((g.saturating_sub(g0)) >> 2) as usize;
@@ -205,6 +237,7 @@ impl WebPaletteCache {
         ri | (gi << 3) | (bi << 6)
     }
 
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn get_or_build(&mut self, r: u8, g: u8, b: u8) -> u8 {
         let ci = Self::cell_index(r, g, b);
         let cell_cache = self.cells[ci].get_or_insert_with(|| build_cell_cache(ci));
@@ -219,6 +252,7 @@ impl WebPaletteCache {
 /// Build PIL-identical palette cache for one cell.
 /// Each cell is a 32×32×32 color box. We compute the closest palette entry
 /// for 8×8×8 sub-positions within the box (step 4 per channel).
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn build_cell_cache(cell_idx: usize) -> [u8; 512] {
     let r0 = ((cell_idx & 7) as u8) << 5;
     let g0 = (((cell_idx >> 3) & 7) as u8) << 5;
@@ -305,17 +339,27 @@ fn build_cell_cache(cell_idx: usize) -> [u8; 512] {
 
 /// PIL-style cached nearest-palette lookup.
 /// Uses thread-local cache to avoid Mutex overhead.
-fn find_nearest_web(r: u8, g: u8, b: u8) -> (u8, u8, u8, u8) {
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+fn find_nearest_web(r: u8, g: u8, b: u8) -> Result<(u8, u8, u8, u8), PilError> {
     use std::cell::RefCell;
     thread_local! {
-        static CACHE: RefCell<WebPaletteCache> = RefCell::new(WebPaletteCache::new());
+        static CACHE: RefCell<Option<WebPaletteCache>> = const { RefCell::new(None) };
     }
-    let idx = CACHE.with(|cache| cache.borrow_mut().get_or_build(r, g, b));
+    let idx = CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.is_none() {
+            *cache = Some(WebPaletteCache::new()?);
+        }
+        let cache = cache.as_mut().ok_or_else(|| {
+            PilError::InternalError("web palette cache initialization failed".into())
+        })?;
+        Ok::<u8, PilError>(cache.get_or_build(r, g, b))
+    })?;
     let base = idx as usize * 3;
-    (
+    Ok((
         idx,
         WEB_PALETTE[base],
         WEB_PALETTE[base + 1],
         WEB_PALETTE[base + 2],
-    )
+    ))
 }

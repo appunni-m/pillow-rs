@@ -1,11 +1,12 @@
 //! Native bilevel expansion into exact unsigned 16-bit mode carriers.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage, ImageBuffer, Luma, Mode};
 use wide::{u8x16, u16x16};
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &GrayImage, target: Mode) -> Result<DynamicImage, PilError> {
     let dims = CheckedDims::new_allow_empty(source.width(), source.height(), 1)?;
     if source.as_raw().len() != dims.total_pixels() {
@@ -23,7 +24,7 @@ pub(crate) fn execute(source: &GrayImage, target: Mode) -> Result<DynamicImage, 
     }
 
     let pixels = dims.total_pixels();
-    let mut samples = Vec::with_capacity(pixels);
+    let mut samples = try_buffer_with_capacity(pixels)?;
     let mut vector_blocks = 0u64;
     for start in (0..pixels).step_by(16) {
         let active = (pixels - start).min(16);

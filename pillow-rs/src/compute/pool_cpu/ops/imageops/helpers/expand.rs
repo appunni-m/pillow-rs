@@ -1,6 +1,7 @@
 //! Shared native sample kernels and exact-mode ImageOps.expand preparation.
 
 use crate::compute::ExecutionContext;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::registry::support::{
     ExpandFillRule, InputContract, ModeSupport, StrategySelection,
 };
@@ -26,7 +27,7 @@ pub(crate) fn expanded_dimensions(
     Ok((width, height))
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn expand_samples<T: Copy>(
     source: &[T],
     source_width: u32,
@@ -60,7 +61,9 @@ pub(crate) fn expand_samples<T: Copy>(
         .checked_mul(output_height as usize)
         .ok_or_else(|| PilError::DimensionError("expanded image size overflows".into()))?;
     if border.uniform_nonnegative() == Some(0) {
-        return Ok(source.to_vec());
+        let mut output = try_buffer_with_capacity(source.len())?;
+        output.extend_from_slice(source);
+        return Ok(output);
     }
 
     if let Some(border) = border.uniform_nonnegative() {
@@ -91,7 +94,7 @@ pub(crate) fn expand_samples<T: Copy>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn expand_uniform_samples<T: Copy>(
     source: &[T],
     source_height: u32,
@@ -104,9 +107,9 @@ fn expand_uniform_samples<T: Copy>(
 ) -> Result<Vec<T>, PilError> {
     let border = border as usize;
     let source_end_y = border + source_height as usize;
-    let fill_row = fill.repeat(output_width as usize);
-    let fill_sides = fill.repeat(border);
-    let mut output = Vec::with_capacity(output_len);
+    let fill_row = repeat_samples(fill, output_width as usize)?;
+    let fill_sides = repeat_samples(fill, border)?;
+    let mut output = try_buffer_with_capacity(output_len)?;
     for y in 0..output_height as usize {
         if y < border || y >= source_end_y {
             output.extend_from_slice(&fill_row);
@@ -126,7 +129,7 @@ fn expand_uniform_samples<T: Copy>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn expand_margin_samples<T: Copy>(
     source: &[T],
     source_width: u32,
@@ -140,7 +143,7 @@ fn expand_margin_samples<T: Copy>(
     output_stride: usize,
     output_len: usize,
 ) -> Result<Vec<T>, PilError> {
-    let mut output = fill.repeat(output_len / channels);
+    let mut output = repeat_samples(fill, output_len / channels)?;
     for output_y in 0..output_height {
         let source_y = i128::from(output_y) - i128::from(border.top);
         if !(0..i128::from(source_height)).contains(&source_y) {
@@ -171,7 +174,20 @@ fn expand_margin_samples<T: Copy>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn repeat_samples<T: Copy>(pattern: &[T], count: usize) -> Result<Vec<T>, PilError> {
+    let length = pattern
+        .len()
+        .checked_mul(count)
+        .ok_or_else(|| PilError::DimensionError("Expand fill size overflows".into()))?;
+    let mut output = try_buffer_with_capacity(length)?;
+    for _ in 0..count {
+        output.extend_from_slice(pattern);
+    }
+    Ok(output)
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn expand_buffer<P, T>(
     input: &ImageBuffer<P, Vec<T>>,
     border: ExpandMargins,
@@ -204,7 +220,7 @@ where
 /// This is the native sample behavior used by `ImagingCore.expand`; it keeps
 /// each exact mode's carrier and remaps omitted Pillow storage lanes from the
 /// same replicated source pixel.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn expand_edges_buffer<P, T>(
     input: &ImageBuffer<P, Vec<T>>,
     xmargin: u32,
@@ -216,7 +232,7 @@ where
 {
     let (source_width, source_height) = input.dimensions();
     if xmargin == 0 && ymargin == 0 {
-        return Ok(input.clone());
+        return input.try_clone_owned();
     }
     if source_width == 0 || source_height == 0 {
         return Err(PilError::ValueError(
@@ -242,26 +258,29 @@ where
         .ok_or_else(|| PilError::DimensionError("expanded image pixel size is invalid".into()))?;
     crate::checked_dims::CheckedDims::new(width, height, bytes_per_pixel)?;
 
-    let mut output = ImageBuffer::from_fn(width, height, |x, y| {
-        let source_x = x.saturating_sub(xmargin).min(source_width - 1);
-        let source_y = y.saturating_sub(ymargin).min(source_height - 1);
-        *input.get_pixel(source_x, source_y)
-    });
-    output
-        .remap_hidden_pixel_lanes_from(input, |index| {
-            let output_x = index % width as usize;
-            let output_y = index / width as usize;
-            let source_x = (output_x as u32)
-                .saturating_sub(xmargin)
-                .min(source_width - 1);
-            let source_y = (output_y as u32)
-                .saturating_sub(ymargin)
-                .min(source_height - 1);
-            source_y as usize * source_width as usize + source_x as usize
-        })
-        .ok_or_else(|| {
-            PilError::InternalError("edge expansion could not remap hidden lanes".into())
-        })?;
+    let mut output = ImageBuffer::try_new(width, height)?;
+    for output_y in 0..height {
+        let source_y = output_y.saturating_sub(ymargin).min(source_height - 1);
+        for output_x in 0..width {
+            let source_x = output_x.saturating_sub(xmargin).min(source_width - 1);
+            output.put_pixel(output_x, output_y, *input.get_pixel(source_x, source_y));
+        }
+    }
+    if !output.remap_hidden_pixel_lanes_from(input, |index| {
+        let output_x = index % width as usize;
+        let output_y = index / width as usize;
+        let source_x = (output_x as u32)
+            .saturating_sub(xmargin)
+            .min(source_width - 1);
+        let source_y = (output_y as u32)
+            .saturating_sub(ymargin)
+            .min(source_height - 1);
+        source_y as usize * source_width as usize + source_x as usize
+    })? {
+        return Err(PilError::InternalError(
+            "edge expansion could not remap hidden lanes".into(),
+        ));
+    }
     Ok(output)
 }
 

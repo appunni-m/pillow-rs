@@ -4,6 +4,7 @@ use crate::compute::pool_cpu::ops::color::helpers::convert::pixel::unpremultiply
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage, LumaA, Mode};
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &GrayAlphaImage, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         // NO_PILLOW_SUPPORT: convert native premultiplied luma to straight
@@ -22,7 +23,7 @@ pub(crate) fn execute(source: &GrayAlphaImage, target: Mode) -> Result<DynamicIm
             "conversion from La to L not supported".into(),
         ));
     }
-    let mut output = GrayAlphaImage::new(source.width(), source.height());
+    let mut output = GrayAlphaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
         *destination = LumaA([
             crate::compute::pool_cpu::ops::color::helpers::convert::pixel::unpremultiply_byte(

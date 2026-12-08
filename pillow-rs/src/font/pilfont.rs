@@ -246,6 +246,7 @@ impl PilFont {
     }
 
     /// Parses a PILfont metrics payload and Pillow-compatible glyph image state.
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
     pub fn from_pilfont_glyph_data(
         data: &[u8],
         glyph_image: PilFontGlyphImage,
@@ -268,7 +269,7 @@ impl PilFont {
                 error,
             } => {
                 let dims = CheckedDims::new(width, height, 1)?;
-                (mode, width, height, dims.alloc_buffer(), Some(error))
+                (mode, width, height, dims.try_alloc_buffer()?, Some(error))
             }
         };
         Self::from_pilfont_parts(
@@ -281,6 +282,9 @@ impl PilFont {
         )
     }
 
+    // TODO(pillow-rs#3ptb): wrapping the parsed glyph vector in Arc uses the
+    // infallible allocator after parsing has otherwise returned fallible errors.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn from_pilfont_parts(
         data: &[u8],
         mode: PilFontMode,
@@ -481,6 +485,7 @@ impl PilFont {
     }
 
     /// Renders Latin-1 bytes using Pillow's PILfont placement rules.
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
     pub fn getmask(&self, text: &[u8]) -> Result<PilFontMask, PilError> {
         validate_text_length(text)?;
         let width_i32 = self.textwidth(text)?;
@@ -507,7 +512,7 @@ impl PilFont {
         }
 
         let dims = CheckedDims::new(width, height, 1)?;
-        let mut pixels = dims.alloc_buffer();
+        let mut pixels = dims.try_alloc_buffer()?;
         let mut x = 0i32;
         let mut baseline = self.baseline;
 

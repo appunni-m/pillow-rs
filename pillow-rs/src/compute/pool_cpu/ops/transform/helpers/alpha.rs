@@ -1,7 +1,11 @@
 //! Native-byte alpha arithmetic for Transform's LA and RGBA filtering paths.
 
-pub(crate) fn premultiply(source: &[u8], channels: usize) -> Vec<u8> {
-    let mut output = source.to_vec();
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
+use crate::error::PilError;
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn premultiply(source: &[u8], channels: usize) -> Result<Vec<u8>, PilError> {
+    let mut output = try_copy_bytes(source)?;
     let alpha_index = channels - 1;
     for (source_pixel, output_pixel) in source
         .chunks_exact(channels)
@@ -13,11 +17,19 @@ pub(crate) fn premultiply(source: &[u8], channels: usize) -> Vec<u8> {
                 ((u16::from(source_pixel[channel]) * u16::from(alpha) + 127) / 255) as u8;
         }
     }
-    output
+    Ok(output)
 }
 
-pub(crate) fn premultiply_into(source: &[u8], channels: usize, output: &mut Vec<u8>) {
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn premultiply_into(
+    source: &[u8],
+    channels: usize,
+    output: &mut Vec<u8>,
+) -> Result<(), PilError> {
     output.clear();
+    output
+        .try_reserve_exact(source.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     output.extend_from_slice(source);
     let alpha_index = channels - 1;
     for (source_pixel, output_pixel) in source
@@ -30,6 +42,7 @@ pub(crate) fn premultiply_into(source: &[u8], channels: usize, output: &mut Vec<
                 ((u16::from(source_pixel[channel]) * u16::from(alpha) + 127) / 255) as u8;
         }
     }
+    Ok(())
 }
 
 pub(crate) fn unpremultiply(output: &mut [u8], channels: usize) {

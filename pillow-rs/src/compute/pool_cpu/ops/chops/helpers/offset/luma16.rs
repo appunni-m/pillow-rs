@@ -1,6 +1,7 @@
 //! Native 16-bit sample Offset kernels.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::raster::buffer::ImageBuffer;
 use crate::raster::color::Luma;
@@ -68,7 +69,7 @@ fn offset_luma16_vector_block(source: &[u16], source_start: usize) -> Option<u16
     Some([u16x8::new(head), u16x8::new(tail)].shuffle(u16x8::new(indices)))
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_luma16(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     xoffset: i32,
@@ -83,7 +84,7 @@ pub(crate) fn execute_luma16(
         return Err(offset_luma16_error());
     }
     if width == 0 || height == 0 {
-        return Ok(record_luma16_output(image.clone(), 0, 0));
+        return Ok(record_luma16_output(image.try_clone_owned()?, 0, 0));
     }
 
     let width_usize = usize::try_from(width).map_err(|_| offset_luma16_error())?;
@@ -92,7 +93,7 @@ pub(crate) fn execute_luma16(
         .map_err(|_| offset_luma16_error())?;
     let yshift = usize::try_from((-i64::from(yoffset)).rem_euclid(i64::from(height)))
         .map_err(|_| offset_luma16_error())?;
-    let mut output = vec![0u16; dimensions.total_pixels()];
+    let mut output = try_filled_buffer(dimensions.total_pixels(), 0u16)?;
     let mut vector_blocks = 0u64;
     let mut scalar_tail = 0u64;
 

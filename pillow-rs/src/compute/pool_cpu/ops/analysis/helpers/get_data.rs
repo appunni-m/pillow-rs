@@ -1,6 +1,7 @@
 //! Native sample helpers shared by the exact-mode GetData strategies.
 
 use crate::compute::Architecture;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::registry::support::{OperationId, StrategySelection};
 use crate::error::PilError;
 use crate::raster::Mode;
@@ -100,8 +101,19 @@ pub(crate) fn native_sample_count(
     Ok(crate::checked_dims::CheckedDims::new_allow_empty(width, height, channels)?.total_bytes())
 }
 
+/// Collect an exact-size native sample iterator into a fallibly reserved vector.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn try_collect_exact<I>(samples: I) -> Result<Vec<I::Item>, PilError>
+where
+    I: ExactSizeIterator,
+{
+    let mut output = try_buffer_with_capacity(samples.len())?;
+    output.extend(samples);
+    Ok(output)
+}
+
 /// Narrow an internal native sample buffer using the mode's existing conversion.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn narrow_native_samples<T: Copy>(
     samples: &[T],
     width: u32,
@@ -114,11 +126,11 @@ pub(crate) fn narrow_native_samples<T: Copy>(
     let samples = samples
         .get(..sample_count)
         .ok_or_else(|| mode_carrier_mismatch(mode))?;
-    Ok(samples.iter().copied().map(convert).collect())
+    try_collect_exact(samples.iter().copied().map(convert))
 }
 
 /// Preserve Pillow's clipped byte view of one native unsigned 16-bit band.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn narrow_luma16_samples(
     samples: &[u16],
     width: u32,

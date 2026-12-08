@@ -1,5 +1,33 @@
 //! Reusable mode-level strategy declaration for simple transpose operations.
 
+use crate::error::PilError;
+use crate::raster::DynamicImage;
+
+pub(crate) trait IntoStrategyImageResult {
+    fn into_strategy_image_result(self) -> Result<DynamicImage, PilError>;
+}
+
+impl IntoStrategyImageResult for DynamicImage {
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn into_strategy_image_result(self) -> Result<DynamicImage, PilError> {
+        Ok(self)
+    }
+}
+
+impl IntoStrategyImageResult for Result<DynamicImage, PilError> {
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn into_strategy_image_result(self) -> Result<DynamicImage, PilError> {
+        self
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+pub(crate) fn into_strategy_image_result(
+    image: impl IntoStrategyImageResult,
+) -> Result<DynamicImage, PilError> {
+    image.into_strategy_image_result()
+}
+
 #[allow(
     unused_macro_rules,
     reason = "target-gated modes instantiate this declaration shape on supported architectures"
@@ -126,7 +154,7 @@ macro_rules! declare_transpose_mode {
             >,
         }
 
-        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         pub(crate) fn prepare_flip<'a>(
             image: &'a $input,
             ctx: &crate::compute::ExecutionContext,
@@ -140,7 +168,7 @@ macro_rules! declare_transpose_mode {
             })
         }
 
-        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         pub(crate) fn prepare_mirror<'a>(
             image: &'a $input,
             ctx: &crate::compute::ExecutionContext,
@@ -171,7 +199,7 @@ macro_rules! declare_transpose_mode {
             })
         }
 
-        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         pub(crate) fn prepare_transpose<'a>(
             image: &'a $input,
             method: &crate::pipeline::TransposeMethod,
@@ -202,50 +230,66 @@ macro_rules! declare_transpose_mode {
         }
 
         impl FlipStrategy<'_> {
-            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(
                 &self,
             ) -> &crate::compute::registry::support::StrategySelection {
                 self.prepared.selection()
             }
 
-            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-            pub(crate) fn execute(self) -> crate::raster::DynamicImage {
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+            pub(crate) fn execute(
+                self,
+            ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
                 match self.prepared.implementation {
-                    FlipArchitecture::Default(image) => $flip_impl(image),
+                    FlipArchitecture::Default(image) => {
+                        $crate::compute::pool_cpu::ops::transpose::helpers::strategy::into_strategy_image_result(
+                            $flip_impl(image),
+                        )
+                    }
                 }
             }
         }
 
         impl MirrorStrategy<'_> {
-            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(
                 &self,
             ) -> &crate::compute::registry::support::StrategySelection {
                 self.prepared.selection()
             }
 
-            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-            pub(crate) fn execute(self) -> crate::raster::DynamicImage {
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+            pub(crate) fn execute(
+                self,
+            ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
                 match self.prepared.implementation {
-                    MirrorArchitecture::Default(image) => $mirror_impl(image),
+                    MirrorArchitecture::Default(image) => {
+                        $crate::compute::pool_cpu::ops::transpose::helpers::strategy::into_strategy_image_result(
+                            $mirror_impl(image),
+                        )
+                    }
                     $(
                         #[cfg($mcfg)]
-                        MirrorArchitecture::$march(image) => execute_native_mirror(image),
+                        MirrorArchitecture::$march(image) => {
+                            $crate::compute::pool_cpu::ops::transpose::helpers::strategy::into_strategy_image_result(
+                                execute_native_mirror(image),
+                            )
+                        }
                     )*
                 }
             }
         }
 
         impl TransposeStrategy<'_> {
-            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(
                 &self,
             ) -> &crate::compute::registry::support::StrategySelection {
                 self.prepared.selection()
             }
 
-            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn execute(
                 self,
             ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
@@ -262,8 +306,10 @@ macro_rules! declare_transpose_mode {
         }
 
         #[cfg(any($($mcfg),*))]
-        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-        fn execute_native_mirror(image: &$input) -> crate::raster::DynamicImage {
+        // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+        fn execute_native_mirror(
+            image: &$input,
+        ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
             let channels = match crate::raster::Mode::$mode {
                 crate::raster::Mode::ImageI32 | crate::raster::Mode::ImageF32 => 4,
                 mode => mode.band_count(),
@@ -271,9 +317,11 @@ macro_rules! declare_transpose_mode {
             let Some((output, vector_blocks, scalar_tail)) =
                 $crate::compute::pool_cpu::ops::transpose::helpers::native_mirror::mirror_image(
                     image, channels,
-                )
+                )?
             else {
-                return $mirror_impl(image);
+                return $crate::compute::pool_cpu::ops::transpose::helpers::strategy::into_strategy_image_result(
+                    $mirror_impl(image),
+                );
             };
             $crate::compute::record_pipeline_operation_path(if vector_blocks == 0 {
                 "scalar-control"
@@ -282,7 +330,7 @@ macro_rules! declare_transpose_mode {
             });
             $crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
             $crate::compute::record_pipeline_operation_scalar_tail(scalar_tail);
-            crate::raster::DynamicImage::$mode(output)
+            Ok(crate::raster::DynamicImage::$mode(output))
         }
     };
 }
@@ -600,7 +648,7 @@ macro_rules! declare_native_luma16_transpose_mode {
             >,
         }
 
-        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn native_luma16_facts(
             image: &$input,
         ) -> crate::compute::registry::support::StrategyInputs {
@@ -618,7 +666,7 @@ macro_rules! declare_native_luma16_transpose_mode {
             }
         }
 
-        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         pub(crate) fn prepare_flip<'a>(
             image: &'a $input,
             ctx: &crate::compute::ExecutionContext,
@@ -649,7 +697,7 @@ macro_rules! declare_native_luma16_transpose_mode {
             })
         }
 
-        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         pub(crate) fn prepare_mirror<'a>(
             image: &'a $input,
             ctx: &crate::compute::ExecutionContext,
@@ -680,7 +728,7 @@ macro_rules! declare_native_luma16_transpose_mode {
             })
         }
 
-        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         pub(crate) fn prepare_transpose<'a>(
             image: &'a $input,
             method: &crate::pipeline::TransposeMethod,
@@ -718,64 +766,100 @@ macro_rules! declare_native_luma16_transpose_mode {
         }
 
         impl FlipStrategy<'_> {
-            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(
                 &self,
             ) -> &crate::compute::registry::support::StrategySelection {
                 self.prepared.selection()
             }
 
-            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-            pub(crate) fn execute(self) -> crate::raster::DynamicImage {
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+            pub(crate) fn execute(
+                self,
+            ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
                 match self.prepared.implementation {
-                    FlipArchitecture::Default(image) => $flip_impl(image),
+                    FlipArchitecture::Default(image) => {
+                        $crate::compute::pool_cpu::ops::transpose::helpers::strategy::into_strategy_image_result(
+                            $flip_impl(image),
+                        )
+                    }
                     #[cfg(all(
                         any(target_arch = "x86", target_arch = "x86_64"),
                         target_feature = "sse2"
                     ))]
-                    FlipArchitecture::Sse2(image) => execute_native_flip(image),
+                    FlipArchitecture::Sse2(image) => {
+                        $crate::compute::pool_cpu::ops::transpose::helpers::strategy::into_strategy_image_result(
+                            execute_native_flip(image),
+                        )
+                    }
                     #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-                    FlipArchitecture::Neon(image) => execute_native_flip(image),
+                    FlipArchitecture::Neon(image) => {
+                        $crate::compute::pool_cpu::ops::transpose::helpers::strategy::into_strategy_image_result(
+                            execute_native_flip(image),
+                        )
+                    }
                     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-                    FlipArchitecture::WasmSimd128(image) => execute_native_flip(image),
+                    FlipArchitecture::WasmSimd128(image) => {
+                        $crate::compute::pool_cpu::ops::transpose::helpers::strategy::into_strategy_image_result(
+                            execute_native_flip(image),
+                        )
+                    }
                 }
             }
         }
 
         impl MirrorStrategy<'_> {
-            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(
                 &self,
             ) -> &crate::compute::registry::support::StrategySelection {
                 self.prepared.selection()
             }
 
-            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-            pub(crate) fn execute(self) -> crate::raster::DynamicImage {
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+            pub(crate) fn execute(
+                self,
+            ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
                 match self.prepared.implementation {
-                    MirrorArchitecture::Default(image) => $mirror_impl(image),
+                    MirrorArchitecture::Default(image) => {
+                        $crate::compute::pool_cpu::ops::transpose::helpers::strategy::into_strategy_image_result(
+                            $mirror_impl(image),
+                        )
+                    }
                     #[cfg(all(
                         any(target_arch = "x86", target_arch = "x86_64"),
                         target_feature = "sse2"
                     ))]
-                    MirrorArchitecture::Sse2(image) => execute_native_mirror(image),
+                    MirrorArchitecture::Sse2(image) => {
+                        $crate::compute::pool_cpu::ops::transpose::helpers::strategy::into_strategy_image_result(
+                            execute_native_mirror(image),
+                        )
+                    }
                     #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-                    MirrorArchitecture::Neon(image) => execute_native_mirror(image),
+                    MirrorArchitecture::Neon(image) => {
+                        $crate::compute::pool_cpu::ops::transpose::helpers::strategy::into_strategy_image_result(
+                            execute_native_mirror(image),
+                        )
+                    }
                     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-                    MirrorArchitecture::WasmSimd128(image) => execute_native_mirror(image),
+                    MirrorArchitecture::WasmSimd128(image) => {
+                        $crate::compute::pool_cpu::ops::transpose::helpers::strategy::into_strategy_image_result(
+                            execute_native_mirror(image),
+                        )
+                    }
                 }
             }
         }
 
         impl TransposeStrategy<'_> {
-            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(
                 &self,
             ) -> &crate::compute::registry::support::StrategySelection {
                 self.prepared.selection()
             }
 
-            // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn execute(
                 self,
             ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
@@ -802,7 +886,7 @@ macro_rules! declare_native_luma16_transpose_mode {
             }
         }
 
-        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
         #[cfg(any(
             all(
                 any(target_arch = "x86", target_arch = "x86_64"),
@@ -811,21 +895,23 @@ macro_rules! declare_native_luma16_transpose_mode {
             all(target_arch = "aarch64", target_feature = "neon"),
             all(target_arch = "wasm32", target_feature = "simd128")
         ))]
-        fn execute_native_flip(image: &$input) -> crate::raster::DynamicImage {
+        fn execute_native_flip(
+            image: &$input,
+        ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
             let Some((output, vector_blocks, scalar_tail)) =
                 $crate::compute::pool_cpu::ops::transpose::helpers::native_luma16::flip_image(
                     image,
-                )
+                )?
             else {
                 return $flip_impl(image);
             };
             $crate::compute::record_pipeline_operation_path("native-copy");
             $crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
             $crate::compute::record_pipeline_operation_scalar_tail(scalar_tail);
-            crate::raster::DynamicImage::$mode(output)
+            Ok(crate::raster::DynamicImage::$mode(output))
         }
 
-        // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
         #[cfg(any(
             all(
                 any(target_arch = "x86", target_arch = "x86_64"),
@@ -834,18 +920,20 @@ macro_rules! declare_native_luma16_transpose_mode {
             all(target_arch = "aarch64", target_feature = "neon"),
             all(target_arch = "wasm32", target_feature = "simd128")
         ))]
-        fn execute_native_mirror(image: &$input) -> crate::raster::DynamicImage {
+        fn execute_native_mirror(
+            image: &$input,
+        ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
             let Some((output, vector_blocks, scalar_tail)) =
                 $crate::compute::pool_cpu::ops::transpose::helpers::native_luma16::mirror_image(
                     image,
-                )
+                )?
             else {
                 return $mirror_impl(image);
             };
             $crate::compute::record_pipeline_operation_path("native-copy");
             $crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
             $crate::compute::record_pipeline_operation_scalar_tail(scalar_tail);
-            crate::raster::DynamicImage::$mode(output)
+            Ok(crate::raster::DynamicImage::$mode(output))
         }
     };
 }

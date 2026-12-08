@@ -8,7 +8,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 use std::sync::Arc;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn merge(
     source: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -28,7 +28,7 @@ pub(crate) fn merge(
     };
     let output_len = dimensions.total_bytes();
     let (output, vector_blocks, scalar_tail) =
-        interleave_rgb_neon(red, green, blue, pixels, output_len);
+        interleave_rgb_neon(red, green, blue, pixels, output_len)?;
     let mut image = native_bytes::construct(width, height, Mode::ImageRgb8, output)?;
     merge::preserve_merged_padding(&mut image, Mode::ImageRgb8, MergeLayout::Three, pixels)?;
     crate::compute::record_pipeline_allocation(output_len);
@@ -38,7 +38,7 @@ pub(crate) fn merge(
     Ok(image)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[allow(unsafe_code)]
 fn interleave_rgb_neon(
     red: &[u8],
@@ -46,11 +46,14 @@ fn interleave_rgb_neon(
     blue: &[u8],
     pixels: usize,
     output_len: usize,
-) -> (Vec<u8>, u64, u64) {
+) -> Result<(Vec<u8>, u64, u64), PilError> {
     use std::arch::aarch64::{uint8x16x3_t, vld1q_u8, vst3q_u8};
 
     let vector_pixels = pixels / 16 * 16;
-    let mut output = Vec::<u8>::with_capacity(output_len);
+    let mut output = Vec::<u8>::new();
+    output
+        .try_reserve_exact(output_len)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     // SAFETY: this module is compiled only for AArch64 builds with NEON, and
     // admission requires three equal one-byte bands with at least sixteen
     // pixels. Loads cover complete 16-pixel blocks below vector_pixels;
@@ -110,9 +113,9 @@ fn interleave_rgb_neon(
         output.set_len(output_len);
     }
 
-    (
+    Ok((
         output,
         (vector_pixels / 16) as u64,
         ((pixels - vector_pixels) * 3) as u64,
-    )
+    ))
 }

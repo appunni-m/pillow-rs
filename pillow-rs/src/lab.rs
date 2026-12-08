@@ -90,6 +90,9 @@ pub(crate) fn gpu_table_words() -> &'static [u32] {
 /// Synthetic RGBA storage view used only to satisfy GPU auxiliary layout and
 /// shape preflight. The GPU planner uploads the cached packed words directly.
 #[cfg(feature = "gpu")]
+// TODO(pillow-rs#3ptb): GPU-stage review must make the synthetic table image's
+// `Arc::new` allocation fallible or document its allocation-fault boundary.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=n/a
 pub(crate) fn gpu_table_image() -> Arc<DynamicImage> {
     static IMAGE: OnceLock<Arc<DynamicImage>> = OnceLock::new();
     Arc::clone(IMAGE.get_or_init(|| {

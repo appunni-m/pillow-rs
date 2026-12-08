@@ -163,6 +163,7 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) fn uniform_i32_filter3x3_is_i
     uniform_i32_filter3x3_sample_is_identity(sample_i32, kernel, rounding_bias)
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn execute(
     img: &DynamicImage,
     kernel: &[f32; 9],
@@ -197,7 +198,7 @@ pub(super) fn execute(
         kernel[8] / s,
     ];
 
-    let mut out = raw.to_vec();
+    let mut out = crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(raw)?;
 
     let row_stride = w_u32 as usize * 4;
 

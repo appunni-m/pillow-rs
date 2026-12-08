@@ -1,10 +1,13 @@
 pub(crate) use crate::compute::helpers::filters::binomial5x5_parameters_match;
 
+use super::try_u16_rows;
+
 /// Apply Pillow's 5x5 binomial blur to native L bytes using exact integer
 /// arithmetic and five reusable horizontal rows. For this kernel, every
 /// normalized coefficient is an exact multiple of 1/256 and the largest
 /// weighted sum is 65,280, so the ordered f32 accumulation is exactly
 /// representable and Pillow's final `+0.5` truncation equals `(sum + 128) / 256`.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn filter_5x5_binomial_luma_rows(
     raw: &[u8],
     out: &mut [u8],
@@ -22,7 +25,9 @@ pub(in crate::compute::pool_cpu::ops::filter) fn filter_5x5_binomial_luma_rows(
     }
 
     const WEIGHTS: [u32; 5] = [1, 4, 6, 4, 1];
-    let mut horizontal_rows: [Vec<u16>; 5] = std::array::from_fn(|_| vec![0; width]);
+    let Some(mut horizontal_rows) = try_u16_rows::<5>(width) else {
+        return false;
+    };
     let fill_horizontal_row = |source_y: usize, destination: &mut [u16]| {
         let row_start = source_y * width;
         for x in 2..width - 2 {
@@ -66,6 +71,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn filter_5x5_binomial_luma_rows(
 /// Apply the exact binomial kernel to native LA samples. Luminance and alpha
 /// are independent Pillow filter bands, so the ring stores both interleaved
 /// samples and never widens or reinterprets the image as RGBA.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn filter_5x5_binomial_la_rows(
     raw: &[u8],
     out: &mut [u8],
@@ -87,7 +93,9 @@ pub(in crate::compute::pool_cpu::ops::filter) fn filter_5x5_binomial_la_rows(
 
     const WEIGHTS: [u32; 5] = [1, 4, 6, 4, 1];
     let row_samples = width * 2;
-    let mut horizontal_rows: [Vec<u16>; 5] = std::array::from_fn(|_| vec![0; row_samples]);
+    let Some(mut horizontal_rows) = try_u16_rows::<5>(row_samples) else {
+        return false;
+    };
     let fill_horizontal_row = |source_y: usize, destination: &mut [u16]| {
         let row_start = source_y * row_samples;
         for x in 2..width - 2 {

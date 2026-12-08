@@ -57,11 +57,12 @@ impl Prepared<'_> {
         &[]
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
-        let identity = self.matrix.is_none() && self.input.mode() == self.target;
+        let source_mode = self.selection.implementation.mode;
+        let identity = self.matrix.is_none() && source_mode == self.target;
         if matches!(self.target, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8)
-            && self.target != self.input.mode()
+            && self.target != source_mode
         {
             // The raster-only registry result cannot carry wrapper palette
             // state. Image-facing P/PA conversion uses execute_with_output.
@@ -82,10 +83,10 @@ impl Prepared<'_> {
         Ok(output.image)
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn execute_with_output(self) -> Result<PreparedConvertOutput, PilError> {
-        if self.matrix.is_none() && self.input.mode() == self.target {
-            return Ok(self.identity_output());
+        if self.matrix.is_none() && self.selection.implementation.mode == self.target {
+            return self.identity_output();
         }
         if let Some(matrix) = self.matrix {
             return super::matrix::convert_with_matrix(self.input.image, self.target, matrix)
@@ -101,30 +102,51 @@ impl Prepared<'_> {
             .map(PreparedConvertOutput::raster)
     }
 
-    fn identity_output(self) -> PreparedConvertOutput {
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    fn identity_output(self) -> Result<PreparedConvertOutput, PilError> {
+        let target = self.target;
         let input = self.input;
-        let image = input.image.clone();
+        let image = input.image.try_clone_owned()?;
         // NO_PILLOW_SUPPORT: this same-mode identity also admits the five
         // internal high-depth raster identities as a native core extension.
-        match self.target {
-            Mode::ImagePalette8 => PreparedConvertOutput {
-                image,
-                palette: None,
-                palette_alpha: None,
-                wrapper_metadata: Some(ConvertWrapperMetadata::PreserveSourceLoaded),
-            },
-            Mode::ImagePaletteAlpha8 => PreparedConvertOutput {
-                image,
-                palette: input.palette.rgb.map(|entries| entries.to_vec()),
-                palette_alpha: (!input.palette.alpha.is_empty())
-                    .then(|| input.palette.alpha.to_vec()),
-                wrapper_metadata: Some(ConvertWrapperMetadata::PreserveSource),
-            },
-            _ => PreparedConvertOutput::raster(image),
-        }
+        let (palette, palette_alpha, wrapper_metadata) = match target {
+            Mode::ImagePalette8 => (
+                None,
+                None,
+                Some(ConvertWrapperMetadata::PreserveSourceLoaded),
+            ),
+            Mode::ImagePaletteAlpha8 => {
+                let palette = input
+                    .palette
+                    .rgb
+                    .map(crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes)
+                    .transpose()?;
+                let palette_alpha = if input.palette.alpha.is_empty() {
+                    None
+                } else {
+                    Some(
+                        crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(
+                            input.palette.alpha,
+                        )?,
+                    )
+                };
+                (
+                    palette,
+                    palette_alpha,
+                    Some(ConvertWrapperMetadata::PreserveSource),
+                )
+            }
+            _ => (None, None, None),
+        };
+        Ok(PreparedConvertOutput {
+            image,
+            palette,
+            palette_alpha,
+            wrapper_metadata,
+        })
     }
 
-    // VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn execute_palette_target(self) -> Result<PreparedConvertOutput, PilError> {
         let input = self.input;
         let target = self.target;
@@ -210,8 +232,8 @@ impl Prepared<'_> {
             DynamicImage::ImageRgba32F(source) => {
                 color_ops::rgba32f::ops::execute_palette_target(source, target, dither, selection)
             }
-            _ => Err(PilError::InternalError(
-                "Convert selected an undeclared palette target strategy".into(),
+            DynamicImage::ImageLaPremultiplied8(_) => Err(PilError::InternalError(
+                "Convert selected a rejected La palette target strategy".into(),
             )),
         }
     }
@@ -220,7 +242,7 @@ impl Prepared<'_> {
         unsafe_code,
         reason = "the retained strategy selection proves the architecture-specific Convert preconditions"
     )]
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn execute_mode(
         input: OperationInputs<'_>,
         target: Mode,
@@ -284,7 +306,9 @@ impl Prepared<'_> {
                 return color_ops::ycbcr8::ops::execute(source, target, selection);
             }
             DynamicImage::ImageHsv8(source) => {
-                return color_ops::hsv8::ops::execute(source, target, selection);
+                // SAFETY: preparation selected this exact HSV strategy using
+                // the retained source, target, and injected CPU capabilities.
+                return unsafe { color_ops::hsv8::ops::execute(source, target, selection) };
             }
             DynamicImage::ImagePalette8(source) => {
                 return color_ops::palette8::convert::execute(
@@ -323,109 +347,127 @@ impl Prepared<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn execute_binary(self) -> Result<DynamicImage, PilError> {
-        let input = self.input;
+        let image = self.input.image;
+        let palette = self.input.palette;
         let dither = self.dither;
         let selection = self.selection;
-        match input.image {
-            DynamicImage::One(_) => {
-                color_ops::one::ops::execute_binary(input, dither.as_ref(), selection)
+        match image {
+            DynamicImage::One(source) => {
+                color_ops::one::ops::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageLuma8(_) => {
-                color_ops::luma8::convert::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageLuma8(source) => {
+                color_ops::luma8::convert::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageLumaA8(_) => {
-                color_ops::luma_a8::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageLumaA8(source) => {
+                color_ops::luma_a8::ops::execute_binary(source, dither.as_ref(), selection)
             }
             DynamicImage::ImageLaPremultiplied8(_) => Err(PilError::ValueError(
                 "conversion from La to L not supported".into(),
             )),
-            DynamicImage::ImagePalette8(_) => {
-                color_ops::palette8::convert::execute_binary(input, dither.as_ref(), selection)
-            }
-            DynamicImage::ImagePaletteAlpha8(_) => {
-                color_ops::palette_alpha8::ops::execute_binary(input, dither.as_ref(), selection)
-            }
-            DynamicImage::ImageRgb8(_) => {
-                color_ops::rgb8::convert::execute_binary(input, dither.as_ref(), selection)
-            }
-            DynamicImage::ImageRgba8(_) => {
-                color_ops::rgba8::convert::execute_binary(input, dither.as_ref(), selection)
-            }
-            DynamicImage::ImageRgbPremultiplied8(_) => {
-                color_ops::rgb_premultiplied8::ops::execute_binary(
-                    input,
+            DynamicImage::ImagePalette8(source) => color_ops::palette8::convert::execute_binary(
+                source,
+                palette,
+                dither.as_ref(),
+                selection,
+            ),
+            DynamicImage::ImagePaletteAlpha8(source) => {
+                color_ops::palette_alpha8::ops::execute_binary(
+                    source,
+                    palette,
                     dither.as_ref(),
                     selection,
                 )
             }
-            DynamicImage::ImageRgbx8(_) => {
-                color_ops::rgbx8::convert::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageRgb8(source) => {
+                color_ops::rgb8::convert::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageCmyk8(_) => {
-                color_ops::cmyk8::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageRgba8(source) => {
+                color_ops::rgba8::convert::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageYCbCr8(_) => {
-                color_ops::ycbcr8::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageRgbPremultiplied8(source) => {
+                color_ops::rgb_premultiplied8::ops::execute_binary(
+                    source,
+                    dither.as_ref(),
+                    selection,
+                )
             }
-            DynamicImage::ImageLab8(_) => {
-                color_ops::lab8::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageRgbx8(source) => {
+                color_ops::rgbx8::convert::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageHsv8(_) => {
-                color_ops::hsv8::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageCmyk8(source) => {
+                color_ops::cmyk8::ops::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageI32(_) => {
-                color_ops::i32::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageYCbCr8(source) => {
+                color_ops::ycbcr8::ops::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageF32(_) => {
-                color_ops::f32::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageLab8(source) => {
+                color_ops::lab8::ops::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageI16(_) => {
-                color_ops::i16::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageHsv8(source) => {
+                color_ops::hsv8::ops::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageI16L(_) => {
-                color_ops::i16l::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageI32(source) => {
+                color_ops::i32::ops::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageI16B(_) => {
-                color_ops::i16b::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageF32(source) => {
+                color_ops::f32::ops::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageI16N(_) => {
-                color_ops::i16n::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageI16(source) => {
+                color_ops::i16::ops::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageLumaA16(_) => {
-                color_ops::luma_a16::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageI16L(source) => {
+                color_ops::i16l::ops::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageRgb16(_) => {
-                color_ops::rgb16::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageI16B(source) => {
+                color_ops::i16b::ops::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageRgba16(_) => {
-                color_ops::rgba16::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageI16N(source) => {
+                color_ops::i16n::ops::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageRgb32F(_) => {
-                color_ops::rgb32f::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageLumaA16(source) => {
+                color_ops::luma_a16::ops::execute_binary(source, dither.as_ref(), selection)
             }
-            DynamicImage::ImageRgba32F(_) => {
-                color_ops::rgba32f::ops::execute_binary(input, dither.as_ref(), selection)
+            DynamicImage::ImageRgb16(source) => {
+                color_ops::rgb16::ops::execute_binary(source, dither.as_ref(), selection)
+            }
+            DynamicImage::ImageRgba16(source) => {
+                color_ops::rgba16::ops::execute_binary(source, dither.as_ref(), selection)
+            }
+            DynamicImage::ImageRgb32F(source) => {
+                color_ops::rgb32f::ops::execute_binary(source, dither.as_ref(), selection)
+            }
+            DynamicImage::ImageRgba32F(source) => {
+                color_ops::rgba32f::ops::execute_binary(source, dither.as_ref(), selection)
             }
         }
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: OperationInputs<'a>,
     target: Mode,
     dither: Option<DitherMethod>,
     ctx: &ExecutionContext,
 ) -> Result<Prepared<'a>, PilError> {
-    if let Some(composition) = CONVERT_SUPPORT.target_composition_for(input.mode(), target) {
+    let source_mode = input.mode();
+    if let Some(composition) = CONVERT_SUPPORT.target_composition_for(source_mode, target) {
         if let OperationRouteOutcome::Rejects { reason, kind, .. } = composition.outcome {
             return Err(kind.into_error(reason));
         }
     }
-    let support = CONVERT_SUPPORT.for_mode(input.mode());
-    let assessment = support.assess(ctx, input.facts().with_convert_target(target))?;
+    let support = CONVERT_SUPPORT.for_mode(source_mode);
+    let no_dither = dither
+        .as_ref()
+        .is_some_and(|method| matches!(method, DitherMethod::None));
+    let assessment = support.assess(
+        ctx,
+        input
+            .facts()
+            .with_convert_target_and_no_dither(target, no_dither),
+    )?;
     let selection = match assessment {
         SupportAssessment::Ready(selection) => selection,
         SupportAssessment::Rejected { reason, kind, .. } => return Err(kind.into_error(reason)),
@@ -444,14 +486,15 @@ pub(crate) fn prepare<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn prepare_matrix<'a>(
     input: OperationInputs<'a>,
     target: Mode,
     matrix: &'a [f64],
     ctx: &ExecutionContext,
 ) -> Result<Prepared<'a>, PilError> {
-    let support = MATRIX_SUPPORT.for_mode(input.mode());
+    let source_mode = input.mode();
+    let support = MATRIX_SUPPORT.for_mode(source_mode);
     let assessment =
         support.assess(ctx, input.facts().with_convert_matrix(target, matrix.len()))?;
     let selection = match assessment {
@@ -472,7 +515,7 @@ pub(crate) fn prepare_matrix<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

@@ -39,7 +39,7 @@ fn with_getdata_receipt<T>(
 }
 
 impl Image {
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
     fn getdata_band(
         &self,
         image: &DynamicImage,
@@ -59,7 +59,7 @@ impl Image {
                 image.height(),
                 1,
             )?;
-            let mut output = dimensions.alloc_buffer();
+            let mut output = dimensions.try_alloc_buffer()?;
             let terminal_mode = self.mode_identity()?;
             let expected = self.getdata_band_len_for_mode(terminal_mode, band)?;
             if output.len() != expected {
@@ -197,7 +197,7 @@ impl Image {
         self.getdata_band_len_for_mode(self.mode_identity()?, band)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     fn getdata_band_len_for_mode(&self, mode: Mode, band: i32) -> Result<usize, PilError> {
         let band_count =
             crate::compute::pool_cpu::ops::analysis::ops::get_data_band_into_count(mode)?;
@@ -364,7 +364,10 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): verify loaded and lazy GetDataBand routes for CPU
+    // Default, every non-Default architecture, GPU, and fallbacks. Assert exact
+    // outputs, ordered source receipts, selected implementation, and context.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn write_getdata_band_into(
         &self,
         mode: Mode,
@@ -377,7 +380,13 @@ impl Image {
     ) -> Result<(), PilError> {
         let (selected_backend, context) =
             self.selected_getdata_route(execution_route, context_override)?;
-        if self.try_getdata_band_simd_sink(backend_band, selected_backend, context, output)? {
+        if self.try_getdata_band_cpu_arch_sink(
+            mode,
+            backend_band,
+            selected_backend,
+            context,
+            output,
+        )? {
             return Ok(());
         }
         if self.try_getdata_band_backend(
@@ -397,6 +406,7 @@ impl Image {
         self.write_getdata_band_cpu(
             band_index,
             selected_backend,
+            context,
             selection,
             output,
             operation_receipts,
@@ -423,16 +433,28 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-    fn try_getdata_band_simd_sink(
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    fn try_getdata_band_cpu_arch_sink(
         &self,
+        mode: Mode,
         band: u8,
         selected_backend: Option<crate::compute::Backend>,
         context: crate::compute::ExecutionContext,
         output: &mut [u8],
     ) -> Result<bool, PilError> {
-        if selected_backend != Some(crate::compute::Backend::Simd)
-            || !matches!(self, Image::Loaded(_))
+        let gpu_route_is_eligible = selected_backend == Some(crate::compute::Backend::Gpu)
+            && crate::compute::pool_cpu::ops::analysis::ops::supports_get_data_band_terminal(
+                mode,
+                crate::compute::Backend::Gpu,
+                &context,
+            );
+        let cpu_arch_route_is_eligible =
+            crate::compute::pool_cpu::ops::analysis::ops::supports_get_data_band_terminal(
+                mode,
+                crate::compute::Backend::Cpu,
+                &context,
+            );
+        if gpu_route_is_eligible || !cpu_arch_route_is_eligible || !matches!(self, Image::Loaded(_))
         {
             return Ok(false);
         }
@@ -463,7 +485,7 @@ impl Image {
         Ok(handled.is_some())
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn try_getdata_band_backend(
         &self,
         mode: Mode,
@@ -473,13 +495,48 @@ impl Image {
         output: &mut [u8],
         operation_receipts: &mut PipelineOperationTelemetryCapture,
     ) -> Result<bool, PilError> {
-        let Some(backend @ (crate::compute::Backend::Simd | crate::compute::Backend::Gpu)) =
-            selected_backend
-        else {
-            return Ok(false);
-        };
-        // TODO(pillow-rs#3ptb): move GPU eligibility into the GPU support
-        // declaration when it can compose this CPU terminal contract.
+        if selected_backend == Some(crate::compute::Backend::Gpu)
+            && self.try_getdata_band_terminal_route(
+                mode,
+                band,
+                crate::compute::Backend::Gpu,
+                context,
+                output,
+                operation_receipts,
+            )?
+        {
+            return Ok(true);
+        }
+        if selected_backend != Some(crate::compute::Backend::Gpu)
+            && context.backend() == crate::compute::Backend::Cpu
+            && context.architecture() != crate::compute::Architecture::Default
+            && self.try_getdata_band_terminal_route(
+                mode,
+                band,
+                crate::compute::Backend::Cpu,
+                context,
+                output,
+                operation_receipts,
+            )?
+        {
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    fn try_getdata_band_terminal_route(
+        &self,
+        mode: Mode,
+        band: u8,
+        backend: crate::compute::Backend,
+        context: crate::compute::ExecutionContext,
+        output: &mut [u8],
+        operation_receipts: &mut PipelineOperationTelemetryCapture,
+    ) -> Result<bool, PilError> {
+        // TODO(pillow-rs#3ptb): Replace the GPU terminal branch with the
+        // GPU-owned GetDataBand declaration that composes the CPU ExtractBand
+        // child; keep ordinary CPU Architecture admission on the CPU contract.
         let supported =
             crate::compute::pool_cpu::ops::analysis::ops::supports_get_data_band_terminal(
                 mode, backend, &context,
@@ -488,12 +545,16 @@ impl Image {
             return Ok(false);
         }
 
-        // Keep terminal projection in the lazy graph so the selected backend
-        // can fuse it with pending image work and report its real receipt. P
-        // and LAB stay on the host path: P needs raw indices, while LAB's a/b
-        // samples need Pillow's signed-byte offset.
-        let extracted =
-            Image::push_op(self, PipelineOp::ExtractBand { index: band }).use_backend(backend);
+        // Keep terminal projection in the lazy graph so the selected strategy
+        // can fuse it with pending image work and report its actual route. GPU
+        // uses remain on the host path for P/LAB; their CPU architecture routes
+        // are admitted only by the exact-mode ExtractBand declaration.
+        let extracted = Image::push_op(self, PipelineOp::ExtractBand { index: band });
+        let extracted = if backend == crate::compute::Backend::Gpu {
+            extracted.use_backend(backend)
+        } else {
+            extracted.with_backend_and_execution_context(Some(backend), context)
+        };
         let image = extracted.materialized_shared()?;
         operation_receipts.capture();
         operation_receipts.restore();
@@ -507,25 +568,29 @@ impl Image {
         Ok(true)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn write_getdata_band_cpu(
         &self,
         band: usize,
         selected_backend: Option<crate::compute::Backend>,
+        context: crate::compute::ExecutionContext,
         selection: crate::compute::registry::support::StrategySelection,
         output: &mut [u8],
         operation_receipts: &mut PipelineOperationTelemetryCapture,
     ) -> Result<(), PilError> {
-        let image = match self {
+        let routed =
+            (!self.is_materialized()).then(|| self.clone().with_execution_context(context));
+        let source = routed.as_ref().unwrap_or(self);
+        let image = match source {
             Image::Paletted(_) => None,
-            _ => Some(self.materialized_shared()?),
+            _ => Some(source.materialized_shared()?),
         };
         operation_receipts.capture();
         let telemetry =
             crate::compute::begin_eager_cpu_operation_telemetry("GetData", selected_backend);
         operation_receipts.restore();
         let result = (|| {
-            if let Image::Paletted(data) = self {
+            if let Image::Paletted(data) = source {
                 return crate::compute::pool_cpu::ops::analysis::ops::get_data_palette_indices_band_into(
                     data.indices.as_bytes(),
                     data.indices.width(),

@@ -5,7 +5,7 @@ use crate::compute::pool_cpu::ops::grayscale::rgb8 as grayscale_rgb8;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode, RgbImage};
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbImage, target: Mode) -> Result<DynamicImage, PilError> {
     match target {
         Mode::ImageLuma8 => luma8(source),
@@ -23,6 +23,7 @@ pub(crate) fn execute(source: &RgbImage, target: Mode) -> Result<DynamicImage, P
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn rgba(source: &RgbImage, target: Mode) -> Result<DynamicImage, PilError> {
     let output = super::super::helpers::rgba::execute(source)?;
     vector::rgba_for_target(output, target)

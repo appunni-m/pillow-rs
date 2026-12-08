@@ -1,6 +1,7 @@
 //! Typed I;16 affine kernels, preserving the archived byte-filter contract.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::compute::pool_cpu::ops::rotate::helpers::vector_interpolation;
 use crate::compute::pool_cpu::ops::transform::helpers::{
     luma16::ByteOrder, vector_affine_bilinear,
@@ -10,7 +11,7 @@ use crate::error::PilError;
 use crate::pipeline::{ResampleFilter, TransformMethod};
 use wide::{f64x8, u16x8};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &[u16],
     source_dimensions: (u32, u32),
@@ -18,7 +19,7 @@ pub(crate) fn execute(
     order: ByteOrder,
 ) -> Result<Vec<u16>, PilError> {
     let (source_layout, destination, fill) = prepare(source, source_dimensions, request)?;
-    let mut output = vec![0; destination.total_pixels()];
+    let mut output = try_filled_buffer(destination.total_pixels(), 0)?;
     execute_prepared::<false>(
         source,
         source_layout,
@@ -215,6 +216,7 @@ fn execute_nearest_into<const TRACK_VALIDITY: bool>(
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_bilinear_into<const TRACK_VALIDITY: bool>(
     source: &[u16],
     source_layout: CheckedDims,
@@ -227,7 +229,10 @@ fn execute_bilinear_into<const TRACK_VALIDITY: bool>(
 ) -> Result<(), PilError> {
     let fill_bytes = order.encode(fill);
     let source_width = source_layout.width as usize;
-    let mut source_plane = Vec::with_capacity(source_layout.total_pixels());
+    let mut source_plane = Vec::new();
+    source_plane
+        .try_reserve_exact(source_layout.total_pixels())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for row in source.chunks_exact(source_width) {
         source_plane.extend(
             row.iter()
@@ -242,8 +247,9 @@ fn execute_bilinear_into<const TRACK_VALIDITY: bool>(
     // Pillow's I;16 filtered affine path samples the first `width` bytes of
     // each native row, then restores the untouched second fill byte. Keep this
     // scratch byte plane local; the input and output remain typed I;16 images.
-    let output_plane = if TRACK_VALIDITY {
-        let mut output_plane = vec![fill_bytes[0]; destination.total_pixels()];
+    let initial = if TRACK_VALIDITY { fill_bytes[0] } else { 0 };
+    let mut output_plane = try_filled_buffer(destination.total_pixels(), initial)?;
+    if TRACK_VALIDITY {
         vector_affine_bilinear::execute_into_with_validity::<1, false>(
             &source_plane,
             (source_layout.width, source_layout.height),
@@ -251,14 +257,14 @@ fn execute_bilinear_into<const TRACK_VALIDITY: bool>(
             &mut output_plane,
             validity,
         )?;
-        output_plane
     } else {
-        vector_affine_bilinear::execute::<1, false>(
+        vector_affine_bilinear::execute_into::<1, false>(
             &source_plane,
             (source_layout.width, source_layout.height),
             byte_plane_request,
+            &mut output_plane,
         )?
-    };
+    }
     if output_plane.len() != destination.total_pixels() {
         return Err(PilError::InternalError(
             "I;16 bilinear Transform output plane shape mismatch".into(),

@@ -7,7 +7,7 @@ use wide::u8x16;
 
 type LutTables = [[u8x16; 16]; 4];
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute<P, const CHANNELS: usize>(
     source: &ImageBuffer<P, Vec<u8>>,
     lut: &[u8],
@@ -30,7 +30,8 @@ where
         ));
     }
     let tables = native_lut_tables::<CHANNELS>(lut)?;
-    let mut output = source_bytes.to_vec();
+    let mut output =
+        crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(source_bytes)?;
     let (vector_blocks, scalar_tail) = apply_native_lut::<CHANNELS>(
         &mut output,
         source.width() as usize,
@@ -45,7 +46,7 @@ where
         .ok_or_else(|| PilError::InternalError("Contrast output dimensions were invalid".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn native_lut_tables<const CHANNELS: usize>(lut: &[u8]) -> Result<LutTables, PilError> {
     let expected = CHANNELS.checked_mul(256).ok_or_else(|| {
         PilError::InternalError("Contrast vector LUT dimensions overflowed".into())
@@ -70,7 +71,7 @@ fn native_lut_tables<const CHANNELS: usize>(lut: &[u8]) -> Result<LutTables, Pil
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn native_lut_chunk(input: u8x16, tables: &[u8x16; 16]) -> u8x16 {
     let low = input & u8x16::splat(0x0f);
     let high: u8x16 = input >> 4u32;
@@ -84,7 +85,7 @@ fn native_lut_chunk(input: u8x16, tables: &[u8x16; 16]) -> u8x16 {
     output
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn map_native_lut_row<const CHANNELS: usize>(row: &mut [u8], tables: &LutTables) {
     if CHANNELS == 1 {
         for chunk in row.chunks_mut(16) {
@@ -100,7 +101,7 @@ fn map_native_lut_row<const CHANNELS: usize>(row: &mut [u8], tables: &LutTables)
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn map_rgb_lut_row(row: &mut [u8], tables: &LutTables) {
     for chunk in row.chunks_mut(48) {
         let mut input = [[0u8; 16]; 3];
@@ -120,7 +121,7 @@ fn map_rgb_lut_row(row: &mut [u8], tables: &LutTables) {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn map_interleaved_lut_row<const CHANNELS: usize>(row: &mut [u8], tables: &LutTables) {
     for (block, chunk) in row.chunks_mut(16).enumerate() {
         let start = block * 16;
@@ -144,7 +145,7 @@ fn map_interleaved_lut_row<const CHANNELS: usize>(row: &mut [u8], tables: &LutTa
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn apply_native_lut<const CHANNELS: usize>(
     bytes: &mut [u8],
     width: usize,

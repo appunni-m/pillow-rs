@@ -1,21 +1,22 @@
 //! Exact sample-copy nearest resampling for native typed buffers.
 
+use crate::error::PilError;
 use crate::raster::{ImageBuffer, Pixel};
 
 pub(crate) type BoxBounds = Option<(f64, f64, f64, f64)>;
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn resize<P: Pixel>(
     input: &ImageBuffer<P, Vec<P::Subpixel>>,
     destination_width: u32,
     destination_height: u32,
     bounds: BoxBounds,
-) -> ImageBuffer<P, Vec<P::Subpixel>> {
-    let mut output = ImageBuffer::new(destination_width, destination_height);
+) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, PilError> {
+    let mut output = ImageBuffer::try_new(destination_width, destination_height)?;
     let (source_width, source_height) = input.dimensions();
     if source_width == 0 || source_height == 0 || destination_width == 0 || destination_height == 0
     {
-        return output;
+        return Ok(output);
     }
     let channels = usize::from(P::CHANNEL_COUNT);
     let source_samples: &[P::Subpixel] = input.as_raw();
@@ -42,7 +43,10 @@ pub(crate) fn resize<P: Pixel>(
         ),
     };
 
-    let mut x_table = Vec::with_capacity(destination_width as usize);
+    let mut x_table = Vec::new();
+    x_table
+        .try_reserve_exact(destination_width as usize)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     let mut source_x = left + scale_x * 0.5;
     for _ in 0..destination_width {
         let coordinate = source_x as u32;
@@ -71,5 +75,35 @@ pub(crate) fn resize<P: Pixel>(
         }
         source_y += scale_y;
     }
-    output
+    Ok(output)
+}
+
+/// Copies a multi-byte typed image, which has no omitted physical byte lanes.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn copy_buffer<P: Pixel>(
+    input: &ImageBuffer<P, Vec<P::Subpixel>>,
+) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, PilError> {
+    let samples = try_copy_samples(input.as_raw())?;
+    ImageBuffer::from_raw(input.width(), input.height(), samples).ok_or_else(|| {
+        PilError::ValueError("typed Resize copy shape must match its dimensions".into())
+    })
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn try_copy_samples<T: Copy>(samples: &[T]) -> Result<Vec<T>, PilError> {
+    let mut copy = Vec::new();
+    copy.try_reserve_exact(samples.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    copy.extend_from_slice(samples);
+    Ok(copy)
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn try_zeroed_samples<T: Copy + Default>(length: usize) -> Result<Vec<T>, PilError> {
+    let mut samples = Vec::new();
+    samples
+        .try_reserve_exact(length)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    samples.resize(length, T::default());
+    Ok(samples)
 }

@@ -1,8 +1,9 @@
 //! Mode-aware resolution for Python integers passed to ImageDraw.
 
 use super::{Draw, DrawColorInput, Mode, PaletteColorComponent};
+use crate::checked_dims::try_vec_with_capacity;
 use crate::error::PilError;
-use crate::image::PutPixelValue;
+use crate::image::{PutPixelValue, try_clone_palette_components};
 
 fn draw_color_error() -> PilError {
     PilError::TypeError(
@@ -279,6 +280,7 @@ fn draw_c_int_byte(value: i64) -> Result<u8, PilError> {
     Ok(draw_byte(i64::from(value)))
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn resolve_wide_integer_components(
     mode: Mode,
     values: &[PaletteColorComponent],
@@ -314,7 +316,7 @@ fn resolve_wide_integer_components(
         });
     }
 
-    let mut integer_values = Vec::with_capacity(values.len());
+    let mut integer_values = try_vec_with_capacity(values.len())?;
     for (index, value) in values.iter().enumerate() {
         match value {
             PaletteColorComponent::Integer(value) => {
@@ -413,6 +415,7 @@ impl Draw {
     }
 
     /// Resolves a Draw color and installs palette entries before queuing it.
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn resolve_draw_color_with_input(
         &mut self,
         input: DrawColorInput,
@@ -422,30 +425,34 @@ impl Draw {
             let components = match &input {
                 DrawColorInput::String(value) => {
                     let (red, green, blue, _) = crate::color::parse_color_str(value)?;
-                    Some(vec![
+                    let mut components = try_vec_with_capacity(3)?;
+                    components.extend_from_slice(&[
                         PaletteColorComponent::Integer(i64::from(red)),
                         PaletteColorComponent::Integer(i64::from(green)),
                         PaletteColorComponent::Integer(i64::from(blue)),
-                    ])
+                    ]);
+                    Some(components)
                 }
                 DrawColorInput::Components(values) | DrawColorInput::TupleComponents(values) => {
-                    Some(
-                        values
-                            .iter()
-                            .copied()
-                            .map(PaletteColorComponent::Integer)
-                            .collect(),
-                    )
+                    let mut components = try_vec_with_capacity(values.len())?;
+                    for &value in values {
+                        components.push(PaletteColorComponent::Integer(value));
+                    }
+                    Some(components)
                 }
-                DrawColorInput::TupleComponentsWithWideInteger(values) => Some(values.clone()),
-                DrawColorInput::TupleFloatComponents(values) => Some(
-                    values
-                        .iter()
-                        .copied()
-                        .map(PaletteColorComponent::Float)
-                        .collect(),
-                ),
-                DrawColorInput::TupleMixedComponents(values) => Some(values.clone()),
+                DrawColorInput::TupleComponentsWithWideInteger(values) => {
+                    Some(try_clone_palette_components(values)?)
+                }
+                DrawColorInput::TupleFloatComponents(values) => {
+                    let mut components = try_vec_with_capacity(values.len())?;
+                    for &value in values {
+                        components.push(PaletteColorComponent::Float(value));
+                    }
+                    Some(components)
+                }
+                DrawColorInput::TupleMixedComponents(values) => {
+                    Some(try_clone_palette_components(values)?)
+                }
                 _ => None,
             };
             if let Some(components) = components {

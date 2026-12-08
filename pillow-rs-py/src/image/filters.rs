@@ -10,9 +10,9 @@ use pyo3::types::{PyAnyMethods, PyInt};
 
 #[pymethods]
 impl PyImage {
-    // TODO(pillow-rs#3ptb): verify outputs, pass/radius fault order, and route
-    // receipts for the private ImagingCore GaussianBlur path in CPU parity.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): verify public Image.filter radius conversion,
+    // element faults, outputs, and route receipts in CPU parity.
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[pyo3(signature = (radius, passes=3))]
     fn gaussian_blur(
         slf: Py<Self>,
@@ -97,9 +97,9 @@ impl PyImage {
         Ok(pyimage_from_active_route(rs, py))
     }
 
-    // TODO(pillow-rs#3ptb): verify outputs, pass/radius fault order, and route
-    // receipts for the private ImagingCore BoxBlur path in CPU parity.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): verify public Image.filter radius conversion,
+    // element faults, outputs, and route receipts in CPU parity.
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[pyo3(signature = (radius, passes=1))]
     fn box_blur(
         slf: Py<Self>,
@@ -115,7 +115,7 @@ impl PyImage {
         Ok(pyimage_from_active_route(rs, py))
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[pyo3(signature = (size, execution_context=None))]
     fn modefilter(
         slf: Py<Self>,

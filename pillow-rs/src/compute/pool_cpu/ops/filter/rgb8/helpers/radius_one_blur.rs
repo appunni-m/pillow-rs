@@ -219,6 +219,7 @@ fn vertical_radius_one_pass(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::rgb8) fn execute_radius_one(
     image: &DynamicImage,
     sigma: f32,
@@ -250,7 +251,7 @@ pub(in crate::compute::pool_cpu::ops::filter::rgb8) fn execute_radius_one(
         3,
         super::super::super::helpers::SMALL_UNIFORM_BYTE_MAX_PIXELS,
     ) {
-        let mut output = vec![0; input.as_raw().len()];
+        let mut output = dimensions.try_alloc_buffer()?;
         let (blocks, scalar_tail) =
             crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes(
                 input.as_raw(),
@@ -267,8 +268,9 @@ pub(in crate::compute::pool_cpu::ops::filter::rgb8) fn execute_radius_one(
         let whole_weight = (BLUR_SCALE as f32 / (radius * 2.0 + 1.0)) as u32;
         let fractional_weight = BLUR_SCALE.wrapping_sub(3u32.wrapping_mul(whole_weight)) / 2;
         crate::compute::record_pipeline_operation_path("vector");
-        let mut work = input.as_raw().to_vec();
-        let mut scratch = vec![0u8; dimensions.total_bytes()];
+        let mut work =
+            crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(input.as_raw())?;
+        let mut scratch = dimensions.try_alloc_buffer()?;
         for _ in 0..3 {
             horizontal_radius_one_pass(
                 &work,
@@ -296,6 +298,7 @@ pub(in crate::compute::pool_cpu::ops::filter::rgb8) fn execute_radius_one(
         .ok_or_else(|| PilError::InternalError("RGB GaussianBlur output shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn box_blur_radius_one_rows(
     source: &[u8],
     destination: &mut [u8],
@@ -323,7 +326,7 @@ fn box_blur_radius_one_rows(
 
     let ring_height = dimensions.height.min(3);
     let ring_dimensions = CheckedDims::new(dimensions.width, ring_height, 3)?;
-    let mut ring = ring_dimensions.alloc_buffer();
+    let mut ring = ring_dimensions.try_alloc_buffer()?;
     let whole_weight_vector = u32x16::splat(whole_weight);
     let fractional_weight_vector = u32x16::splat(0);
     let horizontal_rounding_bias = u32x16::splat(BLUR_BIAS);
@@ -402,6 +405,7 @@ fn box_blur_radius_one_rows(
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::rgb8) fn execute_box_blur_radius_one(
     image: &DynamicImage,
     request: FilterRequest,
@@ -447,7 +451,7 @@ pub(in crate::compute::pool_cpu::ops::filter::rgb8) fn execute_box_blur_radius_o
             3,
         );
     }
-    let mut output = vec![0u8; dimensions.total_bytes()];
+    let mut output = dimensions.try_alloc_buffer()?;
     box_blur_radius_one_rows(input.as_raw(), &mut output, dimensions)?;
     crate::compute::record_pipeline_operation_path("vector");
     RgbImage::from_raw(input.width(), input.height(), output)

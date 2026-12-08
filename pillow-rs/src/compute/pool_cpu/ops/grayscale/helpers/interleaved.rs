@@ -3,7 +3,9 @@
 //! These helpers receive a compile-time channel layout. They do not infer mode,
 //! select architecture, inspect backend state, or schedule rows.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::pool_cpu::helpers::alpha::unpremultiply_channel;
+use crate::error::PilError;
 use wide::{u8x16, u16x16};
 
 pub(super) use crate::compute::pool_cpu::helpers::channel::gather::gather_interleaved_channel;
@@ -57,12 +59,14 @@ fn grayscale_block<const CHANNELS: usize>(source: &[u8]) -> [u8; 16] {
     simd_pack_u16x16((base + (residual >> 8u32)) >> 8u32).to_array()
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-pub(crate) fn grayscale_interleaved<const CHANNELS: usize>(source: &[u8]) -> Vec<u8> {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn grayscale_interleaved<const CHANNELS: usize>(
+    source: &[u8],
+) -> Result<Vec<u8>, PilError> {
     debug_assert!(matches!(CHANNELS, 2 | 3 | 4));
     debug_assert_eq!(source.len() % CHANNELS, 0);
     let mut inputs = source.chunks_exact(16 * CHANNELS);
-    let mut output = Vec::with_capacity(source.len() / CHANNELS);
+    let mut output = try_buffer_with_capacity(source.len() / CHANNELS)?;
     for input in inputs.by_ref() {
         output.extend_from_slice(&grayscale_block::<CHANNELS>(input));
     }
@@ -74,14 +78,14 @@ pub(crate) fn grayscale_interleaved<const CHANNELS: usize>(source: &[u8]) -> Vec
         let block = grayscale_block::<CHANNELS>(&padded);
         output.extend_from_slice(&block[..active_pixels]);
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-pub(crate) fn grayscale_premultiplied_rgba(source: &[u8]) -> (Vec<u8>, u64, u64) {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn grayscale_premultiplied_rgba(source: &[u8]) -> Result<(Vec<u8>, u64, u64), PilError> {
     debug_assert_eq!(source.len() % 4, 0);
     let pixels = source.len() / 4;
-    let mut output = Vec::with_capacity(pixels);
+    let mut output = try_buffer_with_capacity(pixels)?;
     let mut vector_blocks = 0u64;
     let mut blocks = source.chunks_exact(64);
 
@@ -101,7 +105,7 @@ pub(crate) fn grayscale_premultiplied_rgba(source: &[u8]) -> (Vec<u8>, u64, u64)
         vector_blocks = vector_blocks.saturating_add(1);
     }
 
-    (output, vector_blocks, 0)
+    Ok((output, vector_blocks, 0))
 }
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending

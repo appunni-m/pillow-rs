@@ -1,7 +1,10 @@
 //! Shared LittleCMS-compatible RGB-to-LAB lookup-table interpolation.
 
+use crate::compute::pool_cpu::helpers::allocation::{try_buffer_with_capacity, try_filled_buffer};
 use crate::error::PilError;
 use crate::raster::RgbImage;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+use std::sync::OnceLock;
 
 const GRID: usize = crate::lab::GRID;
 const CHANNELS: usize = 3;
@@ -35,7 +38,11 @@ const fn make_axes() -> [Axis; 256] {
 
 const AXES: [Axis; 256] = make_axes();
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+static GRAYSCALE_LAB_WORDS: OnceLock<[i32; 256]> = OnceLock::new();
+
 /// Converts tightly packed RGB8 samples to Pillow's packed LAB color samples.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn convert_rgb_bytes(source: &[u8], pixel_count: usize) -> Result<Vec<u8>, PilError> {
     convert_color_bytes::<3>(
         source,
@@ -45,6 +52,7 @@ pub(crate) fn convert_rgb_bytes(source: &[u8], pixel_count: usize) -> Result<Vec
 }
 
 /// Converts four-byte RGB-family pixels to LAB, ignoring only their auxiliary lane.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn convert_four_byte_rgb_bytes(
     source: &[u8],
     pixel_count: usize,
@@ -56,6 +64,7 @@ pub(crate) fn convert_four_byte_rgb_bytes(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=n/a; parity=pending; benchmark=pending
 pub(crate) fn pixel_count(width: u32, height: u32) -> Result<usize, PilError> {
     usize::try_from(width)
         .ok()
@@ -71,7 +80,7 @@ pub(crate) fn pixel_count(width: u32, height: u32) -> Result<usize, PilError> {
 ///
 /// Convert mode strategies map their own source pixels to RGB components and
 /// feed them here without materializing an intermediate image mode.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn convert_rgb_samples<I>(
     width: u32,
@@ -87,11 +96,10 @@ where
             "LAB conversion sample count did not match image dimensions".into(),
         ));
     }
-    let mut output = Vec::with_capacity(
-        count
-            .checked_mul(CHANNELS)
-            .ok_or_else(|| PilError::InternalError("LAB output size overflow".into()))?,
-    );
+    let output_bytes = count
+        .checked_mul(CHANNELS)
+        .ok_or_else(|| PilError::InternalError("LAB output size overflow".into()))?;
+    let mut output = try_buffer_with_capacity(output_bytes)?;
     for sample in samples {
         output.extend_from_slice(&convert_rgb_pixel(sample));
     }
@@ -99,6 +107,7 @@ where
         .ok_or_else(|| PilError::InternalError("LAB conversion output shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn convert_color_bytes<const STRIDE: usize>(
     source: &[u8],
     pixel_count: usize,
@@ -113,7 +122,7 @@ fn convert_color_bytes<const STRIDE: usize>(
     let output_len = pixel_count
         .checked_mul(CHANNELS)
         .ok_or_else(|| PilError::InternalError("LAB input size overflow".into()))?;
-    let mut output = vec![0; output_len];
+    let mut output = try_filled_buffer(output_len, 0u8)?;
     for (source, target) in source
         .chunks_exact(STRIDE)
         .zip(output.chunks_exact_mut(CHANNELS))
@@ -124,6 +133,7 @@ fn convert_color_bytes<const STRIDE: usize>(
 }
 
 #[inline(always)]
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn convert_rgb_pixel(rgb: [u8; 3]) -> [u8; 3] {
     let r = AXES[rgb[0] as usize];
     let g = AXES[rgb[1] as usize];
@@ -171,4 +181,28 @@ fn convert_rgb_pixel(rgb: [u8; 3]) -> [u8; 3] {
         };
     }
     output
+}
+
+/// Converts one grayscale byte through the canonical RGB-to-LAB implementation.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+#[inline(always)]
+pub(crate) fn convert_grayscale_pixel(value: u8) -> [u8; 3] {
+    convert_rgb_pixel([value; 3])
+}
+
+/// Returns packed `[L, A, B, 0]` words for every possible gray byte.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+pub(crate) fn grayscale_lab_words() -> &'static [i32; 256] {
+    GRAYSCALE_LAB_WORDS.get_or_init(|| {
+        let mut words = [0; 256];
+        for (value, word) in words.iter_mut().enumerate() {
+            // Build from the canonical converter so the packed gather cannot
+            // drift from Default's exact rounding or tetrahedral tie rules.
+            let [luma, a, b] = convert_grayscale_pixel(value as u8);
+            *word = i32::from_le_bytes([luma, a, b, 0]);
+        }
+        words
+    })
 }

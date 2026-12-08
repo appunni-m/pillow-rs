@@ -5,6 +5,7 @@
 
 use super::put_alpha::AlphaInput;
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::{try_buffer_with_capacity, try_filled_buffer};
 use crate::compute::pool_cpu::helpers::channel::wide::simd_pack_u16x16;
 use crate::error::PilError;
 use crate::raster::{ImageBuffer, Pixel, Rgb, Rgba, RgbaImage};
@@ -168,42 +169,48 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn simd_put_alpha_rgba_constant_bytes(
     source: &[u8],
     width: u32,
     height: u32,
     alpha: u8,
-) -> Option<(Vec<u8>, u64)> {
-    let dimensions = CheckedDims::new(width, height, 4).ok()?;
+) -> Result<Option<(Vec<u8>, u64)>, PilError> {
+    let Ok(dimensions) = CheckedDims::new(width, height, 4) else {
+        return Ok(None);
+    };
     if source.len() != dimensions.total_bytes() {
-        return None;
+        return Ok(None);
     }
-    let mut output = vec![0; source.len()];
+    let mut output = try_filled_buffer(source.len(), 0u8)?;
     let rgba_mask = u8x16::new(NATIVE_BYTE_RGBA_MASK);
     let alpha_values = u8x16::splat(alpha) & (u8x16::splat(u8::MAX) ^ rgba_mask);
     let transform = |input| (input & rgba_mask) | alpha_values;
     native_byte_transform_copy_bytes(source, &mut output, &transform);
-    Some((
-        output,
-        u64::try_from(dimensions.total_pixels().div_ceil(4)).ok()?,
-    ))
+    let Ok(vector_blocks) = u64::try_from(dimensions.total_pixels().div_ceil(4)) else {
+        return Ok(None);
+    };
+    Ok(Some((output, vector_blocks)))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn simd_put_alpha_rgb_constant_bytes(
     source: &[u8],
     width: u32,
     height: u32,
     alpha: u8,
-) -> Option<(Vec<u8>, u64, u64)> {
-    let dimensions = CheckedDims::new(width, height, 3).ok()?;
+) -> Result<Option<(Vec<u8>, u64, u64)>, PilError> {
+    let Ok(dimensions) = CheckedDims::new(width, height, 3) else {
+        return Ok(None);
+    };
     let pixels = dimensions.total_pixels();
     if source.len() != dimensions.total_bytes() {
-        return None;
+        return Ok(None);
     }
-    let output_length = pixels.checked_mul(4)?;
-    let mut output = Vec::with_capacity(output_length);
+    let Some(output_length) = pixels.checked_mul(4) else {
+        return Ok(None);
+    };
+    let mut output = try_buffer_with_capacity(output_length)?;
     let vector_pixels = pixels / 4 * 4;
     for block in source[..vector_pixels * 3].chunks_exact(12) {
         let packed =
@@ -214,31 +221,35 @@ pub(crate) fn simd_put_alpha_rgb_constant_bytes(
         let start = pixel * 3;
         output.extend_from_slice(&[source[start], source[start + 1], source[start + 2], alpha]);
     }
-    Some((
+    Ok(Some((
         output,
         (vector_pixels / 4) as u64,
         (pixels - vector_pixels) as u64,
-    ))
+    )))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn simd_put_alpha_constant_bytes<const SOURCE: usize, const OUTPUT: usize, const CMYK: bool>(
     source: &[u8],
     pixels: usize,
     alpha: u8,
-) -> Option<(Vec<u8>, u64, u64)> {
+) -> Result<Option<(Vec<u8>, u64, u64)>, PilError> {
     let pixels_per_vector = match (SOURCE, OUTPUT) {
         (1, 2) | (2, 2) => 8,
         (3, 4) | (4, 4) => 4,
-        _ => return None,
+        _ => return Ok(None),
     };
-    let source_len = pixels.checked_mul(SOURCE)?;
-    let output_len = pixels.checked_mul(OUTPUT)?;
+    let Some(source_len) = pixels.checked_mul(SOURCE) else {
+        return Ok(None);
+    };
+    let Some(output_len) = pixels.checked_mul(OUTPUT) else {
+        return Ok(None);
+    };
     if source.len() != source_len {
-        return None;
+        return Ok(None);
     }
 
-    let mut output = vec![0u8; output_len];
+    let mut output = try_filled_buffer(output_len, 0u8)?;
     let mut pixel = 0usize;
     while pixel + pixels_per_vector <= pixels {
         let source_start = pixel * SOURCE;
@@ -248,26 +259,31 @@ fn simd_put_alpha_constant_bytes<const SOURCE: usize, const OUTPUT: usize, const
         let mut source_block = [0u8; 16];
         source_block[..source_bytes]
             .copy_from_slice(&source[source_start..source_start + source_bytes]);
-        let result = simd_put_alpha_block::<SOURCE, OUTPUT, CMYK>(source_block, [alpha; 16])?;
+        let Some(result) = simd_put_alpha_block::<SOURCE, OUTPUT, CMYK>(source_block, [alpha; 16])
+        else {
+            return Ok(None);
+        };
         output[output_start..output_start + output_bytes].copy_from_slice(&result[..output_bytes]);
         pixel += pixels_per_vector;
     }
 
     for index in pixel..pixels {
-        write_put_alpha_scalar::<SOURCE, OUTPUT, CMYK>(
+        let Some(()) = write_put_alpha_scalar::<SOURCE, OUTPUT, CMYK>(
             source,
             index * SOURCE,
             &mut output,
             index * OUTPUT,
             alpha,
-        )?;
+        ) else {
+            return Ok(None);
+        };
     }
 
-    Some((
+    Ok(Some((
         output,
         (pixel / pixels_per_vector) as u64,
         (pixels - pixel) as u64,
-    ))
+    )))
 }
 
 // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
@@ -287,36 +303,40 @@ fn finish<P: Pixel<Subpixel = u8>>(
     crate::image_utils::typed_bytes_to_buffer(dimensions, bytes)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn rgb_constant(input: AlphaInput<'_, Rgb<u8>>) -> Result<RgbaImage, PilError> {
     let source = input.image;
-    let (output, vectors, tail) = simd_put_alpha_rgb_constant_bytes(
+    let Some((output, vectors, tail)) = simd_put_alpha_rgb_constant_bytes(
         source.as_raw(),
         source.width(),
         source.height(),
         input.alpha,
-    )
-    .ok_or_else(unsupported)?;
+    )?
+    else {
+        return Err(unsupported());
+    };
     crate::compute::record_pipeline_operation_vector_blocks(vectors);
     crate::compute::record_pipeline_operation_scalar_tail(tail);
     finish(source.width(), source.height(), output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn rgba_constant(input: AlphaInput<'_, Rgba<u8>>) -> Result<RgbaImage, PilError> {
     let source = input.image;
-    let (output, vectors) = simd_put_alpha_rgba_constant_bytes(
+    let Some((output, vectors)) = simd_put_alpha_rgba_constant_bytes(
         source.as_raw(),
         source.width(),
         source.height(),
         input.alpha,
-    )
-    .ok_or_else(unsupported)?;
+    )?
+    else {
+        return Err(unsupported());
+    };
     crate::compute::record_pipeline_operation_vector_blocks(vectors);
     finish(source.width(), source.height(), output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn native_constant<
     const SOURCE: usize,
     const OUTPUT: usize,
@@ -330,9 +350,14 @@ pub(crate) fn native_constant<
     let pixels = (source.width() as usize)
         .checked_mul(source.height() as usize)
         .ok_or_else(|| PilError::ValueError("SIMD PutAlpha pixel count overflow".into()))?;
-    let (output, vectors, tail) =
-        simd_put_alpha_constant_bytes::<SOURCE, OUTPUT, CMYK>(source.as_raw(), pixels, input.alpha)
-            .ok_or_else(unsupported)?;
+    let Some((output, vectors, tail)) = simd_put_alpha_constant_bytes::<SOURCE, OUTPUT, CMYK>(
+        source.as_raw(),
+        pixels,
+        input.alpha,
+    )?
+    else {
+        return Err(unsupported());
+    };
     crate::compute::record_pipeline_operation_vector_blocks(vectors);
     crate::compute::record_pipeline_operation_scalar_tail(tail);
     finish(source.width(), source.height(), output)

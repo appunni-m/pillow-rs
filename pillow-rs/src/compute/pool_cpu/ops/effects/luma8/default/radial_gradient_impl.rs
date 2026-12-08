@@ -1,5 +1,6 @@
 //! Default RadialGradient implementation and precomputed L raster.
 
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::compute::pool_cpu::ops::effects::helpers::generator::GeneratedImage;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage};
@@ -41,8 +42,9 @@ const fn build_template() -> [u8; 256 * 256] {
 
 pub(crate) static TEMPLATE: [u8; 256 * 256] = build_template();
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute() -> Result<GeneratedImage, PilError> {
-    let image = GrayImage::from_raw(WIDTH, HEIGHT, TEMPLATE.to_vec())
+    let image = GrayImage::from_raw(WIDTH, HEIGHT, try_copy_bytes(&TEMPLATE)?)
         .ok_or_else(|| PilError::InternalError("RadialGradient L buffer shape mismatch".into()))?;
     Ok(GeneratedImage {
         image: DynamicImage::ImageLuma8(image),

@@ -8,6 +8,7 @@ use crate::raster::{DynamicImage, GenericImageView, ImageBuffer, Pixel};
 /// batch terminal only when the input contains exactly its logical pixels.
 /// Oversized raw carriers must pass through a real transpose so trailing
 /// samples are discarded with the same normalization as a single operation.
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn identity_can_defer_output(image: &crate::raster::DynamicImage) -> bool {
     crate::checked_dims::CheckedDims::new_allow_empty(
         image.width(),
@@ -19,7 +20,7 @@ pub(crate) fn identity_can_defer_output(image: &crate::raster::DynamicImage) -> 
 
 /// Remap omitted physical pixel lanes with the same source pixel mapping as a
 /// mode-preserving transpose-family operation.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn remap_hidden_lanes(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -61,7 +62,7 @@ pub(crate) fn remap_hidden_lanes(
             TransposeMethod::Transverse => (source_width - 1 - y, source_height - 1 - x),
         };
         source_y * source_width + source_x
-    }) {
+    })? {
         return Err(PilError::InternalError(
             "transpose hidden pixel lanes did not match the output extent".into(),
         ));
@@ -75,9 +76,10 @@ pub(crate) const TRANSPOSE_TILE_THRESHOLD_PIXELS: usize = 256 * 1024;
 
 /// Reverses complete source rows using the same row-span algorithm as the
 /// mode-preserving `DynamicImage::flipv` fallback.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn flip_vertical_samples<P>(
     image: &ImageBuffer<P, Vec<P::Subpixel>>,
-) -> ImageBuffer<P, Vec<P::Subpixel>>
+) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, PilError>
 where
     P: Pixel,
     P::Subpixel: Copy,
@@ -85,73 +87,113 @@ where
     let (width, height) = image.dimensions();
     let source = image.as_raw();
     if height == 0 {
-        return image.clone();
+        return image.try_clone_owned();
     }
     let row_len = source.len() / height as usize;
     if row_len == 0 {
-        return image.clone();
+        return image.try_clone_owned();
     }
 
-    let mut output = Vec::with_capacity(source.len());
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(source.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for row in source.chunks_exact(row_len).rev() {
         output.extend_from_slice(row);
     }
-    ImageBuffer::from_raw(width, height, output)
-        .expect("vertical flip preserves the source sample count")
+    ImageBuffer::from_raw(width, height, output).ok_or_else(|| {
+        PilError::InternalError("vertical flip changed the source sample count".into())
+    })
 }
 
 /// Reverses pixel order through the same typed pixel lookup as the original
 /// generic horizontal image transform.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn flip_horizontal_samples<P>(
     image: &ImageBuffer<P, Vec<P::Subpixel>>,
-) -> ImageBuffer<P, Vec<P::Subpixel>>
+) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, PilError>
 where
     P: Pixel,
 {
     let (width, height) = image.dimensions();
-    ImageBuffer::from_fn(width, height, |x, y| {
-        *image.get_pixel(width.saturating_sub(1).saturating_sub(x), y)
-    })
+    let mut output = ImageBuffer::try_new(width, height)?;
+    for y in 0..height {
+        for x in 0..width {
+            let source_x = width.saturating_sub(1).saturating_sub(x);
+            *output.get_pixel_mut(x, y) = *image.get_pixel(source_x, y);
+        }
+    }
+    Ok(output)
 }
 
 /// Reverses tightly packed byte rows when their exact pixel shape is valid.
-/// `None` preserves the old generic fallback for malformed or oversized data.
+/// `Ok(None)` preserves the typed fallback for malformed or oversized data;
+/// a failed output reservation returns `MemoryError`.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn flip_vertical_bytes<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
     height: u32,
-) -> Option<Vec<u8>> {
-    let row_bytes = usize::try_from(width).ok()?.checked_mul(CHANNELS)?;
-    let total_bytes = row_bytes.checked_mul(usize::try_from(height).ok()?)?;
+) -> Result<Option<Vec<u8>>, PilError> {
+    let Some(row_bytes) = usize::try_from(width)
+        .ok()
+        .and_then(|width| width.checked_mul(CHANNELS))
+    else {
+        return Ok(None);
+    };
+    let Some(height) = usize::try_from(height).ok() else {
+        return Ok(None);
+    };
+    let Some(total_bytes) = row_bytes.checked_mul(height) else {
+        return Ok(None);
+    };
     if source.len() != total_bytes {
-        return None;
+        return Ok(None);
     }
     if height == 0 || row_bytes == 0 {
-        return Some(source.to_vec());
+        return Ok(Some(Vec::new()));
     }
 
-    let mut output = Vec::with_capacity(total_bytes);
-    for output_y in 0..height as usize {
-        let source_y = height as usize - 1 - output_y;
-        let start = source_y.checked_mul(row_bytes)?;
-        output.extend_from_slice(source.get(start..start.checked_add(row_bytes)?)?);
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(total_bytes)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    for output_y in 0..height {
+        let source_y = height - 1 - output_y;
+        let Some(start) = source_y.checked_mul(row_bytes) else {
+            return Ok(None);
+        };
+        let Some(end) = start.checked_add(row_bytes) else {
+            return Ok(None);
+        };
+        let Some(row) = source.get(start..end) else {
+            return Ok(None);
+        };
+        output.extend_from_slice(row);
     }
-    Some(output)
+    Ok(Some(output))
 }
 
 /// Mirrors complete native byte pixels, matching the old tight-row fast path.
+/// `Ok(None)` selects the typed fallback for an ineligible layout.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn flip_horizontal_bytes<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
     height: u32,
-) -> Option<Vec<u8>> {
+) -> Result<Option<Vec<u8>>, PilError> {
     if width == 0 || height == 0 {
-        return None;
+        return Ok(None);
     }
-    let dimensions = crate::checked_dims::CheckedDims::new(width, height, CHANNELS as u8).ok()?;
+    let dimensions = match crate::checked_dims::CheckedDims::new(width, height, CHANNELS as u8) {
+        Ok(dimensions) => dimensions,
+        Err(_) => return Ok(None),
+    };
     let row_len = dimensions.row_stride();
-    let source = source.get(..dimensions.total_bytes())?;
-    let mut output = dimensions.alloc_buffer();
+    let Some(source) = source.get(..dimensions.total_bytes()) else {
+        return Ok(None);
+    };
+    let mut output = dimensions.try_alloc_buffer()?;
     for (source_row, output_row) in source
         .chunks_exact(row_len)
         .zip(output.chunks_exact_mut(row_len))
@@ -163,11 +205,12 @@ pub(crate) fn flip_horizontal_bytes<const CHANNELS: usize>(
             destination.copy_from_slice(source_pixel);
         }
     }
-    Some(output)
+    Ok(Some(output))
 }
 
 /// Applies the original native-byte CPU transpose path when dimensions and
 /// accessible source storage satisfy its checked-layout requirements.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn transpose_bytes<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -198,7 +241,7 @@ pub(crate) fn transpose_bytes<const CHANNELS: usize>(
     };
     let output_dims =
         crate::checked_dims::CheckedDims::new(output_width, output_height, CHANNELS as u8)?;
-    let mut output = output_dims.alloc_buffer();
+    let mut output = output_dims.try_alloc_buffer()?;
 
     if swaps_axes {
         let tile_size = if CHANNELS == 4 {
@@ -231,13 +274,14 @@ pub(crate) fn transpose_bytes<const CHANNELS: usize>(
     Ok(Some((output_width, output_height, output)))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn should_tile_transpose(width: u32, height: u32) -> bool {
     width >= TRANSPOSE_TILE_SIZE as u32
         && height >= TRANSPOSE_TILE_SIZE as u32
         && (width as usize).saturating_mul(height as usize) >= TRANSPOSE_TILE_THRESHOLD_PIXELS
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn transpose_bytes_rows<const CHANNELS: usize>(
     source: &[u8],
     output: &mut [u8],
@@ -264,6 +308,7 @@ fn transpose_bytes_rows<const CHANNELS: usize>(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn transpose_bytes_serial<const CHANNELS: usize>(
     source: &[u8],
     output: &mut [u8],
@@ -304,6 +349,7 @@ fn transpose_bytes_serial<const CHANNELS: usize>(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn transpose_bytes_tiled<const CHANNELS: usize>(
     source: &[u8],
     output: &mut [u8],
@@ -358,10 +404,11 @@ fn transpose_bytes_tiled<const CHANNELS: usize>(
 }
 
 /// Runs the original typed image transforms without consulting a mode tag.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn transpose_samples<P>(
     image: &ImageBuffer<P, Vec<P::Subpixel>>,
     method: &TransposeMethod,
-) -> ImageBuffer<P, Vec<P::Subpixel>>
+) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, PilError>
 where
     P: Pixel,
 {
@@ -384,12 +431,17 @@ where
     } else {
         (width, height)
     };
-    ImageBuffer::from_fn(output_width, output_height, |x, y| {
-        let (source_x, source_y) = transpose_source_coordinates(method, width, height, x, y);
-        *image.get_pixel(source_x, source_y)
-    })
+    let mut output = ImageBuffer::try_new(output_width, output_height)?;
+    for y in 0..output_height {
+        for x in 0..output_width {
+            let (source_x, source_y) = transpose_source_coordinates(method, width, height, x, y);
+            *output.get_pixel_mut(x, y) = *image.get_pixel(source_x, source_y);
+        }
+    }
+    Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn transpose_source_coordinates(
     method: &TransposeMethod,
     width: u32,

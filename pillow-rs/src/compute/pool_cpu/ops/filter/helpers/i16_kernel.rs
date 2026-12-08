@@ -1,5 +1,8 @@
 //! Native-u16 Kernel arithmetic shared by the four exact I;16 mode strategies.
 
+use crate::compute::pool_cpu::helpers::sample::copy::try_copy_samples;
+use crate::error::PilError;
+
 #[inline]
 fn kernel_row<const SIZE: usize>(samples: [u16; SIZE], kernel: &[f32]) -> f32 {
     let mut result = 0.0f32;
@@ -38,6 +41,7 @@ fn result_to_sample(result: f32) -> u16 {
 }
 
 /// Runs Pillow's bottom-to-top 3x3 I;16 convolution directly on u16 samples.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_u16_filter3x3(
     input: &[u16],
     width: usize,
@@ -45,11 +49,11 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute_u16_filter3x3(
     kernel: &[f32; 9],
     scale: f32,
     offset: f32,
-) -> Vec<u16> {
+) -> Result<Vec<u16>, PilError> {
     let kernel = kernel.map(|weight| weight / scale);
-    let mut output = input.to_vec();
+    let mut output = try_copy_samples(input)?;
     if width < 3 || height < 3 {
-        return output;
+        return Ok(output);
     }
 
     let rounding_offset = offset + 0.5;
@@ -68,10 +72,11 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute_u16_filter3x3(
             output[middle_row + x] = result_to_sample(value);
         }
     }
-    output
+    Ok(output)
 }
 
 /// Runs Pillow's bottom-to-top 5x5 I;16 convolution directly on u16 samples.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_u16_filter5x5(
     input: &[u16],
     width: usize,
@@ -79,11 +84,11 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute_u16_filter5x5(
     kernel: &[f32; 25],
     scale: f32,
     offset: f32,
-) -> Vec<u16> {
+) -> Result<Vec<u16>, PilError> {
     let kernel = kernel.map(|weight| weight / scale);
-    let mut output = input.to_vec();
+    let mut output = try_copy_samples(input)?;
     if width < 5 || height < 5 {
-        return output;
+        return Ok(output);
     }
 
     let rounding_offset = offset + 0.5;
@@ -110,5 +115,5 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute_u16_filter5x5(
             output[y * width + x] = result_to_sample(value);
         }
     }
-    output
+    Ok(output)
 }

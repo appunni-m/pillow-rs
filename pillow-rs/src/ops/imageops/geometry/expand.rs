@@ -1,6 +1,6 @@
 use super::callbacks::{ImageOpsExpandCallbacks, expand_geometry_values_with_callbacks};
 use super::native_geometry_color_input;
-use crate::checked_dims::CheckedDims;
+use crate::checked_dims::{CheckedDims, try_copy_slice};
 use crate::compute::registry::support::{ExpandFillRule, InputContract, ModeSupport, OperationId};
 use crate::error::PilError;
 use crate::image::Image;
@@ -69,6 +69,7 @@ pub fn prepare_expand_fill_for_mode(
 
 /// Resolves palette colors after the host has committed pending palette data.
 #[doc(hidden)]
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub fn resolve_expand_fill_palette(
     image: &Image,
     mut prepared: PreparedExpandFill,
@@ -79,14 +80,19 @@ pub fn resolve_expand_fill_palette(
             "Expand fill was prepared for a different image mode".into(),
         ));
     }
-    let source_palette = matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8)
-        .then(|| (image.palette(), image.palette_alpha()));
+    let source_palette = if matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) {
+        Some((image.try_palette()?, image.palette_alpha()))
+    } else {
+        None
+    };
     let palette_fill = match &prepared.input {
-        ImageOpsColor::PaletteFill { index, palette } => Some((*index, palette.clone())),
+        ImageOpsColor::PaletteFill { index, palette, .. } => {
+            Some((*index, try_copy_slice(palette)?))
+        }
         _ => None,
     };
     if let Some((index, fill_palette)) = palette_fill {
-        let (palette, palette_alpha) = match image.palette() {
+        let (palette, palette_alpha) = match image.try_palette()? {
             Some(palette) => (palette, image.palette_alpha()),
             None => (fill_palette, None),
         };
@@ -104,6 +110,7 @@ pub fn resolve_expand_fill_palette(
 
 /// Completes the host palette stage for an already captured target mode.
 #[doc(hidden)]
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub fn finish_expand_fill_palette_from_host(
     mode: Mode,
     mut prepared: PreparedExpandFill,
@@ -115,8 +122,8 @@ pub fn finish_expand_fill_palette_from_host(
     }
     if prepared.fill_rule == ExpandFillRule::PaletteIndexOrColor {
         let palette_fill = match &prepared.input {
-            ImageOpsColor::PaletteFill { index, palette } if mode == Mode::ImagePalette8 => {
-                Some((*index, palette.clone()))
+            ImageOpsColor::PaletteFill { index, palette, .. } if mode == Mode::ImagePalette8 => {
+                Some((*index, try_copy_slice(palette)?))
             }
             _ => None,
         };
@@ -130,7 +137,7 @@ pub fn finish_expand_fill_palette_from_host(
                     // RGB palette when ImageOps did not resolve the fill
                     // through an existing palette callback.
                     let palette = super::color::resolve_palette_tuple_bytes(&components)?;
-                    apply_expand_palette_fill(&mut prepared, 0, palette.to_vec(), None);
+                    apply_expand_palette_fill(&mut prepared, 0, try_copy_slice(&palette)?, None);
                 }
                 Mode::ImagePalette8 => {
                     return Err(PilError::TypeError(
@@ -153,12 +160,14 @@ pub fn finish_expand_fill_palette_from_host(
 }
 
 /// Runs Pillow ImageOps.expand sequencing through host callbacks and typed Rust strategies.
-// Preserve CheckedDims-first before fill conversion and canvas allocation. This
-// intentional fault-order difference keeps the configured Rust pixel-limit
-// policy ahead of ordinary fill errors.
+// Keep the chosen CheckedDims-first boundary after Pillow-visible fill, palette,
+// constructor, and size callbacks, but before typed fill adaptation and canvas
+// allocation. This lets the configured Rust pixel limit precede native fill
+// errors without moving host callbacks across their source order.
 // TODO(pillow-rs#3ptb): verify Expand dimension/fill fault outcomes, including
-// zero-sized results, against the frozen CPU parity cases.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// tuple-subclass length callbacks and zero-sized results, against the frozen
+// CPU parity cases.
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[doc(hidden)]
 pub fn expand_with_callbacks<C: ImageOpsExpandCallbacks>(
     callbacks: &mut C,
@@ -183,8 +192,7 @@ where
             let palette_mode = callbacks.palette_mode(source_palette)?;
             let palette = callbacks.copy_palette(&palette_mode)?;
             if callbacks.value_is_tuple(&fill)?
-                && (callbacks.value_length_equals(&fill, 3)?
-                    || callbacks.value_length_equals(&fill, 4)?)
+                && callbacks.value_has_palette_color_length(&fill)?
             {
                 fill = callbacks.palette_get_color(&palette, &fill)?;
             }
@@ -281,7 +289,7 @@ fn palette_alpha_fill_error(input: &ImageOpsColor) -> PilError {
 }
 
 /// Checks the allocation dimensions against the mode captured for `Image.new`.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 #[doc(hidden)]
 pub fn validate_prepared_expand_output_size(
     prepared: &PreparedExpandFill,
@@ -290,7 +298,7 @@ pub fn validate_prepared_expand_output_size(
     validate_expand_output_size_for_mode(prepared.mode, size)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 #[doc(hidden)]
 pub fn validate_expand_output_size_for_mode(mode: Mode, size: (u32, u32)) -> Result<(), PilError> {
     CheckedDims::new_allow_empty(size.0, size.1, expand_bytes_per_pixel(mode)?)?;
@@ -316,7 +324,7 @@ pub fn expand_canvas_with_prepared_fill(
 /// Materializes an ImageOps.expand canvas under its captured operation route.
 // TODO(pillow-rs#3ptb): verify mode/architecture selection receipts for this
 // eager canvas fill against the frozen CPU parity matrix.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 #[doc(hidden)]
 pub fn expand_canvas_with_prepared_fill_for_route(
     size: (u32, u32),
@@ -350,36 +358,37 @@ pub fn expand_canvas_with_prepared_fill_for_route(
     filled.materialized_branch()
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn empty_expand_canvas(mode: Mode, fill: (u8, u8, u8, u8)) -> Result<Image, PilError> {
     if mode == Mode::ImagePalette8 {
-        return Ok(Image::new_palette_index(0, 0, fill.0));
+        return Image::try_new_palette_index(0, 0, fill.0);
     }
     let image = match mode {
-        Mode::ImageLumaA16 => DynamicImage::ImageLumaA16(crate::raster::ImageBuffer::from_pixel(
-            0,
-            0,
-            crate::raster::LumaA([0, 0]),
-        )),
-        Mode::ImageRgb16 => DynamicImage::ImageRgb16(crate::raster::ImageBuffer::from_pixel(
+        Mode::ImageLumaA16 => DynamicImage::ImageLumaA16(
+            crate::raster::ImageBuffer::try_from_pixel(0, 0, crate::raster::LumaA([0, 0]))?,
+        ),
+        Mode::ImageRgb16 => DynamicImage::ImageRgb16(crate::raster::ImageBuffer::try_from_pixel(
             0,
             0,
             crate::raster::Rgb([0, 0, 0]),
-        )),
-        Mode::ImageRgba16 => DynamicImage::ImageRgba16(crate::raster::ImageBuffer::from_pixel(
+        )?),
+        Mode::ImageRgba16 => DynamicImage::ImageRgba16(crate::raster::ImageBuffer::try_from_pixel(
             0,
             0,
             crate::raster::Rgba([0, 0, 0, 0]),
-        )),
-        Mode::ImageRgb32F => DynamicImage::ImageRgb32F(crate::raster::Rgb32FImage::from_pixel(
+        )?),
+        Mode::ImageRgb32F => DynamicImage::ImageRgb32F(crate::raster::Rgb32FImage::try_from_pixel(
             0,
             0,
             crate::raster::Rgb([0.0, 0.0, 0.0]),
-        )),
-        Mode::ImageRgba32F => DynamicImage::ImageRgba32F(crate::raster::Rgba32FImage::from_pixel(
-            0,
-            0,
-            crate::raster::Rgba([0.0, 0.0, 0.0, 0.0]),
-        )),
+        )?),
+        Mode::ImageRgba32F => {
+            DynamicImage::ImageRgba32F(crate::raster::Rgba32FImage::try_from_pixel(
+                0,
+                0,
+                crate::raster::Rgba([0.0, 0.0, 0.0, 0.0]),
+            )?)
+        }
         _ => return Image::new(0, 0, mode, fill),
     };
     Ok(Image::from_dynamic(image))
@@ -466,6 +475,7 @@ fn expand_with_prepared_fill(
     Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn expand_bytes_per_pixel(mode: Mode) -> Result<u8, PilError> {
     let inputs = match OperationId::Expand.support().for_mode(mode) {
         ModeSupport::Supported { inputs, .. } => inputs,

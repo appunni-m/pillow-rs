@@ -10,7 +10,7 @@ pub(crate) const MODE: Mode = Mode::ImageRgb8;
 
 super::super::helpers::declare_composite_module_support!(ImageRgb8, luma_mask(3, 16));
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn merge(
     source: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -41,7 +41,7 @@ pub(crate) fn merge(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn blend(
     source: &DynamicImage,
     other: &DynamicImage,

@@ -1,5 +1,6 @@
 //! Shared Colorize LUT construction and pixel kernels.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbImage};
 use wide::u8x16;
@@ -56,7 +57,7 @@ fn interpolate(index: i32, start: i32, end: i32, from: i32, to: i32) -> i32 {
 }
 
 /// Applies the prepared tables to the source's Pillow-compatible luma bytes.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_default(
     gray: &[u8],
     width: u32,
@@ -67,7 +68,7 @@ pub(crate) fn execute_default(
         .len()
         .checked_mul(3)
         .ok_or_else(|| PilError::ValueError("colorize output is too large".into()))?;
-    let mut output = Vec::with_capacity(output_len);
+    let mut output = try_buffer_with_capacity(output_len)?;
     for &sample in gray {
         let index = usize::from(sample);
         output.extend_from_slice(&[lut[0][index], lut[1][index], lut[2][index]]);
@@ -78,7 +79,7 @@ pub(crate) fn execute_default(
 }
 
 /// Applies the existing vectorized native-L LUT path selected by an ISA owner.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_native_luma(
     gray: &[u8],
     width: u32,
@@ -101,7 +102,7 @@ pub(crate) fn execute_native_luma(
         native_lut_tables(&lut[1]),
         native_lut_tables(&lut[2]),
     ];
-    let mut output = Vec::<[u8; 3]>::with_capacity(output_bytes / 3);
+    let mut output = try_buffer_with_capacity(output_bytes / 3)?;
     let mut vector_blocks = 0u64;
 
     if pixels >= 65_536 {

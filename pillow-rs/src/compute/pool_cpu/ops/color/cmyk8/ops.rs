@@ -1,7 +1,9 @@
 //! CMYK8 source-mode support and architecture selection for Convert.
 
-crate::compute::pool_cpu::ops::color::helpers::convert::binary::declare_mode_strategy!(
-    crate::raster::Mode::ImageCmyk8
+crate::compute::pool_cpu::ops::color::helpers::convert::binary::declare_mode_strategy_avx512f!(
+    crate::raster::RgbaImage,
+    super::default::convert_impl::execute_binary,
+    super::avx512f::convert_impl::execute_binary
 );
 
 use crate::compute::{
@@ -53,7 +55,18 @@ const SSE2_AVAILABLE: bool = cfg!(any(
 ));
 const WASM_SIMD128_AVAILABLE: bool = cfg!(all(target_arch = "wasm32", target_feature = "simd128"));
 
-static ARCHITECTURES: [ImplementationSupport; 4] = [
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+static ARCHITECTURES: [ImplementationSupport; 5] = [
+    ImplementationSupport::cpu(
+        OperationId::Convert,
+        Mode::ImageCmyk8,
+        Architecture::Avx512F,
+        cfg!(any(target_arch = "x86_64", target_arch = "x86")),
+        &[Architecture::Avx512F],
+        StrategyGuard::ConvertBinaryAvx512F {
+            source_bytes_per_pixel: 4,
+        },
+    ),
     ImplementationSupport::cpu(
         OperationId::Convert,
         Mode::ImageCmyk8,
@@ -96,6 +109,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 /// Executes the CMYK8 strategy selected from its exact support declaration.
 ///
 /// # Safety
@@ -106,7 +120,6 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     unsafe_code,
     reason = "architecture dispatch relies on the validated Convert strategy selection"
 )]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 pub(crate) unsafe fn execute(
     source: &RgbaImage,
     target: Mode,

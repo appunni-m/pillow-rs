@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use super::Draw;
-use crate::compute::ExecutionContext;
 use crate::compute::pool_cpu::ops::draw::BitmapMask;
 use crate::compute::registry::support::{
     ModeSupport, OperationId, OperationRouteInputs, StrategySelection,
 };
+use crate::compute::{CpuExecutionRoute, ExecutionContext};
 use crate::error::PilError;
 use crate::image::Image;
 use crate::ops::paste::PasteSource;
@@ -76,7 +76,7 @@ impl Draw {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn bitmap_with_route(
         &mut self,
         x: i32,
@@ -101,6 +101,7 @@ impl Draw {
         };
         let route_inputs = OperationRouteInputs {
             requested_backend,
+            architecture: Some(context.architecture()),
             width: bmp_w,
             height: bmp_h,
             loaded_image: None,
@@ -118,11 +119,12 @@ impl Draw {
             // A constant-color bitmap with a compatible mask has the same
             // byte operation contract as masked Paste for these native modes. Reuse the
             // existing selected-backend kernels instead of running this
-            // destination loop on the host under a SIMD or GPU profile.
-            // The 16x16 L benchmark remains about 2 us slower end-to-end on
-            // SIMD than CPU because fixed pipeline and terminal-observation
-            // costs dominate such a small blend. Keep the requested backend
-            // route instead of disguising that case as CPU execution.
+            // destination loop on the host under a non-Default CPU architecture
+            // or GPU profile.
+            // The recorded 16x16 L compatibility-SIMD benchmark remains about
+            // 2 us slower end-to-end than CPU Default because fixed pipeline
+            // and terminal-observation costs dominate such a small blend. Keep
+            // the requested backend and architecture context on the Paste path.
             let source = match mode {
                 Mode::One | Mode::ImageLuma8 | Mode::ImagePalette8 => PasteSource::Scalar(color.0),
                 Mode::ImageLumaA8 => PasteSource::LumaAlpha(color.0, color.3),
@@ -130,8 +132,15 @@ impl Draw {
             };
             match paste_dispatch {
                 BitmapDispatch::QueueWithBoundaryContext => {
-                    self.image
-                        .paste_bitmap_solid_masked_at(source, (x, y), bitmap)?;
+                    // Route assessment used this captured policy; do not let
+                    // queued Paste rediscover a different active context.
+                    self.image.paste_bitmap_solid_masked_at_with_route(
+                        source,
+                        (x, y),
+                        bitmap,
+                        CpuExecutionRoute::new(requested_backend, context)
+                            .with_pinned_backend(self.pinned_backend),
+                    )?;
                 }
                 BitmapDispatch::ExecuteWithParentContext { .. } => {
                     if let Some(output) = self.image.execute_bitmap_paste_at_with_context(
@@ -141,7 +150,7 @@ impl Draw {
                         requested_backend,
                         context,
                     )? {
-                        self.replace_draw_output(output);
+                        self.replace_draw_output(output)?;
                     }
                 }
             }
@@ -288,7 +297,7 @@ impl Draw {
         Ok(prepared)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn apply_prepared_bitmap(
         &mut self,
         prepared: StrategySelection,
@@ -302,7 +311,7 @@ impl Draw {
         let selected_mode = prepared.implementation.mode;
         let paletted = if selected_mode == Mode::ImagePalette8 {
             self.image
-                .palette()
+                .try_palette()?
                 .filter(|palette| !palette.is_empty())
                 .map(|palette| {
                     let palette_alpha = self.image.palette_alpha().unwrap_or_default();
@@ -317,7 +326,7 @@ impl Draw {
                         self.image.source_format(),
                         self.image.image_info(),
                         self.image.exif_metadata(),
-                        self.image.compatibility_icc_profile().map(Arc::from),
+                        self.image.compatibility_icc_profile_shared(),
                     )
                 })
         } else {
@@ -331,7 +340,7 @@ impl Draw {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn install_bitmap_output(
         &mut self,
         selected_mode: Mode,
@@ -368,11 +377,11 @@ impl Draw {
                 materialized: crate::image::materialization_cache(),
             });
         } else {
-            self.replace_draw_output(output);
+            self.replace_draw_output(output)?;
         }
         Ok(())
     }
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn try_native_rgb_bitmap(
         &mut self,
         selection: Option<&StrategySelection>,
@@ -413,11 +422,11 @@ impl Draw {
         else {
             return Ok(false);
         };
-        self.replace_draw_output(output);
+        self.replace_draw_output(output)?;
         Ok(true)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn try_native_cmyk_l_bitmap(
         &mut self,
         selection: Option<&StrategySelection>,
@@ -452,7 +461,7 @@ impl Draw {
                 bmp_h,
                 color,
             )? {
-                self.replace_draw_output(output);
+                self.replace_draw_output(output)?;
                 return Ok(true);
             }
         }

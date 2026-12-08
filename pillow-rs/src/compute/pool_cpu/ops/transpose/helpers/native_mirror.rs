@@ -1,60 +1,86 @@
 //! Portable wide-lane horizontal reversal for native byte rows.
 
+use crate::error::PilError;
 use crate::raster::{ImageBuffer, Pixel};
 use wide::u8x16;
 
 /// Mirrors a typed byte image and preserves its pixel-buffer type.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn mirror_image<P>(
     image: &ImageBuffer<P, Vec<u8>>,
     channels: usize,
-) -> Option<(ImageBuffer<P, Vec<u8>>, u64, u64)>
+) -> Result<Option<(ImageBuffer<P, Vec<u8>>, u64, u64)>, PilError>
 where
     P: Pixel<Subpixel = u8>,
 {
     let (width, height) = image.dimensions();
-    let (bytes, vector_blocks, scalar_tail) =
-        mirror_bytes(image.as_raw(), width, height, channels)?;
-    let output = ImageBuffer::from_raw(width, height, bytes)?;
-    Some((output, vector_blocks, scalar_tail))
+    let Some((bytes, vector_blocks, scalar_tail)) =
+        mirror_bytes(image.as_raw(), width, height, channels)?
+    else {
+        return Ok(None);
+    };
+    let Some(output) = ImageBuffer::from_raw(width, height, bytes) else {
+        return Ok(None);
+    };
+    Ok(Some((output, vector_blocks, scalar_tail)))
 }
 
 /// Reverse each row while keeping every pixel's native byte group intact.
 ///
 /// Trailing source storage is ignored, matching the archived native adapter.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn mirror_bytes(
     source: &[u8],
     width: u32,
     height: u32,
     channels: usize,
-) -> Option<(Vec<u8>, u64, u64)> {
+) -> Result<Option<(Vec<u8>, u64, u64)>, PilError> {
     if width == 0 || height == 0 || !(1..=4).contains(&channels) {
-        return None;
+        return Ok(None);
     }
-    let width = usize::try_from(width).ok()?;
-    let height = usize::try_from(height).ok()?;
-    let row_len = width.checked_mul(channels)?;
-    let total_len = row_len.checked_mul(height)?;
-    let source = source.get(..total_len)?;
-    let mut output = vec![0; total_len];
+    let Some(width) = usize::try_from(width).ok() else {
+        return Ok(None);
+    };
+    let Some(height) = usize::try_from(height).ok() else {
+        return Ok(None);
+    };
+    let Some(row_len) = width.checked_mul(channels) else {
+        return Ok(None);
+    };
+    let Some(total_len) = row_len.checked_mul(height) else {
+        return Ok(None);
+    };
+    let Some(source) = source.get(..total_len) else {
+        return Ok(None);
+    };
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(total_len)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output.resize(total_len, 0);
     let mut vector_blocks = 0u64;
     let mut scalar_tail = 0u64;
     for row in 0..height {
-        let start = row.checked_mul(row_len)?;
-        let (blocks, tail) = mirror_native_row(
-            source.get(start..start + row_len)?,
-            output.get_mut(start..start + row_len)?,
-            width,
-            channels,
-        )?;
+        let Some(start) = row.checked_mul(row_len) else {
+            return Ok(None);
+        };
+        let Some(source_row) = source.get(start..start + row_len) else {
+            return Ok(None);
+        };
+        let Some(output_row) = output.get_mut(start..start + row_len) else {
+            return Ok(None);
+        };
+        let Some((blocks, tail)) = mirror_native_row(source_row, output_row, width, channels)
+        else {
+            return Ok(None);
+        };
         vector_blocks = vector_blocks.saturating_add(blocks);
         scalar_tail = scalar_tail.saturating_add(tail);
     }
-    Some((output, vector_blocks, scalar_tail))
+    Ok(Some((output, vector_blocks, scalar_tail)))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn mirror_native_row(
     source: &[u8],
     output: &mut [u8],
@@ -116,7 +142,7 @@ pub(crate) fn mirror_native_row(
     Some((vector_blocks, scalar_tail))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn reverse_pixel_block(input: &[u8], channels: usize) -> Option<[u8; 16]> {
     let indices = match channels {
         1 => [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
@@ -128,7 +154,7 @@ pub(crate) fn reverse_pixel_block(input: &[u8], channels: usize) -> Option<[u8; 
     Some(input.shuffle(u8x16::new(indices)).to_array())
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 fn reverse_rgb_block(input: &[u8]) -> Option<[u8; 48]> {
     let first = u8x16::new(<[u8; 16]>::try_from(input.get(..16)?).ok()?);
     let second = u8x16::new(<[u8; 16]>::try_from(input.get(16..32)?).ok()?);

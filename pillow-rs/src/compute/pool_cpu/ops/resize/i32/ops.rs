@@ -10,7 +10,7 @@ use crate::compute::registry::support::{
 use crate::compute::{Architecture, ExecutionContext};
 use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, Mode, RgbaImage};
 
 static RESIZE_ARCHITECTURES: [ImplementationSupport; 3] = [
     ImplementationSupport::cpu(
@@ -62,10 +62,10 @@ pub(crate) const BOXED_SUPPORT: ModeSupport = ModeSupport::cpu(
     &RESIZE_BOXED_ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn resize(
     context: &ExecutionContext,
-    image: &DynamicImage,
+    input: &RgbaImage,
     width: u32,
     height: u32,
     filter: ResampleFilter,
@@ -85,11 +85,6 @@ pub(crate) fn resize(
             "ImageI32 Resize received a mismatched mode or operation selection".into(),
         ));
     }
-    let DynamicImage::ImageI32(input) = image else {
-        return Err(PilError::InternalError(
-            "ImageI32 Resize strategy received another raster mode".into(),
-        ));
-    };
     if let Some(box_bounds) = bounds
         && matches!(filter, ResampleFilter::Nearest)
     {

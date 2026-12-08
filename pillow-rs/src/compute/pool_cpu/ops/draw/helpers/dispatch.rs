@@ -112,7 +112,7 @@ fn draw_arc_operation<C: DrawCanvas>(canvas: &mut C, op: &PipelineOp) -> bool {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-12; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pass@regular-polygon-standard-default-neon/pil-imagedraw-imagedraw.regular-polygon.standard
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn draw_primitive_operation<C: DrawCanvas>(
     canvas: &mut C,
     op: &PipelineOp,
@@ -126,7 +126,7 @@ fn draw_primitive_operation<C: DrawCanvas>(
             fill,
             width,
             ..
-        } => draw_line_on_canvas(canvas, *x0, *y0, *x1, *y1, *fill, *width),
+        } => draw_line_on_canvas(canvas, *x0, *y0, *x1, *y1, *fill, *width)?,
         PipelineOp::DrawRectangle {
             x0,
             y0,
@@ -188,7 +188,7 @@ fn draw_primitive_operation<C: DrawCanvas>(
             width,
             outline_width,
             ..
-        } => draw_polygon_on_canvas(canvas, points, *fill, *outline, *width, *outline_width),
+        } => draw_polygon_on_canvas(canvas, points, *fill, *outline, *width, *outline_width)?,
         PipelineOp::DrawPoint { points, fill, .. } => {
             let (img_w, img_h) = (canvas.width(), canvas.height());
             for &(x, y) in points.iter() {

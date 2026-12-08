@@ -4,6 +4,7 @@
 //! shape/type/mode values here. Dtype inference and dimensional policy belong
 //! to core so Python and JavaScript cannot drift.
 
+use crate::checked_dims::{try_copy_string, try_vec_with_capacity};
 use crate::error::PilError;
 use crate::image::Image;
 use crate::raster::Mode;
@@ -175,7 +176,7 @@ const TYPE_MAP: &[TypeMapEntry] = &[
 ///
 /// Returns Pillow-compatible [`PilError::TypeError`] for unsupported type keys
 /// and [`PilError::ValueError`] for excessive dimensions.
-// VERIFY: source=reviewed@2026-11-15; parity=pass@migration-parity-91ca2fee143d41f9bb05c30d69df2a3a; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=n/a
 pub fn resolve_array_layout(
     shape: &[usize],
     typestr: &str,
@@ -234,7 +235,7 @@ pub fn resolve_array_layout(
     };
     Ok(ArrayLayout {
         mode,
-        raw_mode: raw_mode.to_owned(),
+        raw_mode: try_copy_string(raw_mode)?,
         width,
         height,
         dimensions,
@@ -247,6 +248,7 @@ pub fn resolve_array_layout(
 /// The caller resolves the descriptor before obtaining host buffer bytes so
 /// Pillow's validation-before-buffer ordering is preserved. Conversion and
 /// raw-image construction remain in the Rust core.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub fn from_resolved_array_interface(layout: &ArrayLayout, data: &[u8]) -> Result<Image, PilError> {
     let width = u32::try_from(layout.width)
         // Pillow's frombuffer dimension conversion raises this exact
@@ -271,7 +273,8 @@ pub fn from_resolved_array_interface(layout: &ArrayLayout, data: &[u8]) -> Resul
         let output_len = row_bytes
             .checked_mul(layout.height)
             .ok_or_else(|| PilError::OverflowError("array buffer size overflow".into()))?;
-        let mut packed = vec![0u8; output_len];
+        let mut packed = try_vec_with_capacity(output_len)?;
+        packed.resize(output_len, 0u8);
         for (index, &sample) in input.iter().enumerate() {
             if sample != 0 {
                 let row = index / layout.width;
@@ -295,6 +298,7 @@ pub fn from_resolved_array_interface(layout: &ArrayLayout, data: &[u8]) -> Resul
     Image::frombytes(layout.mode, (width, height), data)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn normalize_scalar_array(layout: &ArrayLayout, data: &[u8]) -> Result<Option<Vec<u8>>, PilError> {
     let samples = layout
         .width
@@ -320,7 +324,7 @@ fn normalize_scalar_array(layout: &ArrayLayout, data: &[u8]) -> Result<Option<Ve
     let output_capacity = samples
         .checked_mul(4)
         .ok_or_else(|| PilError::OverflowError("array buffer size overflow".into()))?;
-    let mut output = Vec::with_capacity(output_capacity);
+    let mut output = try_vec_with_capacity(output_capacity)?;
 
     if layout.mode == Mode::ImageI32 {
         for sample in input.chunks_exact(bytes_per_sample) {

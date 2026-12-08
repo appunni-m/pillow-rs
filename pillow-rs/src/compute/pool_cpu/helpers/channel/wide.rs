@@ -9,9 +9,15 @@ use wide::{i16x8, u8x16, u16x8, u16x16};
     ),
     all(target_arch = "wasm32", target_feature = "simd128"),
 ))]
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn gather<const CHANNELS: usize, const CHANNEL: usize>(
     source: &[u8],
-) -> (Vec<u8>, u64, u64) {
+) -> Result<(Vec<u8>, u64, u64), crate::error::PilError> {
+    if CHANNELS == 0 || CHANNEL >= CHANNELS {
+        return Err(crate::error::PilError::InternalError(
+            "SIMD channel gather has an invalid channel layout".into(),
+        ));
+    }
     const LANES: usize = 16;
     let pixel_count = source.len() / CHANNELS;
     let selectors: [u8x16; CHANNELS] = std::array::from_fn(|_block| {
@@ -29,7 +35,8 @@ pub(crate) fn gather<const CHANNELS: usize, const CHANNEL: usize>(
         }))
     });
 
-    let mut output = Vec::with_capacity(pixel_count);
+    let mut output =
+        crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity(pixel_count)?;
     let vector_pixels = pixel_count / LANES * LANES;
     for pixels in source[..vector_pixels * CHANNELS].chunks_exact(CHANNELS * LANES) {
         let input_vectors: [u8x16; CHANNELS] = std::array::from_fn(|block| {
@@ -49,11 +56,11 @@ pub(crate) fn gather<const CHANNELS: usize, const CHANNEL: usize>(
         output.push(pixel[CHANNEL]);
     }
     debug_assert_eq!(output.len(), pixel_count);
-    (
+    Ok((
         output,
         (vector_pixels / LANES) as u64,
         (pixel_count - vector_pixels) as u64,
-    )
+    ))
 }
 
 #[cfg(any(

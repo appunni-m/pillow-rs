@@ -5,7 +5,7 @@ use crate::compute::pool_cpu::ops::resize::helpers::coefficients::{
     byte_coefficients_fit_i32, byte_coefficients_fit_source, fixed_point_to_u8_i32,
 };
 use crate::error::PilError;
-use crate::ops::pil_resize::{FilterCoeffs, precompute_coeffs};
+use crate::ops::pil_resize::{FilterCoeffs, try_precompute_coeffs};
 use crate::pipeline::ResampleFilter;
 use crate::raster::GrayImage;
 use wide::i32x8;
@@ -35,7 +35,7 @@ struct VerticalTail<'a> {
     source_y: usize,
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &GrayImage,
     width: u32,
@@ -43,33 +43,37 @@ pub(crate) fn execute(
     filter: ResampleFilter,
 ) -> Result<GrayImage, PilError> {
     let output_dims = CheckedDims::new(width, height, 1)?;
-    let mut output = vec![0; output_dims.total_bytes()];
+    let mut output = output_dims.try_alloc_buffer()?;
     execute_into(input, width, height, filter, &mut output)?;
     GrayImage::from_raw(width, height, output)
         .ok_or_else(|| PilError::ValueError("resize_l: failed to create output buffer".into()))
 }
 
-/// Writes the exact Luma8 SSE2 strategy into a caller-owned full-width window.
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+/// Writes the selected Luma8 vector strategy into a caller-owned output window.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_into_window(
     input: &GrayImage,
     width: u32,
     height: u32,
     filter: ResampleFilter,
     output: &mut [u8],
-) -> bool {
+) -> Result<bool, PilError> {
     if matches!(filter, ResampleFilter::Nearest)
         || width == 0
         || height == 0
         || input.width() == 0
         || input.height() == 0
     {
-        return false;
+        return Ok(false);
     }
-    execute_into(input, width, height, filter, output).is_ok()
+    match execute_into(input, width, height, filter, output) {
+        Ok(()) => Ok(true),
+        Err(error @ PilError::MemoryError(_)) => Err(error),
+        Err(_) => Ok(false),
+    }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_into(
     input: &GrayImage,
     width: u32,
@@ -89,8 +93,8 @@ fn execute_into(
         ));
     }
 
-    let horizontal = precompute_coeffs(width, source_width, filter);
-    let vertical = precompute_coeffs(height, source_height, filter);
+    let horizontal = try_precompute_coeffs(width, source_width, filter)?;
+    let vertical = try_precompute_coeffs(height, source_height, filter)?;
     validate_coefficients(&horizontal, &vertical, source_width, source_height)?;
     let output_width = usize::try_from(width)
         .map_err(|_| PilError::DimensionError("ImageLuma8 Resize width is too large".into()))?;
@@ -100,8 +104,8 @@ fn execute_into(
         .map_err(|_| PilError::DimensionError("ImageLuma8 source height is too large".into()))?;
     let output_height = usize::try_from(height)
         .map_err(|_| PilError::DimensionError("ImageLuma8 Resize height is too large".into()))?;
-    let plan = build_horizontal_plan(&horizontal, output_width).ok_or_else(invalid_kernel_plan)?;
-    let mut intermediate = vec![0; intermediate_dims.total_bytes()];
+    let plan = build_horizontal_plan(&horizontal, output_width)?.ok_or_else(invalid_kernel_plan)?;
+    let mut intermediate = intermediate_dims.try_alloc_buffer()?;
     let (horizontal_blocks, horizontal_tail) = horizontal_pass(
         input.as_raw(),
         source_width,
@@ -151,39 +155,53 @@ fn validate_coefficients(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn build_horizontal_plan(
     coefficients: &FilterCoeffs,
     output_width: usize,
-) -> Option<HorizontalPlan> {
+) -> Result<Option<HorizontalPlan>, PilError> {
     let vector_width = if output_width < LANES {
         LANES
     } else {
         output_width / LANES * LANES
     };
-    let mut blocks = Vec::with_capacity(vector_width.div_ceil(LANES));
+    let mut blocks = Vec::new();
+    blocks
+        .try_reserve_exact(vector_width.div_ceil(LANES))
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for output_x in (0..vector_width).step_by(LANES) {
-        blocks.push(build_horizontal_block(coefficients, output_x)?);
+        let Some(block) = build_horizontal_block(coefficients, output_x)? else {
+            return Ok(None);
+        };
+        blocks.push(block);
     }
-    Some(HorizontalPlan {
+    Ok(Some(HorizontalPlan {
         vector_width,
         blocks,
-    })
+    }))
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-fn build_horizontal_block(coefficients: &FilterCoeffs, output_x: usize) -> Option<Block> {
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+fn build_horizontal_block(
+    coefficients: &FilterCoeffs,
+    output_x: usize,
+) -> Result<Option<Block>, PilError> {
     let max_count = (0..LANES)
         .filter_map(|lane| output_x.checked_add(lane))
         .filter_map(|index| coefficients.count.get(index))
         .copied()
         .max()
         .unwrap_or(0);
-    let mut taps = Vec::with_capacity(max_count);
+    let mut taps = Vec::new();
+    taps.try_reserve_exact(max_count)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for tap in 0..max_count {
-        taps.push(build_horizontal_tap(coefficients, output_x, tap)?);
+        let Some(tap) = build_horizontal_tap(coefficients, output_x, tap) else {
+            return Ok(None);
+        };
+        taps.push(tap);
     }
-    Some(Block { taps })
+    Ok(Some(Block { taps }))
 }
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending

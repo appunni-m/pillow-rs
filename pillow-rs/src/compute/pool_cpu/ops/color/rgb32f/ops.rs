@@ -1,14 +1,16 @@
 //! Internal RGB32F support and architecture selection for Convert.
 
-crate::compute::pool_cpu::ops::color::helpers::convert::high_depth::declare_native_binary_strategy!(
-    crate::raster::Mode::ImageRgb32F,
-    ImageRgb32F
+crate::compute::pool_cpu::ops::color::helpers::convert::binary::declare_mode_strategy_avx512f!(
+    crate::raster::Rgb32FImage,
+    super::default::convert_impl::execute_binary,
+    super::avx512f::convert_impl::execute_binary
 );
 
 use crate::compute::{
     Architecture,
     registry::support::{
-        InputContract, ModeSupport, OperationId, OutputModeRule, StrategySelection,
+        ImplementationSupport, InputContract, ModeSupport, OperationId, OutputModeRule,
+        StrategyGuard, StrategySelection,
     },
 };
 use crate::error::PilError;
@@ -51,13 +53,24 @@ const INPUTS: &[InputContract] = &[InputContract::ConvertTarget {
     rejection_reason: "image has wrong mode",
 }];
 
+static ARCHITECTURES: [ImplementationSupport; 1] = [ImplementationSupport::cpu(
+    OperationId::Convert,
+    Mode::ImageRgb32F,
+    Architecture::Avx512F,
+    cfg!(any(target_arch = "x86_64", target_arch = "x86")),
+    &[Architecture::Avx512F],
+    StrategyGuard::ConvertBinaryAvx512F {
+        source_bytes_per_pixel: 12,
+    },
+)];
+
 // NO_PILLOW_SUPPORT: RGB32F and direct cross-high-depth conversions are core-only.
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     OperationId::Convert,
     Mode::ImageRgb32F,
     OutputModeRule::ByTargetModeWithPalette,
     INPUTS,
-    &[],
+    &ARCHITECTURES,
     "native conversion support for an internal raster mode",
 );
 

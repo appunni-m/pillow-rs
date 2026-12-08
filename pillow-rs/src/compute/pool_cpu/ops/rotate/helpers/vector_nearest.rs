@@ -7,6 +7,7 @@ use crate::error::PilError;
 use crate::raster::{ImageBuffer, Pixel};
 use wide::u8x16;
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute<P, const CHANNELS: usize>(
     image: &ImageBuffer<P, Vec<u8>>,
     request: RotateRequest,
@@ -24,7 +25,7 @@ where
         return execute_empty::<P, CHANNELS>(geometry, request);
     }
     let dimensions = CheckedDims::new(geometry.width, geometry.height, CHANNELS as u8)?;
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     let counts = copy_nearest_rows::<CHANNELS>(
         image.as_raw(),
         image.dimensions(),
@@ -38,6 +39,7 @@ where
     crate::image_utils::typed_bytes_to_buffer::<P>(dimensions, output)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_empty<P, const CHANNELS: usize>(
     geometry: Geometry,
     request: RotateRequest,
@@ -46,7 +48,7 @@ where
     P: Pixel<Subpixel = u8>,
 {
     let dimensions = CheckedDims::new_allow_empty(geometry.width, geometry.height, CHANNELS as u8)?;
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     let fill = request.fill.unwrap_or((0, 0, 0, 0));
     let fill_block =
         std::array::from_fn(|index| super::byte::fill_sample::<CHANNELS>(fill, index % CHANNELS));

@@ -184,35 +184,39 @@ pub(crate) const BOXED_SUPPORT: ModeSupport = ModeSupport::cpu(
     &RESIZE_BOXED_ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn resize(
     context: &ExecutionContext,
-    image: &DynamicImage,
+    input: &RgbaImage,
     width: u32,
     height: u32,
     filter: ResampleFilter,
     bounds: super::super::helpers::typed_nearest::BoxBounds,
     selection: &StrategySelection,
 ) -> Result<DynamicImage, PilError> {
-    let DynamicImage::ImageF32(input) = image else {
+    if selection.implementation.mode != Mode::ImageF32
+        || !matches!(
+            selection.implementation.operation,
+            OperationId::Resize | OperationId::ResizeBoxed
+        )
+    {
         return Err(PilError::InternalError(
-            "ImageF32 Resize strategy received another raster mode".into(),
+            "ImageF32 Resize received a mismatched mode or operation selection".into(),
         ));
-    };
-
+    }
     let output = match bounds {
         Some((left, top, right, bottom))
-            if u64::from(image.height()) > u64::from(image.width()) * 100
-                && height < image.height() =>
+            if u64::from(input.height()) > u64::from(input.width()) * 100
+                && height < input.height() =>
         {
             let vertical = resize_selected(
                 context,
                 selection,
                 input,
-                image.width(),
+                input.width(),
                 height,
                 filter,
-                Some((0.0, top, f64::from(image.width()), bottom)),
+                Some((0.0, top, f64::from(input.width()), bottom)),
             )?;
             resize_selected(
                 context,
@@ -229,7 +233,7 @@ pub(crate) fn resize(
     Ok(DynamicImage::ImageF32(output))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn resize_selected(
     context: &ExecutionContext,
     selection: &StrategySelection,
@@ -242,6 +246,7 @@ fn resize_selected(
     let architecture = selection.implementation.architecture;
     match architecture {
         Architecture::Default => {
+            super::super::helpers::strategy::require_default_architecture(context, selection)?;
             super::default::resize_impl::execute(input, width, height, filter, bounds)
         }
         #[cfg(target_arch = "x86_64")]

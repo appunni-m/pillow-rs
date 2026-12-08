@@ -1,6 +1,7 @@
 //! Native byte formulas shared by exact-mode ColorSaturation strategies.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::pool_cpu::helpers::channel::{
     gather::gather_interleaved_channel, wide::simd_pack_u16x16,
 };
@@ -16,9 +17,11 @@ pub(crate) const BASE_RGB: u8 = 1;
 pub(crate) const BASE_RGBX: u8 = 2;
 pub(crate) const BASE_CMYK: u8 = 3;
 
-// TODO(pillow-rs#3ptb): freeze L/LA cases for NaN and finite f64 factors that
-// narrow to non-finite f32, including requested-vector fallback receipts.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): verify the L/LA alias-copy strategy across NaN,
+// infinite, and finite f64 factors that narrow to non-finite f32.
+// TODO(pillow-rs#3ptb): compare fused and unfused Blend results at byte
+// boundaries against the pinned Pillow build and all architecture fallbacks.
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute<P, const CHANNELS: u8, const BASE: u8>(
     source: &ImageBuffer<P, Vec<u8>>,
     factor: f64,
@@ -35,13 +38,13 @@ where
     }
 
     let factor = factor as f32;
-    if BASE == BASE_LUMA && !factor.is_finite() {
+    if BASE == BASE_LUMA {
         // Pillow keeps the same L/LA image as both Blend inputs, so Blend
-        // returns a copy before evaluating NaN or infinite factors.
-        return Ok(source.clone());
+        // returns a copy before evaluating any factor.
+        return source.try_clone_owned();
     }
 
-    let mut output = vec![0; source_bytes.len()];
+    let mut output = dimensions.try_alloc_buffer()?;
     if CHANNELS == 4 && BASE == BASE_RGB && factor == 0.0 {
         for (input, result) in source_bytes.chunks_exact(4).zip(output.chunks_exact_mut(4)) {
             let gray = crate::color::rgb_to_luma_u8(input[0], input[1], input[2]);
@@ -69,7 +72,7 @@ where
 }
 
 /// Execute the archived eight-byte f32 blend for an exact native mode layout.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_vector<P, const CHANNELS: u8, const BASE: u8>(
     source: &ImageBuffer<P, Vec<u8>>,
     factor: f64,
@@ -96,7 +99,7 @@ where
 
     let factor = factor_f32;
     let vector_bytes = source_bytes.len() / 8 * 8;
-    let mut output = vec![0; source_bytes.len()];
+    let mut output = dimensions.try_alloc_buffer()?;
     let scale = wide::f32x8::splat(factor);
     for (block, result) in output[..vector_bytes].chunks_exact_mut(8).enumerate() {
         let offset = block * 8;
@@ -151,13 +154,16 @@ const RGBA_COLOR_LANES: u8x16 = u8x16::new([
     255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0,
 ]);
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn rgba_color_degenerate<P>(
     source: &ImageBuffer<P, Vec<u8>>,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError>
 where
     P: Pixel<Subpixel = u8>,
 {
+    // TODO(pillow-rs#3ptb): verify selected-strategy and actual-path receipts
+    // separately for RGBA factor zero; Default, AVX-512F, AVX-FMA, and NEON
+    // routes can reach this shared wide implementation.
     let dimensions = CheckedDims::new_allow_empty(source.width(), source.height(), 4)?;
     let source_bytes = source.as_raw();
     if source_bytes.len() != dimensions.total_bytes() {
@@ -165,7 +171,7 @@ where
             "ColorSaturation RGBA source bytes did not match its dimensions".into(),
         ));
     }
-    let mut output = Vec::with_capacity(source_bytes.len());
+    let mut output = try_buffer_with_capacity(source_bytes.len())?;
     for source_block in source_bytes.chunks(64) {
         let active_pixels = source_block.len() / 4;
         let mut padded = [0u8; 64];
@@ -205,17 +211,20 @@ where
             output.extend_from_slice(&vector[..block_pixels * 4]);
         }
     }
-    crate::compute::record_pipeline_operation_vector_blocks(
-        dimensions.total_pixels().div_ceil(4) as u64
-    );
+    let vector_blocks = dimensions.total_pixels().div_ceil(4) as u64;
+    crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
     crate::compute::record_pipeline_operation_scalar_tail(0);
-    crate::compute::record_pipeline_operation_path("vector");
+    crate::compute::record_pipeline_operation_path(if vector_blocks == 0 {
+        "scalar-control"
+    } else {
+        "vector"
+    });
     ImageBuffer::from_raw(source.width(), source.height(), output).ok_or_else(|| {
         PilError::InternalError("ColorSaturation output dimensions were invalid".into())
     })
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn pixel_base<const BASE: u8>(pixel: &[u8]) -> [u8; 4] {
     match BASE {
         BASE_LUMA => [pixel[0], *pixel.get(1).unwrap_or(&0), 0, 0],

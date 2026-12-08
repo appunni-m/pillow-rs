@@ -10,9 +10,11 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, GenericImageView};
 
 type RoundedRectCorner = (i32, i32, i32, i32, f32, f32);
+const EMPTY_CORNER: RoundedRectCorner = (0, 0, 0, 0, 0.0, 0.0);
 
 struct RoundedRectSpanGeometry {
-    corners: Vec<RoundedRectCorner>,
+    corners: [RoundedRectCorner; 4],
+    corner_count: usize,
     x0: i32,
     y0: i32,
     x1: i32,
@@ -28,12 +30,13 @@ enum RoundedRectGeometry {
     Spans(RoundedRectSpanGeometry),
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
 fn write_rounded_rect_fill(
     writer: &mut SimdDrawSpanWriter,
     geometry: &RoundedRectSpanGeometry,
     fill: (u8, u8, u8, u8),
 ) -> Result<(), PilError> {
-    for &(left, top, right, bottom, start, end) in &geometry.corners {
+    for &(left, top, right, bottom, start, end) in &geometry.corners[..geometry.corner_count] {
         let a = right.saturating_sub(left);
         let b = bottom.saturating_sub(top);
         let state = pie_clip_state(a, b, a.saturating_add(b), start, end);
@@ -130,6 +133,7 @@ fn write_rounded_rect_outline(
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
 fn rounded_rect_corners(
     x0: i32,
     y0: i32,
@@ -138,83 +142,96 @@ fn rounded_rect_corners(
     diameter: f64,
     full_x: bool,
     full_y: bool,
-) -> Vec<RoundedRectCorner> {
+) -> ([RoundedRectCorner; 4], usize) {
     if full_x {
-        vec![
-            (
-                x0,
-                y0,
-                (f64::from(x0) + diameter) as i32,
-                (f64::from(y0) + diameter) as i32,
-                180.0_f32,
-                360.0_f32,
-            ),
-            (
-                x0,
-                (f64::from(y1) - diameter) as i32,
-                (f64::from(x0) + diameter) as i32,
-                y1,
-                0.0,
-                180.0,
-            ),
-        ]
+        (
+            [
+                (
+                    x0,
+                    y0,
+                    (f64::from(x0) + diameter) as i32,
+                    (f64::from(y0) + diameter) as i32,
+                    180.0_f32,
+                    360.0_f32,
+                ),
+                (
+                    x0,
+                    (f64::from(y1) - diameter) as i32,
+                    (f64::from(x0) + diameter) as i32,
+                    y1,
+                    0.0,
+                    180.0,
+                ),
+                EMPTY_CORNER,
+                EMPTY_CORNER,
+            ],
+            2,
+        )
     } else if full_y {
-        vec![
-            (
-                x0,
-                y0,
-                (f64::from(x0) + diameter) as i32,
-                (f64::from(y0) + diameter) as i32,
-                90.0_f32,
-                270.0_f32,
-            ),
-            (
-                (f64::from(x1) - diameter) as i32,
-                y0,
-                x1,
-                (f64::from(y0) + diameter) as i32,
-                270.0,
-                90.0,
-            ),
-        ]
+        (
+            [
+                (
+                    x0,
+                    y0,
+                    (f64::from(x0) + diameter) as i32,
+                    (f64::from(y0) + diameter) as i32,
+                    90.0_f32,
+                    270.0_f32,
+                ),
+                (
+                    (f64::from(x1) - diameter) as i32,
+                    y0,
+                    x1,
+                    (f64::from(y0) + diameter) as i32,
+                    270.0,
+                    90.0,
+                ),
+                EMPTY_CORNER,
+                EMPTY_CORNER,
+            ],
+            2,
+        )
     } else {
-        vec![
-            (
-                x0,
-                y0,
-                (f64::from(x0) + diameter) as i32,
-                (f64::from(y0) + diameter) as i32,
-                180.0_f32,
-                270.0_f32,
-            ),
-            (
-                (f64::from(x1) - diameter) as i32,
-                y0,
-                x1,
-                (f64::from(y0) + diameter) as i32,
-                270.0,
-                360.0,
-            ),
-            (
-                (f64::from(x1) - diameter) as i32,
-                (f64::from(y1) - diameter) as i32,
-                x1,
-                y1,
-                0.0,
-                90.0,
-            ),
-            (
-                x0,
-                (f64::from(y1) - diameter) as i32,
-                (f64::from(x0) + diameter) as i32,
-                y1,
-                90.0,
-                180.0,
-            ),
-        ]
+        (
+            [
+                (
+                    x0,
+                    y0,
+                    (f64::from(x0) + diameter) as i32,
+                    (f64::from(y0) + diameter) as i32,
+                    180.0_f32,
+                    270.0_f32,
+                ),
+                (
+                    (f64::from(x1) - diameter) as i32,
+                    y0,
+                    x1,
+                    (f64::from(y0) + diameter) as i32,
+                    270.0,
+                    360.0,
+                ),
+                (
+                    (f64::from(x1) - diameter) as i32,
+                    (f64::from(y1) - diameter) as i32,
+                    x1,
+                    y1,
+                    0.0,
+                    90.0,
+                ),
+                (
+                    x0,
+                    (f64::from(y1) - diameter) as i32,
+                    (f64::from(x0) + diameter) as i32,
+                    y1,
+                    90.0,
+                    180.0,
+                ),
+            ],
+            4,
+        )
     }
 }
-
+// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
 fn rounded_rect_geometry(x0: i32, y0: i32, x1: i32, y1: i32, radius: f64) -> RoundedRectGeometry {
     let mut diameter = radius * 2.0;
     let width_span = f64::from(x1) - f64::from(x0);
@@ -235,9 +252,10 @@ fn rounded_rect_geometry(x0: i32, y0: i32, x1: i32, y1: i32, radius: f64) -> Rou
     }
 
     let radius = (diameter / 2.0).floor() as i32;
-    let corners = rounded_rect_corners(x0, y0, x1, y1, diameter, full_x, full_y);
+    let (corners, corner_count) = rounded_rect_corners(x0, y0, x1, y1, diameter, full_x, full_y);
     RoundedRectGeometry::Spans(RoundedRectSpanGeometry {
         corners,
+        corner_count,
         x0,
         y0,
         x1,
@@ -248,6 +266,7 @@ fn rounded_rect_geometry(x0: i32, y0: i32, x1: i32, y1: i32, radius: f64) -> Rou
     })
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn draw_rounded_rect_spans(
     img: &DynamicImage,
     layout: DrawLayout,
@@ -257,7 +276,7 @@ fn draw_rounded_rect_spans(
     width: u32,
     alpha_blend_rgb: bool,
 ) -> Result<Option<DynamicImage>, PilError> {
-    let mut writer = SimdDrawSpanWriter::new(img, layout, alpha_blend_rgb);
+    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
     if let Some(fill) = fill {
         write_rounded_rect_fill(&mut writer, geometry, fill)?;
     }
@@ -267,7 +286,7 @@ fn draw_rounded_rect_spans(
     }
     if writer.vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");
-        return Ok(Some(img.clone()));
+        return Ok(Some(img.try_clone_owned()?));
     }
     crate::compute::record_pipeline_operation_path("vector");
     crate::compute::record_pipeline_operation_vector_blocks(writer.vector_blocks);
@@ -275,7 +294,7 @@ fn draw_rounded_rect_spans(
     writer.into_image().map(Some)
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_rounded_rect_native(
     img: &DynamicImage,
     x0: i32,

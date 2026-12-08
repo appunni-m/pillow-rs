@@ -102,7 +102,7 @@ pub fn alpha_composite(im1: &Image, im2: &Image) -> Result<Image, PilError> {
 }
 
 /// Composites under a route captured by a composed public caller.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[doc(hidden)]
 pub fn alpha_composite_with_execution_context(
     im1: &Image,
@@ -114,7 +114,7 @@ pub fn alpha_composite_with_execution_context(
     let mut overlay = im2.clone().with_execution_context(context);
     overlay.load()?;
     let mut result = background.copy();
-    result.alpha_composite(&overlay, (0, 0), (0, 0))?;
+    result.alpha_composite_full_frame(&overlay)?;
     result.load_with_execution_context(context)?;
     Ok(result.with_execution_context(context))
 }
@@ -269,7 +269,9 @@ pub enum MergeInput {
 ///
 /// Returns [`PilError::ValueError`] when `mode` is unsupported or `bands` has
 /// the wrong length.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): add fallible Image cloning for retained merge inputs;
+// constructing the pipeline-owned `Arc<[Image]>` cannot currently report MemoryError.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 pub fn merge(mode: Mode, bands: &[Image]) -> Result<Image, PilError> {
     validate_merge_shape(mode, bands.len())?;
     validate_merge_bands(mode, bands)?;
@@ -290,7 +292,9 @@ pub fn merge(mode: Mode, bands: &[Image]) -> Result<Image, PilError> {
 /// type name. They must not decide whether a missing item means a mode error,
 /// an arity error, or an invalid band. Preserve that ordering here and let the
 /// existing mode/arity validation remain the single source of truth.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): add fallible Image cloning and retained merge-input
+// construction so both temporary and pipeline-owned copies report errors.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 pub fn merge_inputs(mode: Mode, bands: &[MergeInput]) -> Result<Image, PilError> {
     validate_merge_shape(mode, bands.len())?;
     let mut images = Vec::with_capacity(bands.len());
@@ -316,9 +320,9 @@ pub fn merge_inputs(mode: Mode, bands: &[MergeInput]) -> Result<Image, PilError>
 ///
 /// Returns [`PilError::ValueError`] for incompatible modes or unequal dimensions, or
 /// another [`PilError`] when metadata lookup fails.
-// TODO(pillow-rs#3ptb): verify direct Blend outputs, mode/size fault order, and
-// selected/fallback receipts after callers bind the intended ExecutionContext.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): verify direct Blend outputs, same-object alias behavior,
+// mode/size fault order, route receipts, and retained Arc allocation failure.
+// VERIFY: source=reviewed@2026-12-08; allocation=TODO; parity=pending; benchmark=pending
 pub fn blend(image1: &Image, image2: &Image, alpha: f64) -> Result<Image, PilError> {
     let mode1 = image1.mode_identity()?;
     let mode2 = image2.mode_identity()?;
@@ -348,6 +352,11 @@ pub fn blend(image1: &Image, image2: &Image, alpha: f64) -> Result<Image, PilErr
         return Err(PilError::InternalError(
             "Blend wrapper did not resolve all declared input facts".into(),
         ));
+    }
+    // Pillow Blend copies the source when both Imaging operands are identical,
+    // before evaluating alpha. Preserve that result for an aliased Rust input.
+    if std::ptr::eq(image1, image2) {
+        return Ok(image1.clone());
     }
     let output = Image::push_op(
         image1,
@@ -382,8 +391,8 @@ pub fn composite(image1: &Image, image2: &Image, mask: &Image) -> Result<Image, 
 
 /// Composites with the context selected by the public caller.
 // TODO(pillow-rs#3ptb): verify CompositeModule pixels, palette metadata,
-// context propagation, and fault/route receipts across the CPU matrix.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// context propagation, fault/route receipts, and retained Arc allocations.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 pub fn composite_with_execution_context(
     image1: &Image,
     image2: &Image,
@@ -438,7 +447,7 @@ pub fn composite_with_execution_context(
         if output_mode == Mode::ImagePalette8 {
             // The output begins as image2.copy(), so palette ownership follows
             // image2 even when image1 was converted to P for the paste.
-            *palette = Some(image2.extract_palette().unwrap_or_default());
+            *palette = Some(image2.try_palette()?.unwrap_or_default());
             *palette_alpha = image2.palette_alpha();
             *palette_data = Some(image2.palette_data().cloned().unwrap_or_else(|| {
                 if image2.palette_model() == Some(crate::image::PaletteModel::Rgba) {
@@ -450,7 +459,7 @@ pub fn composite_with_execution_context(
         } else if output_mode == Mode::ImagePaletteAlpha8 {
             // Image.composite starts with image2.copy(); Pillow preserves the
             // destination PA image's palette on that newly allocated result.
-            *palette = image2.extract_palette();
+            *palette = image2.try_palette()?;
             *palette_alpha = image2.palette_alpha();
             *palette_data = image2.palette_data().cloned().or_else(|| {
                 palette.as_ref().map(|_| {

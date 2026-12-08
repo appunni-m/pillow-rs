@@ -310,6 +310,7 @@ pub(in crate::compute::pool_gpu) fn gpu_f_resize_compact_box_is_exact(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn gpu_f_resize_compact_box_materialization_matches(
     source_bytes: &[u8],
     source_dimensions: (u32, u32),
@@ -361,8 +362,11 @@ fn gpu_f_resize_compact_box_materialization_matches(
         bytes = next_bytes;
         dimensions.0 = output_dimensions.0;
     } else if output_dimensions.0 != source_dimensions.0 {
-        let coeffs =
-            precompute_coeffs_f64(output_dimensions.0, source_dimensions.0, kernel, support);
+        let Ok(coeffs) =
+            try_precompute_coeffs_f64(output_dimensions.0, source_dimensions.0, kernel, support)
+        else {
+            return false;
+        };
         let Some(words) = ordered_pass(&bytes, dimensions, &coeffs, true) else {
             return false;
         };
@@ -389,8 +393,11 @@ fn gpu_f_resize_compact_box_materialization_matches(
         bytes = next_bytes;
         dimensions.1 = output_dimensions.1;
     } else if output_dimensions.1 != source_dimensions.1 {
-        let coeffs =
-            precompute_coeffs_f64(output_dimensions.1, source_dimensions.1, kernel, support);
+        let Ok(coeffs) =
+            try_precompute_coeffs_f64(output_dimensions.1, source_dimensions.1, kernel, support)
+        else {
+            return false;
+        };
         let Some(words) = ordered_pass(&bytes, dimensions, &coeffs, false) else {
             return false;
         };
@@ -479,6 +486,7 @@ pub(in crate::compute::pool_gpu) fn gpu_f_resize_f64_ordered_geometry_is_support
         .is_some()
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_gpu) fn gpu_f_resize_f64_ordered_coefficients(
     source_dimensions: (u32, u32),
     destination_dimensions: (u32, u32),
@@ -498,18 +506,20 @@ pub(in crate::compute::pool_gpu) fn gpu_f_resize_f64_ordered_coefficients(
     }
 
     let (kernel, support) = filter_from_resample(filter);
-    let horizontal = precompute_coeffs_f64(
+    let horizontal = try_precompute_coeffs_f64(
         destination_dimensions.0,
         source_dimensions.0,
         kernel,
         support,
-    );
-    let vertical = precompute_coeffs_f64(
+    )
+    .ok()?;
+    let vertical = try_precompute_coeffs_f64(
         destination_dimensions.1,
         source_dimensions.1,
         kernel,
         support,
-    );
+    )
+    .ok()?;
     for (coeffs, horizontal_axis) in [(&horizontal, true), (&vertical, false)] {
         if coeffs.xmin.len() != coeffs.count.len()
             || coeffs.xmin.len() != coeffs.weights.len()
@@ -564,6 +574,7 @@ pub(in crate::compute::pool_gpu) fn gpu_f_resize_ordered_stage_resource_bytes(
 /// Intermediate horizontal words are materialized before the vertical pass,
 /// exactly as Pillow's separable resampler does. Chained/relocation inputs
 /// remain on exact host semantic control until they receive a separate proof.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_gpu) fn gpu_f_resize_f64_ordered_is_exact(
     ops: &[PipelineOp],
     image: &DynamicImage,
@@ -604,8 +615,12 @@ pub(in crate::compute::pool_gpu) fn gpu_f_resize_f64_ordered_is_exact(
         return false;
     }
     let (kernel, support) = filter_from_resample(*filter);
-    let horizontal = precompute_coeffs_f64(*w, source_dimensions.0, kernel, support);
-    let vertical = precompute_coeffs_f64(*h, source_dimensions.1, kernel, support);
+    let Ok(horizontal) = try_precompute_coeffs_f64(*w, source_dimensions.0, kernel, support) else {
+        return false;
+    };
+    let Ok(vertical) = try_precompute_coeffs_f64(*h, source_dimensions.1, kernel, support) else {
+        return false;
+    };
     if [&horizontal, &vertical].iter().any(|coeffs| {
         coeffs.xmin.len() != coeffs.count.len()
             || coeffs.xmin.len() != coeffs.weights.len()

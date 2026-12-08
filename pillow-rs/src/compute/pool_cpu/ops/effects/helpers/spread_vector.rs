@@ -3,6 +3,8 @@
 use crate::compute::helpers::effects::{
     DarwinRand, effect_spread_advance_identity_rng, with_process_rng,
 };
+use crate::compute::pool_cpu::helpers::allocation::{try_buffer_with_capacity, try_filled_buffer};
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
 use wide::u8x16;
@@ -75,7 +77,7 @@ pub(crate) fn execute_wasm_simd128(kernel: Kernel<'_>) -> Result<Output, PilErro
     execute_vector(kernel)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn execute_vector(kernel: Kernel<'_>) -> Result<Output, PilError> {
     let width = kernel.width;
     let height = kernel.height;
@@ -89,11 +91,16 @@ fn execute_vector(kernel: Kernel<'_>) -> Result<Output, PilError> {
             width,
             height,
             bytes: Vec::new(),
-            hidden_lanes: kernel.hidden_lanes.cloned(),
+            hidden_lanes: try_clone_hidden_lanes(kernel.hidden_lanes)?,
         });
     }
     if kernel.distance == 0 {
-        return copy_vectorized(width, height, source, kernel.hidden_lanes.cloned());
+        return copy_vectorized(
+            width,
+            height,
+            source,
+            try_clone_hidden_lanes(kernel.hidden_lanes)?,
+        );
     }
     if kernel.distance == 1 {
         effect_spread_advance_identity_rng(width, height)?;
@@ -103,8 +110,8 @@ fn execute_vector(kernel: Kernel<'_>) -> Result<Output, PilError> {
         return Ok(Output {
             width,
             height,
-            bytes: source.to_vec(),
-            hidden_lanes: kernel.hidden_lanes.cloned(),
+            bytes: try_copy_bytes(source)?,
+            hidden_lanes: try_clone_hidden_lanes(kernel.hidden_lanes)?,
         });
     }
 
@@ -113,7 +120,7 @@ fn execute_vector(kernel: Kernel<'_>) -> Result<Output, PilError> {
     let distance_u32 = kernel.distance;
     let distance = u64::from(distance_u32);
     let half_distance = i64::from(kernel.distance / 2);
-    let mut output = source.to_vec();
+    let mut output = try_copy_bytes(source)?;
     let (vector_blocks, lane_rng) = with_process_rng(|rng| {
         let lane_rng = kernel
             .hidden_lanes
@@ -159,7 +166,7 @@ fn execute_vector(kernel: Kernel<'_>) -> Result<Output, PilError> {
         (Some(lanes), Some(rng)) => {
             Some(carry_hidden_lanes(lanes, width, height, distance_u32, rng)?)
         }
-        (Some(lanes), None) => Some(lanes.clone()),
+        (Some(lanes), None) => Some(lanes.try_clone()?),
         (None, _) => None,
     };
 
@@ -172,6 +179,13 @@ fn execute_vector(kernel: Kernel<'_>) -> Result<Output, PilError> {
         bytes: output,
         hidden_lanes,
     })
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn try_clone_hidden_lanes(
+    lanes: Option<&HiddenPixelLanes>,
+) -> Result<Option<HiddenPixelLanes>, PilError> {
+    lanes.map(HiddenPixelLanes::try_clone).transpose()
 }
 
 // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
@@ -198,14 +212,14 @@ fn validate_source(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn copy_vectorized(
     width: u32,
     height: u32,
     source: &[u8],
     hidden_lanes: Option<HiddenPixelLanes>,
 ) -> Result<Output, PilError> {
-    let mut output = vec![0u8; source.len()];
+    let mut output = try_filled_buffer(source.len(), 0u8)?;
     let vector_len = source.len() / 16 * 16;
     let mut vector_blocks = 0u64;
     for (input, destination) in source[..vector_len]
@@ -238,7 +252,7 @@ fn copy_vectorized(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn carry_hidden_lanes(
     source: &HiddenPixelLanes,
     width: u32,
@@ -261,12 +275,12 @@ fn carry_hidden_lanes(
         ));
     }
     if source.is_constant() || pixel_count == 0 {
-        return Ok(source.clone());
+        return source.try_clone();
     }
     let value_count = pixel_count
         .checked_mul(lane_count)
         .ok_or_else(|| PilError::ValueError("SIMD EffectSpread lane extent overflow".into()))?;
-    let mut values = Vec::with_capacity(value_count);
+    let mut values = try_buffer_with_capacity(value_count)?;
     for pixel in 0..pixel_count {
         values.extend_from_slice(source.for_pixel(pixel).ok_or_else(|| {
             PilError::InternalError("SIMD EffectSpread source lane was unavailable".into())

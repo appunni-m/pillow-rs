@@ -31,7 +31,7 @@ fn output_sample_capacity(
         .ok_or_else(|| PilError::DimensionError("typed reducer sample count overflow".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 /// Reduces unsigned 16-bit native samples with nearest, half-up integer rounding.
 pub(crate) fn reduce_u16<P>(
     image: &ImageBuffer<P, Vec<u16>>,
@@ -50,7 +50,10 @@ where
     let channels = usize::from(P::CHANNEL_COUNT);
     let capacity = output_sample_capacity(output_width, output_height, channels, 2)?;
     let source = image.as_raw();
-    let mut output = Vec::with_capacity(capacity);
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(capacity)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for y in 0..output_height {
         let source_y = y * y_factor;
         let block_height = y_factor.min(height - source_y);
@@ -80,7 +83,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 /// Reduces native f32 channels using f64 accumulation, without changing layout.
 pub(crate) fn reduce_f32<P>(
     image: &ImageBuffer<P, Vec<f32>>,
@@ -99,7 +102,10 @@ where
     let channels = usize::from(P::CHANNEL_COUNT);
     let capacity = output_sample_capacity(output_width, output_height, channels, 4)?;
     let source = image.as_raw();
-    let mut output = Vec::with_capacity(capacity);
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(capacity)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for y in 0..output_height {
         let source_y = y * y_factor;
         let block_height = y_factor.min(height - source_y);

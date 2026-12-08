@@ -129,7 +129,7 @@ fn known_transposed_dimensions(method: &TransposeMethod, width: u32, height: u32
 /// The match is intentionally conservative: operations with secondary images,
 /// validation that currently occurs during execution, or mode-specific storage
 /// transitions return `None` and retain the existing materialization fallback.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub fn known_pipeline_op_dimensions(
     op: &PipelineOp,
     (width, height): (u32, u32),

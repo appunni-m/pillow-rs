@@ -1,7 +1,5 @@
 //! Native write operations exposed through Pillow's ImagingCore compatibility surface.
 
-use std::sync::Arc;
-
 use crate::compute::{Backend, ExecutionContext, PipelineOperationTelemetryCapture};
 use crate::error::PilError;
 use crate::image::{Image, PaletteData, materialization_cache};
@@ -33,7 +31,7 @@ impl Image {
     ///
     /// The key and output mode remain typed at the Rust boundary; the host
     /// adapter owns Pillow's string and scalar-versus-sequence parsing.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub fn imaging_core_convert_transparent(
         &self,
         target: Mode,
@@ -72,7 +70,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn imaging_core_convert_into_with_route(
         &self,
         destination: &mut Image,
@@ -132,7 +130,7 @@ impl Image {
             Ok(())
         })?;
         if matches!(target, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) {
-            updated_destination.replace_palette_state_from(&converted);
+            updated_destination.replace_palette_state_from(&converted)?;
         }
         *destination = updated_destination;
         Ok(())
@@ -324,7 +322,7 @@ impl Image {
 
     /// Converts ImagingCore pixels under the active host-selected CPU route.
     #[doc(hidden)]
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub fn imaging_core_convert_transparent_with_execution_context(
         &self,
         target: Mode,
@@ -340,7 +338,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn imaging_core_convert_transparent_with_route(
         &self,
         target: Mode,
@@ -364,12 +362,16 @@ impl Image {
         };
         let (source, mut operation_receipts) =
             routed_source.materialized_shared_for_ops_with_receipts()?;
-        // Pillow's C parser leaves scalar-key G/B at zero; its scalar-source
-        // conversion branch expands them to R before comparing converted RGB.
+        // Preserve scalar-versus-RGB form until the mode-owned strategy applies
+        // Pillow's source-specific key expansion.
         let key = match transparency {
-            ImagingCoreTransparencyKey::Scalar(value) => [value as u8, 0, 0],
+            ImagingCoreTransparencyKey::Scalar(value) => {
+                crate::compute::pool_cpu::ops::color::ops::ConvertTransparentKey::Scalar(value)
+            }
             ImagingCoreTransparencyKey::Rgb(red, green, blue) => {
-                [red as u8, green as u8, blue as u8]
+                crate::compute::pool_cpu::ops::color::ops::ConvertTransparentKey::Rgb(
+                    red, green, blue,
+                )
             }
         };
         let output =
@@ -502,7 +504,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn imaging_core_putband_with_route(
         &mut self,
         source: &Image,
@@ -543,7 +545,13 @@ impl Image {
             if destination_mode == Mode::ImagePalette8 && routed_source.has_attached_palette() {
                 let mut loaded_source = routed_source.clone();
                 loaded_source.load()?;
-                Some(loaded_source)
+                loaded_source.try_palette()?.map(|palette| {
+                    (
+                        palette,
+                        loaded_source.palette_alpha(),
+                        loaded_source.palette_data().cloned(),
+                    )
+                })
             } else {
                 None
             };
@@ -562,8 +570,8 @@ impl Image {
                 selection,
             )
         })?;
-        if let Some(source_palette) = source_palette.as_ref() {
-            self.copy_attached_palette_from(source_palette);
+        if let Some((palette, alpha, palette_data)) = source_palette {
+            self.copy_attached_palette_from(palette, alpha, palette_data);
         }
         crate::compute::record_eager_cpu_operation_receipt_with_selection_and_receipts(
             "PutBand",
@@ -648,13 +656,13 @@ impl Image {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-    fn copy_attached_palette_from(&mut self, source: &Image) {
-        let Some(palette) = source.palette() else {
-            return;
-        };
-        let alpha = source.palette_alpha();
-        let palette_data = source.palette_data().cloned();
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    fn copy_attached_palette_from(
+        &mut self,
+        palette: Vec<u8>,
+        alpha: Option<Vec<u8>>,
+        palette_data: Option<PaletteData>,
+    ) {
         match self {
             Image::Loaded(destination) => {
                 destination.palette = Some(palette);
@@ -676,7 +684,7 @@ impl Image {
 
     // TODO(pillow-rs#3ptb): add fault-contract parity for partial mutations
     // followed by errors, then verify subsequent reads use the updated raster.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=pending; parity=pending; benchmark=pending
     fn mutate_materialized_pixels(
         &mut self,
         operation: impl FnOnce(&mut crate::raster::DynamicImage) -> Result<(), PilError>,
@@ -686,8 +694,9 @@ impl Image {
                 // The operation can partially write before returning an error.
                 // Invalidate metadata first so later reads never trust stale
                 // zero-fill state for the partially updated raster.
+                let image = crate::image::try_make_dynamic_image_mut(&mut data.image)?;
                 data.known_zero_fill = false;
-                operation(Arc::make_mut(&mut data.image))?;
+                operation(image)?;
             }
             Image::Paletted(data) => {
                 // A failed palette-index mutation may still have changed

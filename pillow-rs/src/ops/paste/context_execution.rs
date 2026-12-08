@@ -39,7 +39,7 @@ impl Image {
     }
 
     /// Admits and executes a compact solid-mask Bitmap child in its parent's context.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(crate) fn execute_bitmap_paste_at_with_context(
         &self,
         source: PasteSource,
@@ -49,7 +49,7 @@ impl Image {
         context: ExecutionContext,
     ) -> Result<Option<DynamicImage>, PilError> {
         let mut queued = self.clone();
-        queued.paste_bitmap_solid_masked_at_with_execution_route(
+        queued.paste_bitmap_solid_masked_at_with_route(
             source,
             position,
             mask,

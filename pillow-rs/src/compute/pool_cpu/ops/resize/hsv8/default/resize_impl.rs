@@ -2,13 +2,13 @@
 
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
-use crate::ops::pil_resize::precompute_coeffs;
+use crate::ops::pil_resize::try_precompute_coeffs;
 use crate::pipeline::ResampleFilter;
 use crate::raster::RgbImage;
 
 use super::filtered;
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &RgbImage,
     width: u32,
@@ -35,15 +35,15 @@ pub(crate) fn execute(
     }
 
     CheckedDims::new(width, height, 3)?;
-    let horizontal = precompute_coeffs(width, source_size.0, filter);
-    let vertical = precompute_coeffs(height, source_size.1, filter);
+    let horizontal = try_precompute_coeffs(width, source_size.0, filter)?;
+    let vertical = try_precompute_coeffs(height, source_size.1, filter)?;
     if let Some(bytes) = filtered::execute(
         input.as_raw(),
         source_size,
         (width, height),
         &horizontal,
         &vertical,
-    ) {
+    )? {
         return image_from_bytes(width, height, bytes);
     }
     let bytes = super::super::super::helpers::byte_samples::filtered_standard_with_coefficients::<3>(

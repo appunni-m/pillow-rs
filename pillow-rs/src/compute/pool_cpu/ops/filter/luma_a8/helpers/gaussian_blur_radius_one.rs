@@ -117,16 +117,19 @@ fn horizontal_radius_one_row(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn horizontal_radius_one_three_passes(
     source: &[u8],
     destination: &mut [u8],
     dimensions: CheckedDims,
     whole_weight: u32,
     fractional_weight: u32,
-) {
+) -> Result<(), PilError> {
     let row_stride = dimensions.row_stride();
-    let mut first = vec![0u8; row_stride];
-    let mut second = vec![0u8; row_stride];
+    let mut first =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(row_stride, 0)?;
+    let mut second =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(row_stride, 0)?;
     let width = dimensions.width as usize;
     for y in 0..dimensions.height as usize {
         let start = y * row_stride;
@@ -155,6 +158,7 @@ fn horizontal_radius_one_three_passes(
         .saturating_mul(dimensions.height as usize)
         .saturating_mul(3);
     crate::compute::record_pipeline_operation_scalar_tail(scalar_tail as u64);
+    Ok(())
 }
 
 fn vertical_radius_one_pass(
@@ -200,6 +204,7 @@ fn vertical_radius_one_pass(
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::luma_a8) fn execute_radius_one(
     image: &DynamicImage,
     sigma: f32,
@@ -233,7 +238,10 @@ pub(in crate::compute::pool_cpu::ops::filter::luma_a8) fn execute_radius_one(
         2,
         super::super::super::helpers::SMALL_UNIFORM_BYTE_MAX_PIXELS,
     ) {
-        let mut output = vec![0; input.as_raw().len()];
+        let mut output = crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(
+            input.as_raw().len(),
+            0,
+        )?;
         let (blocks, scalar_tail) =
             crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes(
                 input.as_raw(),
@@ -248,15 +256,21 @@ pub(in crate::compute::pool_cpu::ops::filter::luma_a8) fn execute_radius_one(
         output
     } else {
         crate::compute::record_pipeline_operation_path("vector");
-        let mut work = vec![0u8; dimensions.total_bytes()];
-        let mut scratch = vec![0u8; dimensions.total_bytes()];
+        let mut work = crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(
+            dimensions.total_bytes(),
+            0,
+        )?;
+        let mut scratch = crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(
+            dimensions.total_bytes(),
+            0,
+        )?;
         horizontal_radius_one_three_passes(
             input.as_raw(),
             &mut work,
             dimensions,
             whole_weight,
             fractional_weight,
-        );
+        )?;
         for _ in 0..3 {
             vertical_radius_one_pass(
                 &work,

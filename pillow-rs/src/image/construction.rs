@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use image_slash_star::EncodedImage;
 
-use crate::checked_dims::CheckedDims;
+use crate::checked_dims::{CheckedDims, try_vec_with_capacity};
 use crate::error::PilError;
 use crate::format::parse_format_str;
 use crate::raster::buffer::HiddenPixelLanes;
@@ -110,7 +110,7 @@ pub(crate) fn unpack_mode1_rows(packed: &[u8], width: usize, pixels: &mut [u8]) 
 
 impl Image {
     /// Returns a logically independent image sharing immutable caches until mutation.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub fn copy(&self) -> Self {
         // Pillow's copy returns a fresh image whose `format` is None even when
         // the source came from a file; only the originally opened image
@@ -213,7 +213,7 @@ pub enum OpenFormatsInput {
 }
 
 /// Validates Pillow-compatible image-open mode and format arguments.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 pub fn validate_open_inputs(
     mode: OpenModeInput,
     formats: OpenFormatsInput,
@@ -307,7 +307,9 @@ impl Image {
     /// Wraps operation-created pixels without claiming an encoded source.
     /// A requested identity is written into the `DynamicImage` variant; it is
     /// never retained beside the sample buffer.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
+    // TODO(pillow-rs#3ptb): the infallible constructor allocates an Arc control
+    // block for the owned raster.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=n/a
     pub(crate) fn from_dynamic(image: DynamicImage) -> Self {
         Self::Loaded(LoadedData {
             image: Arc::new(image),
@@ -328,7 +330,7 @@ impl Image {
     /// requested meaning; this operation never converts sample values.
     /// Passing `None` preserves the variant already carried by `image`, while
     /// an incompatible carrier is rejected.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=n/a
     pub(crate) fn from_dynamic_with_mode(
         image: DynamicImage,
         mode: Option<Mode>,
@@ -426,7 +428,7 @@ impl Image {
         Self::new_with_color_presence(width, height, mode, color, true)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn new_with_color_presence(
         width: u32,
         height: u32,
@@ -438,17 +440,20 @@ impl Image {
             // A tuple color allocates palette entry zero. Scalar P fills use
             // `new_palette_index` because this resolved tuple no longer carries
             // the argument's scalar-versus-tuple distinction.
+            let indices = crate::raster::GrayImage::try_from_pixel(
+                width,
+                height,
+                crate::raster::Luma([0u8]),
+            )?;
+            let mut palette = try_vec_with_capacity(3)?;
+            palette.extend_from_slice(&[color.0, color.1, color.2]);
             return Ok(Image::Paletted(PalettedData {
-                indices: DynamicImage::ImagePalette8(crate::raster::GrayImage::from_pixel(
-                    width,
-                    height,
-                    crate::raster::Luma([0u8]),
-                )),
+                indices: DynamicImage::ImagePalette8(indices),
                 palette_attached: true,
                 // Pillow retains one structural RGB entry here. Keeping 768
                 // zero-padded bytes would make getpalette() invent trailing
                 // black entries now that palette length is exact.
-                palette: vec![color.0, color.1, color.2],
+                palette,
                 palette_data: crate::image::PaletteData::Rgb,
                 palette_alpha: Vec::new(),
                 source_format: None,
@@ -481,7 +486,7 @@ impl Image {
     /// Bindings extract host values into [`NewColorInput`]; this method
     /// owns mode-specific color resolution and the distinction between scalar
     /// and tuple-created palette images.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub fn new_with_input(
         width: u32,
         height: u32,
@@ -500,10 +505,10 @@ impl Image {
         )?;
         if mode == Mode::ImagePalette8 {
             if let Some(index) = input.single {
-                return Ok(Self::new_palette_index(width, height, index));
+                return Self::try_new_palette_index(width, height, index);
             }
             if !input.provided {
-                return Ok(Self::new_palette_index(width, height, 0));
+                return Self::try_new_palette_index(width, height, 0);
             }
             let tuple_color = if let Some((r, g, b, a)) = input.rgba {
                 if a != 255 {
@@ -527,9 +532,20 @@ impl Image {
     /// Pillow distinguishes a scalar `Image.new("P", ..., index)` argument
     /// from a tuple color: the scalar is stored directly in every pixel and
     /// no palette object is attached.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=infallible-wrapper; parity=pending; benchmark=pending
     pub fn new_palette_index(width: u32, height: u32, index: u8) -> Self {
-        Self::new_palette_index_with_metadata(
+        Self::try_new_palette_index(width, height, index).unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    /// Creates a `P` image filled with one raw index and reports allocation
+    /// failures to the caller.
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    pub(crate) fn try_new_palette_index(
+        width: u32,
+        height: u32,
+        index: u8,
+    ) -> Result<Self, PilError> {
+        Self::try_new_palette_index_with_metadata(
             width,
             height,
             index,
@@ -543,34 +559,35 @@ impl Image {
 
     /// Creates an indexed Transform destination with its source palette and
     /// public image metadata.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): add fallible copies for ImageInfo, EXIF, and ICC metadata.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn new_palette_index_from_source(
         source: &Image,
         width: u32,
         height: u32,
         index: u8,
-    ) -> Self {
-        let mut image = Self::new_palette_index_with_metadata(
+    ) -> Result<Self, PilError> {
+        let mut image = Self::try_new_palette_index_with_metadata(
             width,
             height,
             index,
-            source.palette().unwrap_or_default(),
-            source.palette_alpha().unwrap_or_default(),
+            source.try_palette()?.unwrap_or_default(),
+            source.try_palette_alpha()?.unwrap_or_default(),
             source.has_attached_palette(),
             source.image_info(),
             source.exif_metadata(),
-        );
+        )?;
         if let Image::Paletted(data) = &mut image {
             if let Some(palette_data) = source.palette_data().cloned() {
                 data.palette_data = palette_data;
             }
-            data.compatibility_icc_profile = source.compatibility_icc_profile().map(Arc::from);
+            data.compatibility_icc_profile = source.compatibility_icc_profile_shared();
         }
-        image
+        Ok(image)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-    fn new_palette_index_with_metadata(
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    fn try_new_palette_index_with_metadata(
         width: u32,
         height: u32,
         index: u8,
@@ -579,13 +596,13 @@ impl Image {
         palette_attached: bool,
         info: Option<image_slash_star::ImageInfo>,
         exif: Option<Vec<u8>>,
-    ) -> Self {
-        Image::Paletted(PalettedData {
-            indices: DynamicImage::ImagePalette8(crate::raster::GrayImage::from_pixel(
+    ) -> Result<Self, PilError> {
+        Ok(Image::Paletted(PalettedData {
+            indices: DynamicImage::ImagePalette8(crate::raster::GrayImage::try_from_pixel(
                 width,
                 height,
                 crate::raster::Luma([index]),
-            )),
+            )?),
             palette_attached,
             palette,
             palette_data: crate::image::PaletteData::from_alpha(&palette_alpha),
@@ -595,7 +612,7 @@ impl Image {
             exif,
             compatibility_icc_profile: None,
             materialized: materialization_cache(),
-        })
+        }))
     }
 
     /// Creates an image from tightly packed raw bytes.
@@ -635,7 +652,7 @@ impl Image {
         Self::frombytes_with_data(mode, size, Cow::Owned(data))
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
     fn frombytes_with_data(
         mode: Mode,
         size: (u32, u32),
@@ -655,30 +672,15 @@ impl Image {
             // empty-image constructors while keeping CheckedDims strict for
             // all non-empty allocations.
             if matches!(frombytes_mode, FromBytesMode::P) {
-                return Ok(Image::Paletted(PalettedData {
-                    indices: DynamicImage::ImagePalette8(crate::raster::GrayImage::from_pixel(
-                        w,
-                        h,
-                        crate::raster::Luma([0u8]),
-                    )),
-                    palette_attached: false,
-                    palette: Vec::new(),
-                    palette_data: crate::image::PaletteData::Rgb,
-                    palette_alpha: Vec::new(),
-                    source_format: None,
-                    info: None,
-                    exif: None,
-                    compatibility_icc_profile: None,
-                    materialized: materialization_cache(),
-                }));
+                return Self::try_new_palette_index(w, h, 0);
             }
             if matches!(frombytes_mode, FromBytesMode::L16) {
                 return Self::from_dynamic_with_mode(
-                    DynamicImage::ImageI16(crate::raster::ImageBuffer::from_pixel(
+                    DynamicImage::ImageI16(crate::raster::ImageBuffer::try_from_pixel(
                         w,
                         h,
                         crate::raster::Luma([0u16]),
-                    )),
+                    )?),
                     Some(mode),
                 );
             }
@@ -805,7 +807,7 @@ impl Image {
                     .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,
             ),
             FromBytesMode::Mode1 => {
-                let mut pixels = CheckedDims::new(w, h, 1)?.alloc_buffer();
+                let mut pixels = CheckedDims::new(w, h, 1)?.try_alloc_buffer()?;
                 unpack_mode1_rows(data.as_ref(), w as usize, &mut pixels);
                 DynamicImage::ImageLuma8(
                     crate::raster::GrayImage::from_raw(w, h, pixels)
@@ -846,7 +848,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when a format name is unknown, the encoded header
     /// is unknown or malformed, or no requested format matches the header.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn open_bytes_with_formats(
         data: Vec<u8>,
         formats: Option<&[&str]>,
@@ -892,7 +894,7 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] when the encoded header is unknown or malformed.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub fn open_bytes(data: Vec<u8>) -> Result<Self, PilError> {
         Self::open_bytes_with_format(data, None)
     }

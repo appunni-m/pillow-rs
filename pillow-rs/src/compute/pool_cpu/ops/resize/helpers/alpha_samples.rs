@@ -3,8 +3,8 @@
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::ops::pil_resize::{
-    FilterCoeffs, compact_resize_coeffs_to_source_span, fixed_point_to_u8, precompute_coeffs,
-    precompute_coeffs_boxed_for_filter,
+    FilterCoeffs, compact_resize_coeffs_to_source_span, fixed_point_to_u8, try_precompute_coeffs,
+    try_precompute_coeffs_boxed_for_filter,
 };
 use crate::pipeline::ResampleFilter;
 
@@ -26,7 +26,7 @@ struct AlphaResizePlan<'a> {
     source_is_premultiplied: bool,
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn resize<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -58,18 +58,18 @@ pub(crate) fn resize<const CHANNELS: usize>(
         );
     }
     if bounds.is_none() && source_size == destination_size {
-        return Ok(source.to_vec());
+        return crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(source);
     }
     if let Some(bounds) = bounds
         && is_full_box_identity(source_size, destination_size, bounds)
     {
-        return Ok(source.to_vec());
+        return crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(source);
     }
     if is_empty(source_size, destination_size) {
-        return Ok(destination_dims.alloc_buffer());
+        return destination_dims.try_alloc_buffer();
     }
     if has_zero_fast_path(source, source_dims.total_pixels(), bounds) {
-        return Ok(destination_dims.alloc_buffer());
+        return destination_dims.try_alloc_buffer();
     }
     match bounds {
         Some(bounds) => {
@@ -146,7 +146,7 @@ fn ceil_div(value: u32, divisor: u32) -> u32 {
     value / divisor + u32::from(value % divisor != 0)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn crop_and_premultiply<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -156,7 +156,7 @@ fn crop_and_premultiply<const CHANNELS: usize>(
     let width = right - left;
     let height = bottom - top;
     let dims = CheckedDims::new(width, height, CHANNELS as u8)?;
-    let mut output = dims.alloc_buffer();
+    let mut output = dims.try_alloc_buffer()?;
     let source_stride = source_size.0 as usize * CHANNELS;
     let row_stride = width as usize * CHANNELS;
     for y in 0..height as usize {
@@ -199,7 +199,7 @@ fn has_zero_fast_path(source: &[u8], source_pixels: usize, bounds: Bounds) -> bo
     pixels_are_eligible && source.iter().all(|&sample| sample == 0)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn filtered_standard<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -207,8 +207,8 @@ fn filtered_standard<const CHANNELS: usize>(
     filter: ResampleFilter,
     source_is_premultiplied: bool,
 ) -> Result<Vec<u8>, PilError> {
-    let horizontal = precompute_coeffs(destination_size.0, source_size.0, filter);
-    let vertical = precompute_coeffs(destination_size.1, source_size.1, filter);
+    let horizontal = try_precompute_coeffs(destination_size.0, source_size.0, filter)?;
+    let vertical = try_precompute_coeffs(destination_size.1, source_size.1, filter)?;
     if source_size.0 != destination_size.0
         && source_size.1 != destination_size.1
         && !super::coefficients::horizontal_first(source_size, destination_size)
@@ -220,7 +220,7 @@ fn filtered_standard<const CHANNELS: usize>(
             source_size.1,
             source_size.0,
             dimensions,
-        );
+        )?;
         let output = filtered_standard_ordered::<CHANNELS>(
             &transposed,
             (source_size.1, source_size.0),
@@ -231,12 +231,12 @@ fn filtered_standard<const CHANNELS: usize>(
         )?;
         let output_dimensions =
             CheckedDims::new(destination_size.0, destination_size.1, CHANNELS as u8)?;
-        return Ok(byte_samples::transpose_samples::<CHANNELS>(
+        return byte_samples::transpose_samples::<CHANNELS>(
             &output,
             destination_size.0,
             destination_size.1,
             output_dimensions,
-        ));
+        );
     }
     filtered_standard_ordered::<CHANNELS>(
         source,
@@ -248,7 +248,7 @@ fn filtered_standard<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn filtered_standard_ordered<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -261,17 +261,17 @@ fn filtered_standard_ordered<const CHANNELS: usize>(
         && byte_coefficients_fit_source(vertical, source_size.1 as usize)
         && byte_coefficients_fit_i32(horizontal)
         && byte_coefficients_fit_i32(vertical);
-    if coefficients_fit
-        && let Some(output) = filtered_standard_i32::<CHANNELS>(
+    if coefficients_fit {
+        if let Some(output) = filtered_standard_i32::<CHANNELS>(
             source,
             source_size,
             destination_size,
             horizontal,
             vertical,
             source_is_premultiplied,
-        )
-    {
-        return Ok(output);
+        )? {
+            return Ok(output);
+        }
     }
     filtered_with_coefficients::<CHANNELS>(AlphaResizePlan {
         source,
@@ -285,7 +285,7 @@ fn filtered_standard_ordered<const CHANNELS: usize>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn filtered_boxed<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -305,7 +305,7 @@ fn filtered_boxed<const CHANNELS: usize>(
             source_size.1,
             source_size.0,
             dimensions,
-        );
+        )?;
         let (left, top, right, bottom) = bounds;
         let output = filtered_boxed::<CHANNELS>(
             &transposed,
@@ -317,20 +317,30 @@ fn filtered_boxed<const CHANNELS: usize>(
         )?;
         let output_dimensions =
             CheckedDims::new(destination_size.0, destination_size.1, CHANNELS as u8)?;
-        return Ok(byte_samples::transpose_samples::<CHANNELS>(
+        return byte_samples::transpose_samples::<CHANNELS>(
             &output,
             destination_size.0,
             destination_size.1,
             output_dimensions,
-        ));
+        );
     }
     let (source_width, source_height) = source_size;
     let (destination_width, destination_height) = destination_size;
     let (left, top, right, bottom) = bounds;
-    let horizontal =
-        precompute_coeffs_boxed_for_filter(destination_width, source_width, left, right, filter);
-    let mut vertical =
-        precompute_coeffs_boxed_for_filter(destination_height, source_height, top, bottom, filter);
+    let horizontal = try_precompute_coeffs_boxed_for_filter(
+        destination_width,
+        source_width,
+        left,
+        right,
+        filter,
+    )?;
+    let mut vertical = try_precompute_coeffs_boxed_for_filter(
+        destination_height,
+        source_height,
+        top,
+        bottom,
+        filter,
+    )?;
     let (left, top, right, bottom) = (left as f32, top as f32, right as f32, bottom as f32);
     let need_horizontal =
         destination_width != source_width || left != 0.0 || right != destination_width as f32;
@@ -357,7 +367,7 @@ fn filtered_boxed<const CHANNELS: usize>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn filtered_standard_i32<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -365,24 +375,41 @@ fn filtered_standard_i32<const CHANNELS: usize>(
     horizontal: &FilterCoeffs,
     vertical: &FilterCoeffs,
     source_is_premultiplied: bool,
-) -> Option<Vec<u8>> {
+) -> Result<Option<Vec<u8>>, PilError> {
     let (source_width, source_height) = source_size;
     let (destination_width, destination_height) = destination_size;
-    let source_dims = CheckedDims::new(source_width, source_height, CHANNELS as u8).ok()?;
-    let intermediate_dims =
-        CheckedDims::new(destination_width, source_height, CHANNELS as u8).ok()?;
-    let output_dims =
-        CheckedDims::new(destination_width, destination_height, CHANNELS as u8).ok()?;
+    let source_dims = match CheckedDims::new(source_width, source_height, CHANNELS as u8) {
+        Ok(dimensions) => dimensions,
+        Err(_) => return Ok(None),
+    };
+    let intermediate_dims = match CheckedDims::new(destination_width, source_height, CHANNELS as u8)
+    {
+        Ok(dimensions) => dimensions,
+        Err(_) => return Ok(None),
+    };
+    let output_dims = match CheckedDims::new(destination_width, destination_height, CHANNELS as u8)
+    {
+        Ok(dimensions) => dimensions,
+        Err(_) => return Ok(None),
+    };
     if horizontal.xmin.len() != destination_width as usize
         || vertical.xmin.len() != destination_height as usize
         || source.len() != source_dims.total_bytes()
     {
-        return None;
+        return Ok(None);
     }
     let source_stride = source_width as usize * CHANNELS;
     let output_stride = destination_width as usize * CHANNELS;
-    let mut intermediate = intermediate_dims.alloc_buffer();
-    let mut premultiplied_row = (!source_is_premultiplied).then(|| vec![0; source_stride]);
+    let mut intermediate = intermediate_dims.try_alloc_buffer()?;
+    let mut premultiplied_row = if source_is_premultiplied {
+        None
+    } else {
+        let mut row = Vec::new();
+        row.try_reserve_exact(source_stride)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+        row.resize(source_stride, 0);
+        Some(row)
+    };
     for source_y in 0..source_height as usize {
         let source_start = source_y * source_stride;
         let output_start = source_y * output_stride;
@@ -399,7 +426,7 @@ fn filtered_standard_i32<const CHANNELS: usize>(
             &mut intermediate[output_start..output_start + output_stride],
         );
     }
-    let mut output = output_dims.alloc_buffer();
+    let mut output = output_dims.try_alloc_buffer()?;
     vertical_rows_i32::<CHANNELS>(
         &intermediate,
         destination_width as usize,
@@ -407,7 +434,7 @@ fn filtered_standard_i32<const CHANNELS: usize>(
         vertical,
         &mut output,
     );
-    Some(output)
+    Ok(Some(output))
 }
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
@@ -474,7 +501,7 @@ fn write_unpremultiplied_i32<const CHANNELS: usize>(sums: &[i32; CHANNELS], outp
     output[CHANNELS - 1] = alpha;
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn filtered_with_coefficients<const CHANNELS: usize>(
     plan: AlphaResizePlan<'_>,
 ) -> Result<Vec<u8>, PilError> {
@@ -485,8 +512,16 @@ fn filtered_with_coefficients<const CHANNELS: usize>(
     let intermediate_dims = CheckedDims::new(destination_width, source_height, channels)?;
     let source_stride = source_width as usize * CHANNELS;
     let output_stride = destination_width as usize * CHANNELS;
-    let mut intermediate = intermediate_dims.alloc_buffer();
-    let mut premultiplied_row = (!plan.source_is_premultiplied).then(|| vec![0; source_stride]);
+    let mut intermediate = intermediate_dims.try_alloc_buffer()?;
+    let mut premultiplied_row = if plan.source_is_premultiplied {
+        None
+    } else {
+        let mut row = Vec::new();
+        row.try_reserve_exact(source_stride)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+        row.resize(source_stride, 0);
+        Some(row)
+    };
     for source_y in 0..source_height as usize {
         let source_start = source_y * source_stride;
         let output_start = source_y * output_stride;
@@ -508,7 +543,7 @@ fn filtered_with_coefficients<const CHANNELS: usize>(
             }
         }
     }
-    let mut output = output_dims.alloc_buffer();
+    let mut output = output_dims.try_alloc_buffer()?;
     if !plan.need_vertical {
         unpremultiply_image::<CHANNELS>(&intermediate, &mut output);
     } else if byte_samples::should_transpose_vertical(source_height, destination_width) {
@@ -517,7 +552,7 @@ fn filtered_with_coefficients<const CHANNELS: usize>(
             source_height,
             destination_width,
             intermediate_dims,
-        );
+        )?;
         vertical_transposed::<CHANNELS>(
             &transposed,
             source_height as usize,

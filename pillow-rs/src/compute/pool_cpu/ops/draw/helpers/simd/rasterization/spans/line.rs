@@ -38,6 +38,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_line_nat
     draw_horizontal_line(img, x0, y0, x1, y1, layout, fill, alpha_blend_rgb)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn draw_wide_line(
     img: &DynamicImage,
     x0: i32,
@@ -50,7 +51,7 @@ fn draw_wide_line(
     layout: DrawLayout,
 ) -> Result<Option<DynamicImage>, PilError> {
     let (image_width, image_height) = img.dimensions();
-    let mut writer = SimdDrawSpanWriter::new(img, layout, alpha_blend_rgb);
+    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
     if let Some(points) = wide_line_polygon_points(x0, y0, x1, y1, width) {
         let mut first_error = None;
         for_each_polygon_fill_span(&points, image_width, image_height, |span_x0, span_x1, y| {
@@ -59,7 +60,7 @@ fn draw_wide_line(
             {
                 first_error = Some(error);
             }
-        });
+        })?;
         if let Some(error) = first_error {
             return Err(error);
         }
@@ -68,7 +69,7 @@ fn draw_wide_line(
     }
     if writer.vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");
-        return Ok(Some(img.clone()));
+        return Ok(Some(img.try_clone_owned()?));
     }
     crate::compute::record_pipeline_operation_path("vector");
     crate::compute::record_pipeline_operation_vector_blocks(writer.vector_blocks);
@@ -76,6 +77,7 @@ fn draw_wide_line(
     writer.into_image().map(Some)
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn draw_horizontal_line(
     img: &DynamicImage,
     x0: i32,
@@ -89,7 +91,7 @@ fn draw_horizontal_line(
     if clipped_horizontal_span(img.width(), img.height(), x0, y0, x1, y1).is_none() {
         return Ok(None);
     }
-    let mut writer = SimdDrawSpanWriter::new(img, layout, alpha_blend_rgb);
+    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
     writer.write_span(
         i64::from(x0.min(x1)),
         i64::from(x0.max(x1)),
@@ -117,6 +119,7 @@ impl BresenhamSpans {
         push_simd_draw_point(&mut self.span, x, y, &mut self.writer, self.fill)
     }
 
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn finish(
         mut self,
         img: &DynamicImage,
@@ -127,7 +130,7 @@ impl BresenhamSpans {
         flush_simd_draw_span(&mut self.span, &mut self.writer, self.fill)?;
         if self.writer.vector_blocks == 0 {
             crate::compute::record_pipeline_operation_path("scalar-control");
-            return Ok(Some(img.clone()));
+            return Ok(Some(img.try_clone_owned()?));
         }
         crate::compute::record_pipeline_operation_path("vector");
         crate::compute::record_pipeline_operation_vector_blocks(self.writer.vector_blocks);
@@ -249,7 +252,7 @@ impl BresenhamGeometry {
 
 /// Draw a width-one Bresenham line with scalar geometry and native-byte SIMD
 /// spans. Consecutive pixels on one row are coalesced before the vector store.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn simd_draw_bresenham_native(
     img: &DynamicImage,
     x0: i32,
@@ -269,7 +272,7 @@ fn simd_draw_bresenham_native(
     }
     let geometry = BresenhamGeometry::new(x0, y0, x1, y1);
     let mut spans = BresenhamSpans {
-        writer: SimdDrawSpanWriter::new(img, layout, alpha_blend_rgb),
+        writer: SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?,
         span: None,
         fill,
     };

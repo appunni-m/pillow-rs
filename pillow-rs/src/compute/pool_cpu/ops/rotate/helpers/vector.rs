@@ -36,6 +36,7 @@ where
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_identity<P, const CHANNELS: usize>(
     image: &ImageBuffer<P, Vec<u8>>,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError>
@@ -44,7 +45,7 @@ where
 {
     let dimensions =
         crate::checked_dims::CheckedDims::new(image.width(), image.height(), CHANNELS as u8)?;
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     let (vector_blocks, scalar_tail) =
         crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes(
             image.as_raw(),

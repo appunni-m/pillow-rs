@@ -120,6 +120,7 @@ pub(crate) use execution::{
 /// Point operations still use their full lookup tables for arbitrary maps.
 /// This recognition lets the execution backends replace common linear LUTs
 /// with integer multiply/add while preserving every table entry exactly.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn byte_lut_affine_coefficients(lut: &[u8]) -> Option<(u8, u8)> {
     if lut.len() != 256 {
         return None;

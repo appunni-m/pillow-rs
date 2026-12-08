@@ -10,7 +10,7 @@ use super::types::{
 use crate::checked_dims::CheckedDims;
 use crate::compute::CpuExecutionRoute;
 use crate::compute::registry::support::{
-    OperationId, PaletteKnowledge, RequestFacts, SecondaryInputFacts, StrategyInputs,
+    ModeSupport, OperationId, PaletteKnowledge, RequestFacts, SecondaryInputFacts, StrategyInputs,
 };
 use crate::error::PilError;
 use crate::image::Image;
@@ -235,7 +235,9 @@ impl Image {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): the source and optional mask Arc allocations occur
+    // inside an otherwise fallible prepared Paste route.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn paste_prepared_source(
         &mut self,
         plan: PasteSourcePlan,
@@ -318,7 +320,7 @@ impl Image {
     /// Python's public wrapper owns its sequence protocols and arithmetic so
     /// Crop keeps Pillow's host conversion order and subclass callbacks.
     #[doc(hidden)]
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub fn alpha_composite_crop_plan(
         source: &Image,
         dest: AlphaCompositeBox,
@@ -384,12 +386,12 @@ impl Image {
 
     /// Performs Pillow's high-level in-place alpha composite workflow.
     ///
-    /// The low-level [`Image::alpha_composite`] primitive requires equal-sized
-    /// images. Rust callers can use this method to normalize geometry, crop
-    /// both regions, composite them, and paste the result back. The Python
+    /// The full-frame alpha-composite primitive requires equal-sized images.
+    /// Rust callers can use this method to normalize geometry, crop both
+    /// regions, composite them, and paste the result back. The Python
     /// facade keeps host sequence arithmetic and public crop/paste callbacks
     /// at its boundary; this Rust entry is for integer-only callers.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub fn alpha_composite_public(
         &mut self,
         source: &Image,
@@ -445,12 +447,12 @@ impl Image {
             // After the same geometry/empty checks, queue only its composite;
             // the low-level primitive retains mode and size validation. The
             // immutable source graph still protects shared/copy-on-write data.
-            return self.alpha_composite(&overlay, (0, 0), (0, 0));
+            return self.alpha_composite_full_frame(&overlay);
         }
         let background = self.crop(Some(box_coords))?;
 
         let mut result = background.copy();
-        result.alpha_composite(&overlay, (0, 0), (0, 0))?;
+        result.alpha_composite_full_frame(&overlay)?;
         self.paste(PasteSource::Image(Box::new(result)), Some(box_coords), None)
     }
 
@@ -517,32 +519,9 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-    /// Queues a bitmap solid-color source as one pixel for native masked-Paste
-    /// backends. The mask defines the full region; CPU fallback expands the
-    /// sample before applying the ordinary Paste semantics.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-    pub(crate) fn paste_bitmap_solid_masked_at(
-        &mut self,
-        source: PasteSource,
-        position: (i32, i32),
-        mask: &Image,
-    ) -> Result<(), PilError> {
-        if !matches!(mask.mode_identity()?, Mode::One | Mode::ImageLuma8) {
-            return Err(PilError::ValueError("bad transparency mask".to_owned()));
-        }
-        self.paste_impl(
-            source,
-            PastePlacement::Position(position.0, position.1),
-            Some(mask),
-            true,
-            None,
-        )
-    }
-
-    /// Queues a compact masked Bitmap Paste with its parent operation route.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-    pub(crate) fn paste_bitmap_solid_masked_at_with_execution_route(
+    /// Queues a compact masked Bitmap Paste with its parent's selected route.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    pub(crate) fn paste_bitmap_solid_masked_at_with_route(
         &mut self,
         source: PasteSource,
         position: (i32, i32),
@@ -561,9 +540,9 @@ impl Image {
         )
     }
 
-    // TODO(pillow-rs#3ptb): verify selected and fallback Backend/Architecture
-    // receipts for eager source Convert and the queued Paste.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): verify selected/fallback receipts and propagate
+    // allocation errors from retained Arc operands in queued Paste.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn paste_impl(
         &mut self,
         source: PasteSource,
@@ -653,28 +632,57 @@ impl Image {
         Ok(())
     }
 
-    /// Queues alpha compositing of `source` over this image.
+    /// Queues Pillow-style alpha compositing of `source` over this image.
     ///
-    /// `dest` is the offset in the destination image and `src` is the offset in
-    /// the source image.
+    /// `dest` is the destination offset and `src` is the source crop offset.
+    /// Regions outside either image are clipped through native crop and paste
+    /// operations around the equal-sized alpha-composite kernel.
     ///
     /// # Errors
     ///
-    /// Returns [`PilError::ValueError`] when source and destination dimensions
-    /// differ, or another [`PilError`] when size lookup fails.
+    /// Returns [`PilError::ValueError`] when the modes or requested geometry
+    /// cannot be composited, or another [`PilError`] when size lookup fails.
     // TODO(pillow-rs#3ptb): verify direct Rust mode/size admission before
-    // queueing, deferred pixel execution, and selection/fallback receipts
-    // separately from the Pillow static wrapper's load-before-admission route.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // queueing, deferred clipped-offset execution, and selection/fallback
+    // receipts separately from the static wrapper's strict full-frame route.
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn alpha_composite(
         &mut self,
         source: &Image,
         dest: (i32, i32),
         src: (i32, i32),
     ) -> Result<(), PilError> {
+        let (source_mode, mode_support) = Self::alpha_composite_mode_support(self, source)?;
+        if dest == (0, 0) && src == (0, 0) && self.size()? == source.size()? {
+            return self.queue_alpha_composite_full_frame(source, source_mode, mode_support);
+        }
+        let mut dest_box = crate::checked_dims::try_vec_with_capacity(2)?;
+        dest_box.extend_from_slice(&[i64::from(dest.0), i64::from(dest.1)]);
+        let mut source_box = crate::checked_dims::try_vec_with_capacity(2)?;
+        source_box.extend_from_slice(&[i64::from(src.0), i64::from(src.1)]);
+        Self::alpha_composite_public(
+            self,
+            source,
+            AlphaCompositeBox::Values(dest_box),
+            AlphaCompositeBox::Values(source_box),
+        )
+    }
+
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    pub(crate) fn alpha_composite_full_frame(&mut self, source: &Image) -> Result<(), PilError> {
+        let (source_mode, mode_support) = Self::alpha_composite_mode_support(self, source)?;
+        self.queue_alpha_composite_full_frame(source, source_mode, mode_support)
+    }
+
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    fn alpha_composite_mode_support(
+        &self,
+        source: &Image,
+    ) -> Result<(Mode, ModeSupport), PilError> {
         // Pillow 13.0.0 `libImaging/AlphaComposite.c::ImagingAlphaComposite`
         // validates the destination mode first, then requires the source mode
-        // and dimensions to match exactly.
+        // and dimensions to match exactly. Public offsets are normalized to
+        // equal-sized regions before they reach this primitive.
         let dest_mode = self.mode_identity()?;
         let mode_support = crate::compute::registry::support::OperationId::AlphaComposite
             .support()
@@ -697,6 +705,18 @@ impl Image {
             },
         );
         mode_support.assess_inputs(mode_facts)?;
+        Ok((source_mode, mode_support))
+    }
+
+    // TODO(pillow-rs#3ptb): the retained source Arc allocation cannot return
+    // through this otherwise fallible queue operation.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    fn queue_alpha_composite_full_frame(
+        &mut self,
+        source: &Image,
+        source_mode: Mode,
+        mode_support: ModeSupport,
+    ) -> Result<(), PilError> {
         let (w1, h1) = self.size()?;
         let (w2, h2) = source.size()?;
         let facts = crate::compute::registry::support::StrategyInputs {
@@ -723,8 +743,8 @@ impl Image {
             self,
             PipelineOp::AlphaComposite {
                 source: Arc::new(source.clone()),
-                dest,
-                src,
+                dest: (0, 0),
+                src: (0, 0),
             },
         );
         *self = new_self;
@@ -868,7 +888,7 @@ fn paste_region_intersects_destination(
     clipped_left < clipped_right && clipped_top < clipped_bottom
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 fn resolve_solid_source(
     color: ResolvedPasteColor,
     destination_mode: Mode,
@@ -878,7 +898,7 @@ fn resolve_solid_source(
     match color {
         ResolvedPasteColor::Bytes(color) if destination_mode == Mode::ImagePalette8 => {
             let dims = CheckedDims::new(width, height, 1)?;
-            let mut indices = dims.alloc_buffer();
+            let mut indices = dims.try_alloc_buffer()?;
             indices.fill(color.0);
             Image::frombytes(
                 crate::raster::Mode::ImagePalette8,
@@ -909,11 +929,11 @@ fn resolve_solid_source(
             )
         }
         ResolvedPasteColor::Luma16(sample) => {
-            let pixels = crate::raster::ImageBuffer::from_pixel(
+            let pixels = crate::raster::ImageBuffer::try_from_pixel(
                 width,
                 height,
                 crate::raster::Luma([sample]),
-            );
+            )?;
             Image::from_dynamic_with_mode(
                 crate::raster::DynamicImage::ImageI16(pixels),
                 Some(destination_mode),

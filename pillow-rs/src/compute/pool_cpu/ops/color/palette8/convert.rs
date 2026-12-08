@@ -3,8 +3,8 @@
 use crate::compute::{
     Architecture,
     registry::support::{
-        InputContract, ModeSupport, OperationId, OperationInputs, OutputModeRule, PaletteInput,
-        StrategySelection,
+        ImplementationSupport, InputContract, ModeSupport, OperationId, OutputModeRule,
+        PaletteInput, StrategyGuard, StrategySelection,
     },
 };
 use crate::error::PilError;
@@ -30,7 +30,7 @@ const TARGETS: &[Mode] = &[
 // Palette-to-LAB reads palette RGB entries in this mode strategy.
 const CORE_ONLY_TARGETS: &[Mode] = &[];
 const INPUTS: &[InputContract] = &[
-    InputContract::PaletteMetadata,
+    InputContract::RequiredPaletteMetadata,
     InputContract::ConvertTarget {
         targets: TARGETS,
         core_only_targets: CORE_ONLY_TARGETS,
@@ -39,32 +39,47 @@ const INPUTS: &[InputContract] = &[
     },
 ];
 
+const ARCHITECTURES: [ImplementationSupport; 1] = [ImplementationSupport::cpu(
+    OperationId::Convert,
+    Mode::ImagePalette8,
+    Architecture::Avx512F,
+    cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+    &[Architecture::Avx512F],
+    StrategyGuard::ConvertBinaryAvx512F {
+        source_bytes_per_pixel: 1,
+    },
+)];
+
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Convert,
     Mode::ImagePalette8,
     OutputModeRule::ByTargetModeWithPalette,
     INPUTS,
-    &[],
+    &ARCHITECTURES,
 );
 
+// TODO(pillow-rs#3ptb): parity-check no-palette same-mode identity versus
+// non-identity `ValueError`, P-to-RGBX palette-alpha retention, P-to-One
+// boundaries, and requested-architecture fallback receipts.
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
-    inputs: OperationInputs<'_>,
+    source: &GrayImage,
+    palette: PaletteInput<'_>,
     _dither: Option<&DitherMethod>,
     selection: StrategySelection,
 ) -> Result<DynamicImage, PilError> {
-    // Pillow thresholds palette entries directly before generic dithering.
-    let DynamicImage::ImagePalette8(source) = inputs.image else {
-        return Err(PilError::InternalError(
-            "Convert selected P binary strategy for a different source mode".into(),
-        ));
-    };
-    crate::compute::pool_cpu::ops::color::helpers::convert::binary::palette_indices_to_binary(
-        source.width(),
-        source.height(),
-        source.pixels().map(|pixel| pixel[0]),
-        inputs.palette,
-        selection,
-    )
+    match selection.implementation.architecture {
+        Architecture::Default => super::default::convert_impl::execute_binary(source, palette),
+        #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+        Architecture::Avx512F
+            if _dither.is_some_and(|method| matches!(method, DitherMethod::None)) =>
+        {
+            super::avx512f::convert_impl::execute_binary(source, palette, selection)
+        }
+        _ => Err(PilError::InternalError(
+            "Convert selected an undeclared binary architecture".into(),
+        )),
+    }
 }
 
 pub(crate) fn execute(

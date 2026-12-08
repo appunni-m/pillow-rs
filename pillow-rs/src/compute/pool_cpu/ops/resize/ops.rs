@@ -11,6 +11,9 @@
 //! receipts across the frozen CPU matrix.
 //! TODO(pillow-rs#3ptb): parity-check the declared LA/RGBA fused
 //! reducing-gap child and its serial architecture fallback.
+//! Shared coefficient and F32/I32 sample decoding use fallible APIs. Required
+//! CPU Resize work propagates `MemoryError`; optional strategy proofs decline
+//! when a temporary reservation fails.
 //! Resize/ResizeBoxed now compose omitted lanes at the prepared execution
 //! boundary. Current fused Resize-to-Pad owners are L and RGBX; neither has
 //! omitted physical lanes. Compact modes use prepared Resize followed by Pad.
@@ -24,7 +27,7 @@ use crate::compute::registry::support::{
 };
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn classify_resize(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::SUPPORT,
@@ -55,7 +58,7 @@ fn classify_resize(mode: Mode) -> ModeSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn classify_boxed_resize(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::BOXED_SUPPORT,
@@ -123,7 +126,7 @@ const REDUCING_GAP_RGBA_PATHS: &[OperationRoutePath] =
         )),
     }];
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn classify_resize_route_paths(mode: Mode) -> &'static [OperationRoutePath] {
     match mode {
         Mode::One | Mode::ImagePalette8 => &[],
@@ -154,7 +157,7 @@ fn classify_resize_route_paths(mode: Mode) -> &'static [OperationRoutePath] {
 }
 
 /// Selects the declared reducing-gap child and any specialized child support.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn select_reducing_gap_child(
     mode: Mode,
     pre_reduction_selected: bool,
@@ -164,6 +167,7 @@ pub(crate) fn select_reducing_gap_child(
         mode,
         OperationRouteInputs {
             requested_backend: None,
+            architecture: None,
             width: 0,
             height: 0,
             loaded_image: None,
@@ -178,7 +182,7 @@ pub(crate) fn select_reducing_gap_child(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn classify_resize_route(mode: Mode) -> OperationModeRoute {
     OperationModeRoute::Prepared {
         support: classify_resize(mode),

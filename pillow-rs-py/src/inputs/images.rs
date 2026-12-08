@@ -333,7 +333,7 @@ pub(crate) fn paste_mask_from_python(
     )))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 pub(crate) fn open_mode_input_from_python(
     value: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<pillow_rs::OpenModeInput> {
@@ -346,7 +346,7 @@ pub(crate) fn open_mode_input_from_python(
     Ok(pillow_rs::OpenModeInput::Invalid(value.str()?.to_string()))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 pub(crate) fn open_formats_input_from_python(
     value: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<pillow_rs::OpenFormatsInput> {

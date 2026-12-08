@@ -22,7 +22,9 @@ use super::{
     validate_scalar_storage,
 };
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): palette identity retagging allocates Arc control
+// blocks through an infallible return path.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 fn retag_declared_palette_mode(
     image: Arc<DynamicImage>,
     output_mode: Option<Mode>,
@@ -52,7 +54,7 @@ fn retag_declared_palette_mode(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn image_from_materialized(
     image: Arc<DynamicImage>,
     source_format: Option<ImageFormat>,
@@ -69,7 +71,7 @@ fn image_from_materialized(
         return Ok(Image::Paletted(PalettedData {
             indices: DynamicImage::ImagePalette8(image.to_luma8()),
             palette_attached: true,
-            palette: padded_palette(&palette.rgb),
+            palette: padded_palette(&palette.rgb)?,
             // image-slash-star keeps decoded palette transparency in codec
             // metadata. Pillow's P palette remains RGB until transparency is
             // explicitly committed to an RGBA palette.
@@ -412,7 +414,9 @@ impl Image {
     /// replaying an earlier resize.  Keeping the shared materialized pixels in
     /// a concrete image preserves that behavior for callers that branch a
     /// lazy pipeline, while each derived branch can still remain lazy.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): branch metadata and palette clones still allocate
+    // through infallible Clone; the ICC profile itself is shared by Arc.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn materialized_branch(&self) -> Result<Image, PilError> {
         match self {
             Image::Bytes { format, info, .. } => {
@@ -426,7 +430,7 @@ impl Image {
                 let image = self.materialized_shared()?;
                 Ok(Image::Loaded(LoadedData {
                     known_zero_fill: false,
-                    palette: self.palette(),
+                    palette: self.try_palette()?,
                     palette_data: self.palette_data().cloned(),
                     palette_alpha: self.palette_alpha(),
                     source_format: None,
@@ -434,7 +438,7 @@ impl Image {
                     // format, but Pillow retains the source's info mapping.
                     info: self.image_info(),
                     exif: self.exif_metadata(),
-                    compatibility_icc_profile: self.compatibility_icc_profile().map(Arc::from),
+                    compatibility_icc_profile: self.compatibility_icc_profile_shared(),
                     image,
                 }))
             }
@@ -444,7 +448,9 @@ impl Image {
 
     /// Returns shared operation-ready pixels, persistently initializing lazy
     /// source or pipeline state when necessary.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): cached lazy materialization wraps decoded or
+    // indexed rasters in infallible Arc control blocks.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn materialized_shared(&self) -> Result<Arc<DynamicImage>, PilError> {
         match self {
             Image::Loaded(data) => Ok(Arc::clone(&data.image)),
@@ -498,13 +504,13 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn materialize_uncached(&self) -> Result<DynamicImage, PilError> {
         self.materialize_uncached_with_metadata()
             .map(|(image, _)| image)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn materialize_uncached_with_metadata(
         &self,
     ) -> Result<(DynamicImage, Option<PipelinePaletteOutput>), PilError> {

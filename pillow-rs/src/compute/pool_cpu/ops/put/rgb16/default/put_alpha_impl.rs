@@ -14,11 +14,11 @@ pub(crate) fn prepare(image: &Input, alpha: u8) -> Kernel<'_> {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     let alpha = helpers::alpha_u8_to_u16(input.alpha);
     Ok(DynamicImage::ImageRgba16(helpers::rgb16_with_alpha(
         input.image,
         alpha,
-    )))
+    )?))
 }

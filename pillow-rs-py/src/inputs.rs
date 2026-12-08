@@ -59,7 +59,7 @@ pub(crate) fn c_int_from_c_long(value_as_long: std::os::raw::c_long) -> PyResult
     })
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
 pub(crate) fn imaging_core_transparency_key_from_python(
     value: &Bound<'_, PyAny>,
 ) -> PyResult<pillow_rs::ImagingCoreTransparencyKey> {

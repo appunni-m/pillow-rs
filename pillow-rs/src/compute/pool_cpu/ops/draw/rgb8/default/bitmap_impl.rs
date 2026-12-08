@@ -46,7 +46,7 @@ impl<'a> NativeMask<'a> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply(
     image: &DynamicImage,
     mask_image: &DynamicImage,
@@ -65,7 +65,7 @@ pub(crate) fn apply(
     };
     let (image_width, image_height) = source.dimensions();
     let region = BitmapRegion::clipped(x, y, image_width, image_height, mask_width, mask_height);
-    let mut output = source.clone();
+    let mut output = source.try_clone_owned()?;
     let mut hidden_lanes = output.take_hidden_pixel_lanes();
     let coverage_at = |pixel_index| mask.coverage(pixel_index);
     if mask.is_premultiplied() {

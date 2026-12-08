@@ -26,6 +26,9 @@ pub enum ImageOpsExifXmpValue {
 }
 
 /// Removes Pillow's two recognized EXIF orientation markers from an XMP value.
+// TODO(pillow-rs#3ptb): define the public allocation-failure contract for
+// XMP transformation before changing this infallible enum-returning API.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 #[doc(hidden)]
 pub fn exif_remove_xmp_orientation(value: ImageOpsExifXmpValue) -> ImageOpsExifXmpValue {
     match value {
@@ -390,6 +393,9 @@ fn normalize_image_width_entry(entry: &[u8], byte_order: TiffByteOrder) -> Vec<u
     entry
 }
 
+// TODO(pillow-rs#3ptb): return serialization allocation failures through the
+// enclosing EXIF transpose Result instead of this infallible helper.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 fn serialize_exif_ifd(
     ifd: ExifIfd<'_>,
     retained: &[Vec<u8>],

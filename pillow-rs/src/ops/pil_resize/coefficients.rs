@@ -1,4 +1,5 @@
 use super::filters::filter_from_resample;
+use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -151,6 +152,7 @@ fn filter_coeff_bytes(coeffs: &FilterCoeffs) -> usize {
         )
 }
 
+// VERIFY: source=reviewed@2026-12-06; cache=reviewed; parity=pending; benchmark=pending
 fn filter_coeff_f64_bytes(coeffs: &FilterCoeffsF64) -> usize {
     coeffs
         .xmin
@@ -162,15 +164,21 @@ fn filter_coeff_f64_bytes(coeffs: &FilterCoeffsF64) -> usize {
                 .len()
                 .saturating_mul(std::mem::size_of::<usize>()),
         )
-        .saturating_add(
-            coeffs
-                .weights
-                .iter()
-                .map(|weights| weights.len().saturating_mul(std::mem::size_of::<f64>()))
-                .sum::<usize>(),
-        )
+        .saturating_add(coeffs.weights.iter().fold(0usize, |bytes, weights| {
+            bytes.saturating_add(weights.len().saturating_mul(std::mem::size_of::<f64>()))
+        }))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn try_vec_with_capacity<T>(capacity: usize) -> Result<Vec<T>, PilError> {
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(capacity)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    Ok(values)
+}
+
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn cache_filter_coeffs(key: FilterCoeffsKey, coeffs: Arc<FilterCoeffs>) -> Arc<FilterCoeffs> {
     let bytes = filter_coeff_bytes(&coeffs);
     if bytes > FILTER_COEFF_CACHE_BYTES {
@@ -180,6 +188,13 @@ fn cache_filter_coeffs(key: FilterCoeffsKey, coeffs: Arc<FilterCoeffs>) -> Arc<F
     let Ok(mut cache) = filter_coeff_cache().lock() else {
         return coeffs;
     };
+    let must_evict = cache.entries.len() >= FILTER_COEFF_CACHE_CAPACITY
+        || cache.retained_bytes.saturating_add(bytes) > FILTER_COEFF_CACHE_BYTES;
+    // When insertion would not evict an entry, cache growth is optional. Do
+    // not evict a valid entry if the deque cannot reserve space for the new one.
+    if !must_evict && cache.entries.try_reserve(1).is_err() {
+        return coeffs;
+    }
     while cache.entries.len() >= FILTER_COEFF_CACHE_CAPACITY
         || cache.retained_bytes.saturating_add(bytes) > FILTER_COEFF_CACHE_BYTES
     {
@@ -197,11 +212,12 @@ fn cache_filter_coeffs(key: FilterCoeffsKey, coeffs: Arc<FilterCoeffs>) -> Arc<F
     coeffs
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 fn cached_filter_coeffs(
     input_size: u32,
     output_size: u32,
     filter: ResampleFilter,
-) -> Arc<FilterCoeffs> {
+) -> Result<Arc<FilterCoeffs>, PilError> {
     let key = FilterCoeffsKey {
         input_size,
         output_size,
@@ -217,21 +233,27 @@ fn cached_filter_coeffs(
         let coeffs = Arc::clone(&entry.coeffs);
         cache.entries.push_front(entry);
         crate::compute::record_pipeline_resize_coeff_cache_hit();
-        return coeffs;
+        return Ok(coeffs);
     }
 
     crate::compute::record_pipeline_resize_coeff_cache_miss();
     let (kernel, support) = filter_from_resample(filter);
-    let coeffs = Arc::new(_precompute_coeffs_impl(
+    // Both ordinary and F64 coefficient payload vectors are reserved
+    // fallibly. These Arc control blocks still use the stable infallible
+    // constructor; stable Rust does not currently expose Arc::try_new.
+    // TODO(pillow-rs#3ptb): revisit these constructors if fallible Arc
+    // allocation becomes available at the project's stable Rust version.
+    let coeffs = Arc::new(try_precompute_coeffs_impl(
         output_size,
         input_size,
         input_size as f64 / output_size as f64,
         kernel,
         support,
-    ));
-    cache_filter_coeffs(key, coeffs)
+    )?);
+    Ok(cache_filter_coeffs(key, coeffs))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn cache_filter_coeffs_f64(
     key: FilterCoeffsF64Key,
     coeffs: Arc<FilterCoeffsF64>,
@@ -252,6 +274,10 @@ fn cache_filter_coeffs_f64(
         };
         cache.retained_bytes = cache.retained_bytes.saturating_sub(entry.bytes);
     }
+    // Cache growth is optional; a computed coefficient table remains usable.
+    if cache.entries.try_reserve(1).is_err() {
+        return coeffs;
+    }
     cache.retained_bytes = cache.retained_bytes.saturating_add(bytes);
     cache.entries.push_front(FilterCoeffsF64Entry {
         key,
@@ -261,12 +287,15 @@ fn cache_filter_coeffs_f64(
     coeffs
 }
 
+// TODO(pillow-rs#3ptb): the F64 coefficient payload is fallible, but its Arc
+// control block still uses the infallible stable constructor.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 fn cached_filter_coeffs_f64(
     input_size: u32,
     output_size: u32,
     kernel: fn(f64) -> f64,
     support: f64,
-) -> Arc<FilterCoeffsF64> {
+) -> Result<Arc<FilterCoeffsF64>, PilError> {
     let key = FilterCoeffsF64Key {
         input_size,
         output_size,
@@ -283,7 +312,7 @@ fn cached_filter_coeffs_f64(
         let coeffs = Arc::clone(&entry.coeffs);
         cache.entries.push_front(entry);
         crate::compute::record_pipeline_resize_coeff_cache_hit();
-        return coeffs;
+        return Ok(coeffs);
     }
 
     crate::compute::record_pipeline_resize_coeff_cache_miss();
@@ -292,25 +321,26 @@ fn cached_filter_coeffs_f64(
         input_size,
         kernel,
         support,
-    ));
-    cache_filter_coeffs_f64(key, coeffs)
+    )?);
+    Ok(cache_filter_coeffs_f64(key, coeffs))
 }
 
 /// Precompute f64 (double-precision) coefficients matching PIL's 32-bit image resample.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn _precompute_coeffs_f64_impl(
     out_size: u32,
     in_size: u32,
     kernel: fn(f64) -> f64,
     support: f64,
-) -> FilterCoeffsF64 {
+) -> Result<FilterCoeffsF64, PilError> {
     let scale = in_size as f64 / out_size as f64;
     let filterscale = scale.max(1.0);
     let ss = 1.0 / filterscale;
     let src_support = support * filterscale;
     let n = out_size as usize;
-    let mut xmin = Vec::with_capacity(n);
-    let mut count = Vec::with_capacity(n);
-    let mut weights: Vec<Vec<f64>> = Vec::with_capacity(n);
+    let mut xmin = try_vec_with_capacity(n)?;
+    let mut count = try_vec_with_capacity(n)?;
+    let mut weights: Vec<Vec<f64>> = try_vec_with_capacity(n)?;
     for ox in 0..n {
         let center = (ox as f64 + 0.5) * scale;
         let mut x0 = (center - src_support + 0.5).trunc() as i64;
@@ -328,7 +358,7 @@ fn _precompute_coeffs_f64_impl(
             weights.push(Vec::new());
             continue;
         }
-        let mut w: Vec<f64> = Vec::with_capacity(cnt);
+        let mut w: Vec<f64> = try_vec_with_capacity(cnt)?;
         let mut wsum = 0.0;
         for ix in 0..cnt {
             let sx = x0 + ix as i64;
@@ -346,43 +376,45 @@ fn _precompute_coeffs_f64_impl(
         }
         weights.push(w);
     }
-    FilterCoeffsF64 {
+    Ok(FilterCoeffsF64 {
         xmin,
         count,
         weights,
-    }
+    })
 }
 
-pub(crate) fn precompute_coeffs_f64(
+/// Precompute cached F64 coefficients while reporting allocation failure.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn try_precompute_coeffs_f64(
     out_size: u32,
     in_size: u32,
     kernel: fn(f64) -> f64,
     support: f64,
-) -> Arc<FilterCoeffsF64> {
+) -> Result<Arc<FilterCoeffsF64>, PilError> {
     cached_filter_coeffs_f64(in_size, out_size, kernel, support)
 }
 
 /// Precompute boxed f64 coefficients with an explicitly selected filter kernel.
 /// Architecture strategies use this entry point to match their reference
 /// coefficient arithmetic while sharing Pillow's geometry and normalization.
-// VERIFY: source=reviewed@2026-11-28; parity=passed@2026-11-28; benchmark=pending
-pub(crate) fn precompute_coeffs_f64_boxed_with_kernel(
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn try_precompute_coeffs_f64_boxed_with_kernel(
     out_size: u32,
     in_size: u32,
     box_start: f64,
     box_end: f64,
     kernel: fn(f64) -> f64,
     support: f64,
-) -> FilterCoeffsF64 {
+) -> Result<FilterCoeffsF64, PilError> {
     let box_start = box_start as f32 as f64;
     let box_end = box_end as f32 as f64;
     let scale = (box_end as f32 - box_start as f32) as f64 / f64::from(out_size);
     let filterscale = scale.max(1.0);
     let src_support = support * filterscale;
     let source_size = i64::from(in_size);
-    let mut xmin = Vec::with_capacity(out_size as usize);
-    let mut count = Vec::with_capacity(out_size as usize);
-    let mut weights = Vec::with_capacity(out_size as usize);
+    let mut xmin = try_vec_with_capacity(out_size as usize)?;
+    let mut count = try_vec_with_capacity(out_size as usize)?;
+    let mut weights = try_vec_with_capacity(out_size as usize)?;
     for output in 0..out_size as usize {
         let center = box_start + (output as f64 + 0.5) * scale;
         let mut x0 = (center - src_support + 0.5).trunc() as i64;
@@ -392,7 +424,7 @@ pub(crate) fn precompute_coeffs_f64_boxed_with_kernel(
         let sample_count = (x1 - x0).max(0) as usize;
         xmin.push(x0);
         count.push(sample_count);
-        let mut row_weights = Vec::with_capacity(sample_count);
+        let mut row_weights = try_vec_with_capacity(sample_count)?;
         let mut sum = 0.0;
         let ss = 1.0 / filterscale;
         for tap in 0..sample_count {
@@ -407,18 +439,19 @@ pub(crate) fn precompute_coeffs_f64_boxed_with_kernel(
         }
         weights.push(row_weights);
     }
-    FilterCoeffsF64 {
+    Ok(FilterCoeffsF64 {
         xmin,
         count,
         weights,
-    }
+    })
 }
 
-pub(crate) fn precompute_coeffs(
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn try_precompute_coeffs(
     out_size: u32,
     in_size: u32,
     filter: ResampleFilter,
-) -> Arc<FilterCoeffs> {
+) -> Result<Arc<FilterCoeffs>, PilError> {
     cached_filter_coeffs(in_size, out_size, filter)
 }
 
@@ -426,14 +459,15 @@ pub(crate) fn precompute_coeffs(
 /// The box is a (left, top, right, bottom) tuple in source coordinates,
 /// mapping to the output size. All coordinates are in the source image
 /// coordinate system (floating point).
-pub(crate) fn precompute_coeffs_boxed(
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn try_precompute_coeffs_boxed(
     out_size: u32,
     in_size: u32,
     box_start: f64,
     box_end: f64,
     kernel: fn(f64) -> f64,
     support: f64,
-) -> FilterCoeffs {
+) -> Result<FilterCoeffs, PilError> {
     // Pillow's ImagingResample ABI receives the box coordinates as `float`
     // before `Resample.c::precompute_coeffs` computes its double-precision
     // centers. Preserve that first-divergence conversion: keeping the
@@ -448,10 +482,10 @@ pub(crate) fn precompute_coeffs_boxed(
     let src_support = support * filterscale;
 
     let n = out_size as usize;
-    let mut xmin = Vec::with_capacity(n);
-    let mut count = Vec::with_capacity(n);
-    let mut offsets = Vec::with_capacity(n);
-    let mut weights: Vec<i64> = Vec::with_capacity(n * support.ceil() as usize);
+    let mut xmin = try_vec_with_capacity(n)?;
+    let mut count = try_vec_with_capacity(n)?;
+    let mut offsets = try_vec_with_capacity(n)?;
+    let mut weights: Vec<i64> = Vec::new();
 
     for ox in 0..n {
         // PIL: center = box_start + (ox + 0.5) * scale
@@ -479,7 +513,7 @@ pub(crate) fn precompute_coeffs_boxed(
 
         // Compute f64 weights, then convert to fixed-point
         let ss = 1.0 / filterscale;
-        let mut w_f64 = Vec::with_capacity(cnt);
+        let mut w_f64 = try_vec_with_capacity(cnt)?;
         let mut wsum = 0.0;
         for ix in 0..cnt {
             let sx = x0 + ix as i64;
@@ -494,6 +528,9 @@ pub(crate) fn precompute_coeffs_boxed(
             }
         }
 
+        weights
+            .try_reserve(cnt)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
         weights.extend(w_f64.iter().map(|&w| {
             let scaled = w * PRECISION as f64;
             let rounded = if w >= 0.0 { scaled + 0.5 } else { scaled - 0.5 };
@@ -501,12 +538,12 @@ pub(crate) fn precompute_coeffs_boxed(
         }));
     }
 
-    FilterCoeffs {
+    Ok(FilterCoeffs {
         xmin,
         count,
         offsets,
         weights,
-    }
+    })
 }
 
 /// Precompute box-resize coefficients for a public resampling filter.
@@ -514,15 +551,16 @@ pub(crate) fn precompute_coeffs_boxed(
 /// The SIMD adapter uses the same Pillow-compatible coefficient builder as
 /// the scalar resampler; keeping kernel selection here prevents a second
 /// boxed-filter implementation from drifting at fixed-point boundaries.
-pub(crate) fn precompute_coeffs_boxed_for_filter(
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn try_precompute_coeffs_boxed_for_filter(
     out_size: u32,
     in_size: u32,
     box_start: f64,
     box_end: f64,
     filter: ResampleFilter,
-) -> FilterCoeffs {
+) -> Result<FilterCoeffs, PilError> {
     let (kernel, support) = filter_from_resample(filter);
-    precompute_coeffs_boxed(out_size, in_size, box_start, box_end, kernel, support)
+    try_precompute_coeffs_boxed(out_size, in_size, box_start, box_end, kernel, support)
 }
 
 /// Rebase coefficient source rows to the smallest span that can contribute.
@@ -565,22 +603,23 @@ pub(crate) fn compact_resize_coeffs_to_source_span(
 }
 
 /// Internal implementation with explicit scale, called by pil_resize (double scale).
-fn _precompute_coeffs_impl(
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn try_precompute_coeffs_impl(
     out_size: u32,
     in_size: u32,
     scale: f64,
     kernel: fn(f64) -> f64,
     support: f64,
-) -> FilterCoeffs {
+) -> Result<FilterCoeffs, PilError> {
     let filterscale = scale.max(1.0);
     let ss = 1.0 / filterscale;
     let src_support = support * filterscale;
 
     let n = out_size as usize;
-    let mut xmin = Vec::with_capacity(n);
-    let mut count = Vec::with_capacity(n);
-    let mut offsets = Vec::with_capacity(n);
-    let mut weights: Vec<i64> = Vec::with_capacity(n * support.ceil() as usize);
+    let mut xmin = try_vec_with_capacity(n)?;
+    let mut count = try_vec_with_capacity(n)?;
+    let mut offsets = try_vec_with_capacity(n)?;
+    let mut weights: Vec<i64> = Vec::new();
 
     for ox in 0..n {
         // PIL center = (ox + 0.5) * scale
@@ -608,7 +647,7 @@ fn _precompute_coeffs_impl(
         }
 
         // Compute f64 weights, then convert to fixed-point
-        let mut w_f64 = Vec::with_capacity(cnt);
+        let mut w_f64 = try_vec_with_capacity(cnt)?;
         let mut wsum = 0.0;
         for ix in 0..cnt {
             let sx = x0 + ix as i64;
@@ -641,15 +680,18 @@ fn _precompute_coeffs_impl(
         // rounding (+0.5 for positive, -0.5 for negative) and used as-is.
         // Any small discrepancy from the ideal sum is absorbed by the
         // HALF_PRECISION bias added during accumulation.
+        weights
+            .try_reserve(cnt)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
         weights.extend(w_fixed);
     }
 
-    FilterCoeffs {
+    Ok(FilterCoeffs {
         xmin,
         count,
         offsets,
         weights,
-    }
+    })
 }
 
 // ── Alpha premultiplication ──

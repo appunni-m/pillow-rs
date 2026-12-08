@@ -4,9 +4,10 @@
 //! its typed Default or vector strategy.
 //!
 //! Direct Bitmap now selects the exact raster-mode Default strategy through
-//! the injected CPU/Architecture context; compatible accelerated requests
-//! still delegate to Paste's prepared strategy. `DrawRequestKind` keeps Bitmap
-//! and Text requests ineligible for geometry span kernels. Bitmap mask modes
+//! the injected CPU/Architecture context; non-Default CPU architecture and
+//! compatible backend requests can delegate to Paste's prepared strategy.
+//! `DrawRequestKind` keeps Bitmap and Text requests ineligible for geometry
+//! span kernels. Bitmap mask modes
 //! and drawing-context relations are validated by the same support declaration
 //! used for CPU selection, and its selected raster mode drives the Bitmap
 //! executor. Direct Text resolves the same declaration with its raster/context
@@ -16,11 +17,13 @@
 //! Mode-owned Bitmap/Text and Default/SIMD geometry writers preserve omitted
 //! physical lanes using the same mode-specific sidecar. Focused CPU parity
 //! covers every supported Bitmap mask against every public byte mode.
-//! TODO(pillow-rs#3ptb): verify direct Bitmap/Text selected-route receipts and
-//! backend fallback selection across operation × mode × architecture.
+//! TODO(pillow-rs#3ptb): verify direct Bitmap/Text selected-route receipts,
+//! architecture-selected Bitmap-to-Paste routes, and backend fallback
+//! selection across operation × mode × architecture.
 //! TODO(pillow-rs#3ptb): verify queued primitive output/fault contracts and
 //! requested-versus-selected architecture receipts for every exact mode,
-//! including explicit RGBA drawing context over RGB storage.
+//! including explicit RGBA drawing context over RGB storage and first hidden-
+//! lane allocation failure taking precedence over later primitive faults.
 //! TODO(pillow-rs#3ptb): add direct Bitmap parity at `i32::MIN`/`i32::MAX`
 //! origins for every supported byte mode after the CPU source migration closes.
 //! The five internal high-depth modes report an explicit ValueError rejection
@@ -127,6 +130,7 @@ const DRAW_BITMAP_AND_TEXT_PASTE_PATHS: &[OperationRoutePath] = &[
         guards: DRAW_BITMAP_MASKED_PASTE_GUARDS,
         support: None,
     },
+    DRAW_BITMAP_ARCHITECTURE_PASTE_PATH,
     OperationRoutePath::ConditionalPipelineChild {
         operation: OperationId::Paste,
         guards: DRAW_EMBEDDED_COLOR_TEXT_PASTE_GUARDS,
@@ -155,7 +159,20 @@ const DRAW_BITMAP_MASKED_PASTE_GUARDS: &[OperationRouteGuard] = &[
     OperationRouteGuard::NonEmptyInput,
     OperationRouteGuard::DrawBitmapRouteIn(DRAW_BITMAP_MASKED_PASTE_ROUTES),
 ];
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+const DRAW_BITMAP_MASKED_PASTE_ARCHITECTURE_GUARDS: &[OperationRouteGuard] = &[
+    OperationRouteGuard::CpuArchitectureSelected,
+    OperationRouteGuard::NonEmptyInput,
+    OperationRouteGuard::DrawBitmapRouteIn(DRAW_BITMAP_MASKED_PASTE_ROUTES),
+];
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+const DRAW_BITMAP_ARCHITECTURE_PASTE_PATH: OperationRoutePath =
+    OperationRoutePath::ConditionalPipelineChild {
+        operation: OperationId::Paste,
+        guards: DRAW_BITMAP_MASKED_PASTE_ARCHITECTURE_GUARDS,
+        support: None,
+    };
+
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn classify_route_paths(mode: Mode) -> &'static [OperationRoutePath] {
     if matches!(
         mode,
@@ -552,7 +569,7 @@ pub(crate) fn validate_direct_selection(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn classify_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::support(),
@@ -583,13 +600,13 @@ fn classify_mode(mode: Mode) -> ModeSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn prepare_mode(
     image: &DynamicImage,
     ops: &[PipelineOp],
+    mode: Mode,
     context: &ExecutionContext,
 ) -> Result<StrategySelection, PilError> {
-    let mode = image.mode();
     let request = if context.architecture() == Architecture::Default
         || !context.supports_architecture(context.architecture())
     {
@@ -616,7 +633,7 @@ fn prepare_mode(
     SUPPORT.for_mode(mode).select(context, input)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -627,7 +644,7 @@ pub(crate) fn prepare<'a>(
     }
     super::helpers::validate_draw_ops(std::slice::from_ref(op))?;
     let mode = input.mode();
-    let selection = prepare_mode(input.image, std::slice::from_ref(op), context)?;
+    let selection = prepare_mode(input.image, std::slice::from_ref(op), mode, context)?;
     Ok(PreparedDraw {
         image: input.image,
         op,
@@ -645,7 +662,7 @@ pub(crate) fn prepare_pipeline<'a>(
     prepare(input, op, context).map(crate::compute::registry::PreparedOperation::from_draw)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn execute_batch(
     image: &DynamicImage,
     ops: &[PipelineOp],
@@ -678,56 +695,60 @@ pub(crate) fn execute_batch(
         ));
     }
     super::helpers::validate_draw_ops(ops)?;
-    execute_mode(image, ops, mode, &selection)
+    execute_mode(image, ops, &selection)
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn prepare_batch(
     image: &DynamicImage,
     ops: &[PipelineOp],
     context: &ExecutionContext,
 ) -> Result<StrategySelection, PilError> {
     super::helpers::validate_draw_ops(ops)?;
-    prepare_mode(image, ops, context)
+    let mode = image.mode();
+    prepare_mode(image, ops, mode, context)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 fn execute_mode(
     image: &DynamicImage,
     ops: &[PipelineOp],
-    mode: Mode,
     selection: &StrategySelection,
 ) -> Result<DynamicImage, PilError> {
-    match mode {
-        Mode::One => super::one::ops::execute(image, ops, selection),
-        Mode::ImageLuma8 => super::luma8::ops::execute(image, ops, selection),
-        Mode::ImageLumaA8 => super::luma_a8::ops::execute(image, ops, selection),
-        Mode::ImageLaPremultiplied8 => {
+    match image {
+        DynamicImage::One(_) => super::one::ops::execute(image, ops, selection),
+        DynamicImage::ImageLuma8(_) => super::luma8::ops::execute(image, ops, selection),
+        DynamicImage::ImageLumaA8(_) => super::luma_a8::ops::execute(image, ops, selection),
+        DynamicImage::ImageLaPremultiplied8(_) => {
             super::la_premultiplied8::ops::execute(image, ops, selection)
         }
-        Mode::ImagePalette8 => super::palette8::ops::execute(image, ops, selection),
-        Mode::ImagePaletteAlpha8 => super::palette_alpha8::ops::execute(image, ops, selection),
-        Mode::ImageRgb8 => super::rgb8::ops::execute(image, ops, selection),
-        Mode::ImageRgba8 => super::rgba8::ops::execute(image, ops, selection),
-        Mode::ImageRgbPremultiplied8 => {
+        DynamicImage::ImagePalette8(_) => super::palette8::ops::execute(image, ops, selection),
+        DynamicImage::ImagePaletteAlpha8(_) => {
+            super::palette_alpha8::ops::execute(image, ops, selection)
+        }
+        DynamicImage::ImageRgb8(_) => super::rgb8::ops::execute(image, ops, selection),
+        DynamicImage::ImageRgba8(_) => super::rgba8::ops::execute(image, ops, selection),
+        DynamicImage::ImageRgbPremultiplied8(_) => {
             super::rgb_premultiplied8::ops::execute(image, ops, selection)
         }
-        Mode::ImageRgbx8 => super::rgbx8::ops::execute(image, ops, selection),
-        Mode::ImageCmyk8 => super::cmyk8::ops::execute(image, ops, selection),
-        Mode::ImageYCbCr8 => super::ycbcr8::ops::execute(image, ops, selection),
-        Mode::ImageLab8 => super::lab8::ops::execute(image, ops, selection),
-        Mode::ImageHsv8 => super::hsv8::ops::execute(image, ops, selection),
-        Mode::ImageI32 => super::i32::ops::execute(image, ops, selection),
-        Mode::ImageF32 => super::f32::ops::execute(image, ops, selection),
-        Mode::ImageI16 => super::i16::ops::execute(image, ops, selection),
-        Mode::ImageI16L => super::i16l::ops::execute(image, ops, selection),
-        Mode::ImageI16B => super::i16b::ops::execute(image, ops, selection),
-        Mode::ImageI16N => super::i16n::ops::execute(image, ops, selection),
-        Mode::ImageLumaA16
-        | Mode::ImageRgb16
-        | Mode::ImageRgba16
-        | Mode::ImageRgb32F
-        | Mode::ImageRgba32F => Err(PilError::ValueError("unsupported image mode".into())),
+        DynamicImage::ImageRgbx8(_) => super::rgbx8::ops::execute(image, ops, selection),
+        DynamicImage::ImageCmyk8(_) => super::cmyk8::ops::execute(image, ops, selection),
+        DynamicImage::ImageYCbCr8(_) => super::ycbcr8::ops::execute(image, ops, selection),
+        DynamicImage::ImageLab8(_) => super::lab8::ops::execute(image, ops, selection),
+        DynamicImage::ImageHsv8(_) => super::hsv8::ops::execute(image, ops, selection),
+        DynamicImage::ImageI32(_) => super::i32::ops::execute(image, ops, selection),
+        DynamicImage::ImageF32(_) => super::f32::ops::execute(image, ops, selection),
+        DynamicImage::ImageI16(_) => super::i16::ops::execute(image, ops, selection),
+        DynamicImage::ImageI16L(_) => super::i16l::ops::execute(image, ops, selection),
+        DynamicImage::ImageI16B(_) => super::i16b::ops::execute(image, ops, selection),
+        DynamicImage::ImageI16N(_) => super::i16n::ops::execute(image, ops, selection),
+        DynamicImage::ImageLumaA16(_)
+        | DynamicImage::ImageRgb16(_)
+        | DynamicImage::ImageRgba16(_)
+        | DynamicImage::ImageRgb32F(_)
+        | DynamicImage::ImageRgba32F(_) => {
+            Err(PilError::ValueError("unsupported image mode".into()))
+        }
     }
 }
 

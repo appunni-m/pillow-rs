@@ -1,3 +1,4 @@
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 
@@ -180,6 +181,7 @@ fn transform_projective_sample(
     true
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(super) fn transform_projective_generic(
     raw: &[u8],
     source_dimensions: (u32, u32),
@@ -202,7 +204,7 @@ pub(super) fn transform_projective_generic(
     let byte_count = pixel_count
         .checked_mul(channels)
         .ok_or_else(|| PilError::ValueError("image dimensions are too large".into()))?;
-    let mut out = vec![0u8; byte_count];
+    let mut out = try_filled_buffer(byte_count, 0u8)?;
     transform_projective_generic_into(
         raw,
         source_dimensions,
@@ -469,6 +471,7 @@ fn transform_mesh_sample_pixel(
 /// source coordinate. Keep those details here instead of treating a mesh as
 /// a global normalized bilinear map: clipping changes the local origin while
 /// the coefficients still use the original box dimensions.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(super) fn transform_mesh_with_filter(
     raw: &[u8],
     source_dimensions: (u32, u32),
@@ -481,7 +484,7 @@ pub(super) fn transform_mesh_with_filter(
     fill_is_none: bool,
 ) -> Result<Vec<u8>, PilError> {
     let output_len = mesh_output_len(dst_w, dst_h, channels)?;
-    let mut out = vec![0u8; output_len];
+    let mut out = try_filled_buffer(output_len, 0u8)?;
     transform_mesh_with_filter_into(
         raw,
         source_dimensions,

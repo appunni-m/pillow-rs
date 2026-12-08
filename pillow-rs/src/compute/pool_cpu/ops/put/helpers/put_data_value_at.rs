@@ -1,6 +1,7 @@
 //! Shared storage helpers for mode-selected synchronous PutData writers.
 
 use crate::error::PilError;
+use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{ImageBuffer, Mode, Pixel};
 
 /// Normalizes one numeric I;16 putdata item through Pillow's byte stores.
@@ -8,7 +9,7 @@ use crate::raster::{ImageBuffer, Mode, Pixel};
 /// Pillow casts the scaled value to a C `int`, clips its low byte and shifted
 /// high byte independently, then stores those bytes in mode byte order. The
 /// exact-mode typed carrier represents the resulting logical sample directly.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn luma16_sample(
     value: &crate::image::PutDataValue,
     scale: f64,
@@ -43,7 +44,7 @@ pub(crate) enum ValueAtInput {
 }
 
 /// Normalizes CoreOnly multiband tuples directly into their native sample type.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn native_value_at_input(
     mode: Mode,
     value: &crate::image::PutDataValue,
@@ -65,7 +66,7 @@ pub(crate) fn native_value_at_input(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn native_u16_components<const CHANNELS: usize>(
     value: &crate::image::PutDataValue,
     channels: usize,
@@ -100,7 +101,7 @@ pub(crate) fn native_u16_components<const CHANNELS: usize>(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn native_f32_components<const CHANNELS: usize>(
     value: &crate::image::PutDataValue,
     channels: usize,
@@ -132,7 +133,7 @@ pub(crate) fn native_f32_components<const CHANNELS: usize>(
 // including post-error cache invalidation, compact hidden lanes, and
 // selected/fallback receipts for all 20 modes in frozen CPU parity; retain the
 // immediate write-before-next-coercion order.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn write_plain_bytes(
     samples: &mut [u8],
     pixel_index: usize,
@@ -152,7 +153,7 @@ pub(crate) fn write_plain_bytes(
     super::put_pixel::write_native_bytes(samples, pixel_index, bytes)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; sidecar=preserved; parity=pending; benchmark=pending
 pub(crate) fn write_compact_bytes<P, F, D>(
     image: &mut ImageBuffer<P, Vec<u8>>,
     pixel_index: usize,
@@ -170,7 +171,7 @@ where
     F: Fn(&P) -> [u8; 2],
     D: Fn(&[u8]) -> [u8; 2],
 {
-    if bytes.len() != expected_bytes {
+    if bytes.len() != expected_bytes || expected_bytes != usize::from(P::CHANNEL_COUNT) {
         return Err(PilError::InternalError(mismatch.into()));
     }
     let Some(lane_values) = hidden_lanes else {
@@ -178,19 +179,69 @@ where
     };
 
     let default = default_lanes(bytes);
-    let mut retained_lanes = image.hidden_pixel_lanes().cloned();
-    if let Some(lanes) = &retained_lanes {
+    // A uniform sidecar is cheap to copy and may need one fallible expansion
+    // to preserve atomicity for this pixel write.
+    if image
+        .hidden_pixel_lanes()
+        .is_some_and(HiddenPixelLanes::is_constant)
+    {
         let pixel_count = (image.width() as usize)
             .checked_mul(image.height() as usize)
             .ok_or_else(|| PilError::DimensionError("hidden pixel lane extent overflow".into()))?;
-        if lanes.lane_count() != lane_count || lanes.pixel_count() != pixel_count {
-            return Err(PilError::InternalError(
-                "putdata hidden lane payload did not match its image".into(),
-            ));
+        let retained_lanes = image
+            .hidden_pixel_lanes()
+            .map(HiddenPixelLanes::try_clone)
+            .transpose()?;
+        if let Some(lanes) = &retained_lanes {
+            if lanes.lane_count() != lane_count || lanes.pixel_count() != pixel_count {
+                return Err(PilError::InternalError(
+                    "putdata hidden lane payload did not match its image".into(),
+                ));
+            }
         }
+        return write_compact_transactional(
+            image,
+            retained_lanes,
+            pixel_index,
+            bytes,
+            lane_count,
+            lane_values,
+            default,
+            &fallback,
+        );
     }
-    // Prepare the sidecar while the logical raster is unchanged. Invalid
-    // hidden-lane state must not leave a partial pixel write behind.
+
+    if image.hidden_pixel_lanes().is_some() {
+        return write_compact_dense(image, pixel_index, bytes, lane_count, lane_values);
+    }
+
+    write_compact_transactional(
+        image,
+        None,
+        pixel_index,
+        bytes,
+        lane_count,
+        lane_values,
+        default,
+        &fallback,
+    )
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn write_compact_transactional<P, F>(
+    image: &mut ImageBuffer<P, Vec<u8>>,
+    mut retained_lanes: Option<HiddenPixelLanes>,
+    pixel_index: usize,
+    bytes: &[u8],
+    lane_count: usize,
+    lane_values: [u8; 2],
+    default: [u8; 2],
+    fallback: &F,
+) -> Result<(), PilError>
+where
+    P: Pixel<Subpixel = u8>,
+    F: Fn(&P) -> [u8; 2],
+{
     super::put_pixel::update_hidden_lanes(
         image,
         &mut retained_lanes,
@@ -198,8 +249,10 @@ where
         lane_count,
         lane_values,
         default,
-        &fallback,
+        fallback,
     )?;
+    // `as_mut()` invalidates the attached sidecar. The prepared value stays
+    // local and is restored immediately after the native byte write succeeds.
     super::put_pixel::write_native_bytes(image.as_mut(), pixel_index, bytes)?;
     if !image.replace_hidden_pixel_lanes(retained_lanes) {
         return Err(PilError::InternalError(
@@ -209,7 +262,49 @@ where
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=none; sidecar=preserved; parity=pending; benchmark=pending
+fn write_compact_dense<P: Pixel<Subpixel = u8>>(
+    image: &mut ImageBuffer<P, Vec<u8>>,
+    pixel_index: usize,
+    bytes: &[u8],
+    lane_count: usize,
+    lane_values: [u8; 2],
+) -> Result<(), PilError> {
+    let pixel_count = (image.width() as usize)
+        .checked_mul(image.height() as usize)
+        .ok_or_else(|| PilError::DimensionError("hidden pixel lane extent overflow".into()))?;
+    let Some(lanes) = image.hidden_pixel_lanes() else {
+        return Err(PilError::InternalError(
+            "putdata hidden pixel lanes disappeared".into(),
+        ));
+    };
+    if lanes.lane_count() != lane_count || lanes.pixel_count() != pixel_count {
+        return Err(PilError::InternalError(
+            "putdata hidden lane payload did not match its image".into(),
+        ));
+    }
+    if pixel_index >= pixel_count {
+        return Err(PilError::InternalError(
+            "putdata hidden lane payload did not match its image".into(),
+        ));
+    }
+    let (start, end) =
+        super::put_pixel::native_byte_range(image.as_raw().len(), pixel_index, bytes.len())?;
+    let lanes = image
+        .hidden_pixel_lanes_mut()
+        .ok_or_else(|| PilError::InternalError("putdata hidden pixel lanes disappeared".into()))?;
+    if lanes.set_pixel(pixel_index, lane_values)?.is_none() {
+        return Err(PilError::InternalError(
+            "putdata hidden lane payload did not match its image".into(),
+        ));
+    }
+    // The byte range was validated before sidecar mutation. This paired raw
+    // writer preserves the sidecar and avoids reconstructing pixel coordinates.
+    image.write_validated_samples_preserving_hidden_lanes(start..end, bytes);
+    Ok(())
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn write_luma16(
     samples: &mut [u16],
     pixel_index: usize,
@@ -222,7 +317,7 @@ pub(crate) fn write_luma16(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn write_native_pixel<T: Copy, const CHANNELS: usize>(
     samples: &mut [T],
     pixel_index: usize,
@@ -247,7 +342,7 @@ pub(crate) fn write_native_pixel<T: Copy, const CHANNELS: usize>(
 /// values are normalized immediately before their write, preserving partial
 /// writes when a later value is invalid.
 #[inline]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn write_native_values<T: Copy, const CHANNELS: usize, F>(
     samples: &mut [T],
     values: &[crate::image::PutDataValue],

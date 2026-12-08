@@ -2,7 +2,7 @@
 
 use crate::error::PilError;
 
-use crate::ops::pil_resize::i32_samples_from_le_bytes;
+use crate::ops::pil_resize::try_i32_samples_from_le_bytes;
 use crate::raster::DynamicImage;
 
 pub(in crate::compute::pool_cpu::ops::filter::i32) trait F32MulAdd {
@@ -17,6 +17,7 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) trait F32MulAdd {
         self.mul_add(pixels[4], kernel[4], sum)
     }
 
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn supports_binomial_factorization(&self) -> bool {
         true
     }
@@ -115,6 +116,7 @@ fn read_i32_pixel_le(raw: &[u8], pixel_index: usize) -> i32 {
     i32::from_le_bytes([raw[byte], raw[byte + 1], raw[byte + 2], raw[byte + 3]])
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 fn filter_5x5_i32_output_with_copied_border(
     raw: &[u8],
     width: usize,
@@ -128,7 +130,7 @@ fn filter_5x5_i32_output_with_copied_border(
     // Every interior sample is replaced by the filter, while border bytes
     // must preserve the input exactly. Start from those input bytes rather
     // than zero-filling a destination whose full frame is then overwritten.
-    let output = raw.to_vec();
+    let output = crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(raw).ok()?;
     if width < 5 || height < 5 {
         return Some(output);
     }
@@ -140,7 +142,7 @@ fn filter_5x5_i32_output_with_copied_border(
 /// scalings of the weight-one row, and the weight-six row is twice a row
 /// weighted by three. Power-of-two scaling commutes with these finite normal
 /// f32 FMA results, while preserving Pillow's horizontal and vertical order.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 fn filter_5x5_i32_f32_binomial_scaled_rows_ring_with_fma<F: F32MulAdd>(
     raw: &[u8],
     samples: &[i32],
@@ -167,8 +169,10 @@ fn filter_5x5_i32_f32_binomial_scaled_rows_ring_with_fma<F: F32MulAdd>(
 
     let ring_len = width.checked_mul(5)?;
     let row_stride = width.checked_mul(4)?;
-    let mut horizontal_one_rows = vec![0.0f32; ring_len];
-    let mut horizontal_three_rows = vec![0.0f32; ring_len];
+    let mut horizontal_one_rows =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(ring_len, 0.0).ok()?;
+    let mut horizontal_three_rows =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(ring_len, 0.0).ok()?;
     let horizontal_one_kernel = &kernel[0..5];
     let horizontal_three_kernel: [f32; 5] = std::array::from_fn(|tap| kernel[10 + tap] * 0.5);
 
@@ -224,6 +228,7 @@ fn filter_5x5_i32_f32_binomial_scaled_rows_ring_with_fma<F: F32MulAdd>(
     Some(output)
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 fn filter_5x5_i32_bounded_binomial_from_samples(
     raw: &[u8],
     samples: &[i32],
@@ -236,7 +241,8 @@ fn filter_5x5_i32_bounded_binomial_from_samples(
     }
 
     let ring_len = width.checked_mul(5)?;
-    let mut horizontal_rows = vec![0_i32; ring_len];
+    let mut horizontal_rows =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(ring_len, 0_i32).ok()?;
     let mut output = filter_5x5_i32_output_with_copied_border(raw, width, height)?;
     if width < 5 || height < 5 {
         return Some(output);
@@ -324,6 +330,7 @@ fn filter_5x5_i32_bounded_binomial_from_samples(
 /// Reuse horizontal sums when every kernel row has identical coefficients.
 /// This preserves Pillow's per-row FMA and vertical accumulation order while
 /// avoiding four repeated horizontal dot products for each output pixel.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 fn filter_5x5_i32_f32_equal_rows_ring_with_fma<F: F32MulAdd>(
     raw: &[u8],
     samples: &[i32],
@@ -340,7 +347,8 @@ fn filter_5x5_i32_f32_equal_rows_ring_with_fma<F: F32MulAdd>(
 
     let ring_len = width.checked_mul(5)?;
     let row_stride = width.checked_mul(4)?;
-    let mut horizontal_rows = vec![0.0f32; ring_len];
+    let mut horizontal_rows =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(ring_len, 0.0).ok()?;
 
     for source_y in 0..height {
         let input_row_start = source_y * width;
@@ -392,9 +400,10 @@ fn filter_5x5_i32_f32_equal_rows_ring_with_fma<F: F32MulAdd>(
     Some(output)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 fn filter_5x5_i32_f32_ring_with_fma<F: F32MulAdd>(
     raw: &[u8],
+    samples: &[i32],
     width: usize,
     height: usize,
     kernel: &[f32; 25],
@@ -405,19 +414,12 @@ fn filter_5x5_i32_f32_ring_with_fma<F: F32MulAdd>(
     if raw.len() != pixel_count.checked_mul(4)? {
         return None;
     }
-    let samples = i32_samples_from_le_bytes(raw, pixel_count);
     if samples.len() != pixel_count {
         return None;
     }
     if i32_filter5x5_binomial_kernel_is_applicable(kernel) {
         return filter_5x5_i32_f32_binomial_scaled_rows_ring_with_fma(
-            raw,
-            samples.as_ref(),
-            width,
-            height,
-            kernel,
-            offset,
-            fma,
+            raw, samples, width, height, kernel, offset, fma,
         );
     }
     if kernel[0..5] == kernel[5..10]
@@ -426,18 +428,13 @@ fn filter_5x5_i32_f32_ring_with_fma<F: F32MulAdd>(
         && kernel[0..5] == kernel[20..25]
     {
         return filter_5x5_i32_f32_equal_rows_ring_with_fma(
-            raw,
-            samples.as_ref(),
-            width,
-            height,
-            kernel,
-            offset,
-            fma,
+            raw, samples, width, height, kernel, offset, fma,
         );
     }
 
     let ring_len = width.checked_mul(5)?;
-    let mut source_rows = vec![0.0f32; ring_len];
+    let mut source_rows =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(ring_len, 0.0).ok()?;
     let row_stride = width.checked_mul(4)?;
     let mut output = filter_5x5_i32_output_with_copied_border(raw, width, height)?;
 
@@ -559,7 +556,7 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) fn uniform_i32_filter5x5_is_i
     filtered == sample_i32
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; fallback=default; parity=pending; benchmark=pending
 fn filter_5x5_i32_fast_path(
     raw: &[u8],
     width: usize,
@@ -569,18 +566,21 @@ fn filter_5x5_i32_fast_path(
     fma: &impl F32MulAdd,
 ) -> Option<(Vec<u8>, bool)> {
     if uniform_i32_filter5x5_is_identity_with_fma(raw, width, height, kernel, offset + 0.5, fma) {
-        return Some((raw.to_vec(), true));
+        return Some((
+            crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(raw).ok()?,
+            true,
+        ));
     }
+    let pixel_count = width.checked_mul(height)?;
+    let Ok(samples) = try_i32_samples_from_le_bytes(raw, pixel_count) else {
+        return None;
+    };
 
     let first_sample_is_bounded = raw.get(..4).is_some_and(|sample| {
         i32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]).unsigned_abs()
             <= I32_BINOMIAL_FILTER5X5_MAX_ABS_SAMPLE
     });
-    if fma.supports_binomial_factorization()
-        && first_sample_is_bounded
-        && let Some(pixel_count) = width.checked_mul(height)
-    {
-        let samples = i32_samples_from_le_bytes(raw, pixel_count);
+    if fma.supports_binomial_factorization() && first_sample_is_bounded {
         if i32_filter5x5_bounded_binomial_kernel_is_applicable(
             samples.len(),
             width,
@@ -594,7 +594,7 @@ fn filter_5x5_i32_fast_path(
         }
     }
 
-    filter_5x5_i32_f32_ring_with_fma(raw, width, height, kernel, offset, fma)
+    filter_5x5_i32_f32_ring_with_fma(raw, samples.as_ref(), width, height, kernel, offset, fma)
         .map(|output| (output, false))
 }
 
@@ -604,6 +604,7 @@ fn filter_5x5_i32_image(width: u32, height: u32, raw: Vec<u8>) -> Result<Dynamic
         .ok_or_else(|| PilError::ValueError("filter_5x5_i32: buffer error".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::i32) fn execute(
     img: &DynamicImage,
     kernel: &[f32; 25],
@@ -613,7 +614,7 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) fn execute(
     execute_with_fma(img, kernel, scale, offset, &PortableF32Fma).map(|(image, _)| image)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; fallback=default; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::i32) fn execute_with_fma(
     img: &DynamicImage,
     kernel: &[f32; 25],
@@ -646,7 +647,7 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) fn execute_with_fma(
         return filter_5x5_i32_image(w_u32, h_u32, output).map(|image| (image, identity));
     }
 
-    let mut out = raw.to_vec();
+    let mut out = crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(raw)?;
 
     let row_stride = w_u32 as usize * 4;
 

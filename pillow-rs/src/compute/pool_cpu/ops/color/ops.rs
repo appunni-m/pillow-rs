@@ -182,9 +182,16 @@ const LA_PREMULTIPLIED_TARGETS: &[Mode] = &[
 ];
 const LA_PREMULTIPLIED_CORE_ONLY_TARGETS: &[Mode] = &[Mode::ImageLab8];
 const LA_PREMULTIPLIED_CORE_ONLY_REASON: &str =
-    "direct native La-to-LAB conversion extends Pillow's La conversion contract";
-// TODO(pillow-rs#3ptb): verify every I;16 source/target pair, including the
-// native-u16 extensions, across all declared architectures and fault cases.
+    "La-to-LAB conversion extends Pillow's La conversion contract";
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// Pillow 13's Python Image.convert retries unsupported imaging-core pairs via
+// getmodebase(), which is L for every I;16 identity. The exact-mode strategies
+// produce those same results directly; distinct I;16 targets clip through L.
+// Convert's `palette=ADAPTIVE` route is declared as an exact-mode Quantize
+// composition; its scope and child strategy come from Quantize support.
+// NO_PILLOW_SUPPORT: CoreOnly Quantize source modes extend Pillow's adaptive
+// palette input contract. TODO(pillow-rs#3ptb): freeze I;16 outputs, palette
+// metadata, allocation faults, and architecture/fallback receipts.
 pub(super) const I16_TARGETS: &[Mode] = &[
     Mode::One,
     Mode::ImageLuma8,
@@ -294,7 +301,7 @@ pub(crate) const LA_PREMULTIPLIED_INPUTS: &[InputContract] = &[InputContract::Co
     core_only_reason: Some(LA_PREMULTIPLIED_CORE_ONLY_REASON),
     rejection_reason: "conversion from La to L not supported",
 }];
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(super) fn classify_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::SUPPORT,
@@ -328,6 +335,8 @@ pub(super) fn classify_mode(mode: Mode) -> ModeSupport {
 /// Complete source-mode and typed-target contract for Convert.
 // TODO(pillow-rs#3ptb): close the complete source × target × declared
 // architecture output/fault matrix before the CPU parity gate.
+// TODO(pillow-rs#3ptb): verify public LAB composition stage receipts, profile
+// metadata, error order, and Default fallback for every declared source route.
 // Archive source review: SIMD's generic byte-layout preflight admits L, LA,
 // RGB, and RGBA carriers with their explicit Pillow aliases; RGBa alpha
 // transforms, CMYK→RGB, I;16 conversions, and One/L→I;16 use separate paths.
@@ -335,29 +344,33 @@ pub(super) fn classify_mode(mode: Mode) -> ModeSupport {
 // Source review now confirms the One and L source/target routes, their exact
 // architecture sets and build guards, normalized One samples, and empty-path
 // receipts against the archived adapter. L same-mode output remains the
-// Default identity path; P/PA targets attach wrapper-owned palette metadata,
-// while LAB runs in each exact source-mode Convert strategy. The exact LA
-// target contract, alpha transformations, vector targets, and empty-path
+// Default identity path; P/PA targets attach wrapper-owned palette metadata.
+// The exact LA target contract, alpha transformations, vector targets, and empty-path
 // receipts are source-reviewed as well. RGB8's 20 targets, 38 architecture
 // guards, and Default/vector branches now reconcile
 // with the archived luma, alpha, color-space, typed, palette, binary, and LAB
 // paths; its same-mode target stays on Default, with AVX2/SSSE3 limited to L.
 // Source review compares all 25 source modes against the archived Convert
 // families; the per-source target and architecture maps are recorded in the
-// CPU refactor inventory. Keep runtime parity, selection receipts, declared
+// CPU refactor inventory. Public LAB routing is separately declared as
+// palette-direct, RGB-family ConvertLab, or RGBA-normalized ConvertLab; direct
+// mode-owned Convert-to-LAB strategies remain available to typed pipeline
+// callers. Keep runtime parity, selection receipts, declared
 // Default-architecture fallback receipts, and target build availability
 // pending until the CPU verification gate.
 // Same-mode routes return the typed source raster from the prepared identity
 // path. P/PA conversion produces wrapper-owned palette/alpha metadata; the
 // Image boundary publishes those sidecars. Internal high-depth identities
 // and cross-high-depth targets are CoreOnly.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+const CONVERT_CHILDREN: &[OperationId] = &[OperationId::Quantize];
+
 pub(crate) static CONVERT_SUPPORT: OperationSupport =
-    OperationSupport::new(OperationId::Convert, &[], classify_mode)
+    OperationSupport::composed(OperationId::Convert, &[], classify_mode, CONVERT_CHILDREN)
         .with_rejected_output(OutputModeRule::ByTargetMode)
         .with_target_compositions(super::helpers::convert::classify_target_composition);
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
 fn classify_convert_transparent_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::CONVERT_TRANSPARENT_SUPPORT,
@@ -365,7 +378,26 @@ fn classify_convert_transparent_mode(mode: Mode) -> ModeSupport {
         Mode::ImageRgb8 => super::rgb8::ops::CONVERT_TRANSPARENT_SUPPORT,
         Mode::ImageI32 => super::i32::ops::CONVERT_TRANSPARENT_SUPPORT,
         Mode::ImageI16 => super::i16::ops::CONVERT_TRANSPARENT_SUPPORT,
-        _ => ModeSupport::Rejected {
+        Mode::ImageLumaA8
+        | Mode::ImageLaPremultiplied8
+        | Mode::ImagePalette8
+        | Mode::ImagePaletteAlpha8
+        | Mode::ImageRgba8
+        | Mode::ImageRgbPremultiplied8
+        | Mode::ImageRgbx8
+        | Mode::ImageCmyk8
+        | Mode::ImageYCbCr8
+        | Mode::ImageLab8
+        | Mode::ImageHsv8
+        | Mode::ImageF32
+        | Mode::ImageI16L
+        | Mode::ImageI16B
+        | Mode::ImageI16N
+        | Mode::ImageLumaA16
+        | Mode::ImageRgb16
+        | Mode::ImageRgba16
+        | Mode::ImageRgb32F
+        | Mode::ImageRgba32F => ModeSupport::Rejected {
             mode,
             reason: "conversion not supported in convert_transparent",
             kind: RejectionKind::ValueError,
@@ -374,6 +406,7 @@ fn classify_convert_transparent_mode(mode: Mode) -> ModeSupport {
 }
 
 /// Native mode/target matrix for ImagingCore's transparent conversion.
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) static CONVERT_TRANSPARENT_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::ConvertTransparent,
     &[],
@@ -384,58 +417,105 @@ pub(crate) static CONVERT_TRANSPARENT_SUPPORT: OperationSupport = OperationSuppo
 pub(crate) struct PreparedConvertTransparent<'a> {
     source: &'a DynamicImage,
     target: Mode,
-    key: [u8; 3],
+    key: ConvertTransparentKey,
     selection: StrategySelection,
 }
 
+/// A ConvertTransparent key before exact source-mode expansion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ConvertTransparentKey {
+    Scalar(i32),
+    Rgb(i32, i32, i32),
+}
+
+impl ConvertTransparentKey {
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn for_gray_source(self) -> [u8; 3] {
+        match self {
+            Self::Scalar(value) => [value as u8; 3],
+            Self::Rgb(red, green, blue) => [red as u8, green as u8, blue as u8],
+        }
+    }
+
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn for_rgb_source(self) -> [u8; 3] {
+        match self {
+            Self::Scalar(value) => [value as u8, 0, 0],
+            Self::Rgb(red, green, blue) => [red as u8, green as u8, blue as u8],
+        }
+    }
+}
+
 impl PreparedConvertTransparent<'_> {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
     pub(crate) const fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.source {
             DynamicImage::One(source) => super::one::ops::execute_transparent(
                 source,
                 self.target,
-                [self.key[0]; 3],
+                self.key.for_gray_source(),
                 self.selection,
             ),
             DynamicImage::ImageLuma8(source) => super::luma8::ops::execute_transparent(
                 source,
                 self.target,
-                [self.key[0]; 3],
+                self.key.for_gray_source(),
                 self.selection,
             ),
-            DynamicImage::ImageRgb8(source) => {
-                super::rgb8::ops::execute_transparent(source, self.target, self.key, self.selection)
-            }
+            DynamicImage::ImageRgb8(source) => super::rgb8::ops::execute_transparent(
+                source,
+                self.target,
+                self.key.for_rgb_source(),
+                self.selection,
+            ),
             DynamicImage::ImageI32(source) => super::i32::ops::execute_transparent(
                 source,
                 self.target,
-                [self.key[0]; 3],
+                self.key.for_gray_source(),
                 self.selection,
             ),
             DynamicImage::ImageI16(source) => super::i16::ops::execute_transparent(
                 source,
                 self.target,
-                [self.key[0]; 3],
+                self.key.for_gray_source(),
                 self.selection,
             ),
-            _ => Err(PilError::InternalError(
+            DynamicImage::ImageLumaA8(_)
+            | DynamicImage::ImageLaPremultiplied8(_)
+            | DynamicImage::ImagePalette8(_)
+            | DynamicImage::ImagePaletteAlpha8(_)
+            | DynamicImage::ImageRgba8(_)
+            | DynamicImage::ImageRgbPremultiplied8(_)
+            | DynamicImage::ImageRgbx8(_)
+            | DynamicImage::ImageCmyk8(_)
+            | DynamicImage::ImageYCbCr8(_)
+            | DynamicImage::ImageLab8(_)
+            | DynamicImage::ImageHsv8(_)
+            | DynamicImage::ImageF32(_)
+            | DynamicImage::ImageI16L(_)
+            | DynamicImage::ImageI16B(_)
+            | DynamicImage::ImageI16N(_)
+            | DynamicImage::ImageLumaA16(_)
+            | DynamicImage::ImageRgb16(_)
+            | DynamicImage::ImageRgba16(_)
+            | DynamicImage::ImageRgb32F(_)
+            | DynamicImage::ImageRgba32F(_) => Err(PilError::InternalError(
                 "ConvertTransparent source changed after strategy preparation".into(),
             )),
         }
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn prepare_convert_transparent<'a>(
     input: OperationInputs<'a>,
     target: Mode,
-    key: [u8; 3],
+    key: ConvertTransparentKey,
     ctx: &ExecutionContext,
 ) -> Result<PreparedConvertTransparent<'a>, PilError> {
     let source_mode = input.mode();
@@ -459,7 +539,7 @@ pub(crate) fn prepare_convert_transparent<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn validate_convert_transparent_target(
     source: Mode,
     target: Mode,
@@ -477,7 +557,7 @@ pub(crate) fn validate_convert_transparent_target(
     )))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
 fn classify_matrix_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::ImageRgb8 | Mode::ImageYCbCr8 | Mode::ImageLab8 | Mode::ImageHsv8 => {
@@ -534,7 +614,7 @@ pub(crate) use super::helpers::convert::prepared::{
     prepare_pipeline as prepare_convert_pipeline,
 };
 
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn classify_convert_lab(mode: Mode) -> ModeSupport {
     match mode {
         Mode::ImageRgb8 => super::rgb8::ops::SUPPORT,
@@ -577,7 +657,7 @@ pub(crate) static SUPPORT: OperationSupport =
 /// Prepared Convert plan exported through the color-family registry facade.
 pub(crate) type PreparedConvert<'a> = Prepared<'a>;
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn classify_remap_palette(mode: Mode) -> ModeSupport {
     match mode {
         Mode::ImageLuma8 => super::luma8::ops::SUPPORT,
@@ -613,6 +693,10 @@ fn classify_remap_palette(mode: Mode) -> ModeSupport {
 }
 
 /// Exact-mode contracts for the native L and P index remapping operation.
+// TODO(pillow-rs#3ptb): add a frozen parity route that invokes this core
+// operation directly. Public Python Image.remap_palette currently composes
+// palette remapping, Convert, and PutPalette, so its parity does not exercise
+// these mode/architecture kernels.
 pub(crate) static REMAP_PALETTE_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::RemapPalette, &[], classify_remap_palette)
         .with_rejected_output(OutputModeRule::Fixed(Mode::ImagePalette8));
@@ -630,18 +714,18 @@ pub(crate) struct PreparedConvertLab<'a> {
 }
 
 impl PreparedConvertLab<'_> {
-    // VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         execute_selected_convert_lab(self.source, self.selection)
     }
 }
 
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute_selected_convert_lab(
     source: &DynamicImage,
     selection: StrategySelection,
@@ -650,14 +734,35 @@ pub(crate) fn execute_selected_convert_lab(
         DynamicImage::ImageRgb8(source) => super::rgb8::ops::execute(source, selection),
         DynamicImage::ImageRgba8(source) => super::rgba8::ops::execute(source, selection),
         DynamicImage::ImageRgbx8(source) => super::rgbx8::ops::execute(source, selection),
-        _ => Err(PilError::InternalError(
+        DynamicImage::One(_)
+        | DynamicImage::ImageLuma8(_)
+        | DynamicImage::ImageLumaA8(_)
+        | DynamicImage::ImageLaPremultiplied8(_)
+        | DynamicImage::ImagePalette8(_)
+        | DynamicImage::ImagePaletteAlpha8(_)
+        | DynamicImage::ImageRgbPremultiplied8(_)
+        | DynamicImage::ImageCmyk8(_)
+        | DynamicImage::ImageYCbCr8(_)
+        | DynamicImage::ImageLab8(_)
+        | DynamicImage::ImageHsv8(_)
+        | DynamicImage::ImageI32(_)
+        | DynamicImage::ImageF32(_)
+        | DynamicImage::ImageI16(_)
+        | DynamicImage::ImageI16L(_)
+        | DynamicImage::ImageI16B(_)
+        | DynamicImage::ImageI16N(_)
+        | DynamicImage::ImageLumaA16(_)
+        | DynamicImage::ImageRgb16(_)
+        | DynamicImage::ImageRgba16(_)
+        | DynamicImage::ImageRgb32F(_)
+        | DynamicImage::ImageRgba32F(_) => Err(PilError::InternalError(
             "ConvertLab selection did not match its prepared source mode".into(),
         )),
     }
 }
 
 /// Prepares the selected source-mode strategy using the image's variant tag.
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: OperationInputs<'a>,
     ctx: &ExecutionContext,
@@ -680,7 +785,7 @@ pub(crate) fn prepare<'a>(
 }
 
 /// Registry entry for ConvertLab; it preserves typed source and output modes.
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -699,7 +804,7 @@ pub(crate) enum PreparedRemapPalette<'a> {
 }
 
 impl PreparedRemapPalette<'_> {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         match self {
             Self::Luma8(plan) => plan.selection(),
@@ -707,7 +812,7 @@ impl PreparedRemapPalette<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self {
             Self::Luma8(plan) => plan.execute(),
@@ -717,14 +822,15 @@ impl PreparedRemapPalette<'_> {
 }
 
 /// Selects the native L/P mode strategy for a typed remap request.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; support=25-modes; parity=pending; benchmark=pending
 pub(crate) fn prepare_remap_palette<'a>(
     input: OperationInputs<'a>,
     dest_map: &'a [u8],
     ctx: &ExecutionContext,
 ) -> Result<PreparedRemapPalette<'a>, PilError> {
+    let mode = input.mode();
     REMAP_PALETTE_SUPPORT
-        .for_mode(input.mode())
+        .for_mode(mode)
         .validate_remap_palette_destination_map(dest_map.len())?;
     match input.image {
         DynamicImage::ImageLuma8(_) => {
@@ -733,20 +839,39 @@ pub(crate) fn prepare_remap_palette<'a>(
         DynamicImage::ImagePalette8(_) => {
             super::palette8::ops::prepare(input, dest_map, ctx).map(PreparedRemapPalette::Palette8)
         }
-        _ => {
-            let mode = input.mode();
-            match REMAP_PALETTE_SUPPORT.for_mode(mode) {
-                ModeSupport::Rejected { reason, kind, .. } => Err(kind.into_error(reason)),
-                ModeSupport::Supported { .. } => Err(PilError::InternalError(
-                    "RemapPalette support accepted a non-L/P image".into(),
-                )),
-            }
-        }
+        DynamicImage::One(_)
+        | DynamicImage::ImageLumaA8(_)
+        | DynamicImage::ImageLaPremultiplied8(_)
+        | DynamicImage::ImagePaletteAlpha8(_)
+        | DynamicImage::ImageRgb8(_)
+        | DynamicImage::ImageRgba8(_)
+        | DynamicImage::ImageRgbPremultiplied8(_)
+        | DynamicImage::ImageRgbx8(_)
+        | DynamicImage::ImageCmyk8(_)
+        | DynamicImage::ImageYCbCr8(_)
+        | DynamicImage::ImageLab8(_)
+        | DynamicImage::ImageHsv8(_)
+        | DynamicImage::ImageI32(_)
+        | DynamicImage::ImageF32(_)
+        | DynamicImage::ImageI16(_)
+        | DynamicImage::ImageI16L(_)
+        | DynamicImage::ImageI16B(_)
+        | DynamicImage::ImageI16N(_)
+        | DynamicImage::ImageLumaA16(_)
+        | DynamicImage::ImageRgb16(_)
+        | DynamicImage::ImageRgba16(_)
+        | DynamicImage::ImageRgb32F(_)
+        | DynamicImage::ImageRgba32F(_) => match REMAP_PALETTE_SUPPORT.for_mode(mode) {
+            ModeSupport::Rejected { reason, kind, .. } => Err(kind.into_error(reason)),
+            ModeSupport::Supported { .. } => Err(PilError::InternalError(
+                "RemapPalette support accepted a non-L/P image".into(),
+            )),
+        },
     }
 }
 
 /// Registry entry for RemapPalette, retaining wrapper palette ownership.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_remap_palette_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

@@ -1,45 +1,59 @@
 //! Native Y extraction with the preserved portable packed-word loop.
 
 use crate::checked_dims::CheckedDims;
-use crate::raster::{GrayImage, Luma, RgbImage};
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
+use crate::error::PilError;
+use crate::raster::{GrayImage, RgbImage};
 
 pub(crate) type Input = RgbImage;
 pub(crate) type Kernel<'a> = &'a Input;
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn prepare(input: &Input) -> Kernel<'_> {
     input
 }
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-pub(crate) fn execute(input: Kernel<'_>) -> GrayImage {
-    native_ycbcr_luma(input).unwrap_or_else(|| {
-        let source = input.clone();
-        GrayImage::from_fn(source.width(), source.height(), |x, y| {
-            Luma([source.get_pixel(x, y)[0]])
-        })
-    })
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn execute(input: Kernel<'_>) -> Result<GrayImage, PilError> {
+    if let Some(output) = native_ycbcr_luma(input)? {
+        return Ok(output);
+    }
+    let dimensions = CheckedDims::new_allow_empty(input.width(), input.height(), 1)?;
+    let mut output = try_buffer_with_capacity(dimensions.total_pixels())?;
+    output.extend(
+        input
+            .pixels()
+            .take(dimensions.total_pixels())
+            .map(|pixel| pixel[0]),
+    );
+    super::super::super::helpers::luma::finish(input.width(), input.height(), output)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-fn native_ycbcr_luma(source: &RgbImage) -> Option<crate::raster::GrayImage> {
-    let dims = CheckedDims::new(source.width(), source.height(), 3).ok()?;
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+fn native_ycbcr_luma(source: &RgbImage) -> Result<Option<crate::raster::GrayImage>, PilError> {
+    let Ok(dims) = CheckedDims::new(source.width(), source.height(), 3) else {
+        return Ok(None);
+    };
     let pixels = dims.total_pixels();
     if pixels == 0 || source.as_raw().len() != dims.total_bytes() {
-        return None;
+        return Ok(None);
     }
     // Default execution uses the original bounded portable word path. The
     // architecture strategies own optional vector kernels; complete groups
     // and this scalar tail preserve source ownership and materialization.
-    let output = native_ycbcr_luma_packed_blocks(source.as_raw(), pixels);
+    let output = native_ycbcr_luma_packed_blocks(source.as_raw(), pixels)?;
     crate::compute::record_pipeline_allocation(pixels);
-    crate::raster::GrayImage::from_raw(source.width(), source.height(), output)
+    Ok(crate::raster::GrayImage::from_raw(
+        source.width(),
+        source.height(),
+        output,
+    ))
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Extract four Y samples per block using bounded word loads and stores. Each
 /// complete block is exactly twelve bytes, so the loads stay within the source
 /// allocation. The remainder contains complete three-byte pixels only.
-fn native_ycbcr_luma_packed_blocks(source: &[u8], pixels: usize) -> Vec<u8> {
-    let mut packed = Vec::<[u8; 4]>::with_capacity(pixels.div_ceil(4));
+fn native_ycbcr_luma_packed_blocks(source: &[u8], pixels: usize) -> Result<Vec<u8>, PilError> {
+    let mut packed = try_buffer_with_capacity::<[u8; 4]>(pixels.div_ceil(4))?;
     let mut blocks = source.chunks_exact(12);
     packed.extend(blocks.by_ref().map(|block| {
         let first = u32::from_le_bytes(
@@ -76,5 +90,5 @@ fn native_ycbcr_luma_packed_blocks(source: &[u8], pixels: usize) -> Vec<u8> {
     let mut output = packed.into_flattened();
     output.truncate(pixels);
     debug_assert_eq!(output.len(), pixels);
-    output
+    Ok(output)
 }

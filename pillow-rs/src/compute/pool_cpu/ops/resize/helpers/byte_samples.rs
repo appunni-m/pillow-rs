@@ -3,8 +3,8 @@
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::ops::pil_resize::{
-    FilterCoeffs, compact_resize_coeffs_to_source_span, fixed_point_to_u8, precompute_coeffs,
-    precompute_coeffs_boxed_for_filter,
+    FilterCoeffs, compact_resize_coeffs_to_source_span, fixed_point_to_u8, try_precompute_coeffs,
+    try_precompute_coeffs_boxed_for_filter,
 };
 use crate::pipeline::ResampleFilter;
 
@@ -22,7 +22,7 @@ struct ResizePlan<'a> {
     need_vertical: bool,
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn resize<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -41,7 +41,7 @@ pub(crate) fn resize<const CHANNELS: usize>(
 }
 
 /// Execute a boxed byte-sample resize while skipping rows proven to contain only zeros.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn resize_boxed_with_sparse_source_rows<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -60,7 +60,7 @@ pub(crate) fn resize_boxed_with_sparse_source_rows<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn resize_with_sparse_source_rows<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -78,26 +78,26 @@ fn resize_with_sparse_source_rows<const CHANNELS: usize>(
     }
     let destination_dims =
         CheckedDims::new_allow_empty(destination_size.0, destination_size.1, channels)?;
-    if let Some(bounds) = bounds
-        && let Some(output) = boxed_early::<CHANNELS>(
+    if let Some(bounds) = bounds {
+        if let Some(output) = boxed_early::<CHANNELS>(
             source,
             source_size,
             destination_size,
             bounds,
             destination_dims,
-        )
-    {
-        return Ok(output);
+        )? {
+            return Ok(output);
+        }
     }
     if is_empty(source_size, destination_size) {
-        return Ok(destination_dims.alloc_buffer());
+        return destination_dims.try_alloc_buffer();
     }
     if bounds.is_none() && source_size == destination_size {
-        return Ok(source.to_vec());
+        return crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(source);
     }
     let destination_dims = CheckedDims::new(destination_size.0, destination_size.1, channels)?;
     if matches!(filter, ResampleFilter::Nearest) {
-        return Ok(match bounds {
+        return match bounds {
             Some(bounds) => nearest_boxed::<CHANNELS>(
                 source,
                 source_size,
@@ -106,7 +106,7 @@ fn resize_with_sparse_source_rows<const CHANNELS: usize>(
                 destination_dims,
             ),
             None => nearest::<CHANNELS>(source, source_size, destination_size, destination_dims),
-        });
+        };
     }
     filtered::<CHANNELS>(
         source,
@@ -118,12 +118,12 @@ fn resize_with_sparse_source_rows<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn is_empty(source_size: (u32, u32), destination_size: (u32, u32)) -> bool {
     source_size.0 == 0 || source_size.1 == 0 || destination_size.0 == 0 || destination_size.1 == 0
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn checked_channels<const CHANNELS: usize>() -> Result<u8, PilError> {
     u8::try_from(CHANNELS)
         .ok()
@@ -131,14 +131,14 @@ fn checked_channels<const CHANNELS: usize>() -> Result<u8, PilError> {
         .ok_or_else(|| PilError::DimensionError("invalid byte-sample channel count".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn boxed_early<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
     destination_size: (u32, u32),
     bounds: (f64, f64, f64, f64),
     destination_dims: CheckedDims,
-) -> Option<Vec<u8>> {
+) -> Result<Option<Vec<u8>>, PilError> {
     let (left, top, right, bottom) = bounds;
     let (left, top, right, bottom) = (left as f32, top as f32, right as f32, bottom as f32);
     let finite = left.is_finite() && top.is_finite() && right.is_finite() && bottom.is_finite();
@@ -149,7 +149,8 @@ fn boxed_early<const CHANNELS: usize>(
         && right == source_size.0 as f32
         && bottom == source_size.1 as f32
     {
-        return Some(source.to_vec());
+        return crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(source)
+            .map(Some);
     }
     if finite
         && left.fract() == 0.0
@@ -157,32 +158,33 @@ fn boxed_early<const CHANNELS: usize>(
         && right - left == destination_size.0 as f32
         && bottom - top == destination_size.1 as f32
     {
-        return Some(integer_crop::<CHANNELS>(
+        return integer_crop::<CHANNELS>(
             source,
             source_size.0,
             destination_size,
             (left as u32, top as u32),
             destination_dims,
-        ));
+        )
+        .map(Some);
     }
-    None
+    Ok(None)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn integer_crop<const CHANNELS: usize>(
     source: &[u8],
     source_width: u32,
     destination_size: (u32, u32),
     source_origin: (u32, u32),
     destination_dims: CheckedDims,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, PilError> {
     let (destination_width, destination_height) = destination_size;
-    let mut output = destination_dims.alloc_buffer();
+    let mut output = destination_dims.try_alloc_buffer()?;
     let source_stride = source_width as usize * CHANNELS;
     let destination_stride = destination_width as usize * CHANNELS;
     let source_x = source_origin.0 as usize * CHANNELS;
     if destination_stride == 0 {
-        return output;
+        return Ok(output);
     }
     for destination_y in 0..destination_height as usize {
         let source_y = source_origin.1.saturating_add(destination_y as u32) as usize;
@@ -191,22 +193,25 @@ fn integer_crop<const CHANNELS: usize>(
         output[destination_start..destination_start + destination_stride]
             .copy_from_slice(&source[source_start..source_start + destination_stride]);
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn nearest<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
     destination_size: (u32, u32),
     destination_dims: CheckedDims,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, PilError> {
     let (source_width, source_height) = source_size;
     let (destination_width, destination_height) = destination_size;
-    let mut output = destination_dims.alloc_buffer();
+    let mut output = destination_dims.try_alloc_buffer()?;
     let scale_x = f64::from(source_width) / f64::from(destination_width);
     let scale_y = f64::from(source_height) / f64::from(destination_height);
-    let mut x_table = Vec::with_capacity(destination_width as usize);
+    let mut x_table = Vec::new();
+    x_table
+        .try_reserve_exact(destination_width as usize)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     let mut source_x = scale_x * 0.5;
     for _ in 0..destination_width {
         let index = source_x as u32;
@@ -236,17 +241,17 @@ fn nearest<const CHANNELS: usize>(
         }
         source_y += scale_y;
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn nearest_boxed<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
     destination_size: (u32, u32),
     bounds: (f64, f64, f64, f64),
     destination_dims: CheckedDims,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, PilError> {
     let (source_width, source_height) = source_size;
     let (destination_width, destination_height) = destination_size;
     let (left, top, right, bottom) = bounds;
@@ -257,7 +262,7 @@ fn nearest_boxed<const CHANNELS: usize>(
     let last_y = f64::from(source_height - 1);
     let source_stride = source_width as usize * CHANNELS;
     let destination_stride = destination_width as usize * CHANNELS;
-    let mut output = destination_dims.alloc_buffer();
+    let mut output = destination_dims.try_alloc_buffer()?;
     let mut source_y = f64::from(top) + scale_y * 0.5;
     for destination_y in 0..destination_height as usize {
         let source_y_index = source_y.floor().clamp(0.0, last_y) as usize;
@@ -274,10 +279,10 @@ fn nearest_boxed<const CHANNELS: usize>(
         }
         source_y += scale_y;
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn filtered<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -299,15 +304,15 @@ fn filtered<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 fn filtered_standard<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
     destination_size: (u32, u32),
     filter: ResampleFilter,
 ) -> Result<Vec<u8>, PilError> {
-    let horizontal = precompute_coeffs(destination_size.0, source_size.0, filter);
-    let vertical = precompute_coeffs(destination_size.1, source_size.1, filter);
+    let horizontal = try_precompute_coeffs(destination_size.0, source_size.0, filter)?;
+    let vertical = try_precompute_coeffs(destination_size.1, source_size.1, filter)?;
     filtered_standard_with_coefficients::<CHANNELS>(
         source,
         source_size,
@@ -317,7 +322,7 @@ fn filtered_standard<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn filtered_standard_with_coefficients<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -335,7 +340,7 @@ pub(crate) fn filtered_standard_with_coefficients<const CHANNELS: usize>(
             checked_channels::<CHANNELS>()?,
         )?;
         let source =
-            transpose_samples::<CHANNELS>(source, source_size.1, source_size.0, source_dims);
+            transpose_samples::<CHANNELS>(source, source_size.1, source_size.0, source_dims)?;
         let transposed = filtered_with_coefficients::<CHANNELS>(ResizePlan {
             source: &source,
             sparse_source_rows: None,
@@ -352,12 +357,12 @@ pub(crate) fn filtered_standard_with_coefficients<const CHANNELS: usize>(
             destination_size.1,
             checked_channels::<CHANNELS>()?,
         )?;
-        return Ok(transpose_samples::<CHANNELS>(
+        return transpose_samples::<CHANNELS>(
             &transposed,
             destination_size.0,
             destination_size.1,
             output_dims,
-        ));
+        );
     }
     filtered_with_coefficients::<CHANNELS>(ResizePlan {
         source,
@@ -373,7 +378,7 @@ pub(crate) fn filtered_standard_with_coefficients<const CHANNELS: usize>(
 }
 
 /// Writes a standard filtered resize into a caller-owned native-byte window.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn filtered_standard_into<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -420,7 +425,7 @@ pub(crate) fn filtered_standard_into<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 fn filtered_boxed<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -439,7 +444,7 @@ fn filtered_boxed<const CHANNELS: usize>(
             checked_channels::<CHANNELS>()?,
         )?;
         let transposed =
-            transpose_samples::<CHANNELS>(source, source_size.1, source_size.0, dimensions);
+            transpose_samples::<CHANNELS>(source, source_size.1, source_size.0, dimensions)?;
         let (left, top, right, bottom) = bounds;
         let output = filtered_boxed::<CHANNELS>(
             &transposed,
@@ -454,20 +459,30 @@ fn filtered_boxed<const CHANNELS: usize>(
             destination_size.1,
             checked_channels::<CHANNELS>()?,
         )?;
-        return Ok(transpose_samples::<CHANNELS>(
+        return transpose_samples::<CHANNELS>(
             &output,
             destination_size.0,
             destination_size.1,
             output_dims,
-        ));
+        );
     }
     let (source_width, source_height) = source_size;
     let (destination_width, destination_height) = destination_size;
     let (left, top, right, bottom) = bounds;
-    let horizontal =
-        precompute_coeffs_boxed_for_filter(destination_width, source_width, left, right, filter);
-    let mut vertical =
-        precompute_coeffs_boxed_for_filter(destination_height, source_height, top, bottom, filter);
+    let horizontal = try_precompute_coeffs_boxed_for_filter(
+        destination_width,
+        source_width,
+        left,
+        right,
+        filter,
+    )?;
+    let mut vertical = try_precompute_coeffs_boxed_for_filter(
+        destination_height,
+        source_height,
+        top,
+        bottom,
+        filter,
+    )?;
     let (left, top, right, bottom) = (left as f32, top as f32, right as f32, bottom as f32);
     let need_horizontal =
         destination_width != source_width || left != 0.0 || right != destination_width as f32;
@@ -497,7 +512,7 @@ fn filtered_boxed<const CHANNELS: usize>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn filtered_with_coefficients<const CHANNELS: usize>(
     plan: ResizePlan<'_>,
 ) -> Result<Vec<u8>, PilError> {
@@ -506,12 +521,12 @@ fn filtered_with_coefficients<const CHANNELS: usize>(
         plan.destination_size.1,
         checked_channels::<CHANNELS>()?,
     )?;
-    let mut output = output_dims.alloc_buffer();
+    let mut output = output_dims.try_alloc_buffer()?;
     filtered_with_coefficients_into::<CHANNELS>(plan, &mut output)?;
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn filtered_with_coefficients_into<const CHANNELS: usize>(
     plan: ResizePlan<'_>,
     output: &mut [u8],
@@ -526,7 +541,7 @@ fn filtered_with_coefficients_into<const CHANNELS: usize>(
             "byte-sample Resize output window has an invalid shape".into(),
         ));
     }
-    let mut intermediate = intermediate_dims.alloc_buffer();
+    let mut intermediate = intermediate_dims.try_alloc_buffer()?;
     if plan.need_horizontal {
         for source_y in 0..source_height as usize {
             let source_start = source_y * source_width as usize * CHANNELS;
@@ -567,7 +582,7 @@ fn filtered_with_coefficients_into<const CHANNELS: usize>(
             source_height,
             destination_width,
             intermediate_dims,
-        );
+        )?;
         vertical_transposed::<CHANNELS>(
             &transposed,
             source_height as usize,
@@ -589,7 +604,7 @@ fn filtered_with_coefficients_into<const CHANNELS: usize>(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn horizontal_row<const CHANNELS: usize>(
     source: &[u8],
     coefficients: &FilterCoeffs,
@@ -616,7 +631,7 @@ fn horizontal_row<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn vertical_row_major<const CHANNELS: usize>(
     intermediate: &[u8],
     output_width: usize,
@@ -664,7 +679,7 @@ fn vertical_row_major<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn sparse_source_row_is_nonzero(
     nonzero_source_rows: &[bool],
     first_source_row: u32,
@@ -679,7 +694,7 @@ fn sparse_source_row_is_nonzero(
     nonzero_source_rows.get(source_row).copied().unwrap_or(true)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn vertical_span_has_nonzero_source(
     coefficients: &FilterCoeffs,
     first_source_row: u32,
@@ -715,7 +730,7 @@ fn vertical_span_has_nonzero_source(
     false
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn vertical_transposed<const CHANNELS: usize>(
     intermediate: &[u8],
     source_height: usize,
@@ -748,14 +763,14 @@ fn vertical_transposed<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn transpose_samples<const CHANNELS: usize>(
     source: &[u8],
     source_height: u32,
     output_width: u32,
     dimensions: CheckedDims,
-) -> Vec<u8> {
-    let mut transposed = dimensions.alloc_buffer();
+) -> Result<Vec<u8>, PilError> {
+    let mut transposed = dimensions.try_alloc_buffer()?;
     if CHANNELS == 3 {
         const TILE_WIDTH: usize = 32;
         const TILE_HEIGHT: usize = 32;
@@ -778,7 +793,7 @@ pub(crate) fn transpose_samples<const CHANNELS: usize>(
                 }
             }
         }
-        return transposed;
+        return Ok(transposed);
     }
     for source_y in 0..source_height as usize {
         let source_row = source_y * output_width as usize * CHANNELS;
@@ -789,16 +804,16 @@ pub(crate) fn transpose_samples<const CHANNELS: usize>(
                 .copy_from_slice(&source[source_start..source_start + CHANNELS]);
         }
     }
-    transposed
+    Ok(transposed)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn weights(coefficients: &FilterCoeffs, index: usize) -> &[i64] {
     let start = coefficients.offsets[index];
     &coefficients.weights[start..start + coefficients.count[index]]
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn should_transpose_vertical(source_rows: u32, output_width: u32) -> bool {
     source_rows > 1
         && output_width > 1

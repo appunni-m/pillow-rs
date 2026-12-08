@@ -3,7 +3,7 @@
 use crate::error::PilError;
 use crate::raster::DynamicImage;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(input: &crate::raster::GrayImage) -> Result<DynamicImage, PilError> {
-    Ok(DynamicImage::ImagePalette8(input.clone()))
+    Ok(DynamicImage::ImagePalette8(input.try_clone_owned()?))
 }

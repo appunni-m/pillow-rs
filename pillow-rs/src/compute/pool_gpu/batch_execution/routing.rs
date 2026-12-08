@@ -3,6 +3,9 @@ use super::super::*;
 mod execution;
 
 impl GpuPool {
+    // TODO(pillow-rs#brg0): receive the pipeline's CPU ExecutionContext and
+    // retain its Architecture for this exact host-semantic CPU route.
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn execute_exact_host_result(
         &self,
         ops: &[PipelineOp],
@@ -48,6 +51,10 @@ impl GpuPool {
         Ok(crate::image::preserve_mode(&exact, copied))
     }
 
+    // TODO(pillow-rs#brg0): thread the injected CPU ExecutionContext through
+    // automatic and strict-GPU preflight fallbacks; use CPU Default only when
+    // no caller CPU context is available.
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub(in crate::compute::pool_gpu) fn preflight_failure(
         &self,
         ops: &[PipelineOp],
@@ -155,6 +162,9 @@ impl GpuPool {
         Ok(BatchRouteStage::Continue(empty_two_input_noop))
     }
 
+    // TODO(pillow-rs#brg0): use the pipeline's injected CPU architecture for
+    // nested Draw previews instead of creating a fresh CPU Default context.
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn preflight_batch_auxiliary_inputs(
         &self,
         ops: &[PipelineOp],

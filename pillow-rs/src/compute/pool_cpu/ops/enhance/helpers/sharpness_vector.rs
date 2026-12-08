@@ -1,5 +1,6 @@
 //! Fused native-byte Sharpness kernels for declared CPU architecture strategies.
 
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::{ImageBuffer, Pixel};
 use wide::{f32x8, i16x8, u8x16, u16x8};
@@ -20,7 +21,7 @@ struct NativeSharpnessPlan<'a, const CHANNELS: usize, const ACTIVE: usize> {
 /// Apply the archived fused vector filter and blend to one exact byte layout.
 /// Const parameters are supplied by the owning mode strategy so channel
 /// layout decisions are fixed before the pixel loop is entered.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_image<
     P,
     const CHANNELS: usize,
@@ -41,7 +42,7 @@ where
     }
     if factor == 1.0 {
         crate::compute::record_pipeline_operation_path("native-copy");
-        return Ok(source.clone());
+        return source.try_clone_owned();
     }
 
     let width = source.width() as usize;
@@ -57,7 +58,7 @@ where
         1.0f32 / 13.0,
         1.0f32 / 13.0,
     ];
-    let mut output = source.as_raw().to_vec();
+    let mut output = try_copy_bytes(source.as_raw())?;
     let (vector_blocks, scalar_tail) =
         filter_blend::<CHANNELS, ACTIVE, GROUP_RGB_BYTES, GROUP_PIXELS>(
             source.as_raw(),
@@ -524,16 +525,16 @@ fn load_byte_block(raw: &[u8], start: usize, active_bytes: usize) -> f32x8 {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn blend_value(original: u8, smooth: u8, alpha: f32) -> u8 {
     blend_result(alpha.mul_add(f32::from(original) - f32::from(smooth), f32::from(smooth)))
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn blend_lanes(original: f32x8, smooth: f32x8, alpha: f32) -> f32x8 {
-    // Match Image.blend's single-rounding FMA while using vector lanes where
-    // the compiled architecture exposes packed FMA.
+    // Keep this vector path aligned with Rust's current scalar Blend FMA path;
+    // the pinned Pillow build's contraction behavior still needs parity proof.
     let delta = original - smooth;
     let alpha = f32x8::splat(alpha);
     #[cfg(any(
@@ -558,7 +559,7 @@ fn blend_lanes(original: f32x8, smooth: f32x8, alpha: f32) -> f32x8 {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn blend_integer_block(original: [u8; 8], smooth: [u8; 8], alpha: f32) -> [u8; 8] {
     // Common binary factors have exact integer forms on byte inputs; retain
     // their clamp and truncation behavior without float blend lanes.

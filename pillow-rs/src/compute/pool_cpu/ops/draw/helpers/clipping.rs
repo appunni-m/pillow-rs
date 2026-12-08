@@ -1,69 +1,178 @@
 use super::ellipse::EllipseState;
 
-#[derive(Clone)]
-pub(super) enum ClipNode {
-    Clip { a: f64, b: f64, c: f64 },
-    And(Box<ClipNode>, Box<ClipNode>),
-    Or(Box<ClipNode>, Box<ClipNode>),
+// Arc, chord, and pie clipping expressions contain at most four half-plane
+// leaves, so both their expression nodes and normalized row intervals fit in
+// fixed inline storage.
+const MAX_CLIP_INTERVALS: usize = 4;
+const MAX_CLIP_NODES: usize = MAX_CLIP_INTERVALS * 2 - 1;
+type Interval = (i32, i32);
+
+#[derive(Clone, Copy)]
+enum ClipExpr {
+    Empty,
+    HalfPlane { a: f64, b: f64, c: f64 },
+    And { left: usize, right: usize },
+    Or { left: usize, right: usize },
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct ClipNode {
+    nodes: [ClipExpr; MAX_CLIP_NODES],
+    len: usize,
+    root: usize,
 }
 
 impl ClipNode {
-    fn transpose(&mut self) {
-        match self {
-            Self::Clip { a, b, .. } => std::mem::swap(a, b),
-            Self::And(left, right) | Self::Or(left, right) => {
-                left.transpose();
-                right.transpose();
-            }
+    // VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
+    fn combine(left: Self, right: Self, is_and: bool) -> Self {
+        let right_offset = left.len;
+        let root = right_offset + right.len;
+        debug_assert!(root < MAX_CLIP_NODES);
+        let mut nodes = [ClipExpr::Empty; MAX_CLIP_NODES];
+        nodes[..left.len].copy_from_slice(&left.nodes[..left.len]);
+        for (index, expression) in right.nodes[..right.len].iter().copied().enumerate() {
+            nodes[right_offset + index] = expression.with_offset(right_offset);
         }
-    }
-}
-
-pub(super) fn union_intervals(mut intervals: Vec<(i32, i32)>) -> Vec<(i32, i32)> {
-    intervals.sort_unstable();
-    let mut merged: Vec<(i32, i32)> = Vec::with_capacity(intervals.len());
-    for (left, right) in intervals {
-        if let Some(last) = merged.last_mut()
-            && left <= last.1.saturating_add(1)
-        {
-            last.1 = last.1.max(right);
+        nodes[root] = if is_and {
+            ClipExpr::And {
+                left: left.root,
+                right: right.root + right_offset,
+            }
         } else {
-            merged.push((left, right));
+            ClipExpr::Or {
+                left: left.root,
+                right: right.root + right_offset,
+            }
+        };
+        Self {
+            nodes,
+            len: root + 1,
+            root,
         }
     }
-    merged
+
+    // VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
+    fn transpose(&mut self) {
+        for expression in &mut self.nodes[..self.len] {
+            if let ClipExpr::HalfPlane { a, b, .. } = expression {
+                std::mem::swap(a, b);
+            }
+        }
+    }
 }
 
-pub(super) fn intersect_intervals(left: &[(i32, i32)], right: &[(i32, i32)]) -> Vec<(i32, i32)> {
-    let mut intersections = Vec::new();
-    for &(left_start, left_end) in left {
-        for &(right_start, right_end) in right {
-            let start = left_start.max(right_start);
-            let end = left_end.min(right_end);
-            if start <= end {
-                intersections.push((start, end));
-            }
+impl ClipExpr {
+    // VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
+    fn with_offset(self, offset: usize) -> Self {
+        match self {
+            Self::And { left, right } => Self::And {
+                left: left + offset,
+                right: right + offset,
+            },
+            Self::Or { left, right } => Self::Or {
+                left: left + offset,
+                right: right + offset,
+            },
+            expression => expression,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct IntervalSet {
+    values: [Interval; MAX_CLIP_INTERVALS],
+    len: usize,
+}
+
+impl IntervalSet {
+    // VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
+    fn empty() -> Self {
+        Self {
+            values: [(0, 0); MAX_CLIP_INTERVALS],
+            len: 0,
+        }
+    }
+
+    // VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
+    fn push(&mut self, interval: Interval) {
+        debug_assert!(self.len < MAX_CLIP_INTERVALS);
+        self.values[self.len] = interval;
+        self.len += 1;
+    }
+
+    // VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
+    fn as_slice(&self) -> &[Interval] {
+        &self.values[..self.len]
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
+fn union_intervals(mut intervals: IntervalSet) -> IntervalSet {
+    intervals.values[..intervals.len].sort_unstable();
+    let mut merged_len = 0;
+    for read in 0..intervals.len {
+        let (left, right) = intervals.values[read];
+        if merged_len != 0 && left <= intervals.values[merged_len - 1].1.saturating_add(1) {
+            intervals.values[merged_len - 1].1 = intervals.values[merged_len - 1].1.max(right);
+        } else {
+            intervals.values[merged_len] = (left, right);
+            merged_len += 1;
+        }
+    }
+    intervals.len = merged_len;
+    intervals
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
+fn intersect_intervals(left: &IntervalSet, right: &IntervalSet) -> IntervalSet {
+    let mut intersections = IntervalSet::empty();
+    let mut left_index = 0;
+    let mut right_index = 0;
+    while left_index < left.len && right_index < right.len {
+        let (left_start, left_end) = left.values[left_index];
+        let (right_start, right_end) = right.values[right_index];
+        let start = left_start.max(right_start);
+        let end = left_end.min(right_end);
+        if start <= end {
+            intersections.push((start, end));
+        }
+        if left_end < right_end {
+            left_index += 1;
+        } else {
+            right_index += 1;
         }
     }
     union_intervals(intersections)
 }
 
-pub(super) fn clip_intervals(
-    node: Option<&ClipNode>,
-    mut x0: i32,
-    y: i32,
-    mut x1: i32,
-) -> Vec<(i32, i32)> {
+// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
+fn clip_intervals(node: Option<&ClipNode>, x0: i32, y: i32, x1: i32) -> IntervalSet {
     let Some(node) = node else {
-        return vec![(x0, x1)];
+        let mut intervals = IntervalSet::empty();
+        intervals.push((x0, x1));
+        return intervals;
     };
-    match node {
-        ClipNode::Clip { a, b, c } => {
+    clip_expression_intervals(node, node.root, x0, y, x1)
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
+fn clip_expression_intervals(
+    node: &ClipNode,
+    index: usize,
+    x0: i32,
+    y: i32,
+    x1: i32,
+) -> IntervalSet {
+    match node.nodes[index] {
+        ClipExpr::Empty => IntervalSet::empty(),
+        ClipExpr::HalfPlane { a, b, c } => {
             const EPSILON: f64 = 1e-9;
+            let mut x0 = x0;
+            let mut x1 = x1;
             let y = f64::from(y);
             if a.abs() < EPSILON {
                 if b * y + c < -EPSILON {
-                    return Vec::new();
+                    return IntervalSet::empty();
                 }
             } else {
                 let intersection_x = -(b * y + c) / a;
@@ -74,16 +183,25 @@ pub(super) fn clip_intervals(
                     x1 = f64::from(x1).min(intersection_x).round() as i32;
                 }
             }
-            (x0 <= x1).then_some((x0, x1)).into_iter().collect()
+            if x0 <= x1 {
+                let mut intervals = IntervalSet::empty();
+                intervals.push((x0, x1));
+                intervals
+            } else {
+                IntervalSet::empty()
+            }
         }
-        ClipNode::And(left, right) => {
-            let left = clip_intervals(Some(left), x0, y, x1);
-            let right = clip_intervals(Some(right), x0, y, x1);
+        ClipExpr::And { left, right } => {
+            let left = clip_expression_intervals(node, left, x0, y, x1);
+            let right = clip_expression_intervals(node, right, x0, y, x1);
             intersect_intervals(&left, &right)
         }
-        ClipNode::Or(left, right) => {
-            let mut intervals = clip_intervals(Some(left), x0, y, x1);
-            intervals.extend(clip_intervals(Some(right), x0, y, x1));
+        ClipExpr::Or { left, right } => {
+            let mut intervals = clip_expression_intervals(node, left, x0, y, x1);
+            let right = clip_expression_intervals(node, right, x0, y, x1);
+            for interval in right.as_slice() {
+                intervals.push(*interval);
+            }
             union_intervals(intervals)
         }
     }
@@ -92,26 +210,40 @@ pub(super) fn clip_intervals(
 pub(crate) struct ClipEllipseState {
     ellipse: EllipseState,
     root: Option<ClipNode>,
-    buffer: std::collections::VecDeque<(i32, i32, i32)>,
+    buffer: [(i32, i32, i32); MAX_CLIP_INTERVALS],
+    buffer_head: usize,
+    buffer_len: usize,
 }
 
 impl ClipEllipseState {
+    // VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
     fn new(ellipse: EllipseState, root: Option<ClipNode>) -> Self {
         Self {
             ellipse,
             root,
-            buffer: std::collections::VecDeque::new(),
+            buffer: [(0, 0, 0); MAX_CLIP_INTERVALS],
+            buffer_head: 0,
+            buffer_len: 0,
         }
     }
 
+    // VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
     fn next(&mut self) -> Option<(i32, i32, i32)> {
-        while self.buffer.is_empty() {
+        while self.buffer_len == 0 {
             let (x0, y, x1) = self.ellipse.next()?;
-            for (left, right) in clip_intervals(self.root.as_ref(), x0, y, x1) {
-                self.buffer.push_back((left, y, right));
+            for &(left, right) in clip_intervals(self.root.as_ref(), x0, y, x1).as_slice() {
+                let write = (self.buffer_head + self.buffer_len) % MAX_CLIP_INTERVALS;
+                self.buffer[write] = (left, y, right);
+                self.buffer_len += 1;
             }
         }
-        self.buffer.pop_front()
+        let span = self.buffer[self.buffer_head];
+        self.buffer_head = (self.buffer_head + 1) % MAX_CLIP_INTERVALS;
+        self.buffer_len -= 1;
+        if self.buffer_len == 0 {
+            self.buffer_head = 0;
+        }
+        Some(span)
     }
 }
 
@@ -133,16 +265,25 @@ pub(crate) fn normalize_angles(mut start: f32, mut end: f32) -> (f32, f32) {
     (start, end)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
 pub(super) fn clip(a: f64, b: f64, c: f64) -> ClipNode {
-    ClipNode::Clip { a, b, c }
+    let mut nodes = [ClipExpr::Empty; MAX_CLIP_NODES];
+    nodes[0] = ClipExpr::HalfPlane { a, b, c };
+    ClipNode {
+        nodes,
+        len: 1,
+        root: 0,
+    }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
 pub(super) fn and(left: ClipNode, right: ClipNode) -> ClipNode {
-    ClipNode::And(Box::new(left), Box::new(right))
+    ClipNode::combine(left, right, true)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
 pub(super) fn or(left: ClipNode, right: ClipNode) -> ClipNode {
-    ClipNode::Or(Box::new(left), Box::new(right))
+    ClipNode::combine(left, right, false)
 }
 
 pub(crate) fn arc_clip_state(a: i32, b: i32, width: i32, start: f32, end: f32) -> ClipEllipseState {

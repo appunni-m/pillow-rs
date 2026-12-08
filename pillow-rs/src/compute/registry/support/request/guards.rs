@@ -3,7 +3,9 @@
 mod composition;
 mod core;
 mod draw;
+mod filter;
 mod mutation;
+mod pad;
 mod resize;
 mod rotation;
 
@@ -16,8 +18,18 @@ pub(super) use composition::{
 pub(super) use core::{
     brightness_vector_guard, checked_native_bytes_guard, chops_add_subtract_guard,
     chops_equal_dimensions_guard, chops_offset_native_bytes_guard, chops_offset_native_i16_guard,
-    color_saturation_avx512f_guard, color_saturation_vector_guard, contrast_vector_guard,
-    convert_target_guard, filter_f32_avx512_rank_window_guard, filter_f32_rank_window_guard,
+    color_saturation_avx512f_guard, color_saturation_vector_guard, contrast_avx512f_guard,
+    contrast_vector_guard, convert_binary_avx512f_guard, convert_f32_byte_projection_avx512f_guard,
+    convert_f32_lab_avx512f_guard, convert_f32_packed16_avx512f_guard,
+    convert_four_byte_avx512f_guard, convert_i16_avx512f_guard, convert_rgb24_avx512f_guard,
+    convert_target_guard, get_extrema_i32_avx512f_guard, native_bytes_guard,
+    reduce_f32_vector_guard, reduce_i32_vector_guard, sharpness_vector_guard,
+    thumbnail_i32_avx512f_guard, thumbnail_i32_stream_guard, transform_byte_kernels_guard,
+    transform_i16_affine_guard,
+};
+pub(super) use draw::draw_native_spans_guard;
+pub(super) use filter::{
+    filter_f32_avx512_rank_window_guard, filter_f32_rank_window_guard,
     filter_i32_avx512_rank_window_guard, filter_luma_rank_window_guard,
     filter_native_byte_blur_guard, filter_native_byte_extrema_guard,
     filter_native_byte_rank_window_guard, filter_rgba_gaussian_blur_radius_seven_avx512f_guard,
@@ -25,12 +37,8 @@ pub(super) use core::{
     filter3x3_i32_avx512f_guard, filter3x3_i32_vectorizable_guard,
     filter3x3_native_bytes_vectorizable_guard, filter5x5_i32_avx512f_guard,
     filter5x5_i32_binomial_fma_guard, filter5x5_i32_vectorizable_guard,
-    filter5x5_native_bytes_vectorizable_guard, get_extrema_i32_avx512f_guard, native_bytes_guard,
-    reduce_f32_vector_guard, reduce_i32_vector_guard, sharpness_vector_guard,
-    thumbnail_i32_avx512f_guard, thumbnail_i32_stream_guard, transform_byte_kernels_guard,
-    transform_i16_affine_guard,
+    filter5x5_native_bytes_vectorizable_guard,
 };
-pub(super) use draw::draw_native_spans_guard;
 pub(super) use mutation::{
     alpha_mask_guard, color3dlut_guard, effect_mandelbrot_vector_guard, effect_noise_vector_guard,
     effect_spread_bytes_guard, exact_native_rows_guard, expand_vector_guard,
@@ -43,6 +51,7 @@ pub(super) use mutation::{
     reduce_native_byte_vector_guard, rgba_transpose_avx2_guard, rgba_transpose_x86_64_tiled_guard,
     transpose_avx512f_native32_guard,
 };
+pub(super) use pad::pad_avx512f_guard;
 pub(super) use resize::{
     resize_avx512_nearest_guard, resize_avx512f_filtered_guard,
     resize_byte_boxed_nearest_vector_guard, resize_byte_boxed_vector_guard,

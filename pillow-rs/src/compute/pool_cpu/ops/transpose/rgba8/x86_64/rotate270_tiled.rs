@@ -9,7 +9,7 @@ use crate::pipeline::TransposeMethod;
 
 const CHANNELS: u8 = 4;
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn try_execute(
     image: &super::super::Input,
     method: &TransposeMethod,
@@ -24,7 +24,7 @@ pub(crate) fn try_execute(
     }
 
     let dimensions = crate::checked_dims::CheckedDims::new(height, width, CHANNELS)?;
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     rotate270_tiled(image.as_raw(), &mut output, width, height);
     let output = super::super::Input::from_raw(height, width, output)
         .ok_or_else(|| PilError::InternalError("packed RGBA Rotate270 shape mismatch".into()))?;

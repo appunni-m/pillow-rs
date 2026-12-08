@@ -1,10 +1,12 @@
 //! Native LA to YCbCr conversion from the archived eight-pixel kernel.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::GrayAlphaImage;
 use wide::i32x8;
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn convert(source: &GrayAlphaImage) -> Result<(Vec<u8>, u64), PilError> {
     let dims = CheckedDims::new_allow_empty(source.width(), source.height(), 2)?;
     if source.as_raw().len() != dims.total_bytes() {
@@ -16,7 +18,7 @@ pub(crate) fn convert(source: &GrayAlphaImage) -> Result<(Vec<u8>, u64), PilErro
         .total_pixels()
         .checked_mul(3)
         .ok_or_else(|| PilError::DimensionError("YCbCr Convert output size overflowed".into()))?;
-    let mut output = Vec::with_capacity(output_bytes);
+    let mut output = try_buffer_with_capacity(output_bytes)?;
     let mut vector_blocks = 0u64;
     for start in (0..dims.total_pixels()).step_by(8) {
         let active = (dims.total_pixels() - start).min(8);

@@ -3,10 +3,10 @@ use super::{
     FreeTypeFont, ImageFontTextInput, ImageFontTextOptions, ImageFontTextScaling,
     ImageFontTextWrapCallbacks, ImageFontTextWrapResult, ImageFontTextWrapWidthCheck,
 };
+use crate::checked_dims::{try_copy_slice, try_vec_with_capacity};
 use crate::error::PilError;
 use crate::raster::Mode;
 
-#[derive(Clone)]
 enum WrapUnit {
     Unicode(String),
     // Keep Python code points intact, including lone surrogates. Standard
@@ -15,6 +15,46 @@ enum WrapUnit {
     // CPU parity.
     Codepoints(Vec<u32>),
     Bytes(Vec<u8>),
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn try_copy_string(value: &str) -> Result<String, PilError> {
+    let mut copied = String::new();
+    copied
+        .try_reserve_exact(value.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    copied.push_str(value);
+    Ok(copied)
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn try_clone_text_input(input: &ImageFontTextInput) -> Result<ImageFontTextInput, PilError> {
+    match input {
+        ImageFontTextInput::Text(text) => Ok(ImageFontTextInput::Text(try_copy_string(text)?)),
+        ImageFontTextInput::TextCodepoints(codepoints) => Ok(ImageFontTextInput::TextCodepoints(
+            try_copy_slice(codepoints)?,
+        )),
+        ImageFontTextInput::Bytes(bytes) => Ok(ImageFontTextInput::Bytes(try_copy_slice(bytes)?)),
+        ImageFontTextInput::InvalidType => Ok(ImageFontTextInput::InvalidType),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn try_clone_wrap_unit(unit: &WrapUnit) -> Result<WrapUnit, PilError> {
+    match unit {
+        WrapUnit::Unicode(text) => Ok(WrapUnit::Unicode(try_copy_string(text)?)),
+        WrapUnit::Codepoints(codepoints) => Ok(WrapUnit::Codepoints(try_copy_slice(codepoints)?)),
+        WrapUnit::Bytes(bytes) => Ok(WrapUnit::Bytes(try_copy_slice(bytes)?)),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn try_push_wrap_unit(units: &mut Vec<WrapUnit>, unit: WrapUnit) -> Result<(), PilError> {
+    units
+        .try_reserve(1)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    units.push(unit);
+    Ok(())
 }
 
 impl WrapUnit {
@@ -53,44 +93,75 @@ impl WrapUnit {
         }
     }
 
-    fn concatenate(&self, other: &Self) -> Self {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    fn concatenate(&self, other: &Self) -> Result<Self, PilError> {
         match (self, other) {
-            (Self::Unicode(left), Self::Unicode(right)) => Self::Unicode(format!("{left}{right}")),
+            (Self::Unicode(left), Self::Unicode(right)) => {
+                let capacity = left
+                    .len()
+                    .checked_add(right.len())
+                    .ok_or_else(|| PilError::MemoryError("text wrap line size overflows".into()))?;
+                let mut joined = String::new();
+                joined
+                    .try_reserve_exact(capacity)
+                    .map_err(|error| PilError::MemoryError(error.to_string()))?;
+                joined.push_str(left);
+                joined.push_str(right);
+                Ok(Self::Unicode(joined))
+            }
             (Self::Codepoints(left), Self::Codepoints(right)) => {
-                let mut joined = Vec::with_capacity(left.len() + right.len());
+                let capacity = left
+                    .len()
+                    .checked_add(right.len())
+                    .ok_or_else(|| PilError::MemoryError("text wrap line size overflows".into()))?;
+                let mut joined = try_vec_with_capacity(capacity)?;
                 joined.extend_from_slice(left);
                 joined.extend_from_slice(right);
-                Self::Codepoints(joined)
+                Ok(Self::Codepoints(joined))
             }
             (Self::Bytes(left), Self::Bytes(right)) => {
-                let mut joined = Vec::with_capacity(left.len() + right.len());
+                let capacity = left
+                    .len()
+                    .checked_add(right.len())
+                    .ok_or_else(|| PilError::MemoryError("text wrap line size overflows".into()))?;
+                let mut joined = try_vec_with_capacity(capacity)?;
                 joined.extend_from_slice(left);
                 joined.extend_from_slice(right);
-                Self::Bytes(joined)
+                Ok(Self::Bytes(joined))
             }
             _ => unreachable!("wrap tokens keep the source text representation"),
         }
     }
 
-    fn strip_prefix(&self, prefix: &Self) -> Self {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    fn strip_prefix(&self, prefix: &Self) -> Result<Self, PilError> {
         match (self, prefix) {
             (Self::Unicode(text), Self::Unicode(prefix)) => {
-                Self::Unicode(text.get(prefix.len()..).unwrap_or_default().to_owned())
+                let byte_offset = text
+                    .char_indices()
+                    .nth(prefix.len())
+                    .map_or(text.len(), |(offset, _)| offset);
+                Ok(Self::Unicode(try_copy_string(&text[byte_offset..])?))
             }
-            (Self::Codepoints(text), Self::Codepoints(prefix)) => {
-                Self::Codepoints(text.get(prefix.len()..).unwrap_or_default().to_vec())
-            }
-            (Self::Bytes(bytes), Self::Bytes(prefix)) => {
-                Self::Bytes(bytes.get(prefix.len()..).unwrap_or_default().to_vec())
-            }
+            (Self::Codepoints(text), Self::Codepoints(prefix)) => Ok(Self::Codepoints(
+                try_copy_slice(text.get(prefix.len()..).unwrap_or_default())?,
+            )),
+            (Self::Bytes(bytes), Self::Bytes(prefix)) => Ok(Self::Bytes(try_copy_slice(
+                bytes.get(prefix.len()..).unwrap_or_default(),
+            )?)),
             _ => unreachable!("wrap tokens keep the source text representation"),
         }
     }
 
-    fn trim_start(&self) -> Self {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    fn trim_start(&self) -> Result<Self, PilError> {
         match self {
             Self::Unicode(text) => {
-                Self::Unicode(text.trim_start_matches(is_python_whitespace).to_owned())
+                let byte_offset = text
+                    .char_indices()
+                    .find(|&(_, character)| !is_python_whitespace(character))
+                    .map_or(text.len(), |(offset, _)| offset);
+                Ok(Self::Unicode(try_copy_string(&text[byte_offset..])?))
             }
             Self::Codepoints(codepoints) => {
                 let mut start = 0;
@@ -101,19 +172,20 @@ impl WrapUnit {
                     }
                     start += 1;
                 }
-                Self::Codepoints(codepoints[start..].to_vec())
+                Ok(Self::Codepoints(try_copy_slice(&codepoints[start..])?))
             }
             Self::Bytes(bytes) => {
                 let start = bytes
                     .iter()
                     .position(|byte| !is_byte_whitespace(*byte))
                     .unwrap_or(bytes.len());
-                Self::Bytes(bytes[start..].to_vec())
+                Ok(Self::Bytes(try_copy_slice(&bytes[start..])?))
             }
         }
     }
 
-    fn leading_newlines(&self) -> Vec<Self> {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    fn leading_newlines(&self) -> Result<Vec<Self>, PilError> {
         match self {
             Self::Unicode(text) => unicode_leading_newlines(text),
             Self::Codepoints(codepoints) => codepoint_leading_newlines(codepoints),
@@ -121,25 +193,36 @@ impl WrapUnit {
         }
     }
 
-    fn suffix_from(&self, position: usize) -> Self {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    fn suffix_from(&self, position: usize) -> Result<Self, PilError> {
         match self {
-            Self::Unicode(text) => Self::Unicode(text.chars().skip(position).collect()),
-            Self::Codepoints(codepoints) => {
-                Self::Codepoints(codepoints.get(position..).unwrap_or_default().to_vec())
+            Self::Unicode(text) => {
+                let byte_offset = text
+                    .char_indices()
+                    .nth(position)
+                    .map_or(text.len(), |(offset, _)| offset);
+                Ok(Self::Unicode(try_copy_string(&text[byte_offset..])?))
             }
-            Self::Bytes(bytes) => Self::Bytes(bytes.get(position..).unwrap_or_default().to_vec()),
+            Self::Codepoints(codepoints) => Ok(Self::Codepoints(try_copy_slice(
+                codepoints.get(position..).unwrap_or_default(),
+            )?)),
+            Self::Bytes(bytes) => Ok(Self::Bytes(try_copy_slice(
+                bytes.get(position..).unwrap_or_default(),
+            )?)),
         }
     }
 
-    fn as_input(&self) -> ImageFontTextInput {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    fn as_input(&self) -> Result<ImageFontTextInput, PilError> {
         match self {
-            Self::Unicode(text) => ImageFontTextInput::Text(text.clone()),
-            Self::Codepoints(text) => ImageFontTextInput::TextCodepoints(text.clone()),
-            Self::Bytes(bytes) => ImageFontTextInput::Bytes(bytes.clone()),
+            Self::Unicode(text) => Ok(ImageFontTextInput::Text(try_copy_string(text)?)),
+            Self::Codepoints(text) => Ok(ImageFontTextInput::TextCodepoints(try_copy_slice(text)?)),
+            Self::Bytes(bytes) => Ok(ImageFontTextInput::Bytes(try_copy_slice(bytes)?)),
         }
     }
 
-    fn tokens(&self) -> Vec<Self> {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    fn tokens(&self) -> Result<Vec<Self>, PilError> {
         match self {
             Self::Unicode(text) => unicode_word_tokens(text),
             Self::Codepoints(codepoints) => codepoint_word_tokens(codepoints),
@@ -169,20 +252,29 @@ struct NativeWrapCallbacks<'a> {
 }
 
 impl<C: ImageFontTextWrapCallbacks> WrapState<'_, C> {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn add_line(&mut self, line: &WrapUnit) -> Result<bool, C::Error> {
         if self.has_height {
-            let mut candidate = self
-                .lines
-                .iter()
-                .map(WrapUnit::as_input)
-                .collect::<Vec<_>>();
-            candidate.push(line.as_input());
-            if !self.callbacks.height_fits(&candidate, &line.as_input())? {
+            let candidate_len =
+                self.lines.len().checked_add(1).ok_or_else(|| {
+                    PilError::MemoryError("text wrap line count overflows".into())
+                })?;
+            let mut candidate = try_vec_with_capacity(candidate_len).map_err(C::Error::from)?;
+            for existing in &self.lines {
+                candidate.push(existing.as_input().map_err(C::Error::from)?);
+            }
+            let last_line = line.as_input().map_err(C::Error::from)?;
+            candidate.push(try_clone_text_input(&last_line).map_err(C::Error::from)?);
+            if !self.callbacks.height_fits(&candidate, &last_line)? {
                 return Ok(false);
             }
         }
 
-        self.lines.push(line.clone());
+        self.lines
+            .try_reserve(1)
+            .map_err(|error| C::Error::from(PilError::MemoryError(error.to_string())))?;
+        self.lines
+            .push(try_clone_wrap_unit(line).map_err(C::Error::from)?);
         self.position += line.len() + self.offset;
         self.offset = 0;
         Ok(true)
@@ -212,6 +304,7 @@ impl NativeWrapCallbacks<'_> {
 impl ImageFontTextWrapCallbacks for NativeWrapCallbacks<'_> {
     type Error = PilError;
 
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn width_check(
         &mut self,
         text: &ImageFontTextInput,
@@ -219,13 +312,14 @@ impl ImageFontTextWrapCallbacks for NativeWrapCallbacks<'_> {
     ) -> Result<bool, Self::Error> {
         let bbox = self
             .metric_font()
-            .getbbox_input_with_options(text.clone(), &self.bbox_options())?;
+            .getbbox_input_with_options(try_clone_text_input(text)?, &self.bbox_options())?;
         Ok(match check {
             ImageFontTextWrapWidthCheck::Fits => f64::from(bbox.2) <= self.width,
             ImageFontTextWrapWidthCheck::Exceeds => f64::from(bbox.2) > self.width,
         })
     }
 
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn height_fits(
         &mut self,
         lines: &[ImageFontTextInput],
@@ -234,18 +328,21 @@ impl ImageFontTextWrapCallbacks for NativeWrapCallbacks<'_> {
         let height = self
             .height
             .ok_or_else(|| PilError::InternalError("missing text wrap height".into()))?;
-        let owned_lines = lines
-            .iter()
-            .map(|text| text.clone().into_font_text())
-            .collect::<Result<Vec<_>, _>>()?;
-        let candidate = owned_lines
-            .iter()
-            .map(super::FontText::as_ref)
-            .collect::<Vec<_>>();
+        let mut owned_lines = try_vec_with_capacity(lines.len())?;
+        for line in lines {
+            owned_lines.push(try_clone_text_input(line)?.into_font_text()?);
+        }
+        let mut candidate = try_vec_with_capacity(owned_lines.len())?;
+        candidate.extend(owned_lines.iter().map(super::FontText::as_ref));
+        let mut align = String::new();
+        align
+            .try_reserve_exact(4)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+        align.push_str("left");
         let options = ImageFontTextOptions {
             embedded_color: self.embedded_color,
             stroke_width: self.stroke_width,
-            align: Some("left".to_owned()),
+            align: Some(align),
             ..ImageFontTextOptions::default()
         };
         let positions = multiline_text_positions(
@@ -263,7 +360,7 @@ impl ImageFontTextWrapCallbacks for NativeWrapCallbacks<'_> {
             .ok_or_else(|| PilError::InternalError("text wrap produced no line".into()))?;
         let bbox = self
             .metric_font()
-            .getbbox_input_with_options(last_line.clone(), &self.bbox_options())?;
+            .getbbox_input_with_options(try_clone_text_input(last_line)?, &self.bbox_options())?;
         Ok(last_line_y + f64::from(bbox.3) <= height)
     }
 
@@ -393,6 +490,7 @@ pub(crate) fn wrap_with_callbacks<C: ImageFontTextWrapCallbacks>(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn wrap_once<C: ImageFontTextWrapCallbacks>(
     callbacks: &mut C,
     text: &WrapUnit,
@@ -409,16 +507,20 @@ fn wrap_once<C: ImageFontTextWrapCallbacks>(
     };
     wrap_tokens(&mut state, text, scaled)?;
     let consumed = state.position;
-    let remaining = text.suffix_from(consumed).as_input();
+    let remaining = text
+        .suffix_from(consumed)
+        .map_err(C::Error::from)?
+        .as_input()
+        .map_err(C::Error::from)?;
     state
         .callbacks
         .capture_remaining_text(&remaining, consumed, wrap_id)?;
+    let mut lines = try_vec_with_capacity(state.lines.len()).map_err(C::Error::from)?;
+    for line in state.lines {
+        lines.push(line.as_input().map_err(C::Error::from)?);
+    }
     Ok(ImageFontTextWrapResult {
-        lines: state
-            .lines
-            .into_iter()
-            .map(|line| line.as_input())
-            .collect(),
+        lines,
         remaining,
         consumed,
         wrap_id,
@@ -509,6 +611,7 @@ fn remaining_text_is_nonempty(text: &ImageFontTextInput) -> bool {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn wrap_tokens<C: ImageFontTextWrapCallbacks>(
     state: &mut WrapState<'_, C>,
     text: &WrapUnit,
@@ -516,8 +619,8 @@ fn wrap_tokens<C: ImageFontTextWrapCallbacks>(
 ) -> Result<(), C::Error> {
     let mut line = text.empty_like();
     let mut completed = true;
-    for mut word in text.tokens() {
-        let newlines = word.leading_newlines();
+    for mut word in text.tokens().map_err(C::Error::from)? {
+        let newlines = word.leading_newlines().map_err(C::Error::from)?;
         if !newlines.is_empty() {
             if !state.add_line(&line)? {
                 completed = false;
@@ -528,15 +631,16 @@ fn wrap_tokens<C: ImageFontTextWrapCallbacks>(
                     break;
                 }
                 state.position += newline.len();
-                word = word.strip_prefix(newline);
+                word = word.strip_prefix(newline).map_err(C::Error::from)?;
             }
             line = text.empty_like();
         }
 
-        let new_line = line.concatenate(&word);
+        let new_line = line.concatenate(&word).map_err(C::Error::from)?;
+        let new_line_input = new_line.as_input().map_err(C::Error::from)?;
         if state
             .callbacks
-            .width_check(&new_line.as_input(), ImageFontTextWrapWidthCheck::Fits)?
+            .width_check(&new_line_input, ImageFontTextWrapWidthCheck::Fits)?
         {
             line = new_line;
             continue;
@@ -546,11 +650,12 @@ fn wrap_tokens<C: ImageFontTextWrapCallbacks>(
             break;
         }
         let original_length = word.len();
-        word = word.trim_start();
+        word = word.trim_start().map_err(C::Error::from)?;
         state.offset = original_length - word.len();
+        let word_input = word.as_input().map_err(C::Error::from)?;
         if state
             .callbacks
-            .width_check(&word.as_input(), ImageFontTextWrapWidthCheck::Exceeds)?
+            .width_check(&word_input, ImageFontTextWrapWidthCheck::Exceeds)?
         {
             if !scaled {
                 return Err(PilError::ValueError("Word does not fit within line".into()).into());
@@ -567,144 +672,148 @@ fn wrap_tokens<C: ImageFontTextWrapCallbacks>(
     Ok(())
 }
 
-fn unicode_word_tokens(text: &str) -> Vec<WrapUnit> {
-    let chars = text.char_indices().collect::<Vec<_>>();
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn unicode_word_tokens(text: &str) -> Result<Vec<WrapUnit>, PilError> {
     let mut tokens = Vec::new();
-    let mut index = 0;
-    while index < chars.len() {
-        let start = index;
-        while index < chars.len() && is_python_whitespace(chars[index].1) {
-            index += 1;
+    let mut token_start = 0;
+    let mut in_word = false;
+    for (offset, character) in text.char_indices() {
+        if is_python_whitespace(character) {
+            if in_word {
+                try_push_wrap_unit(
+                    &mut tokens,
+                    WrapUnit::Unicode(try_copy_string(&text[token_start..offset])?),
+                )?;
+                token_start = offset;
+                in_word = false;
+            }
+        } else if !in_word {
+            in_word = true;
         }
-        let word_start = index;
-        while index < chars.len() && !is_python_whitespace(chars[index].1) {
-            index += 1;
-        }
-        if word_start == index {
-            break;
-        }
-        let start_byte = chars[start].0;
-        let end_byte = chars.get(index).map_or(text.len(), |item| item.0);
-        tokens.push(WrapUnit::Unicode(text[start_byte..end_byte].to_owned()));
     }
-    tokens
+    if in_word {
+        try_push_wrap_unit(
+            &mut tokens,
+            WrapUnit::Unicode(try_copy_string(&text[token_start..])?),
+        )?;
+    }
+    Ok(tokens)
 }
 
 fn codepoint_char(codepoint: u32) -> char {
     char::from_u32(codepoint).unwrap_or(char::REPLACEMENT_CHARACTER)
 }
 
-fn codepoint_word_tokens(codepoints: &[u32]) -> Vec<WrapUnit> {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn codepoint_word_tokens(codepoints: &[u32]) -> Result<Vec<WrapUnit>, PilError> {
     let mut tokens = Vec::new();
-    let mut index = 0;
-    while index < codepoints.len() {
-        let start = index;
-        while index < codepoints.len() {
-            let character = codepoint_char(codepoints[index]);
-            if !is_python_whitespace(character) {
-                break;
+    let mut token_start = 0;
+    let mut in_word = false;
+    for (index, &codepoint) in codepoints.iter().enumerate() {
+        if is_python_whitespace(codepoint_char(codepoint)) {
+            if in_word {
+                try_push_wrap_unit(
+                    &mut tokens,
+                    WrapUnit::Codepoints(try_copy_slice(&codepoints[token_start..index])?),
+                )?;
+                token_start = index;
+                in_word = false;
             }
-            index += 1;
+        } else if !in_word {
+            in_word = true;
         }
-        let word_start = index;
-        while index < codepoints.len() {
-            let character = codepoint_char(codepoints[index]);
-            if is_python_whitespace(character) {
-                break;
-            }
-            index += 1;
-        }
-        if word_start == index {
+    }
+    if in_word {
+        try_push_wrap_unit(
+            &mut tokens,
+            WrapUnit::Codepoints(try_copy_slice(&codepoints[token_start..])?),
+        )?;
+    }
+    Ok(tokens)
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn codepoint_leading_newlines(codepoints: &[u32]) -> Result<Vec<WrapUnit>, PilError> {
+    let mut segments = Vec::new();
+    let mut segment_start = 0;
+    for (index, &codepoint) in codepoints.iter().enumerate() {
+        let character = codepoint_char(codepoint);
+        if character == '\n' {
+            try_push_wrap_unit(
+                &mut segments,
+                WrapUnit::Codepoints(try_copy_slice(&codepoints[segment_start..=index])?),
+            )?;
+            segment_start = index + 1;
+        } else if !is_python_whitespace(character) {
             break;
         }
-        tokens.push(WrapUnit::Codepoints(codepoints[start..index].to_vec()));
     }
-    tokens
+    Ok(segments)
 }
 
-fn codepoint_leading_newlines(codepoints: &[u32]) -> Vec<WrapUnit> {
-    let mut segments = Vec::new();
-    let mut index = 0;
-    while index < codepoints.len() {
-        let start = index;
-        while index < codepoints.len() {
-            let character = codepoint_char(codepoints[index]);
-            if character == '\n' || !is_python_whitespace(character) {
-                break;
-            }
-            index += 1;
-        }
-        if index < codepoints.len() {
-            let character = codepoint_char(codepoints[index]);
-            if character == '\n' {
-                index += 1;
-                segments.push(WrapUnit::Codepoints(codepoints[start..index].to_vec()));
-                continue;
-            }
-        }
-        break;
-    }
-    segments
-}
-
-fn byte_word_tokens(text: &[u8]) -> Vec<WrapUnit> {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn byte_word_tokens(text: &[u8]) -> Result<Vec<WrapUnit>, PilError> {
     let mut tokens = Vec::new();
-    let mut index = 0;
-    while index < text.len() {
-        let start = index;
-        while index < text.len() && is_byte_whitespace(text[index]) {
-            index += 1;
+    let mut token_start = 0;
+    let mut in_word = false;
+    for (index, &byte) in text.iter().enumerate() {
+        if is_byte_whitespace(byte) {
+            if in_word {
+                try_push_wrap_unit(
+                    &mut tokens,
+                    WrapUnit::Bytes(try_copy_slice(&text[token_start..index])?),
+                )?;
+                token_start = index;
+                in_word = false;
+            }
+        } else if !in_word {
+            in_word = true;
         }
-        let word_start = index;
-        while index < text.len() && !is_byte_whitespace(text[index]) {
-            index += 1;
-        }
-        if word_start == index {
-            break;
-        }
-        tokens.push(WrapUnit::Bytes(text[start..index].to_vec()));
     }
-    tokens
+    if in_word {
+        try_push_wrap_unit(
+            &mut tokens,
+            WrapUnit::Bytes(try_copy_slice(&text[token_start..])?),
+        )?;
+    }
+    Ok(tokens)
 }
 
-fn unicode_leading_newlines(text: &str) -> Vec<WrapUnit> {
-    let chars = text.char_indices().collect::<Vec<_>>();
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn unicode_leading_newlines(text: &str) -> Result<Vec<WrapUnit>, PilError> {
     let mut segments = Vec::new();
-    let mut index = 0;
-    while index < chars.len() {
-        let start = index;
-        while index < chars.len() && chars[index].1 != '\n' && is_python_whitespace(chars[index].1)
-        {
-            index += 1;
-        }
-        if index < chars.len() && chars[index].1 == '\n' {
-            index += 1;
-            let start_byte = chars[start].0;
-            let end_byte = chars.get(index).map_or(text.len(), |item| item.0);
-            segments.push(WrapUnit::Unicode(text[start_byte..end_byte].to_owned()));
-        } else {
+    let mut segment_start = 0;
+    for (offset, character) in text.char_indices() {
+        if character == '\n' {
+            let end = offset + character.len_utf8();
+            try_push_wrap_unit(
+                &mut segments,
+                WrapUnit::Unicode(try_copy_string(&text[segment_start..end])?),
+            )?;
+            segment_start = end;
+        } else if !is_python_whitespace(character) {
             break;
         }
     }
-    segments
+    Ok(segments)
 }
 
-fn byte_leading_newlines(text: &[u8]) -> Vec<WrapUnit> {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn byte_leading_newlines(text: &[u8]) -> Result<Vec<WrapUnit>, PilError> {
     let mut segments = Vec::new();
-    let mut index = 0;
-    while index < text.len() {
-        let start = index;
-        while index < text.len() && text[index] != b'\n' && is_byte_whitespace(text[index]) {
-            index += 1;
-        }
-        if index < text.len() && text[index] == b'\n' {
-            index += 1;
-            segments.push(WrapUnit::Bytes(text[start..index].to_vec()));
-        } else {
+    let mut segment_start = 0;
+    for (index, &byte) in text.iter().enumerate() {
+        if byte == b'\n' {
+            try_push_wrap_unit(
+                &mut segments,
+                WrapUnit::Bytes(try_copy_slice(&text[segment_start..=index])?),
+            )?;
+            segment_start = index + 1;
+        } else if !is_byte_whitespace(byte) {
             break;
         }
     }
-    segments
+    Ok(segments)
 }
 
 fn is_python_whitespace(character: char) -> bool {

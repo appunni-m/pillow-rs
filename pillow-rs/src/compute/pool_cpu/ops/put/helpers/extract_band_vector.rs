@@ -1,9 +1,11 @@
 //! Original vector allocation/traversal contracts, with layout and ISA already selected.
 
 use super::extract_band::{CheckedBand, vector_output};
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Pixel};
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn validate_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     input: &CheckedBand<'_, P>,
     output: &[u8],
@@ -31,7 +33,7 @@ fn validate_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
 /// The prepared strategy must establish SSE2 and SSSE3 support and exact
 /// native byte-layout, output-size, and channel-index guards. The source
 /// borrow and exclusive output slice must not overlap.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[allow(unsafe_code)]
 pub(crate) unsafe fn ssse3_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     input: CheckedBand<'_, P>,
@@ -65,6 +67,7 @@ pub(crate) unsafe fn ssse3_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     ),
     all(target_arch = "wasm32", target_feature = "simd128"),
 ))]
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn portable_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     input: CheckedBand<'_, P>,
     output: &mut [u8],
@@ -103,7 +106,7 @@ pub(crate) fn portable_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
 ///
 /// The prepared owner must establish SSE2/SSSE3 support, CHANNELS in 2..=4,
 /// and exact nonempty native storage with an index inside that layout.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) unsafe fn ssse3<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     input: CheckedBand<'_, P>,
 ) -> Result<DynamicImage, PilError> {
@@ -114,13 +117,13 @@ pub(crate) unsafe fn ssse3<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
         // SAFETY: the prepared owner established the documented instruction,
         // layout, index, and exact source-length preconditions.
         let output =
-            unsafe { kernels::gather_interleaved_channel_ssse3(source, CHANNELS, channel) };
+            unsafe { kernels::gather_interleaved_channel_ssse3(source, CHANNELS, channel) }?;
         crate::compute::record_pipeline_allocation(output.0.len());
         output
     } else {
         // ExtractBand writes one output byte per pixel, regardless of source
         // pixel width. `dimensions` was validated using the source layout.
-        let mut output = vec![0; input.dimensions.total_pixels()];
+        let mut output = try_filled_buffer(input.dimensions.total_pixels(), 0u8)?;
         crate::compute::record_pipeline_allocation(output.len());
         // SAFETY: the source contains exactly width*height*CHANNELS bytes;
         // the separately allocated output has width*height writable bytes.
@@ -150,7 +153,10 @@ pub(crate) unsafe fn ssse3<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     ),
     all(target_arch = "wasm32", target_feature = "simd128"),
 ))]
-fn gather<const CHANNELS: usize>(source: &[u8], channel: usize) -> (Vec<u8>, u64, u64) {
+fn gather<const CHANNELS: usize>(
+    source: &[u8],
+    channel: usize,
+) -> Result<(Vec<u8>, u64, u64), PilError> {
     use crate::compute::pool_cpu::helpers::channel::wide;
     match channel {
         0 => wide::gather::<CHANNELS, 0>(source),
@@ -167,11 +173,12 @@ fn gather<const CHANNELS: usize>(source: &[u8], channel: usize) -> (Vec<u8>, u64
     ),
     all(target_arch = "wasm32", target_feature = "simd128"),
 ))]
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn portable<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     input: CheckedBand<'_, P>,
 ) -> Result<DynamicImage, PilError> {
     let channel = input.index.min(CHANNELS - 1);
-    let output = gather::<CHANNELS>(input.input.as_raw(), channel);
+    let output = gather::<CHANNELS>(input.input.as_raw(), channel)?;
     crate::compute::record_pipeline_allocation(output.0.len());
     vector_output(
         input.input.width(),
@@ -199,13 +206,14 @@ pub(crate) fn prepare_neon<P: Pixel>(input: CheckedBand<'_, P>) -> NeonBand<'_, 
 }
 
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn neon<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     kernel: NeonBand<'_, P>,
 ) -> Result<DynamicImage, PilError> {
     use crate::compute::pool_cpu::helpers::channel::neon;
     let input = kernel.input;
     let channel = input.index.min(CHANNELS - 1);
-    let mut output = vec![0; input.dimensions.total_pixels()];
+    let mut output = try_filled_buffer(input.dimensions.total_pixels(), 0u8)?;
     let (blocks, tail) = neon::extract_channel_into::<CHANNELS>(
         input.input.as_raw(),
         &mut output,

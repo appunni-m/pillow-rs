@@ -3,6 +3,7 @@ use crate::compute::registry::support::PadFillRule;
 use crate::error::PilError;
 use crate::raster::Mode;
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 impl PartialEq for ImageOpsColor {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -42,12 +43,18 @@ impl PartialEq for ImageOpsColor {
                 Self::PaletteFill {
                     index: left_index,
                     palette: left_palette,
+                    palette_model: left_model,
                 },
                 Self::PaletteFill {
                     index: right_index,
                     palette: right_palette,
+                    palette_model: right_model,
                 },
-            ) => left_index == right_index && left_palette == right_palette,
+            ) => {
+                left_index == right_index
+                    && left_palette == right_palette
+                    && left_model == right_model
+            }
             (Self::FloatingScalar(left), Self::FloatingScalar(right)) => {
                 left.to_bits() == right.to_bits()
             }
@@ -97,6 +104,7 @@ fn palette_components_equal(
             })
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn resolve_imageops_color(
     input: ImageOpsColor,
     mode: Mode,
@@ -134,8 +142,10 @@ pub(crate) fn resolve_imageops_color(
             resolve_palette_tuple_fill(&components).map(Some)
         }
         ImageOpsColor::ListNumericComponents(_) => Err(python_list_color_error(mode)),
-        ImageOpsColor::PaletteFill { index, .. } if mode == Mode::ImagePalette8 => {
-            Ok(Some((index, index, index, u8::MAX)))
+        ImageOpsColor::PaletteFill { index, .. }
+            if matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) =>
+        {
+            Ok(Some(palette_index_fill_color(index, mode)))
         }
         ImageOpsColor::PaletteFill { .. } => {
             Err(PilError::TypeError("color must be int or tuple".into()))
@@ -151,6 +161,7 @@ pub(crate) fn resolve_imageops_color(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn palette_fill_components(
     fill: &ImageOpsColor,
 ) -> Result<Option<Vec<crate::image::PaletteColorComponent>>, PilError> {
@@ -160,61 +171,106 @@ pub(crate) fn palette_fill_components(
         | ImageOpsColor::ListComponents(values)
             if matches!(values.len(), 3 | 4) =>
         {
-            values
-                .iter()
-                .copied()
-                .map(crate::image::PaletteColorComponent::Integer)
-                .collect()
+            let mut components = crate::image::try_palette_buffer(values.len())?;
+            components.extend(
+                values
+                    .iter()
+                    .copied()
+                    .map(crate::image::PaletteColorComponent::Integer),
+            );
+            components
         }
-        ImageOpsColor::FloatingComponents(values) if matches!(values.len(), 3 | 4) => values
-            .iter()
-            .copied()
-            .map(crate::image::PaletteColorComponent::Float)
-            .collect(),
+        ImageOpsColor::FloatingComponents(values) if matches!(values.len(), 3 | 4) => {
+            let mut components = crate::image::try_palette_buffer(values.len())?;
+            components.extend(
+                values
+                    .iter()
+                    .copied()
+                    .map(crate::image::PaletteColorComponent::Float),
+            );
+            components
+        }
         ImageOpsColor::TupleNumericComponents(values)
         | ImageOpsColor::ListNumericComponents(values)
             if matches!(values.len(), 3 | 4) =>
         {
-            values.clone()
+            clone_palette_components(values)?
         }
         ImageOpsColor::TupleComponentsWithFallback { components, .. }
         | ImageOpsColor::WideTupleComponents { components, .. }
             if matches!(components.len(), 3 | 4) =>
         {
-            components.clone()
+            clone_palette_components(components)?
         }
         ImageOpsColor::Name(name) => {
             // ImageColor.getcolor("...", "P") returns RGB and discards alpha.
             let (red, green, blue, _) = crate::color::parse_color_str_unclamped(name)?;
-            vec![
+            let mut components = crate::image::try_palette_buffer(3)?;
+            components.extend([
                 crate::image::PaletteColorComponent::Integer(i64::from(red)),
                 crate::image::PaletteColorComponent::Integer(i64::from(green)),
                 crate::image::PaletteColorComponent::Integer(i64::from(blue)),
-            ]
+            ]);
+            components
         }
         _ => return Ok(None),
     };
     Ok(Some(components))
 }
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+fn clone_palette_components(
+    source: &[crate::image::PaletteColorComponent],
+) -> Result<Vec<crate::image::PaletteColorComponent>, PilError> {
+    let mut components = crate::image::try_palette_buffer(source.len())?;
+    for component in source {
+        components.push(crate::image::try_clone_palette_component(component)?);
+    }
+    Ok(components)
+}
+
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn resolve_pad_palette_fill(
     fill_rule: PadFillRule,
     fill: &ImageOpsColor,
-) -> Result<Option<(u8, Vec<u8>, Option<Vec<u8>>)>, PilError> {
+) -> Result<Option<(u8, Vec<u8>, Vec<u8>, crate::image::PaletteData)>, PilError> {
     if fill_rule != PadFillRule::PaletteIndexOrColor {
         return Ok(None);
     }
-    if let ImageOpsColor::PaletteFill { index, palette } = fill {
-        return Ok(Some((*index, palette.clone(), Some(Vec::new()))));
+    if let ImageOpsColor::PaletteFill {
+        index,
+        palette,
+        palette_model,
+    } = fill
+    {
+        let (rgb, alpha, data) = crate::image::palette_entries_to_rgb(palette, *palette_model)?;
+        return Ok(Some((*index, rgb, alpha, data)));
     }
     let Some(components) = palette_fill_components(fill)? else {
         return Ok(None);
     };
-    // Native Rust fills use index zero and derive their temporary RGB palette
-    // from components. ImageOps.pad builds a new canvas from this fill, so its
-    // palette comes from the fill rather than the source image.
+    // Direct Rust tuple fills without a host-resolved palette use a temporary
+    // RGB palette. The Python Pad adapter carries copied source palette state.
     let color = resolve_palette_tuple_bytes(&components)?;
-    Ok(Some((0, color.to_vec(), Some(Vec::new()))))
+    let mut palette = crate::image::try_palette_buffer(color.len())?;
+    palette.extend_from_slice(&color);
+    Ok(Some((
+        0,
+        palette,
+        Vec::new(),
+        crate::image::PaletteData::Rgb,
+    )))
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn palette_index_fill_color(index: u8, mode: Mode) -> (u8, u8, u8, u8) {
+    match mode {
+        Mode::ImagePalette8 => (index, index, index, u8::MAX),
+        // Pillow's Image.new("PA", ..., index) packs the integer as ABGR;
+        // PA consumes the low index lane and zero alpha lane.
+        Mode::ImagePaletteAlpha8 => (index, 0, 0, 0),
+        _ => unreachable!("palette fill color requires an indexed mode"),
+    }
 }
 
 fn resolve_python_integer_list(values: &[i64], mode: Mode) -> Result<(u8, u8, u8, u8), PilError> {

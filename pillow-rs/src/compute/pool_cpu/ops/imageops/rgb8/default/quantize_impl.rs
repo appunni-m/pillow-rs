@@ -1,6 +1,7 @@
 //! Native RGB8 quantization strategy for the CPU Default architecture.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::pool_cpu::helpers::quantization::{
     kmeans_refine, map_pixels_to_fixed_palette, maxcoverage_quantize_rgb, median_cut_quantize_rgb,
     quantize_octree_rgb,
@@ -8,7 +9,7 @@ use crate::compute::pool_cpu::helpers::quantization::{
 use crate::error::PilError;
 use crate::raster::RgbImage;
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 /// Quantizes the native RGB buffer without creating an intermediate raster.
 pub(crate) fn execute(
     image: &RgbImage,
@@ -23,7 +24,7 @@ pub(crate) fn execute(
 
 // TODO(pillow-rs#3ptb): freeze overlong direct Rust RGB carrier outputs across
 // each reducer method as target-only cases.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Quantizes RGB samples already produced by the source mode's operation path.
 pub(crate) fn execute_rgb_samples(
     pixels: &[u8],
@@ -41,8 +42,8 @@ pub(crate) fn execute_rgb_samples(
     };
     match method {
         2 => quantize_octree(pixels, width, height, colors),
-        1 => Ok(quantize_maxcoverage(pixels, colors, kmeans)),
-        0 => Ok(quantize_median_cut(pixels, colors, kmeans)),
+        1 => quantize_maxcoverage(pixels, colors, kmeans),
+        0 => quantize_median_cut(pixels, colors, kmeans),
         3 => Err(PilError::ValueError(
             "dependency required by this method was not enabled at compile time".into(),
         )),
@@ -50,7 +51,7 @@ pub(crate) fn execute_rgb_samples(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Maps native RGB samples to a caller-supplied RGB palette.
 pub(crate) fn execute_with_palette(
     image: &RgbImage,
@@ -66,6 +67,7 @@ pub(crate) fn execute_with_palette(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn quantize_octree(
     pixels: &[u8],
     width: u32,
@@ -73,60 +75,80 @@ fn quantize_octree(
     colors: usize,
 ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), PilError> {
     let (indices, rgba_palette) = quantize_octree_rgb(pixels, width, height, colors)?;
-    Ok((indices, rgb_palette(&rgba_palette), None))
+    Ok((indices, rgb_palette(&rgba_palette)?, None))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn quantize_maxcoverage(
     pixels: &[u8],
     colors: usize,
     kmeans: u32,
-) -> (Vec<u8>, Vec<u8>, Option<Vec<u8>>) {
-    let (indices, palette) = maxcoverage_quantize_rgb(pixels, colors, kmeans);
-    (indices, flatten_palette(&palette), None)
+) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), PilError> {
+    let (indices, palette) = maxcoverage_quantize_rgb(pixels, colors, kmeans)?;
+    Ok((indices, flatten_palette(&palette)?, None))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn quantize_median_cut(
     pixels: &[u8],
     colors: usize,
     kmeans: u32,
-) -> (Vec<u8>, Vec<u8>, Option<Vec<u8>>) {
-    let pixel_list: Vec<[u8; 3]> = if kmeans > 0 {
-        pixels
-            .chunks_exact(3)
-            .map(|pixel| [pixel[0], pixel[1], pixel[2]])
-            .collect()
+) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), PilError> {
+    let mut pixel_list = if kmeans > 0 {
+        try_buffer_with_capacity(pixels.len() / 3)?
     } else {
         Vec::new()
     };
-    let (indices, mut palette) = median_cut_quantize_rgb(pixels, colors);
-    let indices = refine_kmeans(indices, &pixel_list, &mut palette, kmeans);
-    (indices, flatten_palette(&palette), None)
+    if kmeans > 0 {
+        for pixel in pixels.chunks_exact(3) {
+            pixel_list.push([pixel[0], pixel[1], pixel[2]]);
+        }
+    }
+    let (indices, mut palette) = median_cut_quantize_rgb(pixels, colors)?;
+    let indices = refine_kmeans(indices, &pixel_list, &mut palette, kmeans)?;
+    Ok((indices, flatten_palette(&palette)?, None))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn refine_kmeans(
     indices: Vec<u8>,
     pixels: &[[u8; 3]],
     palette: &mut [[u8; 3]],
     kmeans: u32,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, PilError> {
     if kmeans == 0 {
-        return indices;
+        return Ok(indices);
     }
-    let mut indices: Vec<u32> = indices.into_iter().map(u32::from).collect();
-    kmeans_refine(pixels, palette, &mut indices, kmeans - 1);
-    indices.into_iter().map(|index| index as u8).collect()
+    let mut wide_indices = try_buffer_with_capacity(indices.len())?;
+    wide_indices.extend(indices.into_iter().map(u32::from));
+    kmeans_refine(pixels, palette, &mut wide_indices, kmeans - 1)?;
+    let mut output = try_buffer_with_capacity(wide_indices.len())?;
+    output.extend(wide_indices.into_iter().map(|index| index as u8));
+    Ok(output)
 }
 
-fn flatten_palette(palette: &[[u8; 3]]) -> Vec<u8> {
-    palette
-        .iter()
-        .flat_map(|color| [color[0], color[1], color[2]])
-        .collect()
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn flatten_palette(palette: &[[u8; 3]]) -> Result<Vec<u8>, PilError> {
+    let byte_count = palette
+        .len()
+        .checked_mul(3)
+        .ok_or_else(|| PilError::InternalError("quantize palette size overflow".into()))?;
+    let mut output = try_buffer_with_capacity(byte_count)?;
+    for color in palette {
+        output.extend_from_slice(color);
+    }
+    Ok(output)
 }
 
-fn rgb_palette(palette: &[u8]) -> Vec<u8> {
-    palette
-        .chunks_exact(4)
-        .flat_map(|color| [color[0], color[1], color[2]])
-        .collect()
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn rgb_palette(palette: &[u8]) -> Result<Vec<u8>, PilError> {
+    let color_count = palette.len() / 4;
+    let output_len = color_count
+        .checked_mul(3)
+        .ok_or_else(|| PilError::InternalError("quantize palette size overflow".into()))?;
+    let mut output = try_buffer_with_capacity(output_len)?;
+    for color in palette.chunks_exact(4) {
+        output.extend_from_slice(&color[..3]);
+    }
+    Ok(output)
 }

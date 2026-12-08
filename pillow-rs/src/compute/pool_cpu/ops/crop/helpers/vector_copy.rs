@@ -1,11 +1,12 @@
 //! Shared 128-bit native-byte copy kernel for typed I;16 crop strategies.
 
+use crate::checked_dims::CheckedDims;
 use crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes;
 use crate::compute::pool_cpu::ops::crop::helpers::crop::CropRegion;
 use crate::error::PilError;
 use crate::raster::{ImageBuffer, Luma};
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn crop_luma16(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     region: CropRegion,
@@ -16,10 +17,12 @@ pub(crate) fn crop_luma16(
     let output_stride = (region.width as usize)
         .checked_mul(2)
         .ok_or_else(|| PilError::ValueError("SIMD crop output stride overflow".into()))?;
-    let output_len = output_stride
-        .checked_mul(region.height as usize)
-        .ok_or_else(|| PilError::ValueError("SIMD crop output length overflow".into()))?;
-    let mut samples = vec![0u16; output_len / 2];
+    let output_len = CheckedDims::new_allow_empty(region.width, region.height, 2)?.total_bytes();
+    let mut samples = Vec::new();
+    samples
+        .try_reserve_exact(output_len / 2)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    samples.resize(output_len / 2, 0);
     let source: &[u8] = bytemuck::cast_slice(image.as_raw());
     let output: &mut [u8] = bytemuck::cast_slice_mut(samples.as_mut_slice());
     let mut vector_blocks = 0u64;

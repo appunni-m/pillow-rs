@@ -9,7 +9,7 @@ use crate::compute::{
 };
 use crate::error::PilError;
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn select_mode(
     support: ModeSupport,
     input: StrategyInputs,
@@ -25,7 +25,7 @@ pub(crate) fn select_mode(
 }
 
 /// Declares portable wide-lane and AVX2 reducers with one request contract.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) const fn native_byte_architectures(
     operation: OperationId,
     mode: crate::raster::Mode,
@@ -73,7 +73,7 @@ pub(crate) const fn native_byte_architectures(
 }
 
 /// Declares the AVX-512F signed-I32 reducer when compiled for x86.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) const fn native_i32_architectures(
     operation: OperationId,
     mode: crate::raster::Mode,
@@ -89,7 +89,7 @@ pub(crate) const fn native_i32_architectures(
 }
 
 /// Declares exact 2x2 AVX-512F byte reduction and native-byte lower strategies.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) const fn native_byte_avx512f_architectures(
     operation: OperationId,
     mode: crate::raster::Mode,
@@ -146,7 +146,7 @@ pub(crate) const fn native_byte_avx512f_architectures(
 }
 
 /// Declares one exact 2x2 AVX-512F four-byte reduction strategy.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) const fn native_byte_avx512f_architecture(
     operation: OperationId,
     mode: crate::raster::Mode,
@@ -163,7 +163,7 @@ pub(crate) const fn native_byte_avx512f_architecture(
 }
 
 /// Declares F32 reducers for architectures with the native float kernels.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) const fn native_f32_architectures(
     operation: OperationId,
     mode: crate::raster::Mode,

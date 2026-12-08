@@ -1,5 +1,7 @@
 //! Portable-wide SIMD order statistics over native F-mode samples.
 
+use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use wide::f32x8;
 
@@ -117,7 +119,7 @@ fn filter_row(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pass@migration-parity-de042d8a4480460c8d2be1f284c38af6; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::f32) fn execute(
     raw: &[u8],
     width: u32,
@@ -150,10 +152,11 @@ pub(in crate::compute::pool_cpu::ops::filter::f32) fn execute(
     let rank = rank as usize;
     if area > 1 && super::native_uniform_f_mode_image(raw, width, height) {
         crate::compute::record_pipeline_operation_path("native-identity");
-        return Ok(raw.to_vec());
+        return try_copy_bytes(raw);
     }
 
-    let mut output = raw.to_vec();
+    let _dimensions = CheckedDims::new(width as u32, height as u32, 4)?;
+    let mut output = try_copy_bytes(raw)?;
     for y in 0..height {
         let row_start = y * width * 4;
         let row_end = row_start + width * 4;

@@ -44,11 +44,11 @@ pub(crate) fn prepare<'a>(
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-pub(crate) fn execute(strategy: Strategy<'_>) -> DynamicImage {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     match strategy.implementation {
         ArchitectureStrategy::Default(input) => {
-            DynamicImage::ImageLuma8(grayscale_impl::execute(input))
+            Ok(DynamicImage::ImageLuma8(grayscale_impl::execute(input)?))
         }
     }
 }

@@ -251,7 +251,7 @@ fn push_simd_draw_point(
 /// on one row are coalesced so a point cloud that forms a span still gets wide
 /// vector stores; isolated points use a masked vector block and never call the
 /// scalar CPU drawing adapter.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_points_native(
     img: &DynamicImage,
     points: &[(i32, i32)],
@@ -267,7 +267,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_points_n
     if has_visible_draw_point(image_width, image_height, points) && row_bytes < 16 {
         return Ok(None);
     }
-    let mut writer = SimdDrawSpanWriter::new(img, layout, alpha_blend_rgb);
+    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
     let mut span = None;
     for &(x, y) in points {
         push_simd_draw_point(&mut span, i64::from(x), i64::from(y), &mut writer, fill)?;
@@ -276,7 +276,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_points_n
 
     if writer.vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");
-        return Ok(Some(img.clone()));
+        return Ok(Some(img.try_clone_owned()?));
     }
     crate::compute::record_pipeline_operation_path("vector");
     crate::compute::record_pipeline_operation_vector_blocks(writer.vector_blocks);
@@ -360,7 +360,7 @@ fn draw_rectangle_outline_spans(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_rectangle_native(
     img: &DynamicImage,
     x0: i32,
@@ -399,7 +399,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_rectangl
     if row_bytes < 16 {
         return Ok(None);
     }
-    let mut writer = SimdDrawSpanWriter::new(img, layout, alpha_blend_rgb);
+    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
 
     if let Some(fill) = fill {
         draw_rectangle_fill_spans(&mut writer, x0, y0, x1, y1, fill)?;

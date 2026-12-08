@@ -6,7 +6,9 @@ use super::{
     ImageFontTextLine, ImageFontTextOptions, ImageFontTextPositionCallbacks, ImageFontTextScaling,
     ImageFontTextWrapCallbacks, ImageFontTextWrapResult, ImageFontVariantOptions,
     ImageFontVariationAxesInput, ImageFontVariationAxis, ImageFontVariationNameInput,
+    try_clone_string,
 };
+use crate::checked_dims::try_vec_with_capacity;
 use crate::error::PilError;
 use crate::raster::Mode;
 
@@ -43,7 +45,7 @@ pub fn imagefont_text_wrap_with_callbacks<C: ImageFontTextWrapCallbacks>(
 
 /// Split text into Pillow-positioned lines using the shared core layout.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub fn imagefont_text_split_positions(
     font: &FreeTypeFont,
     mode: Mode,
@@ -54,23 +56,25 @@ pub fn imagefont_text_split_positions(
 ) -> Result<Vec<ImageFontTextLine>, PilError> {
     let positioned =
         text_split_positions(font, mode, xy, FontTextRef::String(text), spacing, options)?;
-    Ok(positioned
-        .into_iter()
-        .map(|line| ImageFontTextLine {
+    let mut output = try_vec_with_capacity(positioned.len())?;
+    for line in positioned {
+        let text = match line.text {
+            FontTextRef::String(text) => try_clone_string(text)?,
+            FontTextRef::Codepoints(_) => unreachable!("string input retains string lines"),
+        };
+        output.push(ImageFontTextLine {
             x: line.x,
             y: line.y,
             anchor: line.anchor,
-            text: match line.text {
-                FontTextRef::String(text) => text.to_owned(),
-                FontTextRef::Codepoints(_) => unreachable!("string input retains string lines"),
-            },
-        })
-        .collect())
+            text,
+        });
+    }
+    Ok(output)
 }
 
 /// Split host-classified text into Pillow-positioned lines.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub fn imagefont_text_split_positions_input(
     font: &FreeTypeFont,
     mode: Mode,
@@ -81,18 +85,19 @@ pub fn imagefont_text_split_positions_input(
 ) -> Result<Vec<ImageFontTextLine<ImageFontTextInput>>, PilError> {
     let text = text.into_font_text()?;
     let positioned = text_split_positions(font, mode, xy, text.as_ref(), spacing, options)?;
-    Ok(positioned
-        .into_iter()
-        .map(|line| ImageFontTextLine {
+    let mut output = try_vec_with_capacity(positioned.len())?;
+    for line in positioned {
+        output.push(ImageFontTextLine {
             x: line.x,
             y: line.y,
             anchor: line.anchor,
-            text: line.text.to_input(),
-        })
-        .collect())
+            text: line.text.try_to_input()?,
+        });
+    }
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn text_split_positions<'a>(
     font: &FreeTypeFont,
     mode: Mode,
@@ -101,7 +106,7 @@ fn text_split_positions<'a>(
     spacing: f64,
     options: &ImageFontTextOptions,
 ) -> Result<Vec<super::text_layout::PositionedTextLine<'a>>, PilError> {
-    let lines = text.split('\n');
+    let lines = text.try_split('\n')?;
     let positioned = super::text_layout::multiline_text_positions(
         xy.0, xy.1, &lines, font, spacing, options, mode,
     )?;
@@ -137,7 +142,7 @@ pub fn imagefont_text_layout_bbox_input(
     text_layout_bbox(font, mode, xy, text.as_ref(), spacing, options)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn text_layout_bbox(
     font: &FreeTypeFont,
     mode: Mode,
@@ -150,7 +155,7 @@ fn text_layout_bbox(
     let lines = text_split_positions(font, mode, xy, text, spacing, options)?;
     let mut bounds: Option<(f64, f64, f64, f64)> = None;
     for line in lines {
-        let mut bbox_options = options.clone();
+        let mut bbox_options = super::text_layout::try_clone_text_options(options)?;
         bbox_options.mode = Some(font_mode);
         bbox_options.embedded_color = false;
         bbox_options.anchor = Some(line.anchor);

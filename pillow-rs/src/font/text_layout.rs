@@ -1,7 +1,9 @@
+use crate::checked_dims::try_vec_with_capacity;
 use crate::error::PilError;
 use crate::font::{
-    FontTextRef, ImageFontTextBoundsCallbacks, ImageFontTextPositionArithmetic,
-    ImageFontTextPositionCallbacks, ImageFontTextPositionComparison,
+    FontTextRef, ImageFontTextBoundsCallbacks, ImageFontTextOptions,
+    ImageFontTextPositionArithmetic, ImageFontTextPositionCallbacks,
+    ImageFontTextPositionComparison, try_clone_string,
 };
 use crate::raster::Mode;
 
@@ -45,6 +47,7 @@ fn offset_coordinate<C: ImageFontTextBoundsCallbacks>(
     callbacks.add(&coordinate, &offset)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn split_with_callbacks<C: ImageFontTextPositionCallbacks>(
     callbacks: &mut C,
 ) -> Result<Vec<C::Line>, C::Error> {
@@ -53,7 +56,10 @@ pub(crate) fn split_with_callbacks<C: ImageFontTextPositionCallbacks>(
         let x = callbacks.origin_x()?;
         let y = callbacks.origin_y()?;
         let line = callbacks.single_line()?;
-        return Ok(vec![callbacks.positioned_line(&x, &y, &anchor, &line)?]);
+        let positioned_line = callbacks.positioned_line(&x, &y, &anchor, &line)?;
+        let mut positioned = try_vec_with_capacity(1)?;
+        positioned.push(positioned_line);
+        return Ok(positioned);
     }
     if callbacks.anchor_component_contains(&anchor, 1, "tb")?
         && callbacks.direction_is_not_top_to_bottom()?
@@ -69,6 +75,7 @@ pub(crate) fn split_with_callbacks<C: ImageFontTextPositionCallbacks>(
     horizontal_positions(callbacks, &anchor, &font_mode, &line_spacing)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn vertical_positions<C: ImageFontTextPositionCallbacks>(
     callbacks: &mut C,
     anchor: &C::Value,
@@ -79,6 +86,7 @@ fn vertical_positions<C: ImageFontTextPositionCallbacks>(
     callbacks.begin_lines()?;
     let mut positioned = Vec::new();
     while let Some(line) = callbacks.next_line()? {
+        reserve_callback_vec(&mut positioned, 1)?;
         positioned.push(callbacks.positioned_line(&left, &top, anchor, &line)?);
         left = callbacks.arithmetic(
             ImageFontTextPositionArithmetic::AddAssign,
@@ -89,6 +97,7 @@ fn vertical_positions<C: ImageFontTextPositionCallbacks>(
     Ok(positioned)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn horizontal_positions<C: ImageFontTextPositionCallbacks>(
     callbacks: &mut C,
     anchor: &C::Value,
@@ -126,6 +135,7 @@ fn horizontal_positions<C: ImageFontTextPositionCallbacks>(
             }
         }
         adjust_anchor(callbacks, &mut left, anchor, &width_difference, true)?;
+        reserve_callback_vec(&mut positioned, 1)?;
         positioned.push(callbacks.positioned_line(&left, &top, anchor, &line)?);
         top = callbacks.arithmetic(
             ImageFontTextPositionArithmetic::AddAssign,
@@ -136,6 +146,7 @@ fn horizontal_positions<C: ImageFontTextPositionCallbacks>(
     Ok(positioned)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn measure_line_widths<C: ImageFontTextPositionCallbacks>(
     callbacks: &mut C,
     font_mode: &C::Value,
@@ -143,6 +154,7 @@ fn measure_line_widths<C: ImageFontTextPositionCallbacks>(
     callbacks.begin_lines()?;
     let mut widths = Vec::new();
     while let Some(line) = callbacks.next_line()? {
+        reserve_callback_vec(&mut widths, 1)?;
         widths.push(callbacks.line_width(&line, font_mode)?);
     }
     Ok(widths)
@@ -250,6 +262,7 @@ fn should_justify<C: ImageFontTextPositionCallbacks>(
     Ok(index as i128 != callbacks.line_count()? as i128 - 1)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn justify_words<C: ImageFontTextPositionCallbacks>(
     callbacks: &mut C,
     positioned: &mut Vec<C::Line>,
@@ -262,16 +275,17 @@ fn justify_words<C: ImageFontTextPositionCallbacks>(
     line_spacing: &C::Value,
 ) -> Result<(), C::Error> {
     adjust_anchor(callbacks, left, anchor, max_width, true)?;
-    let word_widths = words
-        .iter()
-        .map(|word| callbacks.line_width(word, font_mode))
-        .collect::<Result<Vec<_>, C::Error>>()?;
+    let mut word_widths = try_vec_with_capacity(words.len())?;
+    for word in words {
+        word_widths.push(callbacks.line_width(word, font_mode)?);
+    }
     let total = sum_widths(callbacks, &word_widths)?;
     let extra =
         callbacks.arithmetic(ImageFontTextPositionArithmetic::Subtract, max_width, &total)?;
     let mut word_x = left.clone();
     let word_anchor = callbacks.justified_anchor(anchor)?;
     for (word, word_width) in words.iter().zip(&word_widths) {
+        reserve_callback_vec(positioned, 1)?;
         positioned.push(callbacks.positioned_line(&word_x, top, &word_anchor, word)?);
         let gap_count = callbacks.integer(words.len() as i64 - 1)?;
         let gap =
@@ -290,6 +304,16 @@ fn justify_words<C: ImageFontTextPositionCallbacks>(
         line_spacing,
     )?;
     Ok(())
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn reserve_callback_vec<T, E: From<PilError>>(
+    values: &mut Vec<T>,
+    additional: usize,
+) -> Result<(), E> {
+    values
+        .try_reserve(additional)
+        .map_err(|error| E::from(PilError::MemoryError(error.to_string())))
 }
 
 fn sum_widths<C: ImageFontTextPositionCallbacks>(
@@ -346,7 +370,7 @@ struct MultilineAnchor {
     vertical_direction: bool,
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn multiline_text_positions<'a>(
     x: f64,
     y: f64,
@@ -358,21 +382,24 @@ pub(crate) fn multiline_text_positions<'a>(
 ) -> Result<Vec<PositionedTextLine<'a>>, PilError> {
     let anchor = resolve_multiline_anchor(lines.len(), options)?;
     if lines.len() == 1 {
-        return Ok(vec![PositionedTextLine {
+        let mut positioned = try_vec_with_capacity(1)?;
+        positioned.push(PositionedTextLine {
             x,
             y,
             text: lines[0],
             anchor: anchor.value,
-        }]);
+        });
+        return Ok(positioned);
     }
     let font_mode = text_layout_font_mode(mode, options.embedded_color);
     let line_spacing = multiline_line_spacing(font, options, font_mode, spacing)?;
     if anchor.vertical_direction {
-        return Ok(vertical_text_positions(x, y, lines, line_spacing, &anchor));
+        return vertical_text_positions(x, y, lines, line_spacing, &anchor);
     }
     horizontal_text_positions(x, y, lines, font, options, font_mode, line_spacing, &anchor)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn resolve_multiline_anchor(
     line_count: usize,
     options: &crate::font::ImageFontTextOptions,
@@ -380,26 +407,38 @@ fn resolve_multiline_anchor(
     let vertical_direction = options.direction.as_deref() == Some("ttb");
     let default_anchor = if vertical_direction { "lt" } else { "la" };
     let value = options.anchor.as_deref().unwrap_or(default_anchor);
-    let chars = value.chars().collect::<Vec<_>>();
-    if chars.len() != 2 {
-        return Err(PilError::ValueError(
-            if options.anchor_invalid_length_error {
-                "anchor must be a 2 character string".into()
-            } else {
-                format!("bad anchor specified: {value}")
-            },
+    let mut chars = value.chars();
+    let (Some(horizontal), Some(vertical)) = (chars.next(), chars.next()) else {
+        return Err(anchor_length_error(
+            value,
+            options.anchor_invalid_length_error,
+        ));
+    };
+    if chars.next().is_some() {
+        return Err(anchor_length_error(
+            value,
+            options.anchor_invalid_length_error,
         ));
     }
-    if line_count > 1 && matches!(chars[1], 't' | 'b') && !vertical_direction {
+    if line_count > 1 && matches!(vertical, 't' | 'b') && !vertical_direction {
         return Err(PilError::ValueError(
             "anchor not supported for multiline text".into(),
         ));
     }
     Ok(MultilineAnchor {
-        value: value.to_owned(),
-        horizontal: chars[0],
-        vertical: chars[1],
+        value: try_clone_string(value)?,
+        horizontal,
+        vertical,
         vertical_direction,
+    })
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=error-path; parity=pending; benchmark=pending
+fn anchor_length_error(value: &str, legacy_message: bool) -> PilError {
+    PilError::ValueError(if legacy_message {
+        "anchor must be a 2 character string".into()
+    } else {
+        format!("bad anchor specified: {value}")
     })
 }
 
@@ -418,14 +457,14 @@ pub(crate) fn text_layout_font_mode(mode: Mode, embedded_color: bool) -> Mode {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn multiline_line_spacing(
     font: &crate::font::FreeTypeFont,
     options: &crate::font::ImageFontTextOptions,
     font_mode: Mode,
     spacing: f64,
 ) -> Result<f64, PilError> {
-    let mut bbox_options = options.clone();
+    let mut bbox_options = try_clone_text_options(options)?;
     bbox_options.mode = Some(font_mode);
     bbox_options.embedded_color = false;
     bbox_options.direction = None;
@@ -437,26 +476,27 @@ fn multiline_line_spacing(
         + spacing)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn vertical_text_positions<'a>(
     x: f64,
     y: f64,
     lines: &[FontTextRef<'a>],
     line_spacing: f64,
     anchor: &MultilineAnchor,
-) -> Vec<PositionedTextLine<'a>> {
-    lines
-        .iter()
-        .enumerate()
-        .map(|(index, &text)| PositionedTextLine {
+) -> Result<Vec<PositionedTextLine<'a>>, PilError> {
+    let mut positioned = try_vec_with_capacity(lines.len())?;
+    for (index, &text) in lines.iter().enumerate() {
+        positioned.push(PositionedTextLine {
             x: x + index as f64 * line_spacing,
             y,
             text,
-            anchor: anchor.value.clone(),
-        })
-        .collect()
+            anchor: try_clone_string(&anchor.value)?,
+        });
+    }
+    Ok(positioned)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 // TODO(pillow-rs#3ptb): add long-advance, fractional-anchor, and RGBA-font receipts.
 fn horizontal_text_positions<'a>(
     x: f64,
@@ -468,17 +508,17 @@ fn horizontal_text_positions<'a>(
     line_spacing: f64,
     anchor: &MultilineAnchor,
 ) -> Result<Vec<PositionedTextLine<'a>>, PilError> {
-    let mut width_options = options.clone();
+    let mut width_options = try_clone_text_options(options)?;
     width_options.mode = Some(font_mode);
     width_options.embedded_color = false;
     width_options.stroke_width = 0.0;
     width_options.anchor = None;
     width_options.align = None;
     width_options.stroke_fill = None;
-    let widths = lines
-        .iter()
-        .map(|line| font.getlength_text_with_options(*line, &width_options))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut widths = try_vec_with_capacity(lines.len())?;
+    for line in lines {
+        widths.push(font.getlength_text_with_options(*line, &width_options)?);
+    }
     let max_width = widths.iter().copied().fold(0.0_f64, f64::max);
     let align = options.align.as_deref().unwrap_or("left");
     if !matches!(align, "left" | "center" | "right" | "justify") {
@@ -493,7 +533,7 @@ fn horizontal_text_positions<'a>(
     } else if anchor.vertical == 'd' {
         top -= (lines.len() - 1) as f64 * line_spacing;
     }
-    let mut positioned = Vec::new();
+    let mut positioned = try_vec_with_capacity(lines.len())?;
     for (index, &line) in lines.iter().enumerate() {
         let width_difference = max_width - widths[index];
         let mut left = match align {
@@ -502,26 +542,29 @@ fn horizontal_text_positions<'a>(
             _ => x,
         };
         if align == "justify" && width_difference != 0.0 && index + 1 != lines.len() {
-            let words = line.split(' ');
+            let words = line.try_split(' ')?;
             if words.len() > 1 {
                 if anchor.horizontal == 'm' {
                     left -= max_width / 2.0;
                 } else if anchor.horizontal == 'r' {
                     left -= max_width;
                 }
-                let word_widths = words
-                    .iter()
-                    .map(|word| font.getlength_text_with_options(*word, &width_options))
-                    .collect::<Result<Vec<_>, _>>()?;
+                let mut word_widths = try_vec_with_capacity(words.len())?;
+                for word in &words {
+                    word_widths.push(font.getlength_text_with_options(*word, &width_options)?);
+                }
                 let extra =
                     (max_width - word_widths.iter().sum::<f64>()) / (words.len() - 1) as f64;
-                let word_anchor = format!("l{}", anchor.vertical);
+                let word_anchor = line_anchor(anchor.vertical)?;
                 for (word, width) in words.into_iter().zip(word_widths) {
+                    positioned
+                        .try_reserve(1)
+                        .map_err(|error| PilError::MemoryError(error.to_string()))?;
                     positioned.push(PositionedTextLine {
                         x: left,
                         y: top,
                         text: word,
-                        anchor: word_anchor.clone(),
+                        anchor: try_clone_string(&word_anchor)?,
                     });
                     left += width + extra;
                 }
@@ -534,13 +577,66 @@ fn horizontal_text_positions<'a>(
         } else if anchor.horizontal == 'r' {
             left -= width_difference;
         }
+        positioned
+            .try_reserve(1)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
         positioned.push(PositionedTextLine {
             x: left,
             y: top,
             text: line,
-            anchor: anchor.value.clone(),
+            anchor: try_clone_string(&anchor.value)?,
         });
         top += line_spacing;
     }
     Ok(positioned)
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn line_anchor(vertical: char) -> Result<String, PilError> {
+    let mut anchor = String::new();
+    anchor
+        .try_reserve_exact(1 + vertical.len_utf8())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    anchor.push('l');
+    anchor.push(vertical);
+    Ok(anchor)
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn try_clone_text_options(
+    options: &ImageFontTextOptions,
+) -> Result<ImageFontTextOptions, PilError> {
+    let features = if let Some(features) = &options.features {
+        let mut cloned = try_vec_with_capacity(features.len())?;
+        for feature in features {
+            cloned.push(try_clone_string(feature)?);
+        }
+        Some(cloned)
+    } else {
+        None
+    };
+    Ok(ImageFontTextOptions {
+        mode: options.mode,
+        embedded_color: options.embedded_color,
+        direction: try_clone_optional_string(options.direction.as_deref())?,
+        features,
+        features_invalid: options.features_invalid,
+        language: try_clone_optional_string(options.language.as_deref())?,
+        stroke_width: options.stroke_width,
+        stroke_fill: options.stroke_fill,
+        stroke_filled: options.stroke_filled,
+        align: try_clone_optional_string(options.align.as_deref())?,
+        anchor: try_clone_optional_string(options.anchor.as_deref())?,
+        anchor_invalid_length_error: options.anchor_invalid_length_error,
+        start: options.start,
+        start_invalid: options.start_invalid,
+        ink: options.ink,
+        has_args: options.has_args,
+        has_kwargs: options.has_kwargs,
+    })
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn try_clone_optional_string(value: Option<&str>) -> Result<Option<String>, PilError> {
+    value.map(try_clone_string).transpose()
 }

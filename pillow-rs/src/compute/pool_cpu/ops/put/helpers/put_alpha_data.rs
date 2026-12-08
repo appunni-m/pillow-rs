@@ -54,13 +54,13 @@ pub(crate) fn luma_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn luma_mask_samples<const ONE: bool>(
     luma: &GrayImage,
     mask: &[u8],
     output_mode: Mode,
 ) -> Result<GrayAlphaImage, PilError> {
-    let mut output = GrayAlphaImage::new(luma.width(), luma.height());
+    let mut output = GrayAlphaImage::try_new(luma.width(), luma.height())?;
     for ((destination, source), alpha) in output.pixels_mut().zip(luma.pixels()).zip(mask) {
         destination[0] = source[0];
         destination[1] = normalize_sample::<ONE>(*alpha);
@@ -69,17 +69,23 @@ fn luma_mask_samples<const ONE: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub(crate) fn luma_alpha_mask(luma: &GrayAlphaImage, mask: MaskStrategy<'_>) -> GrayAlphaImage {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn luma_alpha_mask(
+    luma: &GrayAlphaImage,
+    mask: MaskStrategy<'_>,
+) -> Result<GrayAlphaImage, PilError> {
     mask.with_samples(
         |samples| luma_alpha_mask_samples::<true>(luma, samples),
         |samples| luma_alpha_mask_samples::<false>(luma, samples),
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-fn luma_alpha_mask_samples<const ONE: bool>(luma: &GrayAlphaImage, mask: &[u8]) -> GrayAlphaImage {
-    let mut output = luma.clone();
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn luma_alpha_mask_samples<const ONE: bool>(
+    luma: &GrayAlphaImage,
+    mask: &[u8],
+) -> Result<GrayAlphaImage, PilError> {
+    let mut output = luma.try_clone_owned()?;
     let hidden_lanes = output.take_hidden_pixel_lanes();
     let pixel_count = logical_pixel_count(output.width(), output.height());
     for (pixel, alpha) in output
@@ -94,40 +100,49 @@ fn luma_alpha_mask_samples<const ONE: bool>(luma: &GrayAlphaImage, mask: &[u8]) 
     // lanes untouched. Preserve those lanes across the compact carrier write.
     let lanes_restored = output.replace_hidden_pixel_lanes(hidden_lanes);
     debug_assert!(lanes_restored);
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-pub(crate) fn rgba_mask(rgba: &RgbaImage, mask: MaskStrategy<'_>) -> RgbaImage {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn rgba_mask(rgba: &RgbaImage, mask: MaskStrategy<'_>) -> Result<RgbaImage, PilError> {
     mask.with_samples(
         |samples| rgba_mask_samples::<true>(rgba, samples),
         |samples| rgba_mask_samples::<false>(rgba, samples),
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-fn rgba_mask_samples<const ONE: bool>(rgba: &RgbaImage, mask: &[u8]) -> RgbaImage {
-    let mut output = RgbaImage::new(rgba.width(), rgba.height());
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn rgba_mask_samples<const ONE: bool>(
+    rgba: &RgbaImage,
+    mask: &[u8],
+) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(rgba.width(), rgba.height())?;
     for ((destination, source), alpha) in output.pixels_mut().zip(rgba.pixels()).zip(mask) {
         *destination = *source;
         destination[3] = normalize_sample::<ONE>(*alpha);
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-pub(crate) fn native_rgba_mask(source: &RgbaImage, mask: MaskStrategy<'_>) -> RgbaImage {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn native_rgba_mask(
+    source: &RgbaImage,
+    mask: MaskStrategy<'_>,
+) -> Result<RgbaImage, PilError> {
     mask.with_samples(
         |samples| native_rgba_mask_samples::<true>(source, samples),
         |samples| native_rgba_mask_samples::<false>(source, samples),
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-fn native_rgba_mask_samples<const ONE: bool>(source: &RgbaImage, mask: &[u8]) -> RgbaImage {
-    let mut output = source.clone();
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn native_rgba_mask_samples<const ONE: bool>(
+    source: &RgbaImage,
+    mask: &[u8],
+) -> Result<RgbaImage, PilError> {
+    let mut output = source.try_clone_owned()?;
     replace_rgba_mask::<ONE>(&mut output, mask);
-    output
+    Ok(output)
 }
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
@@ -143,47 +158,47 @@ fn replace_rgba_mask<const ONE: bool>(output: &mut RgbaImage, mask: &[u8]) {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn luma16_mask(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     mask: MaskStrategy<'_>,
-) -> ImageBuffer<LumaA<u16>, Vec<u16>> {
+) -> Result<ImageBuffer<LumaA<u16>, Vec<u16>>, PilError> {
     mask.with_samples(
         |samples| luma16_mask_samples::<true>(image, samples),
         |samples| luma16_mask_samples::<false>(image, samples),
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn luma16_mask_samples<const ONE: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     mask: &[u8],
-) -> ImageBuffer<LumaA<u16>, Vec<u16>> {
-    let mut output = ImageBuffer::new(image.width(), image.height());
+) -> Result<ImageBuffer<LumaA<u16>, Vec<u16>>, PilError> {
+    let mut output = ImageBuffer::try_new(image.width(), image.height())?;
     for ((destination, source), alpha) in output.pixels_mut().zip(image.pixels()).zip(mask) {
         let alpha = normalize_sample::<ONE>(*alpha);
         *destination = LumaA([source[0], super::put_alpha::alpha_u8_to_u16(alpha)]);
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn replace_luma_alpha16_mask(
     image: &ImageBuffer<LumaA<u16>, Vec<u16>>,
     mask: MaskStrategy<'_>,
-) -> ImageBuffer<LumaA<u16>, Vec<u16>> {
+) -> Result<ImageBuffer<LumaA<u16>, Vec<u16>>, PilError> {
     mask.with_samples(
         |samples| replace_luma_alpha16_mask_samples::<true>(image, samples),
         |samples| replace_luma_alpha16_mask_samples::<false>(image, samples),
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn replace_luma_alpha16_mask_samples<const ONE: bool>(
     image: &ImageBuffer<LumaA<u16>, Vec<u16>>,
     mask: &[u8],
-) -> ImageBuffer<LumaA<u16>, Vec<u16>> {
-    let mut output = image.clone();
+) -> Result<ImageBuffer<LumaA<u16>, Vec<u16>>, PilError> {
+    let mut output = image.try_clone_owned()?;
     let pixel_count = logical_pixel_count(output.width(), output.height());
     for (pixel, alpha) in output
         .pixels_mut()
@@ -193,26 +208,26 @@ fn replace_luma_alpha16_mask_samples<const ONE: bool>(
         let alpha = normalize_sample::<ONE>(*alpha);
         pixel[1] = super::put_alpha::alpha_u8_to_u16(alpha);
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb16_mask(
     image: &ImageBuffer<Rgb<u16>, Vec<u16>>,
     mask: MaskStrategy<'_>,
-) -> ImageBuffer<Rgba<u16>, Vec<u16>> {
+) -> Result<ImageBuffer<Rgba<u16>, Vec<u16>>, PilError> {
     mask.with_samples(
         |samples| rgb16_mask_samples::<true>(image, samples),
         |samples| rgb16_mask_samples::<false>(image, samples),
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn rgb16_mask_samples<const ONE: bool>(
     image: &ImageBuffer<Rgb<u16>, Vec<u16>>,
     mask: &[u8],
-) -> ImageBuffer<Rgba<u16>, Vec<u16>> {
-    let mut output = ImageBuffer::new(image.width(), image.height());
+) -> Result<ImageBuffer<Rgba<u16>, Vec<u16>>, PilError> {
+    let mut output = ImageBuffer::try_new(image.width(), image.height())?;
     for ((destination, source), alpha) in output.pixels_mut().zip(image.pixels()).zip(mask) {
         *destination = Rgba([
             source[0],
@@ -221,26 +236,26 @@ fn rgb16_mask_samples<const ONE: bool>(
             super::put_alpha::alpha_u8_to_u16(normalize_sample::<ONE>(*alpha)),
         ]);
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgba16_mask(
     image: &ImageBuffer<Rgba<u16>, Vec<u16>>,
     mask: MaskStrategy<'_>,
-) -> ImageBuffer<Rgba<u16>, Vec<u16>> {
+) -> Result<ImageBuffer<Rgba<u16>, Vec<u16>>, PilError> {
     mask.with_samples(
         |samples| rgba16_mask_samples::<true>(image, samples),
         |samples| rgba16_mask_samples::<false>(image, samples),
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn rgba16_mask_samples<const ONE: bool>(
     image: &ImageBuffer<Rgba<u16>, Vec<u16>>,
     mask: &[u8],
-) -> ImageBuffer<Rgba<u16>, Vec<u16>> {
-    let mut output = image.clone();
+) -> Result<ImageBuffer<Rgba<u16>, Vec<u16>>, PilError> {
+    let mut output = image.try_clone_owned()?;
     let pixel_count = logical_pixel_count(output.width(), output.height());
     for (pixel, alpha) in output
         .pixels_mut()
@@ -249,20 +264,26 @@ fn rgba16_mask_samples<const ONE: bool>(
     {
         pixel[3] = super::put_alpha::alpha_u8_to_u16(normalize_sample::<ONE>(*alpha));
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub(crate) fn rgb32f_mask(image: &Rgb32FImage, mask: MaskStrategy<'_>) -> Rgba32FImage {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn rgb32f_mask(
+    image: &Rgb32FImage,
+    mask: MaskStrategy<'_>,
+) -> Result<Rgba32FImage, PilError> {
     mask.with_samples(
         |samples| rgb32f_mask_samples::<true>(image, samples),
         |samples| rgb32f_mask_samples::<false>(image, samples),
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-fn rgb32f_mask_samples<const ONE: bool>(image: &Rgb32FImage, mask: &[u8]) -> Rgba32FImage {
-    let mut output = Rgba32FImage::new(image.width(), image.height());
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn rgb32f_mask_samples<const ONE: bool>(
+    image: &Rgb32FImage,
+    mask: &[u8],
+) -> Result<Rgba32FImage, PilError> {
+    let mut output = Rgba32FImage::try_new(image.width(), image.height())?;
     for ((destination, source), alpha) in output.pixels_mut().zip(image.pixels()).zip(mask) {
         *destination = Rgba([
             source[0],
@@ -271,20 +292,26 @@ fn rgb32f_mask_samples<const ONE: bool>(image: &Rgb32FImage, mask: &[u8]) -> Rgb
             super::put_alpha::alpha_u8_to_f32(normalize_sample::<ONE>(*alpha)),
         ]);
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub(crate) fn rgba32f_mask(image: &Rgba32FImage, mask: MaskStrategy<'_>) -> Rgba32FImage {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn rgba32f_mask(
+    image: &Rgba32FImage,
+    mask: MaskStrategy<'_>,
+) -> Result<Rgba32FImage, PilError> {
     mask.with_samples(
         |samples| rgba32f_mask_samples::<true>(image, samples),
         |samples| rgba32f_mask_samples::<false>(image, samples),
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-fn rgba32f_mask_samples<const ONE: bool>(image: &Rgba32FImage, mask: &[u8]) -> Rgba32FImage {
-    let mut output = image.clone();
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn rgba32f_mask_samples<const ONE: bool>(
+    image: &Rgba32FImage,
+    mask: &[u8],
+) -> Result<Rgba32FImage, PilError> {
+    let mut output = image.try_clone_owned()?;
     let pixel_count = logical_pixel_count(output.width(), output.height());
     for (pixel, alpha) in output
         .pixels_mut()
@@ -293,20 +320,26 @@ fn rgba32f_mask_samples<const ONE: bool>(image: &Rgba32FImage, mask: &[u8]) -> R
     {
         pixel[3] = super::put_alpha::alpha_u8_to_f32(normalize_sample::<ONE>(*alpha));
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-pub(crate) fn native_rgb_mask(source: &RgbImage, mask: MaskStrategy<'_>) -> RgbaImage {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn native_rgb_mask(
+    source: &RgbImage,
+    mask: MaskStrategy<'_>,
+) -> Result<RgbaImage, PilError> {
     mask.with_samples(
         |samples| native_rgb_mask_samples::<true>(source, samples),
         |samples| native_rgb_mask_samples::<false>(source, samples),
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-fn native_rgb_mask_samples<const ONE: bool>(source: &RgbImage, mask: &[u8]) -> RgbaImage {
-    let mut output = RgbaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn native_rgb_mask_samples<const ONE: bool>(
+    source: &RgbImage,
+    mask: &[u8],
+) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for ((destination, color), alpha) in output
         .as_mut()
         .chunks_exact_mut(4)
@@ -316,5 +349,5 @@ fn native_rgb_mask_samples<const ONE: bool>(source: &RgbImage, mask: &[u8]) -> R
         destination[..3].copy_from_slice(color);
         destination[3] = normalize_sample::<ONE>(*alpha);
     }
-    output
+    Ok(output)
 }

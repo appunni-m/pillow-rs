@@ -1,5 +1,6 @@
 //! Portable packed-vector implementation of the native LA 5x5 binomial kernel.
 
+use crate::compute::pool_cpu::ops::filter::helpers::try_filter_u16_rows;
 use wide::{i16x8, u8x16, u16x16};
 
 #[inline]
@@ -105,6 +106,7 @@ fn write_vertical_row(
 }
 
 /// Filters native LA bytes and returns vector-block and scalar-tail counts.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(crate) fn filter_5x5_binomial_la_rows(
     raw: &[u8],
     output: &mut [u8],
@@ -119,7 +121,7 @@ pub(crate) fn filter_5x5_binomial_la_rows(
     if width < 5 || height < 5 {
         return Some((0, 0));
     }
-    let mut horizontal_rows: [Vec<u16>; 5] = std::array::from_fn(|_| vec![0; row_samples]);
+    let mut horizontal_rows = try_filter_u16_rows::<5>(row_samples)?;
     for source_y in 0..5 {
         fill_horizontal_row(raw, width, source_y, &mut horizontal_rows[source_y])?;
     }

@@ -35,6 +35,7 @@ fn split_identity_source(image: &Image, cached_at_entry: bool) -> Option<(&Dynam
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn split_identity_copy(image: &Image) -> Result<Vec<Image>, PilError> {
     let mut band = image.materialized_branch()?;
     match &mut band {
@@ -42,7 +43,9 @@ fn split_identity_copy(image: &Image) -> Result<Vec<Image>, PilError> {
         Image::Paletted(data) => data.source_format = None,
         _ => {}
     }
-    Ok(vec![band])
+    let mut bands = crate::checked_dims::try_vec_with_capacity(1)?;
+    bands.push(band);
+    Ok(bands)
 }
 
 fn split_child_source(image: &Image, mode: crate::raster::Mode) -> Result<Image, PilError> {
@@ -79,7 +82,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when materialization is needed to determine band
     /// count and that materialization fails.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn split(&self) -> Result<Vec<Image>, PilError> {
         let cached_at_entry = self.is_materialized();
         let mode = self.mode_identity()?;
@@ -159,9 +162,11 @@ impl Image {
         match child {
             OperationId::ExtractBand => {
                 let source = split_child_source(self, mode)?;
-                Ok((0..n_bands)
-                    .map(|index| split_extract_band_child(self, &source, index as u8))
-                    .collect())
+                let mut children = crate::checked_dims::try_vec_with_capacity(n_bands)?;
+                for index in 0..n_bands {
+                    children.push(split_extract_band_child(self, &source, index as u8));
+                }
+                Ok(children)
             }
             _ => Err(PilError::InternalError(
                 "Split route declared an unsupported pipeline child".into(),

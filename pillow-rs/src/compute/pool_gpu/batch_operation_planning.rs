@@ -643,6 +643,7 @@ fn plan_native_luma_transform_output_for_op(
     })
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn boxed_resize_source_rows(
     context: BatchOperationPlanningContext<'_>,
     input_dimensions: (u32, u32),
@@ -655,7 +656,8 @@ fn boxed_resize_source_rows(
         return None;
     };
     let (horizontal, mut vertical) =
-        gpu_resize_boxed_coefficients(input_dimensions, output_dimensions, *box_coords, *filter);
+        gpu_resize_boxed_coefficients(input_dimensions, output_dimensions, *box_coords, *filter)
+            .ok()?;
     let source_rows = compact_resize_coeffs_to_source_span(&mut vertical, input_dimensions.1)
         .unwrap_or((0, input_dimensions.1));
     Some(BoxedResizeSourceRows {

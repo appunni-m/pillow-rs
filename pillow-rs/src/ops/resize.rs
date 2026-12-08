@@ -175,7 +175,7 @@ impl Image {
     // TODO(pillow-rs#3ptb): parity-check zero/negative-size factor and
     // reducer-first fault order, safe-box and
     // final-bound faults, input extraction, lazy decode, mode, and identity.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub fn resize_with_options(
         &self,
         size: (i64, i64),

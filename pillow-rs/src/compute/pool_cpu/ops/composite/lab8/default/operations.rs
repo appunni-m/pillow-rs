@@ -7,12 +7,14 @@ use std::sync::Arc;
 
 const MODE: Mode = Mode::ImageLab8;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): Rerun LAB Merge parity for interleaved direct band
+// values, including the omitted physical lane.
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn merge(
     source: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
 ) -> Result<DynamicImage, PilError> {
-    crate::compute::pool_cpu::ops::composite::helpers::merge::interleave_lab(
+    crate::compute::pool_cpu::ops::composite::helpers::merge::interleave(
         source,
         remaining,
         MODE,

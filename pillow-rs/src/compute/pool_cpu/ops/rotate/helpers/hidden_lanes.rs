@@ -16,7 +16,7 @@ use super::geometry::{discrete_fast_angle, identity_contract, rotate_geometry};
 /// callback repeats the first band into physical bytes 1 and 2; LA converts
 /// through premultiplied `La` and back, so the same rule applies to the returned
 /// luma. Filtered three-band callbacks leave byte 3 at the output fill value.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn finish(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -36,7 +36,13 @@ pub(crate) fn finish(
     let source_pixels = pixel_count(source)?;
     validate_source_lanes(source, lane_count, source_pixels)?;
     if identity_contract(request) {
-        return replace_lanes(output, source.hidden_pixel_lanes().cloned());
+        return replace_lanes(
+            output,
+            source
+                .hidden_pixel_lanes()
+                .map(HiddenPixelLanes::try_clone)
+                .transpose()?,
+        );
     }
     if let Some(degree) = discrete_fast_angle(request, source.width(), source.height()) {
         return finish_discrete(source, output, degree);
@@ -45,6 +51,7 @@ pub(crate) fn finish(
     if request.nearest {
         finish_nearest(
             source,
+            mode,
             output,
             request,
             selection,
@@ -57,6 +64,7 @@ pub(crate) fn finish(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn finish_discrete(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -86,15 +94,16 @@ fn finish_discrete(
             source_height,
             output_width,
         )
-    }) {
+    })? {
         return Err(invalid_lanes());
     }
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn finish_nearest(
     source: &DynamicImage,
+    mode: Mode,
     output: &mut DynamicImage,
     request: RotateRequest,
     selection: &StrategySelection,
@@ -105,6 +114,7 @@ fn finish_nearest(
     let Some(source_lanes) = source.hidden_pixel_lanes() else {
         return finish_nearest_without_source_lanes(
             source,
+            mode,
             output,
             request,
             selection,
@@ -113,7 +123,7 @@ fn finish_nearest(
             output_pixels,
         );
     };
-    let fill = hidden_fill(source.mode(), request);
+    let fill = hidden_fill(mode, request);
     let fill_values = [fill.0, fill.3];
     if source_lanes.is_constant()
         && source_pixels > 0
@@ -127,6 +137,7 @@ fn finish_nearest(
     let lanes = match lane_count {
         1 => nearest_lanes::<1>(
             source,
+            mode,
             source_lanes,
             output,
             request,
@@ -136,6 +147,7 @@ fn finish_nearest(
         )?,
         2 => nearest_lanes::<2>(
             source,
+            mode,
             source_lanes,
             output,
             request,
@@ -148,8 +160,10 @@ fn finish_nearest(
     replace_lanes(output, Some(lanes))
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn finish_nearest_without_source_lanes(
     source: &DynamicImage,
+    mode: Mode,
     output: &mut DynamicImage,
     request: RotateRequest,
     selection: &StrategySelection,
@@ -160,7 +174,7 @@ fn finish_nearest_without_source_lanes(
     if output_pixels == 0 || lane_count == 2 {
         return replace_lanes(output, None);
     }
-    let fill = hidden_fill(source.mode(), request);
+    let fill = hidden_fill(mode, request);
     let fill_values = [fill.0, fill.3];
     if lane_count != 1 {
         return Err(invalid_lanes());
@@ -173,11 +187,11 @@ fn finish_nearest_without_source_lanes(
             .ok_or_else(invalid_lanes)?;
         return replace_lanes(output, Some(lanes));
     }
-    let source_lanes =
-        default_hidden_lanes_for_bytes(source.mode(), source.as_bytes(), source_pixels)?
-            .ok_or_else(invalid_lanes)?;
+    let source_lanes = default_hidden_lanes_for_bytes(mode, source.as_bytes(), source_pixels)?
+        .ok_or_else(invalid_lanes)?;
     let lanes = nearest_lanes::<1>(
         source,
+        mode,
         &source_lanes,
         output,
         request,
@@ -188,8 +202,10 @@ fn finish_nearest_without_source_lanes(
     replace_lanes(output, Some(lanes))
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn nearest_lanes<const CHANNELS: usize>(
     source: &DynamicImage,
+    mode: Mode,
     source_lanes: &HiddenPixelLanes,
     output: &DynamicImage,
     request: RotateRequest,
@@ -216,7 +232,7 @@ fn nearest_lanes<const CHANNELS: usize>(
         return HiddenPixelLanes::per_pixel(CHANNELS, output_pixels, output_bytes)
             .ok_or_else(invalid_lanes);
     }
-    let fill = hidden_fill(source.mode(), request);
+    let fill = hidden_fill(mode, request);
     if selection.implementation.architecture == Architecture::Default {
         super::byte::affine_nearest::<CHANNELS>(
             &source_bytes,
@@ -251,7 +267,7 @@ fn validate_selection(selection: &StrategySelection, mode: Mode) -> Result<(), P
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn finish_filtered(
     mode: Mode,
     output: &mut DynamicImage,
@@ -261,7 +277,7 @@ fn finish_filtered(
 ) -> Result<(), PilError> {
     let lanes = match mode {
         Mode::ImageLumaA8 | Mode::ImageLaPremultiplied8 | Mode::ImagePaletteAlpha8 => {
-            repeat_output_luma(output, lane_count, output_pixels)?
+            repeat_output_luma(output, mode, lane_count, output_pixels)?
         }
         Mode::ImageRgb8 | Mode::ImageYCbCr8 | Mode::ImageLab8 | Mode::ImageHsv8 => {
             let fill = request.fill.unwrap_or((0, 0, 0, 0));
@@ -273,15 +289,14 @@ fn finish_filtered(
     replace_lanes(output, Some(lanes))
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn repeat_output_luma(
     output: &DynamicImage,
+    mode: Mode,
     lane_count: usize,
     pixel_count: usize,
 ) -> Result<HiddenPixelLanes, PilError> {
-    let carrier_width = output
-        .mode()
-        .byte_carrier_pixel_width()
-        .ok_or_else(invalid_lanes)?;
+    let carrier_width = mode.byte_carrier_pixel_width().ok_or_else(invalid_lanes)?;
     let logical = output.as_bytes();
     if logical.len()
         < pixel_count

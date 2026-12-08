@@ -1,5 +1,6 @@
 //! Shared byte sampling used by the exact byte-mode Transform strategies.
 
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::compute::pool_cpu::ops::transform::helpers::{affine, alpha, projective};
 use crate::compute::pool_cpu::ops::transform::ops::TransformRequest;
 use crate::error::PilError;
@@ -14,6 +15,7 @@ pub(crate) enum AffineNearestKernel {
     Rgb,
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute<
     const CHANNELS: usize,
     const FORCE_AFFINE_NEAREST: bool,
@@ -32,7 +34,7 @@ pub(crate) fn execute<
         })
         .and_then(|pixels| pixels.checked_mul(CHANNELS))
         .ok_or_else(|| PilError::ValueError("image dimensions are too large".into()))?;
-    let mut output = vec![0; output_len];
+    let mut output = try_filled_buffer(output_len, 0)?;
     execute_into::<CHANNELS, FORCE_AFFINE_NEAREST, ALPHA>(
         image,
         request,
@@ -106,7 +108,7 @@ pub(crate) fn execute_into_with_validity<
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_affine_into<const CHANNELS: usize, const FORCE_NEAREST: bool, const ALPHA: bool>(
     image: &DynamicImage,
     request: TransformRequest<'_>,
@@ -147,7 +149,7 @@ fn execute_affine_into<const CHANNELS: usize, const FORCE_NEAREST: bool, const A
     }
     let premultiplied;
     let source = if ALPHA && !nearest {
-        premultiplied = alpha::premultiply(image.as_bytes(), CHANNELS);
+        premultiplied = alpha::premultiply(image.as_bytes(), CHANNELS)?;
         premultiplied.as_slice()
     } else {
         image.as_bytes()
@@ -221,7 +223,7 @@ fn affine_nearest_into(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_projective_into<const CHANNELS: usize, const ALPHA: bool>(
     image: &DynamicImage,
     request: TransformRequest<'_>,
@@ -231,7 +233,7 @@ fn execute_projective_into<const CHANNELS: usize, const ALPHA: bool>(
     let nearest = matches!(request.filter, ResampleFilter::Nearest);
     let premultiplied;
     let source = if ALPHA && !nearest {
-        premultiplied = alpha::premultiply(image.as_bytes(), CHANNELS);
+        premultiplied = alpha::premultiply(image.as_bytes(), CHANNELS)?;
         premultiplied.as_slice()
     } else {
         image.as_bytes()
@@ -255,6 +257,7 @@ fn execute_projective_into<const CHANNELS: usize, const ALPHA: bool>(
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_mesh_into<const CHANNELS: usize, const ALPHA: bool>(
     image: &DynamicImage,
     request: TransformRequest<'_>,
@@ -263,7 +266,7 @@ fn execute_mesh_into<const CHANNELS: usize, const ALPHA: bool>(
     let nearest = matches!(request.filter, ResampleFilter::Nearest);
     let premultiplied;
     let source = if ALPHA && !nearest {
-        premultiplied = alpha::premultiply(image.as_bytes(), CHANNELS);
+        premultiplied = alpha::premultiply(image.as_bytes(), CHANNELS)?;
         premultiplied.as_slice()
     } else {
         image.as_bytes()
@@ -286,6 +289,7 @@ fn execute_mesh_into<const CHANNELS: usize, const ALPHA: bool>(
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn apply_mesh_record<const CHANNELS: usize, const ALPHA: bool>(
     raw: &[u8],
     source_dimensions: (u32, u32),
@@ -296,7 +300,7 @@ pub(crate) fn apply_mesh_record<const CHANNELS: usize, const ALPHA: bool>(
     source_scratch: &mut Vec<u8>,
 ) -> Result<(), PilError> {
     let source = if ALPHA && !matches!(request.filter, ResampleFilter::Nearest) {
-        alpha::premultiply_into(raw, CHANNELS, source_scratch);
+        alpha::premultiply_into(raw, CHANNELS, source_scratch)?;
         source_scratch.as_slice()
     } else {
         raw

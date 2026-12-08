@@ -1,5 +1,6 @@
 //! Archived native LA expansion kernels for RGBA and RGBX destinations.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{GrayAlphaImage, RgbaImage};
 use wide::u8x16;
@@ -8,12 +9,13 @@ const LA_TO_RGBA_0: u8x16 = u8x16::new([0, 0, 0, 1, 2, 2, 2, 3, 4, 4, 4, 5, 6, 6
 const LA_TO_RGBA_1: u8x16 =
     u8x16::new([8, 8, 8, 9, 10, 10, 10, 11, 12, 12, 12, 13, 14, 14, 14, 15]);
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_rgba(source: &GrayAlphaImage) -> Result<RgbaImage, PilError> {
     let pixels = checked_pixels(source)?;
     let output_bytes = pixels
         .checked_mul(4)
         .ok_or_else(|| PilError::DimensionError("RGBA Convert output size overflowed".into()))?;
-    let mut output = Vec::with_capacity(output_bytes);
+    let mut output = try_buffer_with_capacity(output_bytes)?;
     for source_block in source.as_raw().chunks(32) {
         let active_pixels = (pixels - output.len() / 4).min(16);
         let mut padded = [0u8; 32];
@@ -48,10 +50,14 @@ pub(crate) fn to_rgba(source: &GrayAlphaImage) -> Result<RgbaImage, PilError> {
         .ok_or_else(|| PilError::InternalError("RGBA Convert output shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_rgbx(source: &GrayAlphaImage) -> Result<RgbaImage, PilError> {
     let pixels = checked_pixels(source)?;
     let input = source.as_raw();
-    let mut output = Vec::with_capacity(input.len().saturating_mul(2));
+    let output_bytes = pixels
+        .checked_mul(4)
+        .ok_or_else(|| PilError::DimensionError("RGBX Convert output size overflowed".into()))?;
+    let mut output = try_buffer_with_capacity(output_bytes)?;
     let mut vector_blocks = 0u64;
     for start in (0..input.len()).step_by(16) {
         let active_bytes = (input.len() - start).min(16);

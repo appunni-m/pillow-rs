@@ -161,6 +161,7 @@ fn gpu_operation_work_requires_cpu(
     gpu_shader_work_requires_cpu(op, source_dimensions, output_dimensions, None)
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn gpu_resize_dimensions_require_cpu(
     ops: &[PipelineOp],
     image: &DynamicImage,
@@ -180,7 +181,9 @@ fn gpu_resize_dimensions_require_cpu(
         && matches!(ops.first(), Some(PipelineOp::Resize { filter, .. }) if matches!(filter, ResampleFilter::Box))
         && gpu_f_resize_compact_box_is_exact(ops, image, logical_mode);
     if compact_vertical {
-        let horizontal = gpu_resize_coefficients(output.0, source.0, filter);
+        let Ok(horizontal) = gpu_resize_coefficients(output.0, source.0, filter) else {
+            return true;
+        };
         return resize_coeff_word_count(&horizontal).is_err();
     }
     if compact_box {
@@ -205,7 +208,10 @@ fn gpu_resize_dimensions_require_cpu(
             if compact {
                 continue;
             }
-            let coeffs = precompute_coeffs_f64(output_size, source_size, kernel, support);
+            let Ok(coeffs) = try_precompute_coeffs_f64(output_size, source_size, kernel, support)
+            else {
+                return true;
+            };
             if !gpu_f_resize_f64_coefficients_fit_binding(&coeffs)
                 || coeffs
                     .count

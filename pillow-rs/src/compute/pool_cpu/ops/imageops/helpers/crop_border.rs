@@ -21,13 +21,13 @@ impl PreparedCropBorder<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self {
             Self::Crop(crop, _) => crop.execute(),
             Self::Empty(image, border, _) => {
                 let (width, height) = image.dimensions();
-                Ok(image.crop_imm(border, border, width - 2 * border, height - 2 * border))
+                image.try_crop_imm(border, border, width - 2 * border, height - 2 * border)
             }
         }
     }

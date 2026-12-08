@@ -219,7 +219,7 @@ fn target_channels(mode: Mode) -> Result<usize, PilError> {
 }
 
 /// Applies the vector interpolation path selected by the mode's architecture owner.
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply(
     image: &DynamicImage,
     source_mode: Mode,
@@ -244,10 +244,14 @@ pub(crate) fn apply(
         .ok_or_else(|| PilError::ValueError("SIMD Color3DLut output size overflow".into()))?;
     let size = (size.0 as usize, size.1 as usize, size.2 as usize);
     let channels = channels as usize;
-    let prepared = super::lut::prepare_table(table);
+    let prepared = super::lut::prepare_table(table)?;
     let scales = super::lut::color_scales(size);
     let source = image.as_bytes();
-    let mut output = vec![0u8; output_len];
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(output_len)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output.resize(output_len, 0);
     let kernel = Color3DLutKernel {
         source,
         source_channels,

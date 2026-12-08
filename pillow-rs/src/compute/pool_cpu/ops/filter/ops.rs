@@ -28,6 +28,7 @@
 //! NO_PILLOW_SUPPORT: rank filters keep zero-sized rasters empty for windows
 //! of size three or larger; Pillow 12.2's expansion path reaches an edge read.
 
+use super::strategy::FilterModeStrategy;
 use crate::compute::ExecutionContext;
 use crate::compute::registry::support::{
     ImplementationSupport, InputContract, ModeSupport, OperationId, OperationInputs,
@@ -44,10 +45,10 @@ const FILTER5X5_INPUTS: &[InputContract] = &[InputContract::Filter5x5Parameters]
 const GAUSSIAN_BLUR_INPUTS: &[InputContract] = &[InputContract::GaussianBlurSigma];
 const BOX_BLUR_INPUTS: &[InputContract] = &[InputContract::BoxBlurParameters];
 const BOX_BLUR_XY_INPUTS: &[InputContract] = &[InputContract::BoxBlurXYParameters];
-const UNSHARP_INPUTS: &[InputContract] = &[InputContract::UnsharpMaskParameters];
-const PALETTE_MODE: &str = "cannot filter palette images";
+pub(super) const UNSHARP_INPUTS: &[InputContract] = &[InputContract::UnsharpMaskParameters];
+pub(super) const PALETTE_MODE: &str = "cannot filter palette images";
 pub(super) const INTERNAL_MODE: &str = "CPU filter does not support this internal raster mode";
-const WRONG_UNSHARP_MODE: &str = "image has wrong mode";
+pub(super) const WRONG_UNSHARP_MODE: &str = "image has wrong mode";
 const RANK_WINDOW: &[InputContract] = &[InputContract::OddRankWindow {
     rank_required: false,
 }];
@@ -57,7 +58,7 @@ const RANK_WINDOW_VALUE: &[InputContract] = &[InputContract::OddRankWindow {
 const MODE_FILTER_INPUTS: &[InputContract] = &[InputContract::ModeFilterWindow];
 
 /// Select the archived three-pass Default blur fusion only for its exact modes.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(super) const fn default_blur_uses_three_pass_fusion(mode: Mode) -> bool {
     matches!(
         mode,
@@ -65,7 +66,7 @@ pub(super) const fn default_blur_uses_three_pass_fusion(mode: Mode) -> bool {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(super) const fn inputs_for(operation: OperationId) -> &'static [InputContract] {
     match operation {
         OperationId::Filter3x3 => FILTER3X3_INPUTS,
@@ -81,7 +82,7 @@ pub(super) const fn inputs_for(operation: OperationId) -> &'static [InputContrac
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn core_only_reason(operation: OperationId) -> &'static str {
     match operation {
         OperationId::GaussianBlur | OperationId::BoxBlur | OperationId::BoxBlurXY => {
@@ -99,7 +100,7 @@ fn core_only_reason(operation: OperationId) -> &'static str {
 
 // NO_PILLOW_SUPPORT: callers use this helper only for native mode extensions
 // whose Pillow mode contract is narrower; `core_only_reason` records the case.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(super) fn core_only(
     operation: OperationId,
     mode: Mode,
@@ -115,18 +116,18 @@ pub(super) fn core_only(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(super) fn core_only_serial(operation: OperationId, mode: Mode) -> ModeSupport {
     core_only(operation, mode, &[])
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(super) fn serial_mode_filter(mode: Mode) -> ModeSupport {
     ModeSupport::serial(OperationId::ModeFilter, mode, MODE_FILTER_INPUTS)
 }
 
 /// Declares a native Filter3x3 or Filter5x5 strategy implemented by Pillow.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(super) fn pillow_kernel(
     operation: OperationId,
     mode: Mode,
@@ -141,8 +142,8 @@ pub(super) fn pillow_kernel(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn rejected(mode: Mode, reason: &'static str) -> ModeSupport {
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(super) fn rejected(mode: Mode, reason: &'static str) -> ModeSupport {
     ModeSupport::Rejected {
         mode,
         reason,
@@ -150,193 +151,19 @@ fn rejected(mode: Mode, reason: &'static str) -> ModeSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn support_for_mode(operation: OperationId, mode: Mode) -> ModeSupport {
-    if operation == OperationId::ModeFilter {
-        return mode_filter_support_for_mode(mode);
-    }
-    match mode {
-        Mode::One => super::one::ops::support(operation),
-        Mode::ImageLuma8 => super::luma8::ops::support(operation),
-        Mode::ImageLumaA8 => super::luma_a8::ops::support(operation),
-        Mode::ImageLaPremultiplied8 => super::la_premultiplied8::ops::support(operation),
-        Mode::ImagePalette8 => rejected(mode, PALETTE_MODE),
-        Mode::ImagePaletteAlpha8 => super::palette_alpha8::ops::support(operation),
-        Mode::ImageRgb8 => super::rgb8::ops::support(operation),
-        Mode::ImageRgba8 => super::rgba8::ops::support(operation),
-        Mode::ImageRgbPremultiplied8 => super::rgb_premultiplied8::ops::support(operation),
-        Mode::ImageRgbx8 => super::rgbx8::ops::support(operation),
-        Mode::ImageCmyk8 => super::cmyk8::ops::support(operation),
-        Mode::ImageYCbCr8 => super::ycbcr8::ops::support(operation),
-        Mode::ImageLab8 => super::lab8::ops::support(operation),
-        Mode::ImageHsv8 => super::hsv8::ops::support(operation),
-        Mode::ImageI32 => super::i32::ops::support(operation),
-        Mode::ImageF32 => super::f32::ops::support(operation),
-        Mode::ImageI16 => super::i16::ops::support(operation),
-        Mode::ImageI16L => super::i16l::ops::support(operation),
-        Mode::ImageI16B => super::i16b::ops::support(operation),
-        Mode::ImageI16N => super::i16n::ops::support(operation),
-        Mode::ImageLumaA16
-        | Mode::ImageRgb16
-        | Mode::ImageRgba16
-        | Mode::ImageRgb32F
-        | Mode::ImageRgba32F => rejected(mode, INTERNAL_MODE),
-    }
+    FilterModeStrategy::for_mode(mode).support(operation)
 }
 
-#[derive(Clone, Copy)]
-enum ModeFilterStrategy {
-    One,
-    Luma8,
-    LumaA8,
-    LaPremultiplied8,
-    Palette8,
-    PaletteAlpha8,
-    Rgb8,
-    Rgba8,
-    RgbPremultiplied8,
-    Rgbx8,
-    Cmyk8,
-    Ycbcr8,
-    Lab8,
-    Hsv8,
-}
-
-impl ModeFilterStrategy {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-    fn execute(self, image: &DynamicImage, size: u32) -> Result<DynamicImage, PilError> {
-        match self {
-            Self::One => super::one::ops::execute_mode_filter(image, size),
-            Self::Luma8 => super::luma8::ops::execute_mode_filter(image, size),
-            Self::LumaA8 => super::luma_a8::ops::execute_mode_filter(image, size),
-            Self::LaPremultiplied8 => {
-                super::la_premultiplied8::ops::execute_mode_filter(image, size)
-            }
-            Self::Palette8 => super::palette8::ops::execute_mode_filter(image, size),
-            Self::PaletteAlpha8 => super::palette_alpha8::ops::execute_mode_filter(image, size),
-            Self::Rgb8 => super::rgb8::ops::execute_mode_filter(image, size),
-            Self::Rgba8 => super::rgba8::ops::execute_mode_filter(image, size),
-            Self::RgbPremultiplied8 => {
-                super::rgb_premultiplied8::ops::execute_mode_filter(image, size)
-            }
-            Self::Rgbx8 => super::rgbx8::ops::execute_mode_filter(image, size),
-            Self::Cmyk8 => super::cmyk8::ops::execute_mode_filter(image, size),
-            Self::Ycbcr8 => super::ycbcr8::ops::execute_mode_filter(image, size),
-            Self::Lab8 => super::lab8::ops::execute_mode_filter(image, size),
-            Self::Hsv8 => super::hsv8::ops::execute_mode_filter(image, size),
-        }
-    }
-}
-
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn mode_filter_route(mode: Mode) -> (ModeSupport, Option<ModeFilterStrategy>) {
-    match mode {
-        Mode::One => (
-            super::one::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::One),
-        ),
-        Mode::ImageLuma8 => (
-            super::luma8::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::Luma8),
-        ),
-        Mode::ImageLumaA8 => (
-            super::luma_a8::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::LumaA8),
-        ),
-        Mode::ImageLaPremultiplied8 => (
-            super::la_premultiplied8::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::LaPremultiplied8),
-        ),
-        Mode::ImagePalette8 => (
-            super::palette8::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::Palette8),
-        ),
-        Mode::ImagePaletteAlpha8 => (
-            super::palette_alpha8::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::PaletteAlpha8),
-        ),
-        Mode::ImageRgb8 => (
-            super::rgb8::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::Rgb8),
-        ),
-        Mode::ImageRgba8 => (
-            super::rgba8::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::Rgba8),
-        ),
-        Mode::ImageRgbPremultiplied8 => (
-            super::rgb_premultiplied8::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::RgbPremultiplied8),
-        ),
-        Mode::ImageRgbx8 => (
-            super::rgbx8::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::Rgbx8),
-        ),
-        Mode::ImageCmyk8 => (
-            super::cmyk8::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::Cmyk8),
-        ),
-        Mode::ImageYCbCr8 => (
-            super::ycbcr8::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::Ycbcr8),
-        ),
-        Mode::ImageLab8 => (
-            super::lab8::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::Lab8),
-        ),
-        Mode::ImageHsv8 => (
-            super::hsv8::ops::mode_filter_support(),
-            Some(ModeFilterStrategy::Hsv8),
-        ),
-        Mode::ImageI32
-        | Mode::ImageF32
-        | Mode::ImageI16
-        | Mode::ImageI16L
-        | Mode::ImageI16B
-        | Mode::ImageI16N
-        | Mode::ImageLumaA16
-        | Mode::ImageRgb16
-        | Mode::ImageRgba16
-        | Mode::ImageRgb32F
-        | Mode::ImageRgba32F => (rejected(mode, WRONG_UNSHARP_MODE), None),
-    }
-}
-
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn mode_filter_support_for_mode(mode: Mode) -> ModeSupport {
-    mode_filter_route(mode).0
+    FilterModeStrategy::for_mode(mode).mode_filter_support()
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn unsharp_support_for_mode(mode: Mode) -> ModeSupport {
-    // Pillow 12.2 UnsharpMask delegates to ImagingGaussianBlur, whose admitted
-    // uint8 identities are L, LA, La, RGB, RGBA, RGBa, RGBX, and CMYK.
-    match mode {
-        Mode::ImageRgb8 => super::rgb8::ops::unsharp_mask_support(),
-        Mode::ImageLuma8
-        | Mode::ImageLumaA8
-        | Mode::ImageLaPremultiplied8
-        | Mode::ImageRgba8
-        | Mode::ImageRgbPremultiplied8
-        | Mode::ImageRgbx8
-        | Mode::ImageCmyk8 => ModeSupport::serial(OperationId::UnsharpMask, mode, UNSHARP_INPUTS),
-        Mode::One
-        | Mode::ImagePalette8
-        | Mode::ImagePaletteAlpha8
-        | Mode::ImageYCbCr8
-        | Mode::ImageLab8
-        | Mode::ImageHsv8
-        | Mode::ImageI32
-        | Mode::ImageF32
-        | Mode::ImageI16
-        | Mode::ImageI16L
-        | Mode::ImageI16B
-        | Mode::ImageI16N
-        | Mode::ImageLumaA16
-        | Mode::ImageRgb16
-        | Mode::ImageRgba16
-        | Mode::ImageRgb32F
-        | Mode::ImageRgba32F => rejected(mode, WRONG_UNSHARP_MODE),
-    }
+    FilterModeStrategy::for_mode(mode).unsharp_support()
 }
 
 pub(crate) static FILTER3X3_SUPPORT: OperationSupport =
@@ -380,18 +207,16 @@ pub(crate) static RANK_FILTER_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::RankFilter, RANK_WINDOW_VALUE, |mode| {
         support_for_mode(OperationId::RankFilter, mode)
     });
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) static IMAGING_CORE_PALETTE_RANK_FILTER_SUPPORT: OperationSupport =
     OperationSupport::new(
         OperationId::ImagingCorePaletteRankFilter,
         RANK_WINDOW_VALUE,
-        |mode| match mode {
-            Mode::ImagePalette8 => super::palette8::ops::imaging_core_rank_filter_support(),
-            _ => rejected(
-                mode,
-                "private ImagingCore palette rank filter requires P mode",
-            ),
+        |mode| {
+            FilterModeStrategy::for_mode(mode).support(OperationId::ImagingCorePaletteRankFilter)
         },
     );
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) static MODE_FILTER_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::ModeFilter,
     MODE_FILTER_INPUTS,
@@ -400,37 +225,23 @@ pub(crate) static MODE_FILTER_SUPPORT: OperationSupport = OperationSupport::new(
 
 /// Prepared mode and architecture selection for the direct UnsharpMask blend.
 struct PreparedUnsharpBlend {
-    mode: Mode,
+    strategy: FilterModeStrategy,
     percent: i32,
     threshold: i32,
     selection: StrategySelection,
 }
 
 impl PreparedUnsharpBlend {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
     /// Applies the selected implementation to the original and blur buffers.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn execute(self, original: &[u8], blurred_output: &mut [u8]) -> Result<(), PilError> {
-        if self.selection.implementation.architecture != crate::compute::Architecture::Default {
-            if self.mode != Mode::ImageRgb8 {
-                return Err(PilError::InternalError(
-                    "UnsharpMask selected an architecture outside RGB mode".into(),
-                ));
-            }
-            if super::rgb8::ops::execute_unsharp_blend(
-                &self.selection,
-                original,
-                blurred_output,
-                self.threshold,
-            ) {
-                return Ok(());
-            }
-        }
-        super::helpers::blend_unsharp_native_bytes(
+        self.strategy.execute_unsharp_blend(
+            &self.selection,
             original,
             blurred_output,
             self.percent,
@@ -448,12 +259,12 @@ pub(crate) struct PreparedUnsharpMask<'a> {
 }
 
 impl PreparedUnsharpMask<'_> {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         self.blend.selection()
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let Self {
             original,
@@ -488,27 +299,27 @@ impl PreparedUnsharpMask<'_> {
 /// Prepared direct ModeFilter with its exact mode contract and serial selection.
 pub(crate) struct PreparedModeFilter<'a> {
     image: &'a DynamicImage,
-    strategy: ModeFilterStrategy,
+    strategy: FilterModeStrategy,
     size: u32,
     selection: StrategySelection,
 }
 
 impl PreparedModeFilter<'_> {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
-        let mut output = self.strategy.execute(self.image, self.size)?;
+        let mut output = self.strategy.execute_mode_filter(self.image, self.size)?;
         super::helpers::hidden_lanes::finish_mode_filter(self.image, &mut output, self.size)?;
         Ok(output)
     }
 }
 
 /// Selects the direct ModeFilter mode strategy before applying its native-byte helper.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn prepare_mode_filter<'a>(
     image: &'a DynamicImage,
     size: u32,
@@ -518,7 +329,9 @@ pub(crate) fn prepare_mode_filter<'a>(
         image,
         palette: PaletteInput::default(),
     };
-    let (support, strategy) = mode_filter_route(inputs.mode());
+    let mode = inputs.mode();
+    let strategy = FilterModeStrategy::for_mode(mode);
+    let support = MODE_FILTER_SUPPORT.for_mode(mode);
     let facts = inputs.facts().with_filter_window(size, None);
     let selection = match support.assess(context, facts)? {
         SupportAssessment::Ready(selection) => selection,
@@ -529,9 +342,6 @@ pub(crate) fn prepare_mode_filter<'a>(
             ));
         }
     };
-    let strategy = strategy.ok_or_else(|| {
-        PilError::InternalError("accepted ModeFilter mode has no typed strategy".into())
-    })?;
     Ok(PreparedModeFilter {
         image,
         strategy,
@@ -541,7 +351,7 @@ pub(crate) fn prepare_mode_filter<'a>(
 }
 
 /// Select the direct UnsharpMask blend from its declared exact-mode strategy.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn prepare_unsharp_blend(
     image: &DynamicImage,
     sigma: f32,
@@ -553,7 +363,8 @@ fn prepare_unsharp_blend(
         image,
         palette: PaletteInput::default(),
     };
-    let mode = inputs.mode();
+    let strategy = FilterModeStrategy::for_mode(inputs.mode());
+    let mode = strategy.mode();
     let facts = inputs.facts().with_unsharp_mask(sigma, percent, threshold);
     let selection = match UNSHARP_MASK_SUPPORT.for_mode(mode).assess(ctx, facts)? {
         SupportAssessment::Ready(selection) => selection,
@@ -565,7 +376,7 @@ fn prepare_unsharp_blend(
         }
     };
     Ok(PreparedUnsharpBlend {
-        mode,
+        strategy,
         percent,
         threshold,
         selection,
@@ -573,7 +384,7 @@ fn prepare_unsharp_blend(
 }
 
 /// Selects and composes the mode-specific blend with its GaussianBlur input.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn prepare_unsharp_mask<'a>(
     image: &'a DynamicImage,
     sigma: f32,
@@ -634,7 +445,7 @@ pub(crate) enum FilterRequest {
 }
 
 impl FilterRequest {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     fn operation(self) -> OperationId {
         match self {
             Self::Filter3x3 { .. } => OperationId::Filter3x3,
@@ -653,19 +464,19 @@ impl FilterRequest {
 /// Prepared native-mode filter with a concrete CPU architecture selection.
 pub(crate) struct PreparedFilter<'a> {
     image: &'a DynamicImage,
-    mode: Mode,
+    strategy: FilterModeStrategy,
     request: FilterRequest,
     selection: StrategySelection,
     context: ExecutionContext,
 }
 
 impl PreparedFilter<'_> {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(crate) fn shared_identity_proof(&self) -> Option<bool> {
         let FilterRequest::Filter3x3 {
             kernel,
@@ -675,7 +486,7 @@ impl PreparedFilter<'_> {
         else {
             return None;
         };
-        (self.mode == Mode::ImageI32).then(|| {
+        (self.strategy.mode() == Mode::ImageI32).then(|| {
             super::i32::ops::prepared_uniform_filter3x3_identity(
                 self.image,
                 &kernel,
@@ -686,7 +497,7 @@ impl PreparedFilter<'_> {
         })
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let image = self.image;
         let request = self.request;
@@ -700,38 +511,10 @@ impl PreparedFilter<'_> {
                     | FilterRequest::BoxBlur { .. }
                     | FilterRequest::BoxBlurXY { .. }
             ) {
-            execute_architecture_blur(image, self.mode, request, selection, &context)
+            self.strategy
+                .execute_architecture_blur(image, request, selection, &context)
         } else {
-            match self.mode {
-                Mode::One => super::one::ops::execute(image, request, selection),
-                Mode::ImageLuma8 => super::luma8::ops::execute(image, request, selection),
-                Mode::ImageLumaA8 => super::luma_a8::ops::execute(image, request, selection),
-                Mode::ImageLaPremultiplied8 => {
-                    super::la_premultiplied8::ops::execute(image, request, selection)
-                }
-                Mode::ImagePaletteAlpha8 => {
-                    super::palette_alpha8::ops::execute(image, request, selection)
-                }
-                Mode::ImageRgb8 => super::rgb8::ops::execute(image, request, selection),
-                Mode::ImageRgba8 => super::rgba8::ops::execute(image, request, selection, &context),
-                Mode::ImageRgbPremultiplied8 => {
-                    super::rgb_premultiplied8::ops::execute(image, request, selection)
-                }
-                Mode::ImageRgbx8 => super::rgbx8::ops::execute(image, request, selection),
-                Mode::ImageCmyk8 => super::cmyk8::ops::execute(image, request, selection),
-                Mode::ImageYCbCr8 => super::ycbcr8::ops::execute(image, request, selection),
-                Mode::ImageLab8 => super::lab8::ops::execute(image, request, selection),
-                Mode::ImageHsv8 => super::hsv8::ops::execute(image, request, selection),
-                Mode::ImageI32 => super::i32::ops::execute(image, request, selection),
-                Mode::ImageF32 => super::f32::ops::execute(image, request, selection),
-                Mode::ImageI16 => super::i16::ops::execute(image, request, selection),
-                Mode::ImageI16L => super::i16l::ops::execute(image, request, selection),
-                Mode::ImageI16B => super::i16b::ops::execute(image, request, selection),
-                Mode::ImageI16N => super::i16n::ops::execute(image, request, selection),
-                _ => Err(PilError::InternalError(
-                    "rejected raster mode reached prepared filter execution".into(),
-                )),
-            }
+            self.strategy.execute(image, request, selection, &context)
         }?;
         let mut output = output;
         super::helpers::hidden_lanes::finish(image, &mut output, request)?;
@@ -739,40 +522,7 @@ impl PreparedFilter<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn execute_architecture_blur(
-    image: &DynamicImage,
-    mode: Mode,
-    request: FilterRequest,
-    selection: &StrategySelection,
-    context: &ExecutionContext,
-) -> Result<DynamicImage, PilError> {
-    match mode {
-        Mode::ImageLuma8 => {
-            super::luma8::ops::execute_architecture_blur(image, request, selection, context)
-        }
-        Mode::ImageLumaA8 => {
-            super::luma_a8::ops::execute_architecture_blur(image, request, selection, context)
-        }
-        Mode::ImageRgb8 => {
-            super::rgb8::ops::execute_architecture_blur(image, request, selection, context)
-        }
-        Mode::ImageRgba8 => {
-            super::rgba8::ops::execute_architecture_blur(image, request, selection, context)
-        }
-        Mode::ImageRgbPremultiplied8 => super::rgb_premultiplied8::ops::execute_architecture_blur(
-            image, request, selection, context,
-        ),
-        Mode::ImageRgbx8 => {
-            super::rgbx8::ops::execute_architecture_blur(image, request, selection, context)
-        }
-        _ => Err(PilError::InternalError(
-            "native-byte blur selected an architecture outside its exact mode owners".into(),
-        )),
-    }
-}
-
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn request(op: &PipelineOp) -> Result<FilterRequest, PilError> {
     match op {
         PipelineOp::Filter3x3 {
@@ -815,7 +565,7 @@ fn request(op: &PipelineOp) -> Result<FilterRequest, PilError> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     inputs: OperationInputs<'a>,
     op: &PipelineOp,
@@ -824,6 +574,7 @@ pub(crate) fn prepare_pipeline<'a>(
     let request = request(op)?;
     let operation = request.operation();
     let mode = inputs.mode();
+    let strategy = FilterModeStrategy::for_mode(mode);
     let facts = match request {
         FilterRequest::GaussianBlur { sigma } => inputs.facts().with_gaussian_blur(sigma),
         FilterRequest::Filter3x3 {
@@ -860,7 +611,7 @@ pub(crate) fn prepare_pipeline<'a>(
     };
     let plan = PreparedFilter {
         image: inputs.image,
-        mode,
+        strategy,
         request,
         selection,
         context: *ctx,
@@ -870,7 +621,7 @@ pub(crate) fn prepare_pipeline<'a>(
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn rank_window_facts(
     inputs: OperationInputs<'_>,
     size: u32,

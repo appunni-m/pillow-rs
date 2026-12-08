@@ -435,6 +435,7 @@ pub(in crate::compute::pool_gpu) fn gpu_i_resize_f64_pass_values(
 /// Prove one pure filtered I resize for the typed GPU reducer. Horizontal
 /// results are rounded to INT32 before the vertical pass, matching Pillow's
 /// `ImagingResampleHorizontal_32bpc`/`Vertical_32bpc` storage boundary.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_gpu) fn gpu_i_resize_f64_is_exact(
     ops: &[PipelineOp],
     image: &DynamicImage,
@@ -476,8 +477,12 @@ pub(in crate::compute::pool_gpu) fn gpu_i_resize_f64_is_exact(
     }
 
     let (kernel, support) = filter_from_resample(*filter);
-    let horizontal = precompute_coeffs_f64(*w, source_dimensions.0, kernel, support);
-    let vertical = precompute_coeffs_f64(*h, source_dimensions.1, kernel, support);
+    let Ok(horizontal) = try_precompute_coeffs_f64(*w, source_dimensions.0, kernel, support) else {
+        return false;
+    };
+    let Ok(vertical) = try_precompute_coeffs_f64(*h, source_dimensions.1, kernel, support) else {
+        return false;
+    };
     let Some(horizontal_plan) = gpu_i_resize_f64_pass_plan(&horizontal, source_width) else {
         return false;
     };
@@ -486,7 +491,9 @@ pub(in crate::compute::pool_gpu) fn gpu_i_resize_f64_is_exact(
     };
 
     let bytes = pixels.as_raw();
-    let samples = i32_samples_from_le_bytes(bytes, bytes.len() / 4);
+    let Ok(samples) = try_i32_samples_from_le_bytes(bytes, bytes.len() / 4) else {
+        return false;
+    };
     if samples.len().checked_mul(4) != Some(bytes.len()) {
         return false;
     }

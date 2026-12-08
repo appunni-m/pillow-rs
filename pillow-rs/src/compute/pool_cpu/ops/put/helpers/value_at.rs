@@ -3,6 +3,7 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_luma16_value_at(
     mode: Mode,
     image: &mut DynamicImage,
@@ -30,6 +31,7 @@ pub(crate) fn execute_luma16_value_at(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_core_only_value_at(
     mode: Mode,
     image: &mut DynamicImage,
@@ -80,6 +82,7 @@ pub(crate) fn execute_core_only_value_at(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_core_only_values(
     mode: Mode,
     image: &mut DynamicImage,
@@ -143,6 +146,7 @@ macro_rules! native_byte_value_at_arms {
     };
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_byte_value_at(
     mode: Mode,
     image: &mut DynamicImage,

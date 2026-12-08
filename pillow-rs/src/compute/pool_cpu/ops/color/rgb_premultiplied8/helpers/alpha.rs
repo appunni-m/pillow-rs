@@ -1,6 +1,7 @@
 //! Direct RGBa unpremultiplication kernels for straight-alpha Convert targets.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage, Mode, RgbImage, RgbaImage};
 use wide::u8x16;
@@ -53,6 +54,7 @@ fn convert_rgbx(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageRgbx8(output))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn transform_blocks<F>(
     source: &RgbaImage,
     output_channels: u8,
@@ -69,7 +71,7 @@ where
             "RGBa Convert source storage did not match its dimensions".into(),
         ));
     }
-    let mut output = Vec::with_capacity(output_dims.total_bytes());
+    let mut output = try_buffer_with_capacity(output_dims.total_bytes())?;
     let mut vector_blocks = 0u64;
     for block in source.as_raw().chunks(16) {
         let active_pixels = block.len() / 4;

@@ -1,11 +1,12 @@
 //! Native interleaved La-to-LA conversion.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::GrayAlphaImage;
 use wide::u8x16;
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &GrayAlphaImage) -> Result<(Vec<u8>, u64), PilError> {
     let dimensions = CheckedDims::new_allow_empty(source.width(), source.height(), 2)?;
     if source.as_raw().len() != dimensions.total_bytes() {
@@ -14,7 +15,7 @@ pub(crate) fn execute(source: &GrayAlphaImage) -> Result<(Vec<u8>, u64), PilErro
         ));
     }
 
-    let mut output = Vec::with_capacity(dimensions.total_bytes());
+    let mut output = try_buffer_with_capacity(dimensions.total_bytes())?;
     let mut vector_blocks = 0u64;
     for block in source.as_raw().chunks(16) {
         let active_bytes = block.len();

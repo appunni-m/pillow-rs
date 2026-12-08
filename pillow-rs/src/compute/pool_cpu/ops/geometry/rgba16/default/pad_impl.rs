@@ -7,19 +7,14 @@ use crate::compute::pool_cpu::ops::geometry::helpers::{
 use crate::error::PilError;
 use crate::raster::{ImageBuffer, Pixel};
 
-pub(crate) fn pad<P>(
-    image: &ImageBuffer<P, Vec<u16>>,
-    frame: PadFrame,
-) -> Result<ImageBuffer<P, Vec<u16>>, PilError>
-where
-    P: Pixel<Subpixel = u16>,
-{
-    let fill = match frame.native_color {
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn fill(frame: PadFrame) -> [u16; 4] {
+    match frame.native_color {
         Some(input) => [
-            input.component(0, 0) as u16,
-            input.component(1, 0) as u16,
-            input.component(2, 0) as u16,
-            input.component(3, 255) as u16,
+            input.u16_component(0, 0),
+            input.u16_component(1, 0),
+            input.u16_component(2, 0),
+            input.u16_component(3, u16::MAX),
         ],
         None => match frame.color {
             Some(color) => [
@@ -30,6 +25,16 @@ where
             ],
             None => [0; 4],
         },
-    };
-    samples::pad(image, frame, fill)
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+pub(crate) fn pad<P>(
+    image: &ImageBuffer<P, Vec<u16>>,
+    frame: PadFrame,
+) -> Result<ImageBuffer<P, Vec<u16>>, PilError>
+where
+    P: Pixel<Subpixel = u16>,
+{
+    samples::pad(image, frame, fill(frame))
 }

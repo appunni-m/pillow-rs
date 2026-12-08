@@ -2,11 +2,11 @@
 
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
-use crate::ops::pil_resize::f32_samples_from_le_bytes;
+use crate::ops::pil_resize::try_f32_samples_from_le_bytes;
 use crate::raster::{DynamicImage, RgbaImage};
 use std::borrow::Cow;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pass@f32-reduce-neon-pillow; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn source_samples(image: &RgbaImage) -> Result<Cow<'_, [f32]>, PilError> {
     let source_bytes = CheckedDims::new(image.width(), image.height(), 4)?.total_bytes();
     if image.as_raw().len() != source_bytes {
@@ -14,7 +14,7 @@ pub(crate) fn source_samples(image: &RgbaImage) -> Result<Cow<'_, [f32]>, PilErr
             "ImageF32 Reduce received an invalid scalar carrier".into(),
         ));
     }
-    let samples = f32_samples_from_le_bytes(image.as_raw(), source_bytes / 4);
+    let samples = try_f32_samples_from_le_bytes(image.as_raw(), source_bytes / 4)?;
     if samples.len() != source_bytes / 4 {
         return Err(PilError::InternalError(
             "ImageF32 Reduce could not read all scalar samples".into(),

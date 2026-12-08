@@ -86,15 +86,18 @@ pub enum ExpandFillRule {
 }
 
 /// How `ImageOps.pad` interprets numeric and color fills for one exact mode.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PadFillRule {
     /// The wrapper encodes values into this mode's existing byte carrier.
     ModeEncodedBytes,
-    /// Scalar values are palette indices; tuple/name values use P color semantics.
+    /// Scalar values are palette indices; P/PA tuple colors use the attached palette.
     PaletteIndexOrColor,
-    /// Numeric scalar/components are written as native unsigned 16-bit samples.
+    /// Pillow I;16 identities retain their existing native-sample fill route.
     NativeU16,
-    /// Numeric scalar/components are written as native 32-bit float samples.
+    /// Rust-only u16 modes clamp integer fills; omitted alpha is opaque.
+    CoreOnlyU16,
+    /// Rust-only float modes cast native numeric fills to f32; omitted alpha is 1.0.
     NativeF32,
 }
 
@@ -227,6 +230,9 @@ pub enum InputContract {
     ExpandFill(ExpandFillRule),
     /// The wrapper supplies palette colors and optional palette alpha separately.
     PaletteMetadata,
+    /// A Pillow palette conversion requires an attached palette; unresolved
+    /// lazy metadata is deferred, while known absence raises `ValueError`.
+    RequiredPaletteMetadata,
     /// ImageOps autocontrast/equalize masks are validated as same-size L/1 images.
     ImageOpsLumaMask,
     /// Autocontrast cutoff pair, ignored bins, and tone-preservation request.
@@ -330,12 +336,8 @@ pub enum InputContract {
     },
     /// Exact secondary raster identities accepted by a Chops byte strategy.
     ChopsBinaryModes {
-        /// Secondary identities whose native byte layout is compatible.
+        /// Secondary identities with a compatible native byte band count.
         modes: &'static [Mode],
-        /// Accepted secondary identities whose operation/mode pair is Rust-only.
-        core_only_modes: &'static [Mode],
-        /// Why the listed secondary identities do not have Pillow parity.
-        core_only_reason: Option<&'static str>,
         /// Existing rejection when the secondary identity is incompatible.
         rejection_reason: &'static str,
     },
@@ -523,6 +525,11 @@ pub enum StrategyGuard {
         /// Physical byte channels in this exact mode's stored pixel.
         channels: u8,
     },
+    /// Native-byte Contrast LUT with a complete AVX-512F gather block.
+    ContrastAvx512F {
+        /// Physical byte channels in this exact mode's stored pixel.
+        channels: u8,
+    },
     /// Native-byte Sharpness with a finite factor and an exact 3x3 layout.
     SharpnessNativeBytesVectorizable {
         /// Physical byte channels in this exact mode's stored pixel.
@@ -614,6 +621,40 @@ pub enum StrategyGuard {
     Filter5x5I32Avx512F,
     /// One exact target identity different from the source selects this implementation.
     ConvertTargetMode(Mode),
+    /// Non-dithered conversion to expanded bilevel output with exact F storage.
+    ConvertBinaryAvx512F {
+        /// Source bytes per pixel for the mode-owned threshold kernel.
+        source_bytes_per_pixel: u8,
+    },
+    /// F32 sample projection to an exact target with one AVX-512F block.
+    ConvertF32ByteProjectionAvx512F {
+        /// Exact output identity selected by the operation's mode declaration.
+        target_mode: Mode,
+    },
+    /// F32 grayscale projection to LAB through its cached packed lookup table.
+    ConvertF32LabAvx512F,
+    /// F32 conversion to an exact two-byte target with one complete AVX-512F block.
+    ConvertF32Packed16Avx512F {
+        /// Exact output identity selected by the operation's mode declaration.
+        target_mode: Mode,
+    },
+    /// I;16 Convert target with one complete AVX-512F sample block.
+    ConvertI16Avx512F {
+        /// Exact output identity selected by the operation's mode declaration.
+        target_mode: Mode,
+    },
+    /// Convert to one exact four-byte target with a complete AVX-512F block.
+    ConvertFourByteAvx512F {
+        /// Exact output identity selected by the operation's mode declaration.
+        target_mode: Mode,
+        /// Source bytes per pixel for the mode-owned conversion kernel.
+        source_bytes_per_pixel: u8,
+    },
+    /// RGB24 conversion into an exact target with one complete AVX-512F block.
+    ConvertRgb24Avx512F {
+        /// Exact output identity selected by the operation.
+        target_mode: Mode,
+    },
     /// One exact non-identity target selects a vector route only for nonempty images.
     ConvertTargetModeNonEmpty(Mode),
     /// Exact native byte storage with at least one original alpha vector group.
@@ -761,6 +802,13 @@ pub enum StrategyGuard {
     NativeByteAvx512Invert {
         /// Physical number of byte channels in this particular implementation.
         channels: u8,
+    },
+    /// Exact Pad input and output fill buffer reaches one AVX-512F block.
+    PadAvx512F {
+        /// Physical sample channels in this exact mode's implementation.
+        channels: u8,
+        /// Native bytes stored by each sample (`1`, `2`, or `4`).
+        sample_bytes: u8,
     },
     /// Exact typed sample storage contains complete AVX-512F blocks.
     NativeTypedAvx512Invert {

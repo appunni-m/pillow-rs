@@ -1,5 +1,6 @@
 //! Native L-mode 5×5 binomial filtering with portable eight-lane vectors.
 
+use crate::compute::pool_cpu::ops::filter::helpers::try_filter_u16_rows;
 use wide::{u8x16, u16x8};
 
 fn fill_horizontal_row(
@@ -45,6 +46,7 @@ fn fill_horizontal_row(
 }
 
 /// Apply Pillow's binomial kernel with rolling horizontal sums and vector rows.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(super) fn filter(
     raw: &[u8],
     out: &mut [u8],
@@ -61,7 +63,7 @@ pub(super) fn filter(
 
     let horizontal_blocks = (width - 4) / 8;
     let vector_end = 2 + horizontal_blocks * 8;
-    let mut horizontal_rows: [Vec<u16>; 5] = std::array::from_fn(|_| vec![0; width]);
+    let mut horizontal_rows = try_filter_u16_rows::<5>(width)?;
     for source_y in 0..5 {
         fill_horizontal_row(
             raw,

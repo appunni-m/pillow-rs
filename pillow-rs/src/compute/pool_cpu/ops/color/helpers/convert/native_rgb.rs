@@ -1,12 +1,13 @@
 //! Native SIMD color transforms over RGB samples in three- or four-byte pixels.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::Mode;
 use std::sync::OnceLock;
 use wide::{f32x8, f64x8, i32x8, u8x16, u32x8};
 
-type YcbcrTables = (
+pub(crate) type YcbcrTables = (
     &'static [i32; 256],
     &'static [i32; 256],
     &'static [i32; 256],
@@ -17,6 +18,7 @@ type YcbcrTables = (
     &'static [i32; 256],
 );
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_cmyk<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -25,7 +27,7 @@ pub(crate) fn to_cmyk<const CHANNELS: usize>(
 ) -> Result<(Vec<u8>, u64), PilError> {
     let source_dims = checked_source::<CHANNELS>(source, width, height, source_mode)?;
     let output_dims = CheckedDims::new_allow_empty(width, height, 4)?;
-    let mut output = Vec::with_capacity(output_dims.total_bytes());
+    let mut output = try_buffer_with_capacity(output_dims.total_bytes())?;
     let mut vector_blocks = 0u64;
     for start in (0..source_dims.total_pixels()).step_by(4) {
         let active = (source_dims.total_pixels() - start).min(4);
@@ -47,6 +49,7 @@ pub(crate) fn to_cmyk<const CHANNELS: usize>(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_ycbcr<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -55,7 +58,7 @@ pub(crate) fn to_ycbcr<const CHANNELS: usize>(
 ) -> Result<(Vec<u8>, u64), PilError> {
     let source_dims = checked_source::<CHANNELS>(source, width, height, source_mode)?;
     let output_dims = CheckedDims::new_allow_empty(width, height, 3)?;
-    let mut output = Vec::with_capacity(output_dims.total_bytes());
+    let mut output = try_buffer_with_capacity(output_dims.total_bytes())?;
     let mut vector_blocks = 0u64;
     let tables = ycbcr_tables();
     for start in (0..source_dims.total_pixels()).step_by(8) {
@@ -73,6 +76,7 @@ pub(crate) fn to_ycbcr<const CHANNELS: usize>(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_hsv<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -81,7 +85,7 @@ pub(crate) fn to_hsv<const CHANNELS: usize>(
 ) -> Result<(Vec<u8>, u64), PilError> {
     let source_dims = checked_source::<CHANNELS>(source, width, height, source_mode)?;
     let output_dims = CheckedDims::new_allow_empty(width, height, 3)?;
-    let mut output = Vec::with_capacity(output_dims.total_bytes());
+    let mut output = try_buffer_with_capacity(output_dims.total_bytes())?;
     let mut vector_blocks = 0u64;
     for start in (0..source_dims.total_pixels()).step_by(8) {
         let active = (source_dims.total_pixels() - start).min(8);
@@ -98,6 +102,7 @@ pub(crate) fn to_hsv<const CHANNELS: usize>(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_i32<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -106,7 +111,7 @@ pub(crate) fn to_i32<const CHANNELS: usize>(
 ) -> Result<(Vec<u8>, u64), PilError> {
     let source_dims = checked_source::<CHANNELS>(source, width, height, source_mode)?;
     let output_dims = CheckedDims::new_allow_empty(width, height, 4)?;
-    let mut output = Vec::with_capacity(output_dims.total_bytes());
+    let mut output = try_buffer_with_capacity(output_dims.total_bytes())?;
     let mut vector_blocks = 0u64;
     for start in (0..source_dims.total_pixels()).step_by(8) {
         let active = (source_dims.total_pixels() - start).min(8);
@@ -126,6 +131,7 @@ pub(crate) fn to_i32<const CHANNELS: usize>(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_f32<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -134,7 +140,7 @@ pub(crate) fn to_f32<const CHANNELS: usize>(
 ) -> Result<(Vec<u8>, u64), PilError> {
     let source_dims = checked_source::<CHANNELS>(source, width, height, source_mode)?;
     let output_dims = CheckedDims::new_allow_empty(width, height, 4)?;
-    let mut output = Vec::with_capacity(output_dims.total_bytes());
+    let mut output = try_buffer_with_capacity(output_dims.total_bytes())?;
     let mut vector_blocks = 0u64;
     for start in (0..source_dims.total_pixels()).step_by(8) {
         let active = (source_dims.total_pixels() - start).min(8);
@@ -155,6 +161,7 @@ pub(crate) fn to_f32<const CHANNELS: usize>(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_luma_alpha_opaque<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -163,7 +170,7 @@ pub(crate) fn to_luma_alpha_opaque<const CHANNELS: usize>(
 ) -> Result<(Vec<u8>, u64), PilError> {
     let source_dims = checked_source::<CHANNELS>(source, width, height, source_mode)?;
     let output_dims = CheckedDims::new_allow_empty(width, height, 2)?;
-    let mut output = Vec::with_capacity(output_dims.total_bytes());
+    let mut output = try_buffer_with_capacity(output_dims.total_bytes())?;
     let mut vector_blocks = 0u64;
     for start in (0..source_dims.total_pixels()).step_by(8) {
         let active = (source_dims.total_pixels() - start).min(8);
@@ -181,12 +188,14 @@ pub(crate) fn to_luma_alpha_opaque<const CHANNELS: usize>(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn append_opaque_luma_alpha(luma: [u8; 8], active: usize, output: &mut Vec<u8>) {
     for value in luma.into_iter().take(active) {
         output.extend_from_slice(&[value, u8::MAX]);
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn checked_source<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -205,6 +214,7 @@ fn checked_source<const CHANNELS: usize>(
     Ok(dims)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn rgb_block<const CHANNELS: usize>(
     source: &[u8],
     start: usize,
@@ -259,6 +269,7 @@ fn rgb_block<const CHANNELS: usize>(
     (red, green, blue)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn rgb_block4<const CHANNELS: usize>(
     source: &[u8],
     start: usize,
@@ -316,6 +327,7 @@ fn rgb_block4<const CHANNELS: usize>(
     (red, green, blue)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn luma_i32(red: [u8; 8], green: [u8; 8], blue: [u8; 8]) -> [i32; 8] {
     (u32x8::new(red.map(u32::from)) * u32x8::splat(19595)
         + u32x8::new(green.map(u32::from)) * u32x8::splat(38470)
@@ -325,12 +337,14 @@ fn luma_i32(red: [u8; 8], green: [u8; 8], blue: [u8; 8]) -> [i32; 8] {
     .map(|value| (value >> 16) as i32)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn rgb_luma_sum(red: [u8; 8], green: [u8; 8], blue: [u8; 8]) -> u32x8 {
     u32x8::new(red.map(u32::from)) * u32x8::splat(299)
         + u32x8::new(green.map(u32::from)) * u32x8::splat(587)
         + u32x8::new(blue.map(u32::from)) * u32x8::splat(114)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn ycbcr_table(coefficient: f64) -> [i32; 256] {
     let mut table = [0i32; 256];
     for (value, output) in table.iter_mut().enumerate() {
@@ -339,7 +353,8 @@ fn ycbcr_table(coefficient: f64) -> [i32; 256] {
     table
 }
 
-fn ycbcr_tables() -> YcbcrTables {
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn ycbcr_tables() -> YcbcrTables {
     static Y_R: OnceLock<[i32; 256]> = OnceLock::new();
     static Y_G: OnceLock<[i32; 256]> = OnceLock::new();
     static Y_B: OnceLock<[i32; 256]> = OnceLock::new();
@@ -360,6 +375,21 @@ fn ycbcr_tables() -> YcbcrTables {
     )
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+pub(crate) fn ycbcr_pixel(red: u8, green: u8, blue: u8, tables: YcbcrTables) -> [u8; 3] {
+    let (y_r, y_g, y_b, cb_r, cb_g, cb_b, cr_g, cr_b) = tables;
+    let y = (y_r[usize::from(red)] + y_g[usize::from(green)] + y_b[usize::from(blue)]) >> 6;
+    let cb = (cb_r[usize::from(red)] + cb_g[usize::from(green)] + cb_b[usize::from(blue)]) >> 6;
+    let cr = (cb_b[usize::from(red)] + cr_g[usize::from(green)] + cr_b[usize::from(blue)]) >> 6;
+    [
+        y.clamp(0, 255) as u8,
+        (cb + 128).clamp(0, 255) as u8,
+        (cr + 128).clamp(0, 255) as u8,
+    ]
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn append_ycbcr_block(
     red: [u8; 8],
     green: [u8; 8],
@@ -389,6 +419,7 @@ fn append_ycbcr_block(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn append_hsv_block(
     red: [u8; 8],
     green: [u8; 8],
@@ -447,6 +478,7 @@ fn append_hsv_block(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn finish(
     output: Vec<u8>,
     expected_bytes: usize,

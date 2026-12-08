@@ -6,6 +6,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage};
 use wide::f64x8;
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     size: (u32, u32),
     extent: (f64, f64, f64, f64),
@@ -21,7 +22,7 @@ pub(crate) fn execute(
     let dr = dx / (width - 1) as f64;
     let di = dy / (height - 1) as f64;
     let margin = super::mandelbrot::membership_margin(quality);
-    let mut pixels = CheckedDims::new(width, height, 1)?.alloc_buffer();
+    let mut pixels = CheckedDims::new(width, height, 1)?.try_alloc_buffer()?;
     let vector_width = width as usize / LANES * LANES;
     let mut vector_blocks = 0u64;
     let mut scalar_tail = 0u64;

@@ -1,9 +1,10 @@
 //! Shared vector kernels for native-byte 3x3 filtering.
 
+use crate::compute::pool_cpu::ops::filter::helpers::try_filter_u16_rows;
 use wide::{f32x8, i32x8, u8x16, u16x8, u16x16};
 
 /// Apply the archived native-byte vector convolution without changing mode.
-// VERIFY: source=reviewed@2026-11-28; parity=pass@filter-architecture-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pass@filter-architecture-closure-20261128; benchmark=pending
 pub(crate) fn apply(
     raw: &[u8],
     output: &mut [u8],
@@ -37,7 +38,7 @@ pub(crate) fn apply(
 
 /// Apply the archived packed LA binomial kernel to eight pixels at a time.
 /// The rolling row sums keep the exact integer rounding and copied border.
-// VERIFY: source=reviewed@2026-11-28; parity=pass@filter-architecture-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(crate) fn apply_la_binomial(
     raw: &[u8],
     output: &mut [u8],
@@ -53,7 +54,7 @@ pub(crate) fn apply_la_binomial(
         return Some((0, 0));
     }
 
-    let mut horizontal_rows: [Vec<u16>; 3] = std::array::from_fn(|_| vec![0; row_samples]);
+    let mut horizontal_rows = try_filter_u16_rows::<3>(row_samples)?;
     let fill_horizontal_row = |source_y: usize, destination: &mut [u16]| {
         let row_start = source_y * row_samples;
         let mut x = 1usize;
@@ -114,7 +115,7 @@ pub(crate) fn apply_la_binomial(
 
 /// Preserve x86 Pillow's separately rounded `KERNEL1x3` arithmetic even when
 /// the selected vector strategy was compiled with FMA support.
-// VERIFY: source=reviewed@2026-11-28; parity=pass@filter-architecture-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pass@filter-architecture-closure-20261128; benchmark=pending
 #[inline]
 fn kernel_row_3(
     left: f32x8,

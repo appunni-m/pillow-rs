@@ -3,7 +3,7 @@
 use super::super::super::helpers::{native_nearest, typed_nearest::BoxBounds};
 use super::resize::FilterResolver;
 use crate::error::PilError;
-use crate::ops::pil_resize::{f32_samples_from_le_bytes, precompute_coeffs_f64};
+use crate::ops::pil_resize::{try_f32_samples_from_le_bytes, try_precompute_coeffs_f64};
 use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
 use wide::{f32x8, f64x8};
@@ -27,7 +27,7 @@ type FResizeLaneTap = ([usize; SIMD_RESIZE_LANES], f64x8, u8, bool);
 type FResizeHorizontalLanePlan = (Vec<(usize, usize)>, Vec<FResizeLaneTap>);
 
 /// Run the F32 vector strategy with the architecture's ordered product width.
-// VERIFY: source=reviewed@2026-11-28; parity=pass@f32-vector-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "aarch64", target_arch = "wasm32"))]
 pub(crate) fn execute<const PRODUCT_BLOCK_WIDTH: usize>(
     input: &RgbaImage,
@@ -131,7 +131,7 @@ fn execute_unboxed<const PRODUCT_BLOCK_WIDTH: usize>(
     let output_bytes = output_count
         .checked_mul(std::mem::size_of::<f32>())
         .ok_or_else(invalid_vector_request)?;
-    let source = f32_samples_from_le_bytes(input.as_raw(), source_pixels);
+    let source = try_f32_samples_from_le_bytes(input.as_raw(), source_pixels)?;
     let (output, vector_blocks) = if matches!(filter, ResampleFilter::Nearest) {
         f_resize_nearest_output(
             &source,
@@ -166,7 +166,7 @@ fn invalid_vector_request() -> PilError {
     PilError::InternalError("ImageF32 vector Resize received invalid dimensions".into())
 }
 
-// VERIFY: source=reviewed@2026-11-28; parity=pass@f32-vector-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn f_resize_nearest_output(
     source: &[f32],
     source_width_px: u32,
@@ -176,11 +176,12 @@ fn f_resize_nearest_output(
     output_height: usize,
     output_byte_count: usize,
 ) -> Result<(Vec<u8>, u64), PilError> {
-    let x_indices = native_nearest::nearest_indices(source_width_px, output_width as u32)
-        .ok_or_else(|| invalid_vector_request())?;
-    let y_indices = native_nearest::nearest_indices(source_height_px, output_height as u32)
-        .ok_or_else(|| invalid_vector_request())?;
-    let mut output = vec![0u8; output_byte_count];
+    let x_indices = native_nearest::nearest_indices(source_width_px, output_width as u32)?
+        .ok_or_else(invalid_vector_request)?;
+    let y_indices = native_nearest::nearest_indices(source_height_px, output_height as u32)?
+        .ok_or_else(invalid_vector_request)?;
+    let mut output =
+        super::super::super::helpers::typed_nearest::try_zeroed_samples(output_byte_count)?;
     let mut vector_blocks = 0u64;
     for (output_y, &source_y) in y_indices.iter().enumerate() {
         let source_row = source_y
@@ -209,7 +210,7 @@ fn f_resize_nearest_output(
     Ok((output, vector_blocks))
 }
 
-// VERIFY: source=reviewed@2026-11-28; parity=pass@f32-vector-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn f_resize_filtered_output<const PRODUCT_BLOCK_WIDTH: usize>(
     source: &[f32],
     source_width: usize,
@@ -228,7 +229,7 @@ fn f_resize_filtered_output<const PRODUCT_BLOCK_WIDTH: usize>(
         .ok_or_else(|| invalid_vector_request())?;
     let (intermediate, horizontal_blocks) = if needs_horizontal {
         let coeffs =
-            precompute_coeffs_f64(output_width as u32, source_width as u32, kernel, support);
+            try_precompute_coeffs_f64(output_width as u32, source_width as u32, kernel, support)?;
         f_resize_horizontal_pass::<PRODUCT_BLOCK_WIDTH>(
             source,
             source_width,
@@ -243,10 +244,11 @@ fn f_resize_filtered_output<const PRODUCT_BLOCK_WIDTH: usize>(
     if intermediate.len() != intermediate_len {
         return Err(invalid_vector_request());
     }
-    let mut output = vec![0u8; output_byte_count];
+    let mut output =
+        super::super::super::helpers::typed_nearest::try_zeroed_samples(output_byte_count)?;
     if needs_vertical {
         let coeffs =
-            precompute_coeffs_f64(output_height as u32, source_height as u32, kernel, support);
+            try_precompute_coeffs_f64(output_height as u32, source_height as u32, kernel, support)?;
         let vertical_blocks = f_resize_vertical_pass(
             &intermediate,
             source_height,
@@ -263,14 +265,18 @@ fn f_resize_filtered_output<const PRODUCT_BLOCK_WIDTH: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-28; parity=pass@f32-vector-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn f_resize_identity_pass(
     source: &[f32],
     source_width: usize,
     source_height: usize,
     output_width: usize,
 ) -> Result<(Vec<f32>, u64), PilError> {
-    let mut intermediate = vec![0.0f32; source_height * output_width];
+    let intermediate_len = source_height
+        .checked_mul(output_width)
+        .ok_or_else(invalid_vector_request)?;
+    let mut intermediate =
+        super::super::super::helpers::typed_nearest::try_zeroed_samples(intermediate_len)?;
     let mut vector_blocks = 0u64;
     for source_y in 0..source_height {
         let source_row = source_y
@@ -296,7 +302,7 @@ fn f_resize_identity_pass(
     Ok((intermediate, vector_blocks))
 }
 
-// VERIFY: source=reviewed@2026-11-28; parity=pass@f32-vector-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn f_resize_horizontal_pass<const PRODUCT_BLOCK_WIDTH: usize>(
     source: &[f32],
     source_width: usize,
@@ -314,7 +320,11 @@ fn f_resize_horizontal_pass<const PRODUCT_BLOCK_WIDTH: usize>(
     } else {
         None
     };
-    let mut intermediate = vec![0.0f32; source_height * output_width];
+    let intermediate_len = source_height
+        .checked_mul(output_width)
+        .ok_or_else(invalid_vector_request)?;
+    let mut intermediate =
+        super::super::super::helpers::typed_nearest::try_zeroed_samples(intermediate_len)?;
     let mut vector_blocks = 0u64;
     for source_y in 0..source_height {
         let source_row = source_y
@@ -341,13 +351,16 @@ fn f_resize_horizontal_pass<const PRODUCT_BLOCK_WIDTH: usize>(
     Ok((intermediate, vector_blocks))
 }
 
-// VERIFY: source=reviewed@2026-11-28; parity=pass@f32-vector-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn build_f_resize_horizontal_lane_plan(
     coeffs: &crate::ops::pil_resize::FilterCoeffsF64,
     source_width: usize,
     output_width: usize,
 ) -> Result<Option<FResizeHorizontalLanePlan>, PilError> {
-    let mut block_ranges = Vec::with_capacity(output_width.div_ceil(SIMD_RESIZE_LANES));
+    let mut block_ranges = Vec::new();
+    block_ranges
+        .try_reserve_exact(output_width.div_ceil(SIMD_RESIZE_LANES))
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     let mut lane_taps = Vec::new();
     for output_x in (0..output_width).step_by(SIMD_RESIZE_LANES) {
         let count = (output_width - output_x).min(SIMD_RESIZE_LANES);
@@ -358,6 +371,9 @@ fn build_f_resize_horizontal_lane_plan(
         if max_count >= F_RESIZE_VECTOR_WIDTH {
             return Ok(None);
         }
+        lane_taps
+            .try_reserve_exact(max_count)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
         let tap_start = lane_taps.len();
         for tap in 0..max_count {
             let mut source_x = [0usize; SIMD_RESIZE_LANES];
@@ -526,7 +542,7 @@ fn f_resize_horizontal_general_block<const PRODUCT_BLOCK_WIDTH: usize>(
     Ok(values)
 }
 
-// VERIFY: source=reviewed@2026-11-28; parity=pass@f32-vector-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn f_resize_vertical_pass(
     intermediate: &[f32],
     source_height: usize,
@@ -539,9 +555,6 @@ fn f_resize_vertical_pass(
     let lane_plan = matches!(filter, ResampleFilter::Bicubic)
         && output_height.checked_mul(2) == Some(source_height);
     let mut row_taps = Vec::new();
-    if lane_plan {
-        row_taps.reserve(SIMD_RESIZE_LANES);
-    }
     let mut vector_blocks = 0u64;
     for output_y in 0..output_height {
         let y0 = usize::try_from(
@@ -560,6 +573,9 @@ fn f_resize_vertical_pass(
             .ok_or_else(|| invalid_vector_request())?;
         if lane_plan {
             row_taps.clear();
+            row_taps
+                .try_reserve_exact(weights.len())
+                .map_err(|error| PilError::MemoryError(error.to_string()))?;
             for (tap, &weight) in weights.iter().enumerate() {
                 let source_y = y0
                     .checked_add(tap)

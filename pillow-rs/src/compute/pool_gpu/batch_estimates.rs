@@ -283,6 +283,7 @@ fn add_histogram_arena_bytes(total: &mut usize, op: &PipelineOp) -> Result<(), P
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn resize_coefficient_word_counts(
     op: &PipelineOp,
     source_dimensions: (u32, u32),
@@ -315,7 +316,7 @@ fn resize_coefficient_word_counts(
             (resize_w, resize_h),
             box_coords,
             filter,
-        );
+        )?;
         (
             resize_coeff_word_count(&horizontal)?,
             resize_coeff_word_count(&vertical)?,
@@ -334,8 +335,8 @@ fn resize_coefficient_word_counts(
             f_resize_f64_ordered_is_exact,
         )?
     } else {
-        let horizontal = gpu_resize_coefficients(resize_w, source_w, filter);
-        let vertical = gpu_resize_coefficients(resize_h, source_h, filter);
+        let horizontal = gpu_resize_coefficients(resize_w, source_w, filter)?;
+        let vertical = gpu_resize_coefficients(resize_h, source_h, filter)?;
         (
             resize_coeff_word_count(&horizontal)?,
             resize_coeff_word_count(&vertical)?,
@@ -344,6 +345,7 @@ fn resize_coefficient_word_counts(
     Ok(Some(counts))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn f_resize_coefficient_word_counts(
     op: &PipelineOp,
     source_dimensions: (u32, u32),
@@ -370,7 +372,7 @@ fn f_resize_coefficient_word_counts(
                     PilError::ValueError("GPU compact Box coefficient arena size overflow".into())
                 })
         } else {
-            let coeffs = precompute_coeffs_f64(output_size, source_size, kernel, support);
+            let coeffs = try_precompute_coeffs_f64(output_size, source_size, kernel, support)?;
             resize_coeff_word_count_f64(&coeffs)
         }
     };
@@ -380,8 +382,8 @@ fn f_resize_coefficient_word_counts(
             axis_words(source_h, resize_h)?,
         ))
     } else {
-        let horizontal = precompute_coeffs_f64(resize_w, source_w, kernel, support);
-        let vertical = precompute_coeffs_f64(resize_h, source_h, kernel, support);
+        let horizontal = try_precompute_coeffs_f64(resize_w, source_w, kernel, support)?;
+        let vertical = try_precompute_coeffs_f64(resize_h, source_h, kernel, support)?;
         Ok((
             resize_coeff_word_count_f64(&horizontal)?,
             resize_coeff_word_count_f64(&vertical)?,
@@ -389,6 +391,7 @@ fn f_resize_coefficient_word_counts(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn fit_coefficient_word_counts(
     op: &PipelineOp,
     source_dimensions: (u32, u32),
@@ -405,7 +408,7 @@ fn fit_coefficient_word_counts(
         return Ok(None);
     };
     let (horizontal, vertical) =
-        gpu_fit_coefficients(source_dimensions, (*w, *h), *bleed, *centering, *filter)
+        gpu_fit_coefficients(source_dimensions, (*w, *h), *bleed, *centering, *filter)?
             .ok_or_else(|| PilError::ValueError("GPU Fit has no safe crop geometry".into()))?;
     Ok(Some((
         resize_coeff_word_count(&horizontal)?,

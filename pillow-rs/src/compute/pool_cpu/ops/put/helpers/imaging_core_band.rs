@@ -105,7 +105,7 @@ pub(crate) fn fill_band(image: &mut DynamicImage, band: usize, value: u8) -> Res
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn put_band(
     destination: &mut DynamicImage,
     source: &DynamicImage,
@@ -121,7 +121,7 @@ pub(crate) fn put_band(
                 "PutBand received a mismatched single-band source".into(),
             ));
         }
-        *destination = source.clone();
+        *destination = source.try_clone_owned()?;
         return Ok(());
     }
     if !is_byte_mode(destination_mode) || !is_byte_mode(source.mode()) {

@@ -1,3 +1,4 @@
+use crate::error::PilError;
 use crate::raster::{Rgba, RgbaImage};
 
 // ── Drawing primitives ──────────────────────────────────────────────
@@ -173,6 +174,9 @@ pub(crate) fn pil_blend(fg: u8, bg: u8, cov: u8) -> u8 {
 /// Returns a flat list of (x, y) integer pairs for the curve from t=1..steps.
 /// `control_points` must have at least 8 elements: [x0, y0, x1, y1, x2, y2, x3, y3].
 /// Matches Pillow's `src/libImaging/Draw.c::ImagingOutlineCurve` algorithm.
+// TODO(pillow-rs#3ptb): define an allocation-failure contract for this public
+// point-vector API before changing its infallible Vec return type.
+// VERIFY: source=reviewed@2026-12-07; allocation=pending; parity=pending; benchmark=pending
 pub fn outline_curve_points(control_points: &[f64], steps: u32) -> Vec<(i32, i32)> {
     if control_points.len() < 8 || steps == 0 {
         return vec![];
@@ -398,8 +402,12 @@ impl ScanEdge {
     }
 }
 
-fn polygon_edges(points: &[(i32, i32)]) -> Vec<ScanEdge> {
-    let mut edges: Vec<ScanEdge> = Vec::with_capacity(points.len());
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn polygon_edges(points: &[(i32, i32)]) -> Result<Vec<ScanEdge>, PilError> {
+    let mut edges: Vec<ScanEdge> = Vec::new();
+    edges
+        .try_reserve_exact(points.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for i in 0..points.len().saturating_sub(1) {
         let (x0, y0) = points[i];
         let (x1, y1) = points[i + 1];
@@ -423,7 +431,7 @@ fn polygon_edges(points: &[(i32, i32)]) -> Vec<ScanEdge> {
         let &(x1, y1) = points.first().expect("nonempty polygon");
         edges.push(ScanEdge::new(x0, y0, x1, y1));
     }
-    edges
+    Ok(edges)
 }
 
 fn draw_horizontal_edges<F>(edges: &[ScanEdge], width: i32, height: i32, visit: &mut F)
@@ -514,20 +522,22 @@ where
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn for_each_polygon_fill_span<F>(
     points: &[(i32, i32)],
     img_w: u32,
     img_h: u32,
     mut visit: F,
-) where
+) -> Result<(), PilError>
+where
     F: FnMut(i32, i32, i32),
 {
     if points.len() < 2 {
-        return;
+        return Ok(());
     }
-    let edges = polygon_edges(points);
+    let edges = polygon_edges(points)?;
     if edges.is_empty() {
-        return;
+        return Ok(());
     }
     let (width, height) = (img_w as i32, img_h as i32);
     draw_horizontal_edges(&edges, width, height, &mut visit);
@@ -547,13 +557,24 @@ pub(crate) fn for_each_polygon_fill_span<F>(
         .unwrap_or(i32::MIN)
         .min(height);
     if global_ymin > global_ymax {
-        return;
+        return Ok(());
     }
-    let edge_table: Vec<&ScanEdge> = edges.iter().filter(|edge| edge.ymin != edge.ymax).collect();
+    let mut edge_table = Vec::new();
+    edge_table
+        .try_reserve_exact(edges.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    edge_table.extend(edges.iter().filter(|edge| edge.ymin != edge.ymax));
     if edge_table.is_empty() {
-        return;
+        return Ok(());
     }
-    let mut intersections = Vec::with_capacity(edge_table.len() * 2);
+    let intersection_capacity = edge_table
+        .len()
+        .checked_mul(2)
+        .ok_or_else(|| PilError::DimensionError("Polygon intersection count overflow".into()))?;
+    let mut intersections = Vec::new();
+    intersections
+        .try_reserve_exact(intersection_capacity)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for y in global_ymin..=global_ymax {
         scanline_intersections(&edge_table, y, global_ymax, &mut intersections);
         if intersections.is_empty() || y >= height {
@@ -561,8 +582,10 @@ pub(crate) fn for_each_polygon_fill_span<F>(
         }
         fill_scanline_pairs(&mut intersections, y, width, &mut visit);
     }
+    Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn scanline_polygon_fill<C: DrawCanvas>(
     canvas: &mut C,
     points: &[(i32, i32)],
@@ -570,11 +593,11 @@ pub(crate) fn scanline_polygon_fill<C: DrawCanvas>(
     img_w: u32,
     img_h: u32,
     _raw: bool,
-) {
+) -> Result<(), PilError> {
     let rgba = [color.0, color.1, color.2, color.3];
     for_each_polygon_fill_span(points, img_w, img_h, |x_start, x_end, y| {
         for x in x_start..=x_end {
             canvas.put_rgba(x as u32, y as u32, rgba);
         }
-    });
+    })
 }

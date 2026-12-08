@@ -1,3 +1,4 @@
+pub(crate) mod allocation;
 pub(crate) mod alpha;
 pub(crate) mod bytes;
 pub(crate) mod channel;

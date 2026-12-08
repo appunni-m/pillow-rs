@@ -29,7 +29,7 @@ use super::super::helpers::put_alpha_data_strategy::declare_strategies as declar
 declare_alpha_data_strategies! {
     ImageI16N, ImageLumaA16, 0, 4;
 }
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 super::super::helpers::scalar_write_support::declare_scalar_write_support!(
     ImageI16N, true, true, true,
 );

@@ -3,6 +3,7 @@
 use super::BOX_BLUR_BIAS;
 
 use super::line::blur_line;
+use crate::error::PilError;
 
 pub(super) use vertical::{
     blur_interleaved_vertical_radius_one_fractional_rows, blur_luma_vertical_radius_one_rows,
@@ -312,6 +313,7 @@ pub(super) fn blur_rgba_radius_one_fractional_line(
 /// byte rounding can stay in two reusable row buffers instead of two extra
 /// full-frame buffers. The same per-pass `blur_line` operation preserves the
 /// order and byte result of three image-wide horizontal passes.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn blur_interleaved_rows_three_passes<const CHANNELS: usize>(
     source: &[u8],
     destination: &mut [u8],
@@ -320,10 +322,12 @@ pub(super) fn blur_interleaved_rows_three_passes<const CHANNELS: usize>(
     radius: usize,
     whole_weight: u32,
     fractional_weight: u32,
-) {
+) -> Result<(), PilError> {
     let row_length = width * CHANNELS;
-    let mut first_intermediate = vec![0u8; row_length];
-    let mut second_intermediate = vec![0u8; row_length];
+    let mut first_intermediate =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(row_length, 0)?;
+    let mut second_intermediate =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(row_length, 0)?;
     let mut accumulator = [0u32; 4];
     let rgb_radius_one_fractional =
         CHANNELS == 3 && radius == 1 && fractional_weight != 0 && width >= 5;
@@ -414,6 +418,7 @@ pub(super) fn blur_interleaved_rows_three_passes<const CHANNELS: usize>(
             );
         }
     }
+    Ok(())
 }
 
 /// Apply one fractional radius-one Gaussian box pass to an LA row. The three
@@ -500,6 +505,7 @@ pub(super) fn blur_la_radius_one_fractional_line(
 
 /// Keep the exact byte rounding between the three horizontal passes while
 /// specializing the common LA GaussianBlur(radius=2) box radius.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn blur_la_rows_three_passes_radius_one(
     source: &[u8],
     destination: &mut [u8],
@@ -507,10 +513,12 @@ pub(super) fn blur_la_rows_three_passes_radius_one(
     height: usize,
     whole_weight: u32,
     fractional_weight: u32,
-) {
+) -> Result<(), PilError> {
     let row_length = width * 2;
-    let mut first_intermediate = vec![0u8; row_length];
-    let mut second_intermediate = vec![0u8; row_length];
+    let mut first_intermediate =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(row_length, 0)?;
+    let mut second_intermediate =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(row_length, 0)?;
 
     for row in 0..height {
         let start = row * row_length;
@@ -538,6 +546,7 @@ pub(super) fn blur_la_rows_three_passes_radius_one(
             fractional_weight,
         );
     }
+    Ok(())
 }
 
 /// Run the three horizontal Gaussian box passes one L row at a time.
@@ -546,6 +555,7 @@ pub(super) fn blur_la_rows_three_passes_radius_one(
 /// byte rounds can stay in two row buffers. This avoids writing and rereading
 /// two full-frame horizontal intermediates while retaining Pillow's pass
 /// order.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn blur_luma_rows_three_passes(
     source: &[u8],
     destination: &mut [u8],
@@ -554,9 +564,11 @@ pub(super) fn blur_luma_rows_three_passes(
     radius: usize,
     whole_weight: u32,
     fractional_weight: u32,
-) {
-    let mut first_intermediate = vec![0u8; width];
-    let mut second_intermediate = vec![0u8; width];
+) -> Result<(), PilError> {
+    let mut first_intermediate =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(width, 0)?;
+    let mut second_intermediate =
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(width, 0)?;
     let mut accumulator = [0u32; 4];
     let radius_one_fractional = radius == 1 && fractional_weight != 0 && width >= 5;
 
@@ -622,4 +634,5 @@ pub(super) fn blur_luma_rows_three_passes(
             );
         }
     }
+    Ok(())
 }

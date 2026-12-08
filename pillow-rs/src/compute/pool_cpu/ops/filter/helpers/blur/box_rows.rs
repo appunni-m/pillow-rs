@@ -176,6 +176,7 @@ fn blur_box_radius_one_horizontal_rgb_row(
         (blue.wrapping_mul(weight).wrapping_add(BOX_BLUR_BIAS) >> 24) as u8;
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(super) fn blur_box_radius_one_row_ring(
     source: &[u8],
     width: u32,
@@ -196,8 +197,8 @@ pub(super) fn blur_box_radius_one_row_ring(
     let width = dimensions.width as usize;
     let height = dimensions.height as usize;
     let ring_slots = ring_height as usize;
-    let mut output = dimensions.alloc_buffer();
-    let mut ring = ring_dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
+    let mut ring = ring_dimensions.try_alloc_buffer()?;
 
     for row in 0..height.min(2) {
         let start = (row % ring_slots) * row_bytes;

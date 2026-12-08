@@ -35,7 +35,7 @@ fn image_merge_callback_contract(
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[pyfunction]
 fn image_blend(
     image1: &Bound<'_, PyImage>,

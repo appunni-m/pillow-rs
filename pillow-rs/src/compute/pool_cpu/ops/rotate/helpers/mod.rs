@@ -1,5 +1,6 @@
 //! Rotate math and selection facts shared by exact mode strategies.
 
+pub(crate) mod allocation;
 pub(crate) mod byte;
 pub(crate) mod cubic;
 pub(crate) mod geometry;

@@ -223,7 +223,7 @@ fn putdata_bulk(
 // Pillow uses raw byte storage for its image8 modes (`1`, `L`, `P`, and `I;16*`).
 // Exact bytes may retain their allocation; subclass bytes are consumed without
 // retaining Python-owned storage.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn putdata_raw_bytes(
     slf: &Bound<'_, PyImage>,
     data: &Bound<'_, PyAny>,
@@ -447,7 +447,7 @@ fn putdata_generic_sequence(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn putdata_formatted(
     slf: &Bound<'_, PyImage>,
     data: &Bound<'_, PyAny>,

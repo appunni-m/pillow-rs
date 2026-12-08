@@ -477,6 +477,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x19-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x19-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x19-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x19-i16l-reduce-factor-2x2.json
@@ -530,6 +535,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-33x25-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-33x25-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-33x25-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-33x25-i16l-reduce-factor-2x2.json
@@ -583,6 +593,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-256x192-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-256x192-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-256x192-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-256x192-i16l-reduce-factor-2x2.json
@@ -636,6 +651,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-257x193-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-257x193-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-257x193-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-257x193-i16l-reduce-factor-2x2.json
@@ -689,6 +709,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-5x7-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-5x7-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-5x7-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-5x7-i16l-reduce-factor-2x2.json
@@ -742,6 +767,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-65x47-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-65x47-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-65x47-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-65x47-i16l-reduce-factor-2x2.json
@@ -795,6 +825,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-512x384-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-512x384-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-512x384-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-512x384-i16l-reduce-factor-2x2.json
@@ -848,6 +883,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-513x385-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-513x385-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-513x385-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-513x385-i16l-reduce-factor-2x2.json
@@ -901,6 +941,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-64x64-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-64x64-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-64x64-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-64x64-i16l-reduce-factor-2x2.json
@@ -954,6 +999,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-128x128-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-128x128-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-128x128-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-128x128-i16l-reduce-factor-2x2.json
@@ -1002,6 +1052,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1024x768-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1024x768-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1024x768-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1024x768-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1024x768-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1024x768-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1024x768-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1024x768-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-1024x768-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-1024x768-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-1024x768-i16l-reduce-factor-2x2.json
@@ -1055,6 +1110,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1025x769-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-1025x769-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-1025x769-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-1025x769-i16l-reduce-factor-2x2.json
@@ -1108,6 +1168,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x1-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x1-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x1-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x1-i16l-reduce-factor-2x2.json
@@ -1161,6 +1226,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x17-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x17-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x17-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x17-i16l-reduce-factor-2x2.json
@@ -1214,6 +1284,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-17x1-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x1-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x1-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-17x1-i16l-reduce-factor-2x2.json
@@ -1267,6 +1342,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-15x17-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-15x17-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-15x17-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-15x17-i16l-reduce-factor-2x2.json
@@ -1320,6 +1400,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-31x33-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-31x33-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-31x33-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-31x33-i16l-reduce-factor-2x2.json
@@ -1373,6 +1458,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-32x32-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-32x32-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-32x32-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-32x32-i16l-reduce-factor-2x2.json
@@ -1426,6 +1516,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-63x65-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-63x65-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-63x65-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-63x65-i16l-reduce-factor-2x2.json
@@ -1479,6 +1574,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-127x129-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-127x129-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-127x129-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-127x129-i16l-reduce-factor-2x2.json
@@ -1532,6 +1632,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-255x257-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-255x257-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-255x257-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-255x257-i16l-reduce-factor-2x2.json
@@ -1585,6 +1690,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2x2-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-2x2-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-2x2-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-2x2-i16l-reduce-factor-2x2.json
@@ -1638,6 +1748,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-3x5-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-3x5-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-3x5-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-3x5-i16l-reduce-factor-2x2.json
@@ -1691,6 +1806,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-8x8-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-8x8-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-8x8-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-8x8-i16l-reduce-factor-2x2.json
@@ -1744,6 +1864,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-16x16-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-16x16-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-16x16-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-16x16-i16l-reduce-factor-2x2.json
@@ -1797,6 +1922,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-48x33-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-48x33-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-48x33-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-48x33-i16l-reduce-factor-2x2.json
@@ -1850,6 +1980,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-129x65-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-129x65-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-129x65-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-129x65-i16l-reduce-factor-2x2.json
@@ -1903,6 +2038,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-320x240-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-320x240-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-320x240-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-320x240-i16l-reduce-factor-2x2.json
@@ -1956,6 +2096,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-640x480-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-640x480-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-640x480-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-640x480-i16l-reduce-factor-2x2.json
@@ -2009,6 +2154,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1280x720-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-1280x720-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-1280x720-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-1280x720-i16l-reduce-factor-2x2.json
@@ -2062,6 +2212,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1600x900-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-1600x900-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-1600x900-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-1600x900-i16l-reduce-factor-2x2.json
@@ -2115,6 +2270,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-1920x1080-i16l-reduce-factor-2x2.json
@@ -2168,6 +2328,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-1080x1920-i16l-reduce-factor-2x2.json
@@ -2221,6 +2386,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-1921x1080-i16l-reduce-factor-2x2.json
@@ -2274,6 +2444,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2048x1-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-2048x1-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-2048x1-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-2048x1-i16l-reduce-factor-2x2.json
@@ -2327,6 +2502,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-2049x1-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-2049x1-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-2049x1-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-2049x1-i16l-reduce-factor-2x2.json
@@ -2380,6 +2560,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2048-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2048-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2048-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2048-i16l-reduce-factor-2x2.json
@@ -2433,6 +2618,11 @@ input_index:
   - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgba16-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgb32f-get_flattened_data.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgba32f-get_flattened_data.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-luma-a16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgb16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgba16-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgb32f-histogram.json
+  - inputs/parity/pil-image-image-mode-size-target-output-1x2049-core-only-rgba32f-histogram.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2049-i16-reduce-factor-2x2.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2049-i16-reduce-factor-2x3.json
   - inputs/parity/pil-image-image-mode-size-target-output-1x2049-i16l-reduce-factor-2x2.json
@@ -8241,68 +8431,126 @@ surfaces:
       lanes:
       - target_output
       - coverage
+    - id: PIL.Image.Image._migration_direct_invert.mode.one
+      dimension: mode
+      description: Direct Rust Invert output in exact Pillow mode 1.
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.mode.l
+      dimension: mode
+      description: Direct Rust Invert output in exact Pillow mode L.
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.mode.la
+      dimension: mode
+      description: Direct Rust Invert output in exact Pillow mode LA.
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.mode.p
+      dimension: mode
+      description: Direct Rust Invert output in exact Pillow mode P.
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.mode.pa
+      dimension: mode
+      description: Direct Rust Invert output in exact Pillow mode PA.
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.mode.rgb
+      dimension: mode
+      description: Direct Rust Invert output in exact Pillow mode RGB.
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.mode.rgba
+      dimension: mode
+      description: Direct Rust Invert output in exact Pillow mode RGBA.
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image._migration_direct_invert.mode.cmyk
+      dimension: mode
+      description: Direct Rust Invert output in exact Pillow mode CMYK.
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
     - id: PIL.Image.Image._migration_direct_invert.mode.core-only-luma-a16
       dimension: mode
-      description: Direct Rust Invert complements native samples in ImageLumaA16 mode.
+      description: Direct Rust Invert complements native samples in ImageLumaA16 mode (NO_PILLOW_SUPPORT).
       lanes:
       - target_output
       - benchmark
       - coverage
     - id: PIL.Image.Image._migration_direct_invert.mode.core-only-rgb16
       dimension: mode
-      description: Direct Rust Invert complements native samples in ImageRgb16 mode.
+      description: Direct Rust Invert complements native samples in ImageRgb16 mode (NO_PILLOW_SUPPORT).
       lanes:
       - target_output
       - benchmark
       - coverage
     - id: PIL.Image.Image._migration_direct_invert.mode.core-only-rgba16
       dimension: mode
-      description: Direct Rust Invert complements native samples in ImageRgba16 mode.
+      description: Direct Rust Invert complements native samples in ImageRgba16 mode (NO_PILLOW_SUPPORT).
       lanes:
       - target_output
       - benchmark
       - coverage
     - id: PIL.Image.Image._migration_direct_invert.mode.core-only-rgb32f
       dimension: mode
-      description: Direct Rust Invert complements native samples in ImageRgb32F mode.
+      description: Direct Rust Invert complements native samples in ImageRgb32F mode (NO_PILLOW_SUPPORT).
       lanes:
       - target_output
       - benchmark
       - coverage
     - id: PIL.Image.Image._migration_direct_invert.mode.core-only-rgba32f
       dimension: mode
-      description: Direct Rust Invert complements native samples in ImageRgba32F mode.
+      description: Direct Rust Invert complements native samples in ImageRgba32F mode (NO_PILLOW_SUPPORT).
       lanes:
       - target_output
       - benchmark
       - coverage
     - id: PIL.Image.Image._migration_direct_invert.avx512f.full-block
       dimension: boundary
-      description: AVX-512F handles a complete typed vector block for each CoreOnly mode.
+      description: AVX-512F handles a complete vector block for every declared byte and typed direct Invert
+        mode.
       lanes:
       - target_output
       - coverage
     - id: PIL.Image.Image._migration_direct_invert.avx512f.scalar-tail
       dimension: boundary
-      description: AVX-512F handles a complete vector block and typed scalar tail for each CoreOnly mode.
+      description: AVX-512F handles a complete vector block and scalar tail for every declared byte and
+        typed direct Invert mode.
       lanes:
       - target_output
       - coverage
     - id: PIL.Image.Image._migration_direct_invert.avx512f.fallback
       dimension: boundary
-      description: AVX-512F requests below the typed block threshold select the same-mode Default strategy.
+      description: AVX-512F requests below the vector block threshold select the same-mode Default strategy.
       lanes:
       - target_output
       - coverage
     - id: PIL.Image.Image._migration_direct_invert.avx512f.material
       dimension: success_path
-      description: AVX-512F produces the recorded output for 1024x768 typed mode inputs.
+      description: AVX-512F produces the recorded output for 1024x768 byte and typed mode inputs.
       lanes:
       - target_output
       - coverage
     - id: PIL.Image.Image._migration_direct_invert.performance.standard
       dimension: performance
-      description: Measure full typed Invert calls and materialization for every CoreOnly mode across
+      description: Measure full direct Invert calls and materialization for every AVX-512F mode across
         CPU architecture selectors.
       lanes:
       - benchmark
@@ -9615,6 +9863,689 @@ surfaces:
       lanes:
       - parity
       - coverage
+    - id: PIL.Image.Image.convert.avx512f.no-dither.full-block
+      dimension: boundary
+      description: Explicit no-dither L, RGB, LA, RGBA, RGBa, RGBX, CMYK, P, PA, YCbCr, HSV, I, F, and
+        I;16 variants convert to One with a complete AVX-512F block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.no-dither.scalar-tail
+      dimension: boundary
+      description: Explicit no-dither L, RGB, LA, RGBA, RGBa, RGBX, CMYK, P, PA, YCbCr, HSV, I, F, and
+        I;16 variants preserve the scalar tail after an AVX-512F block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.no-dither.below-block-fallback
+      dimension: boundary
+      description: A Pillow-comparable L, RGB, LA, RGBA, RGBa, RGBX, CMYK, P, PA, YCbCr, I, or F AVX-512F
+        request below sixteen pixels selects the same-mode Default conversion.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.dithered-fallback
+      dimension: boundary
+      description: A Pillow-comparable L, RGB, LA, RGBA, RGBa, RGBX, CMYK, P, PA, YCbCr, I, or F AVX-512F
+        request with Pillow's default dither selects the same-mode Default conversion.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.performance
+      dimension: performance
+      description: Measure explicit no-dither Pillow-comparable modes converting to One plus materialization
+        under an AVX-512F request; CoreOnly modes use their recorded per-mode workload requirements.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.minimum-block-performance
+      dimension: performance
+      description: Measure each AVX-512F Convert-to-One route at its sixteen-pixel admission boundary,
+        including the public call and materialization; use recorded target outputs for CoreOnly I;16 modes.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.palette-alpha
+      dimension: boundary
+      description: P/PA-to-One thresholds use palette RGB while ignoring palette-entry alpha and PA pixel
+        alpha.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.rgb-premultiplied
+      dimension: boundary
+      description: RGBa-to-One exactly unpremultiplies color lanes, preserves the alpha-zero and alpha-255
+        rules, and thresholds the straight RGB sum.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.rgb-packed-triplet
+      dimension: boundary
+      description: RGB-to-One gathers only the first fifteen packed triplets in each complete sixteen-pixel
+        block and thresholds the final pixel scalarly without reading beyond the row storage.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-source-lut
+      dimension: boundary
+      description: YCbCr-to-One uses the exact four Pillow lookup tables and arithmetic shifts for the
+        RGB projection, with masked packed-triplet gathering and a scalar sixteenth pixel.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-factor-table
+      dimension: boundary
+      description: HSV-to-One gathers the exact prepared float32 HSV factors for packed hue/saturation
+        lanes, rounds channels like the scalar conversion, and thresholds the scalar sixteenth pixel without
+        reading past its block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-rgba.full-block
+      dimension: boundary
+      description: YCbCr-to-RGBA uses the exact YCbCr table arithmetic and packed four-byte AVX-512F output
+        for one complete block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-rgba.scalar-tail
+      dimension: boundary
+      description: YCbCr-to-RGBA preserves the exact scalar tail after each packed AVX-512F block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-rgba.below-block-fallback
+      dimension: boundary
+      description: A YCbCr-to-RGBA request below sixteen pixels selects the same-mode Default conversion.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-rgba.performance
+      dimension: performance
+      description: Measure YCbCr-to-RGBA plus materialization under AVX-512F on the frozen material workload.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-rgba.minimum-block-performance
+      dimension: performance
+      description: Measure YCbCr-to-RGBA plus materialization at the sixteen-pixel AVX-512F admission
+        boundary.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-rgbx.full-block
+      dimension: boundary
+      description: YCbCr-to-RGBX uses the exact YCbCr table arithmetic and packed four-byte AVX-512F output
+        for one complete block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-rgbx.scalar-tail
+      dimension: boundary
+      description: YCbCr-to-RGBX preserves the exact scalar tail after each packed AVX-512F block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-rgbx.below-block-fallback
+      dimension: boundary
+      description: A YCbCr-to-RGBX request below sixteen pixels selects the same-mode Default conversion.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-rgbx.performance
+      dimension: performance
+      description: Measure YCbCr-to-RGBX plus materialization under AVX-512F on the frozen material workload.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-rgbx.minimum-block-performance
+      dimension: performance
+      description: Measure YCbCr-to-RGBX plus materialization at the sixteen-pixel AVX-512F admission
+        boundary.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-cmyk.full-block
+      dimension: boundary
+      description: YCbCr-to-CMYK uses the exact YCbCr table arithmetic and packed four-byte AVX-512F output
+        for one complete block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-cmyk.scalar-tail
+      dimension: boundary
+      description: YCbCr-to-CMYK preserves the exact scalar tail after each packed AVX-512F block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-cmyk.below-block-fallback
+      dimension: boundary
+      description: A YCbCr-to-CMYK request below sixteen pixels selects the same-mode Default conversion.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-cmyk.performance
+      dimension: performance
+      description: Measure YCbCr-to-CMYK plus materialization under AVX-512F on the frozen material workload.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.ycbcr-to-cmyk.minimum-block-performance
+      dimension: performance
+      description: Measure YCbCr-to-CMYK plus materialization at the sixteen-pixel AVX-512F admission
+        boundary.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgba.full-block
+      dimension: boundary
+      description: HSV-to-RGBA gathers the prepared float32 HSV factors and packs one complete four-byte
+        AVX-512F block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgba.scalar-tail
+      dimension: boundary
+      description: HSV-to-RGBA preserves exact scalar HSV conversion for the block's final pixel and any
+        image remainder.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgba.below-block-fallback
+      dimension: boundary
+      description: An HSV-to-RGBA request below sixteen pixels selects the same-mode Default conversion.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgba.performance
+      dimension: performance
+      description: Measure HSV-to-RGBA plus materialization under AVX-512F on the frozen material workload.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgba.minimum-block-performance
+      dimension: performance
+      description: Measure HSV-to-RGBA plus materialization at the sixteen-pixel AVX-512F admission boundary.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgbx.full-block
+      dimension: boundary
+      description: HSV-to-RGBX gathers the prepared float32 HSV factors and packs one complete four-byte
+        AVX-512F block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgbx.scalar-tail
+      dimension: boundary
+      description: HSV-to-RGBX preserves exact scalar HSV conversion for the block's final pixel and any
+        image remainder.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgbx.below-block-fallback
+      dimension: boundary
+      description: An HSV-to-RGBX request below sixteen pixels selects the same-mode Default conversion.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgbx.performance
+      dimension: performance
+      description: Measure HSV-to-RGBX plus materialization under AVX-512F on the frozen material workload.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgbx.minimum-block-performance
+      dimension: performance
+      description: Measure HSV-to-RGBX plus materialization at the sixteen-pixel AVX-512F admission boundary.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-cmyk.full-block
+      dimension: boundary
+      description: HSV-to-CMYK gathers the prepared float32 HSV factors and packs one complete four-byte
+        AVX-512F block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-cmyk.scalar-tail
+      dimension: boundary
+      description: HSV-to-CMYK preserves exact scalar HSV conversion for the block's final pixel and any
+        image remainder.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-cmyk.below-block-fallback
+      dimension: boundary
+      description: An HSV-to-CMYK request below sixteen pixels selects the same-mode Default conversion.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-cmyk.performance
+      dimension: performance
+      description: Measure HSV-to-CMYK plus materialization under AVX-512F on the frozen material workload.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-cmyk.minimum-block-performance
+      dimension: performance
+      description: Measure HSV-to-CMYK plus materialization at the sixteen-pixel AVX-512F admission boundary.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgb-premultiplied.full-block
+      dimension: boundary
+      description: HSV-to-RGBa gathers the prepared float32 HSV factors and packs one complete four-byte
+        AVX-512F block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgb-premultiplied.scalar-tail
+      dimension: boundary
+      description: HSV-to-RGBa preserves exact scalar HSV conversion for the block's final pixel and any
+        image remainder.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgb-premultiplied.below-block-fallback
+      dimension: boundary
+      description: An HSV-to-RGBa request below sixteen pixels selects the same-mode Default conversion.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgb-premultiplied.performance
+      dimension: performance
+      description: Measure HSV-to-RGBa plus materialization under AVX-512F on the frozen material workload.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.hsv-to-rgb-premultiplied.minimum-block-performance
+      dimension: performance
+      description: Measure HSV-to-RGBa plus materialization at the sixteen-pixel AVX-512F admission boundary.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.mode.i16-to-one-extension.i16
+      dimension: boundary
+      description: Recorded Rust-only I;16-to-One output (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16.full-block
+      dimension: boundary
+      description: Recorded I;16-to-One output with one complete AVX-512F block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16.scalar-tail
+      dimension: boundary
+      description: Recorded I;16-to-One output with an AVX-512F block followed by a scalar tail (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16.below-block-fallback
+      dimension: boundary
+      description: Recorded I;16-to-One output with same-mode Default fallback below one block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16.dithered-fallback
+      dimension: boundary
+      description: Recorded I;16-to-One output with same-mode Default fallback for default dithering (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16.performance
+      dimension: performance
+      description: Measure I;16-to-One plus materialization under AVX-512F; compare target profiles without
+        a Pillow baseline (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.mode.i16-to-one-extension.i16l
+      dimension: boundary
+      description: Recorded Rust-only I;16L-to-One output (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16l.full-block
+      dimension: boundary
+      description: Recorded I;16L-to-One output with one complete AVX-512F block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16l.scalar-tail
+      dimension: boundary
+      description: Recorded I;16L-to-One output with an AVX-512F block followed by a scalar tail (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16l.below-block-fallback
+      dimension: boundary
+      description: Recorded I;16L-to-One output with same-mode Default fallback below one block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16l.dithered-fallback
+      dimension: boundary
+      description: Recorded I;16L-to-One output with same-mode Default fallback for default dithering
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16l.performance
+      dimension: performance
+      description: Measure I;16L-to-One plus materialization under AVX-512F; compare target profiles without
+        a Pillow baseline (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.mode.i16-to-one-extension.i16b
+      dimension: boundary
+      description: Recorded Rust-only I;16B-to-One output (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16b.full-block
+      dimension: boundary
+      description: Recorded I;16B-to-One output with one complete AVX-512F block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16b.scalar-tail
+      dimension: boundary
+      description: Recorded I;16B-to-One output with an AVX-512F block followed by a scalar tail (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16b.below-block-fallback
+      dimension: boundary
+      description: Recorded I;16B-to-One output with same-mode Default fallback below one block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16b.dithered-fallback
+      dimension: boundary
+      description: Recorded I;16B-to-One output with same-mode Default fallback for default dithering
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16b.performance
+      dimension: performance
+      description: Measure I;16B-to-One plus materialization under AVX-512F; compare target profiles without
+        a Pillow baseline (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.mode.i16-to-one-extension.i16n
+      dimension: boundary
+      description: Recorded Rust-only I;16N-to-One output (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16n.full-block
+      dimension: boundary
+      description: Recorded I;16N-to-One output with one complete AVX-512F block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16n.scalar-tail
+      dimension: boundary
+      description: Recorded I;16N-to-One output with an AVX-512F block followed by a scalar tail (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16n.below-block-fallback
+      dimension: boundary
+      description: Recorded I;16N-to-One output with same-mode Default fallback below one block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16n.dithered-fallback
+      dimension: boundary
+      description: Recorded I;16N-to-One output with same-mode Default fallback for default dithering
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.i16-to-one.i16n.performance
+      dimension: performance
+      description: Measure I;16N-to-One plus materialization under AVX-512F; compare target profiles without
+        a Pillow baseline (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.mode.core-only-to-one.core-only-luma-a16
+      dimension: boundary
+      description: Recorded native Rust Convert-to-One output for ImageLumaA16 (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-luma-a16.full-block
+      dimension: boundary
+      description: Recorded ImageLumaA16-to-One output with one complete AVX-512F block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-luma-a16.scalar-tail
+      dimension: boundary
+      description: Recorded ImageLumaA16-to-One output with an AVX-512F block followed by a scalar tail
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-luma-a16.below-block-fallback
+      dimension: boundary
+      description: Recorded ImageLumaA16-to-One output with same-mode Default fallback below one block
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-luma-a16.dithered-fallback
+      dimension: boundary
+      description: Recorded ImageLumaA16-to-One output with same-mode Default fallback for default dithering
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-luma-a16.performance
+      dimension: performance
+      description: Measure ImageLumaA16-to-One plus materialization under AVX-512F; compare target profiles
+        without a Pillow baseline (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.mode.core-only-to-one.core-only-rgb16
+      dimension: boundary
+      description: Recorded native Rust Convert-to-One output for ImageRgb16 (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgb16.full-block
+      dimension: boundary
+      description: Recorded ImageRgb16-to-One output with one complete AVX-512F block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgb16.scalar-tail
+      dimension: boundary
+      description: Recorded ImageRgb16-to-One output with an AVX-512F block followed by a scalar tail
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgb16.below-block-fallback
+      dimension: boundary
+      description: Recorded ImageRgb16-to-One output with same-mode Default fallback below one block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgb16.dithered-fallback
+      dimension: boundary
+      description: Recorded ImageRgb16-to-One output with same-mode Default fallback for default dithering
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgb16.performance
+      dimension: performance
+      description: Measure ImageRgb16-to-One plus materialization under AVX-512F; compare target profiles
+        without a Pillow baseline (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.mode.core-only-to-one.core-only-rgba16
+      dimension: boundary
+      description: Recorded native Rust Convert-to-One output for ImageRgba16 (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgba16.full-block
+      dimension: boundary
+      description: Recorded ImageRgba16-to-One output with one complete AVX-512F block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgba16.scalar-tail
+      dimension: boundary
+      description: Recorded ImageRgba16-to-One output with an AVX-512F block followed by a scalar tail
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgba16.below-block-fallback
+      dimension: boundary
+      description: Recorded ImageRgba16-to-One output with same-mode Default fallback below one block
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgba16.dithered-fallback
+      dimension: boundary
+      description: Recorded ImageRgba16-to-One output with same-mode Default fallback for default dithering
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgba16.performance
+      dimension: performance
+      description: Measure ImageRgba16-to-One plus materialization under AVX-512F; compare target profiles
+        without a Pillow baseline (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.mode.core-only-to-one.core-only-rgb32f
+      dimension: boundary
+      description: Recorded native Rust Convert-to-One output for ImageRgb32F (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgb32f.full-block
+      dimension: boundary
+      description: Recorded ImageRgb32F-to-One output with one complete AVX-512F block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgb32f.scalar-tail
+      dimension: boundary
+      description: Recorded ImageRgb32F-to-One output with an AVX-512F block followed by a scalar tail
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgb32f.below-block-fallback
+      dimension: boundary
+      description: Recorded ImageRgb32F-to-One output with same-mode Default fallback below one block
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgb32f.dithered-fallback
+      dimension: boundary
+      description: Recorded ImageRgb32F-to-One output with same-mode Default fallback for default dithering
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgb32f.performance
+      dimension: performance
+      description: Measure ImageRgb32F-to-One plus materialization under AVX-512F; compare target profiles
+        without a Pillow baseline (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.mode.core-only-to-one.core-only-rgba32f
+      dimension: boundary
+      description: Recorded native Rust Convert-to-One output for ImageRgba32F (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgba32f.full-block
+      dimension: boundary
+      description: Recorded ImageRgba32F-to-One output with one complete AVX-512F block (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgba32f.scalar-tail
+      dimension: boundary
+      description: Recorded ImageRgba32F-to-One output with an AVX-512F block followed by a scalar tail
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgba32f.below-block-fallback
+      dimension: boundary
+      description: Recorded ImageRgba32F-to-One output with same-mode Default fallback below one block
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgba32f.dithered-fallback
+      dimension: boundary
+      description: Recorded ImageRgba32F-to-One output with same-mode Default fallback for default dithering
+        (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.core-only-to-one.core-only-rgba32f.performance
+      dimension: performance
+      description: Measure ImageRgba32F-to-One plus materialization under AVX-512F; compare target profiles
+        without a Pillow baseline (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.edge.f32-to-i-rust-defined-cast
+      dimension: boundary
+      description: Rust records defined F32-to-I32 cast outputs for non-finite and out-of-range values;
+        Pillow C leaves these conversions undefined.
+      lanes:
+      - target_output
     - id: PIL.Image.Image.convert.performance.standard
       dimension: performance
       description: Deterministic standard workload for PIL.Image.Image.convert.
@@ -10681,6 +11612,14 @@ surfaces:
       lanes:
       - parity
       - coverage
+    - id: PIL.Image.Image.filter.avx512f.rgba-gaussian-radius-seven
+      dimension: performance
+      description: Compare RGBA radius-seven GaussianBlur on AVX-512F full-call workloads after block,
+        tail, and fallback parity cases pass.
+      lanes:
+      - parity
+      - coverage
+      - benchmark
     - id: PIL.Image.Image.filter.performance.standard
       dimension: performance
       description: Deterministic standard workload for PIL.Image.Image.filter.
@@ -13024,6 +13963,41 @@ surfaces:
       description: Public behavior for image mode 'RGBA'.
       lanes:
       - parity
+      - coverage
+    - id: PIL.Image.Image.histogram.mode.core-only-luma-a16
+      dimension: mode
+      description: Native Histogram output for core-only-luma-a16 (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.histogram.mode.core-only-rgb16
+      dimension: mode
+      description: Native Histogram output for core-only-rgb16 (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.histogram.mode.core-only-rgba16
+      dimension: mode
+      description: Native Histogram output for core-only-rgba16 (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.histogram.mode.core-only-rgb32f
+      dimension: mode
+      description: Native Histogram output for core-only-rgb32f (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.histogram.mode.core-only-rgba32f
+      dimension: mode
+      description: Native Histogram output for core-only-rgba32f (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
       - coverage
     - id: PIL.Image.Image.histogram.parameter-combination.legacy-001
       dimension: parameter_combination
@@ -34953,6 +35927,12 @@ surfaces:
     - id: PIL.ImageOps.invert.mode.rgba
       dimension: mode
       description: Public behavior for image mode 'RGBA'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.invert.mode.1
+      dimension: mode
+      description: Public behavior for image mode '1'.
       lanes:
       - parity
       - coverage

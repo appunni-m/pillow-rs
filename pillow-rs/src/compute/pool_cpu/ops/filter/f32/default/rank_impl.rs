@@ -41,7 +41,7 @@ fn select_rank_filter_f_pillow(values: &mut [f32], rank: usize) -> f32 {
     values[target as usize]
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pass@migration-parity-26066f371e8c4e0a80be534279849518; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 /// Reuses one neighborhood buffer for every pixel in a large F-mode window.
 fn rank_filter_f_large_serial(
     raw: &[u8],
@@ -51,8 +51,11 @@ fn rank_filter_f_large_serial(
     half: i32,
     area: usize,
     rank: usize,
-) {
-    let mut values = Vec::with_capacity(area);
+) -> Result<(), PilError> {
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(area)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for y in 0..h {
         for x in 0..w {
             values.clear();
@@ -74,6 +77,7 @@ fn rank_filter_f_large_serial(
             out[out_base..out_base + 4].copy_from_slice(&selected.to_le_bytes());
         }
     }
+    Ok(())
 }
 
 /// Precomputed dimensions and neighborhood bounds for one rank-filter operation.
@@ -125,7 +129,7 @@ fn rank_filter_f_small(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pass@migration-parity-26066f371e8c4e0a80be534279849518; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 /// Apply an F-mode rank filter to little-endian f32 samples in four-byte storage.
 fn rank_filter_f_impl(
     img: &DynamicImage,
@@ -151,13 +155,13 @@ fn rank_filter_f_impl(
     };
     let raw = image.as_raw();
     if area > 1 && native_uniform_f_mode_image(raw, w_u32 as usize, h_u32 as usize) {
-        return Ok(img.clone());
+        return Ok(DynamicImage::ImageF32(image.try_clone_owned()?));
     }
-    let mut out = CheckedDims::new(w as u32, h as u32, 4)?.alloc_buffer();
+    let mut out = CheckedDims::new(w as u32, h as u32, 4)?.try_alloc_buffer()?;
     if area <= SMALL_RANK_AREA {
         rank_filter_f_small(raw, &mut out, w, h, half, area, rank);
     } else {
-        rank_filter_f_large_serial(raw, &mut out, w, h, half, area, rank);
+        rank_filter_f_large_serial(raw, &mut out, w, h, half, area, rank)?;
     }
     let result = DynamicImage::ImageF32(
         RgbaImage::from_raw(w_u32, h_u32, out)

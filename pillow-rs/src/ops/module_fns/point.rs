@@ -1,5 +1,6 @@
 //! Pillow point/eval operations and their host-neutral input contract.
 
+use crate::checked_dims::try_vec_with_capacity;
 use crate::compute::pool_cpu::ops::eval::helpers::scalar_point as scalar;
 use crate::compute::{Backend, ExecutionContext, PipelineOperationTelemetryCapture};
 use crate::error::PilError;
@@ -253,7 +254,7 @@ pub fn eval(image: &Image, lut: &[u8]) -> Result<Image, PilError> {
 ///
 /// Returns [`PilError::ValueError`] when `n_bands` is outside `1..=4` or `lut`
 /// has neither 256 nor `256 * n_bands` entries.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub fn eval_replicated(image: &Image, lut: &[u8], n_bands: usize) -> Result<Image, PilError> {
     if n_bands == 0 || n_bands > 4 {
         return Err(PilError::ValueError("invalid band count".into()));
@@ -270,7 +271,7 @@ pub fn eval_replicated(image: &Image, lut: &[u8], n_bands: usize) -> Result<Imag
             lut.len()
         )));
     }
-    let mut replicated = Vec::with_capacity(expected);
+    let mut replicated = try_vec_with_capacity(expected)?;
     for _ in 0..n_bands {
         replicated.extend_from_slice(lut);
     }
@@ -527,7 +528,9 @@ fn eval_point_mode_replicated_for_image_with_context(
 ///
 /// The callback remains in its owning runtime. Core controls the Pillow byte
 /// sample order and returns the values without rounding or clamping.
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): add a fallible error adapter to this generic callback
+// API before its 256-entry output buffer can report allocation failure.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 pub fn make_float_lut<E, F>(mut callback: F) -> Result<Vec<f64>, E>
 where
     F: FnMut(u32) -> Result<f64, E>,
@@ -545,18 +548,26 @@ where
 /// input sample. Clamping the result to Pillow's byte range and replicating the
 /// table for multiband images remain core behavior so bindings do not duplicate
 /// the algorithm.
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub fn make_lut<F>(n_bands: u32, mut callback: F) -> Result<Vec<u8>, PilError>
 where
     F: FnMut(u32) -> Result<i32, PilError>,
 {
-    let mut table = Vec::with_capacity(256);
+    let mut table = try_vec_with_capacity(256)?;
     for sample in 0..256u32 {
         let value = callback(sample)?;
         table.push(value.clamp(0, 255) as u8);
     }
     if n_bands > 1 {
-        table = table.repeat(n_bands as usize);
+        let replicated_len = table
+            .len()
+            .checked_mul(n_bands as usize)
+            .ok_or_else(|| PilError::MemoryError("point LUT size overflows".into()))?;
+        let mut replicated = try_vec_with_capacity(replicated_len)?;
+        for _ in 0..n_bands {
+            replicated.extend_from_slice(&table);
+        }
+        table = replicated;
     }
     Ok(table)
 }

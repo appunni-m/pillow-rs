@@ -6,6 +6,7 @@ use crate::compute::registry::support::{
 };
 use crate::error::PilError;
 use crate::pipeline::PipelineOp;
+use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{GenericImageView, ImageBuffer, Pixel};
 
 /// Color normalization and single-write coordinate validation belong to Image's caller.
@@ -26,22 +27,34 @@ pub(crate) struct BatchInput<'a, P: Pixel<Subpixel = u8>> {
     pub(crate) ops: &'a [PipelineOp],
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=none; parity=pending; benchmark=pending
+pub(crate) fn native_byte_range(
+    storage_len: usize,
+    pixel_index: usize,
+    byte_count: usize,
+) -> Result<(usize, usize), PilError> {
+    let start = pixel_index
+        .checked_mul(byte_count)
+        .ok_or_else(|| PilError::DimensionError("putdata byte offset overflow".into()))?;
+    let end = start
+        .checked_add(byte_count)
+        .ok_or_else(|| PilError::DimensionError("putdata byte offset overflow".into()))?;
+    if end > storage_len {
+        return Err(PilError::InternalError(
+            "putdata storage offset out of bounds".into(),
+        ));
+    }
+    Ok((start, end))
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=none; parity=pending; benchmark=pending
 pub(crate) fn write_native_bytes(
     samples: &mut [u8],
     pixel_index: usize,
     bytes: &[u8],
 ) -> Result<(), PilError> {
-    let start = pixel_index
-        .checked_mul(bytes.len())
-        .ok_or_else(|| PilError::DimensionError("putdata byte offset overflow".into()))?;
-    let end = start
-        .checked_add(bytes.len())
-        .ok_or_else(|| PilError::DimensionError("putdata byte offset overflow".into()))?;
-    let destination = samples
-        .get_mut(start..end)
-        .ok_or_else(|| PilError::InternalError("putdata storage offset out of bounds".into()))?;
-    destination.copy_from_slice(bytes);
+    let (start, end) = native_byte_range(samples.len(), pixel_index, bytes.len())?;
+    samples[start..end].copy_from_slice(bytes);
     Ok(())
 }
 
@@ -126,20 +139,20 @@ pub(crate) fn rgba_run_facts(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn write<P: Pixel<Subpixel = u8>>(
     input: PixelInput<'_, P>,
     pixel: P,
-) -> ImageBuffer<P, Vec<u8>> {
+) -> Result<ImageBuffer<P, Vec<u8>>, PilError> {
     // This logical-only writer is for modes without hidden physical lanes;
     // compact 2/3-channel modes use write_with_hidden_lanes below.
-    let mut output = input.image.clone();
+    let mut output = input.image.try_clone_owned()?;
     output.put_pixel(input.write.x, input.write.y, pixel);
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn write_with_hidden_lanes<P, F>(
     input: PixelInput<'_, P>,
     pixel: P,
@@ -155,7 +168,7 @@ where
     let y = input.write.y;
     let index = pixel_index(input.image.width(), x, y)?;
     let default = fallback(&pixel);
-    let mut output = input.image.clone();
+    let mut output = input.image.try_clone_owned()?;
     let mut hidden_lanes = output.take_hidden_pixel_lanes();
     output.put_pixel(x, y, pixel);
     update_hidden_lanes(
@@ -175,7 +188,7 @@ where
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 /// Attach the mode-owned physical lanes after an architecture kernel rebuilt the logical buffer.
 pub(crate) fn preserve_hidden_lanes_after_write<P, F>(
     source: &ImageBuffer<P, Vec<u8>>,
@@ -191,7 +204,10 @@ where
     F: Fn(&P) -> [u8; 2],
 {
     let index = pixel_index(source.width(), write.x, write.y)?;
-    let mut hidden_lanes = source.hidden_pixel_lanes().cloned();
+    let mut hidden_lanes = source
+        .hidden_pixel_lanes()
+        .map(HiddenPixelLanes::try_clone)
+        .transpose()?;
     update_hidden_lanes(
         source,
         &mut hidden_lanes,
@@ -209,14 +225,14 @@ where
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn write_batch<P: Pixel<Subpixel = u8>>(
     input: BatchInput<'_, P>,
     mut pixel_from_color: impl FnMut((u8, u8, u8, u8)) -> P,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError> {
     // Compact 2/3-channel mode owners use write_batch_with_hidden_lanes below.
-    let mut output = input.image.clone();
+    let mut output = input.image.try_clone_owned()?;
     for op in input.ops {
         let PipelineOp::PutPixel { x, y, color, .. } = op else {
             return Err(PilError::ValueError("expected PutPixel op".into()));
@@ -229,7 +245,7 @@ pub(crate) fn write_batch<P: Pixel<Subpixel = u8>>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn write_batch_with_hidden_lanes<P, F, G>(
     input: BatchInput<'_, P>,
     mut pixel_from_color: F,
@@ -242,7 +258,7 @@ where
     F: FnMut((u8, u8, u8, u8)) -> P,
     G: FnMut((u8, u8, u8, u8)) -> [u8; 2],
 {
-    let mut output = input.image.clone();
+    let mut output = input.image.try_clone_owned()?;
     let mut hidden_lanes = output.take_hidden_pixel_lanes();
     for op in input.ops {
         let PipelineOp::PutPixel { x, y, color, .. } = op else {

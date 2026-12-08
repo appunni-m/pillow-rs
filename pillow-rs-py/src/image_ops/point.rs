@@ -82,7 +82,7 @@ impl<'py> pillow_rs::ImageOpsLutCallbacks for PythonImageOpsCallbacks<'py> {
         doubled.add(&lut).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn point(&mut self, image: &Self::Image, lut: Self::Lut) -> Result<Self::Output, Self::Error> {
         image.call_method1("point", (lut,)).map_err(Into::into)
     }
@@ -95,22 +95,22 @@ impl<'py> pillow_rs::ImageOpsPaletteLutCallbacks for PythonImageOpsCallbacks<'py
     type PaletteEntry = Bound<'py, PyAny>;
     type PaletteBuilder = Bound<'py, PyList>;
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
     fn copy_palette_image(&mut self, image: &Self::Image) -> Result<Self::Image, Self::Error> {
         image.call_method0("copy").map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
     fn palette_is_none(&mut self, image: &Self::Image) -> Result<bool, Self::Error> {
         Ok(image.getattr("palette")?.is_none())
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn palette_assertion_error(&mut self) -> Self::Error {
         ImageOpsCallbackError::Python(PyAssertionError::new_err(""))
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn palette_mode(&mut self, image: &Self::Image) -> Result<Self::PaletteMode, Self::Error> {
         let value = image.getattr("palette")?.getattr("mode")?;
         let channel_count = imageops_global_or_builtin(self.py, "len")?.call1((&value,))?;
@@ -120,14 +120,14 @@ impl<'py> pillow_rs::ImageOpsPaletteLutCallbacks for PythonImageOpsCallbacks<'py
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
     fn palette_values(&mut self, image: &Self::Image) -> Result<Self::PaletteValues, Self::Error> {
         image
             .call_method1("getpalette", (self.py.None(),))
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
     fn palette_values_are_none(
         &mut self,
         values: &Self::PaletteValues,
@@ -135,7 +135,7 @@ impl<'py> pillow_rs::ImageOpsPaletteLutCallbacks for PythonImageOpsCallbacks<'py
         Ok(values.is_none())
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
     fn palette_values_iter(
         &mut self,
         values: Self::PaletteValues,
@@ -143,7 +143,7 @@ impl<'py> pillow_rs::ImageOpsPaletteLutCallbacks for PythonImageOpsCallbacks<'py
         values.try_iter().map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
     fn next_palette_entry(
         &mut self,
         values: &mut Self::PaletteIterator,
@@ -151,7 +151,7 @@ impl<'py> pillow_rs::ImageOpsPaletteLutCallbacks for PythonImageOpsCallbacks<'py
         values.next().transpose().map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn palette_entry_is_alpha(
         &mut self,
         mode: &Self::PaletteMode,
@@ -166,7 +166,7 @@ impl<'py> pillow_rs::ImageOpsPaletteLutCallbacks for PythonImageOpsCallbacks<'py
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
     fn palette_lut_entry(
         &mut self,
         lut: &Self::Lut,
@@ -175,12 +175,12 @@ impl<'py> pillow_rs::ImageOpsPaletteLutCallbacks for PythonImageOpsCallbacks<'py
         lut.get_item(entry).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
     fn new_palette_builder(&mut self) -> Result<Self::PaletteBuilder, Self::Error> {
         Ok(PyList::empty(self.py))
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pass@migration-parity-9f188c313fb74b1e8652a1b1fbd627c7; benchmark=pending
     fn append_palette_entry(
         &mut self,
         builder: &mut Self::PaletteBuilder,
@@ -189,7 +189,7 @@ impl<'py> pillow_rs::ImageOpsPaletteLutCallbacks for PythonImageOpsCallbacks<'py
         builder.append(entry).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn put_palette(
         &mut self,
         image: Self::Image,

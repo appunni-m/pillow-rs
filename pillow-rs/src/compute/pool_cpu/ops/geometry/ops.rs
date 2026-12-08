@@ -13,7 +13,7 @@
 use super::helpers::pad_dimensions::PadFrame;
 use super::helpers::{contain_dimensions, cover_dimensions, fit_box, pad_dimensions as dimensions};
 use crate::compute::{
-    Architecture, ExecutionContext,
+    Architecture, Backend, ExecutionContext,
     registry::support::{
         InputContract, ModeSupport, OperationId, OperationInputs, OperationSupport, OutputModeRule,
         PadFillRule, StrategyInputs, StrategySelection, SupportAssessment,
@@ -34,7 +34,7 @@ const SCALE_INPUTS: &[InputContract] = &[InputContract::ScaleParameters];
 const RESIZE_CHILD: &[OperationId] = &[OperationId::Resize];
 const BOXED_RESIZE_CHILD: &[OperationId] = &[OperationId::ResizeBoxed];
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn classify_mode(
     operation: OperationId,
     inputs: &'static [InputContract],
@@ -71,22 +71,22 @@ fn classify_mode(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn classify_contain(mode: Mode) -> ModeSupport {
     classify_mode(OperationId::Contain, CONTAIN_INPUTS, mode)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn classify_cover(mode: Mode) -> ModeSupport {
     classify_mode(OperationId::Cover, COVER_INPUTS, mode)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn classify_fit(mode: Mode) -> ModeSupport {
     classify_mode(OperationId::Fit, FIT_INPUTS, mode)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn classify_scale(mode: Mode) -> ModeSupport {
     classify_mode(OperationId::Scale, SCALE_INPUTS, mode)
 }
@@ -140,12 +140,12 @@ pub(crate) type PreparedFit<'a> = PreparedGeometry<'a>;
 pub(crate) type PreparedScale<'a> = PreparedGeometry<'a>;
 
 impl PreparedGeometry<'_> {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn composed_selections(&self) -> &[StrategySelection] {
         match &self.work {
             GeometryWork::Copy(_) => &[],
@@ -153,10 +153,10 @@ impl PreparedGeometry<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.work {
-            GeometryWork::Copy(image) => Ok(image.clone()),
+            GeometryWork::Copy(image) => image.try_clone_owned(),
             GeometryWork::Resize(resize) => {
                 crate::compute::record_pipeline_operation_selection(resize.selection());
                 resize.execute()
@@ -165,7 +165,7 @@ impl PreparedGeometry<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn select(
     support: &'static OperationSupport,
     mode: Mode,
@@ -181,7 +181,7 @@ fn select(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn resize_plan<'a>(
     inputs: OperationInputs<'a>,
     width: u32,
@@ -200,7 +200,7 @@ fn resize_plan<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn select_contain(
     inputs: OperationInputs<'_>,
     width: u32,
@@ -216,7 +216,7 @@ fn select_contain(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn select_cover(
     inputs: OperationInputs<'_>,
     width: u32,
@@ -232,7 +232,7 @@ fn select_cover(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn select_fit(
     inputs: OperationInputs<'_>,
     width: u32,
@@ -252,7 +252,7 @@ fn select_fit(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn select_scale(
     inputs: OperationInputs<'_>,
     factor: f64,
@@ -269,7 +269,7 @@ fn select_scale(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn prepare_contain<'a>(
     inputs: OperationInputs<'a>,
     width: u32,
@@ -295,7 +295,7 @@ fn prepare_contain<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
 fn prepare_cover<'a>(
     inputs: OperationInputs<'a>,
     width: u32,
@@ -321,7 +321,7 @@ fn prepare_cover<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
 fn prepare_fit<'a>(
     inputs: OperationInputs<'a>,
     width: u32,
@@ -361,7 +361,7 @@ fn prepare_fit<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn prepare_scale<'a>(
     inputs: OperationInputs<'a>,
     factor: f64,
@@ -396,7 +396,7 @@ fn prepare_scale<'a>(
 }
 
 /// Prepares Contain, Cover, Fit, or Scale with its exact mode and nested Resize plan.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     inputs: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -443,13 +443,17 @@ pub(super) const NATIVE_U16_FILL_INPUTS: &[InputContract] = &[
     InputContract::PadParameters,
     InputContract::PadFill(PadFillRule::NativeU16),
 ];
+pub(super) const CORE_ONLY_U16_FILL_INPUTS: &[InputContract] = &[
+    InputContract::PadParameters,
+    InputContract::PadFill(PadFillRule::CoreOnlyU16),
+];
 pub(super) const NATIVE_F32_FILL_INPUTS: &[InputContract] = &[
     InputContract::PadParameters,
     InputContract::PadFill(PadFillRule::NativeF32),
 ];
 const PAD_RESIZE_CHILD: &[OperationId] = &[OperationId::Resize];
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn classify_pad_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::SUPPORT,
@@ -488,29 +492,47 @@ pub(crate) static PAD_SUPPORT: OperationSupport = OperationSupport::composed(
     PAD_RESIZE_CHILD,
 );
 
-/// Prepared Pad retaining its exact mode and selected Resize child.
+/// Prepared Pad retaining its injected context, exact mode, and selected Resize child.
 pub(crate) struct PreparedPad<'a> {
     inputs: OperationInputs<'a>,
+    context: ExecutionContext,
     frame: PadFrame,
     resize: Option<crate::compute::pool_cpu::ops::resize::ops::PreparedResize<'a>>,
     selection: StrategySelection,
 }
 
 impl PreparedPad<'_> {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn composed_selections(&self) -> &[StrategySelection] {
         self.resize
             .as_ref()
             .map_or(&[], |resize| std::slice::from_ref(resize.selection()))
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; context=validated-before-dispatch; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
+        let implementation = self.selection.implementation;
+        if self.context.backend() != self.selection.requested_backend
+            || self.context.architecture() != self.selection.requested_architecture
+            || implementation.backend != Backend::Cpu
+            || implementation.operation != OperationId::Pad
+            || implementation.mode != self.inputs.mode()
+            || !self
+                .context
+                .permits_architecture(implementation.architecture)
+            || !self
+                .context
+                .supports_architecture(implementation.architecture)
+        {
+            return Err(PilError::InternalError(
+                "Pad strategy does not match its injected execution context".into(),
+            ));
+        }
         let source = self.inputs.image;
         let frame = self.frame;
         let selection = &self.selection;
@@ -548,7 +570,7 @@ impl PreparedPad<'_> {
             && frame.offset_x == 0
             && frame.offset_y == 0
         {
-            return finish_pad(content, content.clone(), frame);
+            return finish_pad(content, content.try_clone_owned()?, frame);
         }
         let (image, vector_blocks, scalar_tail) = pad_mode(content, frame, selection)?;
         record_vector_work(vector_blocks, scalar_tail);
@@ -556,7 +578,7 @@ impl PreparedPad<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn finish_pad(
     source: &DynamicImage,
     mut output: DynamicImage,
@@ -566,7 +588,7 @@ fn finish_pad(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn record_vector_work(vector_blocks: u64, scalar_tail: u64) {
     if vector_blocks != 0 || scalar_tail != 0 {
         crate::compute::record_pipeline_operation_path("vector");
@@ -575,40 +597,58 @@ fn record_vector_work(vector_blocks: u64, scalar_tail: u64) {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn try_vertical_append(
     image: &DynamicImage,
     frame: PadFrame,
     selection: &StrategySelection,
     content_source: PadContentSource,
 ) -> Result<Option<(DynamicImage, u64, u64)>, PilError> {
-    match image.mode() {
-        Mode::ImageLuma8 => {
-            super::luma8::ops::try_vertical_append(image, frame, selection, content_source)
+    match image {
+        DynamicImage::ImageLuma8(input) => {
+            super::luma8::ops::try_vertical_append(input, frame, selection, content_source)
         }
-        Mode::ImageRgb8 => {
-            super::rgb8::ops::try_vertical_append(image, frame, selection, content_source)
+        DynamicImage::ImageRgb8(input) => {
+            super::rgb8::ops::try_vertical_append(input, frame, selection, content_source)
         }
-        Mode::ImageRgba8 => {
-            super::rgba8::ops::try_vertical_append(image, frame, selection, content_source)
+        DynamicImage::ImageRgba8(input) => {
+            super::rgba8::ops::try_vertical_append(input, frame, selection, content_source)
         }
-        Mode::ImageCmyk8 => {
-            super::cmyk8::ops::try_vertical_append(image, frame, selection, content_source)
+        DynamicImage::ImageCmyk8(input) => {
+            super::cmyk8::ops::try_vertical_append(input, frame, selection, content_source)
         }
-        Mode::ImageHsv8 => {
-            super::hsv8::ops::try_vertical_append(image, frame, selection, content_source)
+        DynamicImage::ImageHsv8(input) => {
+            super::hsv8::ops::try_vertical_append(input, frame, selection, content_source)
         }
-        Mode::ImageRgbx8 => {
-            super::rgbx8::ops::try_vertical_append(image, frame, selection, content_source)
+        DynamicImage::ImageRgbx8(input) => {
+            super::rgbx8::ops::try_vertical_append(input, frame, selection, content_source)
         }
-        mode => {
-            super::helpers::pad_strategies::selected_architecture(selection, mode)?;
+        DynamicImage::One(_)
+        | DynamicImage::ImageLumaA8(_)
+        | DynamicImage::ImageLaPremultiplied8(_)
+        | DynamicImage::ImagePalette8(_)
+        | DynamicImage::ImagePaletteAlpha8(_)
+        | DynamicImage::ImageRgbPremultiplied8(_)
+        | DynamicImage::ImageYCbCr8(_)
+        | DynamicImage::ImageLab8(_)
+        | DynamicImage::ImageI32(_)
+        | DynamicImage::ImageF32(_)
+        | DynamicImage::ImageI16(_)
+        | DynamicImage::ImageI16L(_)
+        | DynamicImage::ImageI16B(_)
+        | DynamicImage::ImageI16N(_)
+        | DynamicImage::ImageLumaA16(_)
+        | DynamicImage::ImageRgb16(_)
+        | DynamicImage::ImageRgba16(_)
+        | DynamicImage::ImageRgb32F(_)
+        | DynamicImage::ImageRgba32F(_) => {
+            super::helpers::pad_strategies::selected_architecture(selection, image.mode())?;
             Ok(None)
         }
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn try_direct_resize_into_canvas(
     image: &DynamicImage,
     frame: PadFrame,
@@ -618,21 +658,43 @@ fn try_direct_resize_into_canvas(
     if resize.is_none() {
         return Ok(None);
     }
-    match image.mode() {
-        Mode::ImageLuma8 => {
-            super::luma8::ops::try_direct_resize_into_canvas(image, frame, resize, selection)
+    match image {
+        DynamicImage::ImageLuma8(input) => {
+            super::luma8::ops::try_direct_resize_into_canvas(input, frame, resize, selection)
         }
-        Mode::ImageRgbx8 => {
-            super::rgbx8::ops::try_direct_resize_into_canvas(image, frame, resize, selection)
+        DynamicImage::ImageRgbx8(input) => {
+            super::rgbx8::ops::try_direct_resize_into_canvas(input, frame, resize, selection)
         }
-        mode => {
-            super::helpers::pad_strategies::selected_architecture(selection, mode)?;
+        DynamicImage::One(_)
+        | DynamicImage::ImageLumaA8(_)
+        | DynamicImage::ImageLaPremultiplied8(_)
+        | DynamicImage::ImagePalette8(_)
+        | DynamicImage::ImagePaletteAlpha8(_)
+        | DynamicImage::ImageRgb8(_)
+        | DynamicImage::ImageRgbPremultiplied8(_)
+        | DynamicImage::ImageRgba8(_)
+        | DynamicImage::ImageCmyk8(_)
+        | DynamicImage::ImageYCbCr8(_)
+        | DynamicImage::ImageLab8(_)
+        | DynamicImage::ImageHsv8(_)
+        | DynamicImage::ImageI32(_)
+        | DynamicImage::ImageF32(_)
+        | DynamicImage::ImageI16(_)
+        | DynamicImage::ImageI16L(_)
+        | DynamicImage::ImageI16B(_)
+        | DynamicImage::ImageI16N(_)
+        | DynamicImage::ImageLumaA16(_)
+        | DynamicImage::ImageRgb16(_)
+        | DynamicImage::ImageRgba16(_)
+        | DynamicImage::ImageRgb32F(_)
+        | DynamicImage::ImageRgba32F(_) => {
+            super::helpers::pad_strategies::selected_architecture(selection, image.mode())?;
             Ok(None)
         }
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn select_pad(
     mode: Mode,
     facts: StrategyInputs,
@@ -647,64 +709,48 @@ fn select_pad(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn pad_mode(
     image: &DynamicImage,
     frame: PadFrame,
     selection: &StrategySelection,
 ) -> Result<(DynamicImage, u64, u64), PilError> {
-    match image.mode() {
-        Mode::One => super::one::ops::pad(image, frame, selection),
-        Mode::ImageLuma8 => super::luma8::ops::pad(image, frame, selection),
-        Mode::ImageLumaA8 => super::luma_a8::ops::pad(image, frame, selection),
-        Mode::ImageLaPremultiplied8 => {
-            super::la_premultiplied8::ops::pad(image, frame, selection).map(|image| (image, 0, 0))
+    match image {
+        DynamicImage::One(input) => super::one::ops::pad(input, frame, selection),
+        DynamicImage::ImageLuma8(input) => super::luma8::ops::pad(input, frame, selection),
+        DynamicImage::ImageLumaA8(input) => super::luma_a8::ops::pad(input, frame, selection),
+        DynamicImage::ImageLaPremultiplied8(input) => {
+            super::la_premultiplied8::ops::pad(input, frame, selection)
         }
-        Mode::ImagePalette8 => super::palette8::ops::pad(image, frame, selection),
-        Mode::ImagePaletteAlpha8 => super::palette_alpha8::ops::pad(image, frame, selection),
-        Mode::ImageRgb8 => super::rgb8::ops::pad(image, frame, selection),
-        Mode::ImageRgba8 => super::rgba8::ops::pad(image, frame, selection),
-        Mode::ImageRgbPremultiplied8 => {
-            super::rgb_premultiplied8::ops::pad(image, frame, selection).map(|image| (image, 0, 0))
+        DynamicImage::ImagePalette8(input) => super::palette8::ops::pad(input, frame, selection),
+        DynamicImage::ImagePaletteAlpha8(input) => {
+            super::palette_alpha8::ops::pad(input, frame, selection)
         }
-        Mode::ImageRgbx8 => super::rgbx8::ops::pad(image, frame, selection),
-        Mode::ImageCmyk8 => super::cmyk8::ops::pad(image, frame, selection),
-        Mode::ImageYCbCr8 => super::ycbcr8::ops::pad(image, frame, selection),
-        Mode::ImageLab8 => {
-            super::lab8::ops::pad(image, frame, selection).map(|image| (image, 0, 0))
+        DynamicImage::ImageRgb8(input) => super::rgb8::ops::pad(input, frame, selection),
+        DynamicImage::ImageRgba8(input) => super::rgba8::ops::pad(input, frame, selection),
+        DynamicImage::ImageRgbPremultiplied8(input) => {
+            super::rgb_premultiplied8::ops::pad(input, frame, selection)
         }
-        Mode::ImageHsv8 => super::hsv8::ops::pad(image, frame, selection),
-        Mode::ImageI32 => super::i32::ops::pad(image, frame, selection),
-        Mode::ImageF32 => super::f32::ops::pad(image, frame, selection),
-        Mode::ImageI16 => super::i16::ops::pad(image, frame, selection).map(|image| (image, 0, 0)),
-        Mode::ImageI16L => {
-            super::i16l::ops::pad(image, frame, selection).map(|image| (image, 0, 0))
-        }
-        Mode::ImageI16B => {
-            super::i16b::ops::pad(image, frame, selection).map(|image| (image, 0, 0))
-        }
-        Mode::ImageI16N => {
-            super::i16n::ops::pad(image, frame, selection).map(|image| (image, 0, 0))
-        }
-        Mode::ImageLumaA16 => {
-            super::luma_a16::ops::pad(image, frame, selection).map(|image| (image, 0, 0))
-        }
-        Mode::ImageRgb16 => {
-            super::rgb16::ops::pad(image, frame, selection).map(|image| (image, 0, 0))
-        }
-        Mode::ImageRgba16 => {
-            super::rgba16::ops::pad(image, frame, selection).map(|image| (image, 0, 0))
-        }
-        Mode::ImageRgb32F => {
-            super::rgb32f::ops::pad(image, frame, selection).map(|image| (image, 0, 0))
-        }
-        Mode::ImageRgba32F => {
-            super::rgba32f::ops::pad(image, frame, selection).map(|image| (image, 0, 0))
-        }
+        DynamicImage::ImageRgbx8(input) => super::rgbx8::ops::pad(input, frame, selection),
+        DynamicImage::ImageCmyk8(input) => super::cmyk8::ops::pad(input, frame, selection),
+        DynamicImage::ImageYCbCr8(input) => super::ycbcr8::ops::pad(input, frame, selection),
+        DynamicImage::ImageLab8(input) => super::lab8::ops::pad(input, frame, selection),
+        DynamicImage::ImageHsv8(input) => super::hsv8::ops::pad(input, frame, selection),
+        DynamicImage::ImageI32(input) => super::i32::ops::pad(input, frame, selection),
+        DynamicImage::ImageF32(input) => super::f32::ops::pad(input, frame, selection),
+        DynamicImage::ImageI16(input) => super::i16::ops::pad(input, frame, selection),
+        DynamicImage::ImageI16L(input) => super::i16l::ops::pad(input, frame, selection),
+        DynamicImage::ImageI16B(input) => super::i16b::ops::pad(input, frame, selection),
+        DynamicImage::ImageI16N(input) => super::i16n::ops::pad(input, frame, selection),
+        DynamicImage::ImageLumaA16(input) => super::luma_a16::ops::pad(input, frame, selection),
+        DynamicImage::ImageRgb16(input) => super::rgb16::ops::pad(input, frame, selection),
+        DynamicImage::ImageRgba16(input) => super::rgba16::ops::pad(input, frame, selection),
+        DynamicImage::ImageRgb32F(input) => super::rgb32f::ops::pad(input, frame, selection),
+        DynamicImage::ImageRgba32F(input) => super::rgba32f::ops::pad(input, frame, selection),
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; context=retained-for-execution; parity=pending; benchmark=pending
 pub(crate) fn prepare_pad_pipeline<'a>(
     inputs: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -786,6 +832,7 @@ pub(crate) fn prepare_pad_pipeline<'a>(
     Ok(crate::compute::registry::PreparedOperation::from_pad(
         PreparedPad {
             inputs,
+            context: *context,
             frame,
             resize,
             selection,

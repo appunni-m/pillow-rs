@@ -1,34 +1,62 @@
 //! Palette-indexed pixel color allocation and access.
 
+use crate::checked_dims::{try_copy_slice, try_vec_with_capacity};
 use crate::error::PilError;
 use crate::image::{PaletteData, PaletteModel};
 
 use super::super::Image;
 use super::palette_components::{
     expand_palette_metadata, palette_component_matches_byte, palette_component_to_byte,
-    palette_components_equal,
+    palette_components_equal, try_clone_palette_components,
 };
 use super::{PaletteColorComponent, PutPixelValue};
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn write_palette_entry(
     palette: &mut Vec<u8>,
     channels: usize,
     index: usize,
     color: &[u8],
-) {
+) -> Result<(), PilError> {
     // Pillow 13.0 ImagePalette._new_color_index fills reserved slots with
     // zero-valued native entries before writing the selected color.
-    let start = index * channels;
-    if start > palette.len() {
+    let start = index
+        .checked_mul(channels)
+        .ok_or_else(|| PilError::MemoryError("palette index overflows".into()))?;
+    let current_len = palette.len();
+    let end = if start > current_len {
+        start
+    } else {
+        start
+            .checked_add(channels)
+            .ok_or_else(|| PilError::MemoryError("palette entry size overflows".into()))?
+            .min(current_len)
+    };
+    let new_len = current_len
+        .max(start)
+        .checked_sub(end - start)
+        .and_then(|length| length.checked_add(color.len()))
+        .ok_or_else(|| PilError::MemoryError("palette size overflows".into()))?;
+    palette
+        .try_reserve_exact(new_len.saturating_sub(current_len))
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    if start > current_len {
         palette.resize(start, 0);
     }
-    let end = (start + channels).min(palette.len());
     palette.splice(start..end, color.iter().copied());
+    Ok(())
 }
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn palette_alpha_components(index: i64, alpha: i64) -> Result<PutPixelValue, PilError> {
+    let mut components = try_vec_with_capacity(2)?;
+    components.extend_from_slice(&[index, alpha]);
+    Ok(PutPixelValue::Components(components))
+}
+
 impl Image {
     /// Adds a native four-channel color to a CMYK palette and returns its index.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub(super) fn resolve_cmyk_palette_color(
         &mut self,
         values: &[i64],
@@ -39,7 +67,7 @@ impl Image {
                 "CMYK palette colors require four components".into(),
             ));
         }
-        let Some(PaletteData::Cmyk(mut palette)) = self.palette_data().cloned() else {
+        let Some(palette) = self.palette_data().and_then(PaletteData::cmyk_entries) else {
             return Err(PilError::InternalError(
                 "CMYK palette mode has no native CMYK entries".into(),
             ));
@@ -55,14 +83,13 @@ impl Image {
 
         let entries = palette.len() / 4;
         let index = self.palette_allocation_index(entries, reserved, true)?;
-        let color = values
-            .iter()
-            .map(|&value| {
-                u8::try_from(value)
-                    .map_err(|_| PilError::ValueError("bytes must be in range(0, 256)".into()))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        write_palette_entry(&mut palette, 4, index, &color);
+        let mut palette = try_copy_slice(palette)?;
+        let mut color = [0; 4];
+        for (byte, &value) in color.iter_mut().zip(values) {
+            *byte = u8::try_from(value)
+                .map_err(|_| PilError::ValueError("bytes must be in range(0, 256)".into()))?;
+        }
+        write_palette_entry(&mut palette, 4, index, &color)?;
         self.replace_indexed_palette(&palette, "CMYK")?;
         Ok(index as u8)
     }
@@ -186,13 +213,13 @@ impl Image {
     /// This reproduces ImagePalette.getcolor's append-only slot selection:
     /// existing entries retain their first index, while new entries append at
     /// the current end and fail once the palette already has 256 entries.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn resolve_palette_fill_color(
         &self,
         components: &[PaletteColorComponent],
     ) -> Result<(u8, Vec<u8>, Option<Vec<u8>>), PilError> {
         let rgba = self.palette_model() == Some(PaletteModel::Rgba);
-        let mut color = components.to_vec();
+        let mut color = try_clone_palette_components(components)?;
         if !rgba && color.len() == 4 {
             if !palette_component_matches_byte(&color[3], u8::MAX) {
                 return Err(PilError::ValueError(
@@ -201,6 +228,9 @@ impl Image {
             }
             color.truncate(3);
         } else if rgba && color.len() == 3 {
+            color
+                .try_reserve_exact(1)
+                .map_err(|error| PilError::MemoryError(error.to_string()))?;
             color.push(PaletteColorComponent::Integer(i64::from(u8::MAX)));
         }
 
@@ -209,9 +239,9 @@ impl Image {
             return Err(PilError::TypeError("unknown color specifier".into()));
         }
         let palette = if rgba {
-            self.getpalette_rgba()
+            self.getpalette_rgba()?
         } else {
-            self.extract_palette()
+            self.try_palette()?
         }
         .unwrap_or_default();
         if let Some(index) = palette.chunks_exact(channels).position(|entry| {
@@ -220,7 +250,7 @@ impl Image {
                 .zip(&color)
                 .all(|(&byte, component)| palette_component_matches_byte(component, byte))
         }) {
-            let (rgb, alpha) = expand_palette_metadata(palette, rgba);
+            let (rgb, alpha) = expand_palette_metadata(palette, rgba)?;
             return Ok((index as u8, rgb, alpha));
         }
 
@@ -230,22 +260,26 @@ impl Image {
                 "cannot allocate more than 256 colors".into(),
             ));
         }
-        let color = color
-            .iter()
-            .map(palette_component_to_byte)
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut byte_color = try_vec_with_capacity(color.len())?;
+        for component in &color {
+            byte_color.push(palette_component_to_byte(component)?);
+        }
         let start = index * channels;
         let end = (start + channels).min(palette.len());
-        let mut updated = Vec::with_capacity(palette.len() + channels);
+        let capacity = palette
+            .len()
+            .checked_add(channels)
+            .ok_or_else(|| PilError::MemoryError("palette size overflows".into()))?;
+        let mut updated = try_vec_with_capacity(capacity)?;
         updated.extend_from_slice(&palette[..start]);
-        updated.extend_from_slice(&color);
+        updated.extend_from_slice(&byte_color);
         updated.extend_from_slice(&palette[end..]);
-        let (rgb, alpha) = expand_palette_metadata(updated, rgba);
+        let (rgb, alpha) = expand_palette_metadata(updated, rgba)?;
         Ok((index as u8, rgb, alpha))
     }
 
     /// Resolves numeric Draw tuple components through Pillow's P palette.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn prepare_draw_palette_tuple_components(
         &mut self,
         components: &[PaletteColorComponent],
@@ -264,20 +298,23 @@ impl Image {
             return Ok(PutPixelValue::Integer(i64::from(*index)));
         }
 
-        let lookup_color: Vec<f64> = color
-            .iter()
-            .map(|component| match component {
+        let mut lookup_color = try_vec_with_capacity(color.len())?;
+        for component in &color {
+            lookup_color.push(match component {
                 PaletteColorComponent::Integer(value) => *value as f64,
                 PaletteColorComponent::WideInteger { .. } => f64::NAN,
                 PaletteColorComponent::Float(value) => *value,
-            })
-            .collect();
+            });
+        }
         let matching_index = if cmyk_palette {
             self.palette_float_match_cmyk_index(&lookup_color)
         } else {
             self.palette_float_match_index(&lookup_color, rgba_palette)
         };
         if let Some(index) = matching_index {
+            color_cache
+                .try_reserve(1)
+                .map_err(|error| PilError::MemoryError(error.to_string()))?;
             color_cache.push((color, index as u8));
             return Ok(PutPixelValue::Integer(index as i64));
         }
@@ -286,9 +323,13 @@ impl Image {
         // Pillow inserts the ImagePalette.colors key after choosing a slot but
         // before `bytes(color)` validates component types and ranges. Retain
         // that mutation even when the conversion below returns an error.
-        color_cache.push((color.clone(), index as u8));
+        let cached_color = try_clone_palette_components(&color)?;
+        color_cache
+            .try_reserve(1)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+        color_cache.push((cached_color, index as u8));
 
-        let mut integer_color = Vec::with_capacity(color.len());
+        let mut integer_color = try_vec_with_capacity(color.len())?;
         for component in &color {
             match component {
                 PaletteColorComponent::Integer(value) if (0..=255).contains(value) => {
@@ -320,14 +361,17 @@ impl Image {
         Ok(PutPixelValue::Integer(index as i64))
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn normalize_draw_palette_color(
         components: &[PaletteColorComponent],
         rgba_palette: bool,
         cmyk_palette: bool,
     ) -> Result<Vec<PaletteColorComponent>, PilError> {
-        let mut color = components.to_vec();
+        let mut color = try_clone_palette_components(components)?;
         if rgba_palette && color.len() == 3 {
+            color
+                .try_reserve_exact(1)
+                .map_err(|error| PilError::MemoryError(error.to_string()))?;
             color.push(PaletteColorComponent::Integer(255));
         } else if !rgba_palette && !cmyk_palette && color.len() == 4 {
             let opaque = match &color[3] {
@@ -348,7 +392,7 @@ impl Image {
         Ok(color)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn store_draw_palette_color(
         &mut self,
         index: usize,
@@ -361,18 +405,27 @@ impl Image {
         let mut palette = if cmyk_palette {
             self.palette_data()
                 .and_then(PaletteData::cmyk_entries)
-                .map(<[u8]>::to_vec)
+                .map(try_copy_slice)
+                .transpose()?
         } else if rgba_palette {
-            self.getpalette_rgba()
+            self.getpalette_rgba()?
         } else {
-            self.extract_palette()
+            self.try_palette()?
         }
         .unwrap_or_default();
         let start = index * channels;
         if start < palette.len() {
             let end = (start + channels).min(palette.len());
+            if color.len() > end - start {
+                palette
+                    .try_reserve_exact(color.len() - (end - start))
+                    .map_err(|error| PilError::MemoryError(error.to_string()))?;
+            }
             palette.splice(start..end, color.iter().map(|&value| value as u8));
         } else {
+            palette
+                .try_reserve_exact(color.len())
+                .map_err(|error| PilError::MemoryError(error.to_string()))?;
             palette.extend(color.iter().map(|&value| value as u8));
         }
         // Pillow's public Python ImagePalette retains arbitrary trailing bytes
@@ -381,51 +434,67 @@ impl Image {
         self.replace_indexed_palette_from_draw(&palette, palette_model.pillow_name())
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=none; parity=pending; benchmark=pending
     pub(super) fn draw_palette_allocation_index(
         &self,
         reserved: &[u32],
     ) -> Result<usize, PilError> {
         let palette_model = self.palette_model().unwrap_or(PaletteModel::Rgb);
         let cmyk_palette = palette_model == PaletteModel::Cmyk;
-        let rgba_palette = palette_model == PaletteModel::Rgba;
-        let channels = if rgba_palette || cmyk_palette { 4 } else { 3 };
-        let palette_len = if cmyk_palette {
+        let entries = if cmyk_palette {
             self.palette_data()
                 .and_then(PaletteData::cmyk_entries)
-                .map(<[u8]>::len)
-        } else if rgba_palette {
-            self.getpalette_rgba().map(|palette| palette.len())
+                .map(|palette| palette.len() / 4)
         } else {
-            self.extract_palette().map(|palette| palette.len())
+            self.palette_rgb_bytes().map(|palette| palette.len() / 3)
         };
-        self.palette_allocation_index(palette_len.unwrap_or_default() / channels, reserved, true)
+        let entries = entries.unwrap_or_default();
+        self.palette_allocation_index(entries, reserved, true)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=none; parity=pending; benchmark=pending
     fn palette_float_match_index(&self, color: &[f64], rgba_palette: bool) -> Option<usize> {
-        let palette = if rgba_palette {
-            self.getpalette_rgba()
-        } else {
-            self.extract_palette()
-        }
-        .unwrap_or_default();
-        palette
-            .chunks_exact(if rgba_palette { 4 } else { 3 })
-            .position(|entry| {
-                entry.len() == color.len()
-                    && entry
+        if rgba_palette {
+            if color.len() != 4 {
+                return None;
+            }
+            let palette = self.palette_rgb_bytes()?;
+            let alpha = if self.pending_palette_transparency().is_none() {
+                self.palette_alpha_bytes().unwrap_or_default()
+            } else {
+                &[]
+            };
+            palette
+                .chunks_exact(3)
+                .enumerate()
+                .position(|(index, entry)| {
+                    entry
                         .iter()
-                        .zip(color)
+                        .zip(&color[..3])
                         .all(|(&byte, &value)| f64::from(byte) == value)
+                        && f64::from(alpha.get(index).copied().unwrap_or(255)) == color[3]
+                })
+        } else {
+            if color.len() != 3 {
+                return None;
+            }
+            self.palette_rgb_bytes()?.chunks_exact(3).position(|entry| {
+                entry
+                    .iter()
+                    .zip(color)
+                    .all(|(&byte, &value)| f64::from(byte) == value)
             })
+        }
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn normalize_palette_float_color(&self, values: &[f64]) -> Result<(Vec<f64>, bool), PilError> {
         let rgba_palette = self.palette_model() == Some(PaletteModel::Rgba);
-        let mut color = values.to_vec();
+        let mut color = try_copy_slice(values)?;
         if rgba_palette && color.len() == 3 {
+            color
+                .try_reserve_exact(1)
+                .map_err(|error| PilError::MemoryError(error.to_string()))?;
             color.push(255.0);
         } else if !rgba_palette && color.len() == 4 {
             if color[3] != 255.0 {
@@ -438,7 +507,7 @@ impl Image {
         Ok((color, rgba_palette))
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn prepare_palette_float_components(
         &self,
         values: &[f64],
@@ -452,20 +521,10 @@ impl Image {
         let pa = self.known_mode_identity() == Some(crate::raster::Mode::ImagePaletteAlpha8);
         let cmyk_palette = !pa && self.palette_model() == Some(PaletteModel::Cmyk);
         let (color, rgba) = if cmyk_palette {
-            (values.to_vec(), false)
+            (try_copy_slice(values)?, false)
         } else {
             self.normalize_palette_float_color(values)?
         };
-        let palette = if cmyk_palette {
-            self.palette_data()
-                .and_then(PaletteData::cmyk_entries)
-                .map(<[u8]>::to_vec)
-        } else if rgba {
-            self.getpalette_rgba()
-        } else {
-            self.extract_palette()
-        }
-        .unwrap_or_default();
         let matching_index = if cmyk_palette {
             self.palette_float_match_cmyk_index(&color)
         } else {
@@ -473,14 +532,19 @@ impl Image {
         };
         if let Some(index) = matching_index {
             return Ok(if pa {
-                PutPixelValue::Components(vec![index as i64, 255])
+                let mut components = try_vec_with_capacity(2)?;
+                components.extend_from_slice(&[index as i64, 255]);
+                PutPixelValue::Components(components)
             } else {
                 PutPixelValue::Integer(index as i64)
             });
         }
-        let channels = if rgba || cmyk_palette { 4 } else { 3 };
         if pa {
-            self.palette_allocation_index(palette.len() / channels, reserved, false)?;
+            let entries = self
+                .palette_rgb_bytes()
+                .map(|palette| palette.len() / 3)
+                .unwrap_or_default();
+            self.palette_allocation_index(entries, reserved, false)?;
         } else {
             self.ensure_draw_palette_entry_available(reserved)?;
         }
@@ -489,7 +553,7 @@ impl Image {
         ))
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn prepare_palette_integer_components(
         &mut self,
         values: &[i64],
@@ -511,25 +575,18 @@ impl Image {
             ));
         }
         if pa {
-            let palette = if rgba_palette {
-                self.getpalette_rgba()
-            } else {
-                self.extract_palette()
-            }
-            .unwrap_or_default();
-            let channels = if rgba_palette { 4 } else { 3 };
-            if palette.len() / channels >= 256 {
+            let entries = self
+                .palette_rgb_bytes()
+                .map(|palette| palette.len() / 3)
+                .unwrap_or_default();
+            if entries >= 256 {
                 // Allocation precedes bytes(color). A full PA palette cannot
                 // allocate through Pillow's histogram path, even if a later
                 // component conversion would fail for another reason.
-                if let Some(index) = palette.chunks_exact(channels).position(|entry| {
-                    entry[..3]
-                        .iter()
-                        .zip(&values[..3])
-                        .all(|(&byte, &value)| i64::from(byte) == value)
-                        && (!rgba_palette || entry[3] == 255)
-                }) {
-                    return Ok(PutPixelValue::Components(vec![index as i64, alpha]));
+                let color = [values[0] as f64, values[1] as f64, values[2] as f64, 255.0];
+                let color = &color[..if rgba_palette { 4 } else { 3 }];
+                if let Some(index) = self.palette_float_match_index(color, rgba_palette) {
+                    return palette_alpha_components(index as i64, alpha);
                 }
                 return Err(PilError::ValueError(
                     "cannot allocate more than 256 colors".into(),
@@ -572,32 +629,33 @@ impl Image {
             }
             index
         };
-        Ok(if pa {
-            PutPixelValue::Components(vec![i64::from(index), alpha])
+        if pa {
+            palette_alpha_components(i64::from(index), alpha)
         } else {
-            PutPixelValue::Integer(i64::from(index))
-        })
+            Ok(PutPixelValue::Integer(i64::from(index)))
+        }
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn resolve_rgba_palette_color(
         &mut self,
         color: [u8; 4],
         pa: bool,
         reserved: &[u32],
     ) -> Result<u8, PilError> {
-        let mut palette = self.getpalette_rgba().unwrap_or_default();
-        if let Some(index) = palette
-            .chunks_exact(4)
-            .position(|entry| entry == color.as_slice())
-        {
+        let lookup = color.map(f64::from);
+        if let Some(index) = self.palette_float_match_index(&lookup, true) {
             return Ok(index as u8);
         }
+        let mut palette = self.getpalette_rgba()?.unwrap_or_default();
         let entries = palette.len() / 4;
         let index = self.palette_allocation_index(entries, reserved, !pa)?;
         if index >= entries {
             // Match ImagePalette's direct append even when the returned index
             // was advanced past reserved background/transparency slots.
+            palette
+                .try_reserve_exact(color.len())
+                .map_err(|error| PilError::MemoryError(error.to_string()))?;
             palette.extend_from_slice(&color);
         } else {
             palette[index * 4..index * 4 + 4].copy_from_slice(&color);

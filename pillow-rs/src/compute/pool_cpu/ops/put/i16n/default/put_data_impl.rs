@@ -16,7 +16,7 @@ pub(crate) fn prepare<'a>(input: &'a Input, data: &'a [u8], payload: PayloadLayo
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     let image = input.image;
@@ -52,6 +52,7 @@ pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn execute_l16_bytes(
     input: &mut Input,
     data: &[u8],

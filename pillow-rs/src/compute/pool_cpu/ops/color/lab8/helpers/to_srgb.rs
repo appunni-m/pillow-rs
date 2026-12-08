@@ -1,14 +1,16 @@
 //! LABV2 byte decoding and conversion to the sRGB device space.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::pool_cpu::helpers::bytes::hidden_lanes::default_hidden_pixel_lanes;
 use crate::error::PilError;
 use crate::raster::{Mode, RgbImage, RgbaImage};
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn convert_to_rgb(source: &RgbImage) -> Result<RgbImage, PilError> {
     let dimensions = CheckedDims::new_allow_empty(source.width(), source.height(), 3)?;
-    let mut output = Vec::with_capacity(dimensions.total_bytes());
-    for pixel in srgb_pixels(source) {
+    let mut output = try_buffer_with_capacity(dimensions.total_bytes())?;
+    for pixel in srgb_pixels(source)? {
         output.extend_from_slice(&pixel);
     }
     if output.len() != dimensions.total_bytes() {
@@ -23,6 +25,7 @@ pub(crate) fn convert_to_rgb(source: &RgbImage) -> Result<RgbImage, PilError> {
         .ok_or_else(|| PilError::InternalError("LAB to RGB output shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn convert_to_four_byte(source: &RgbImage) -> Result<RgbaImage, PilError> {
     let dimensions = CheckedDims::new_allow_empty(source.width(), source.height(), 4)?;
     let hidden_lanes = source.hidden_pixel_lanes();
@@ -34,8 +37,8 @@ pub(crate) fn convert_to_four_byte(source: &RgbImage) -> Result<RgbaImage, PilEr
         ));
     }
 
-    let mut output = Vec::with_capacity(dimensions.total_bytes());
-    for (index, pixel) in srgb_pixels(source).enumerate() {
+    let mut output = try_buffer_with_capacity(dimensions.total_bytes())?;
+    for (index, pixel) in srgb_pixels(source)?.enumerate() {
         output.extend_from_slice(&pixel);
         output.push(auxiliary_byte(hidden_lanes, index));
     }
@@ -51,7 +54,10 @@ pub(crate) fn convert_to_four_byte(source: &RgbImage) -> Result<RgbaImage, PilEr
         .ok_or_else(|| PilError::InternalError("LAB to four-byte RGB output shape mismatch".into()))
 }
 
-pub(crate) fn srgb_pixels(source: &RgbImage) -> impl ExactSizeIterator<Item = [u8; 3]> + '_ {
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-shared-clut; parity=pending; benchmark=pending
+pub(crate) fn srgb_pixels(
+    source: &RgbImage,
+) -> Result<impl ExactSizeIterator<Item = [u8; 3]> + '_, PilError> {
     crate::compute::pool_cpu::ops::color::helpers::lab_to_srgb::srgb_pixels(source)
 }
 

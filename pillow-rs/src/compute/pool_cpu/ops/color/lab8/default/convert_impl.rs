@@ -1,10 +1,12 @@
 //! Serial Convert paths for native three-byte LAB source samples.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::pipeline::DitherMethod;
 use crate::raster::{DynamicImage, GrayAlphaImage, GrayImage, Mode, RgbImage, RgbaImage};
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-output-and-shared-clut; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbImage, target: Mode) -> Result<DynamicImage, PilError> {
     // NO_PILLOW_SUPPORT: non-identity targets outside the RGB family are Rust
     // extensions. Each path converts LAB samples directly into its target.
@@ -15,7 +17,7 @@ pub(crate) fn execute(source: &RgbImage, target: Mode) -> Result<DynamicImage, P
             crate::compute::pool_cpu::ops::color::helpers::convert::premultiplied::from_rgb_samples(
                 source.width(),
                 source.height(),
-                super::super::helpers::to_srgb::srgb_pixels(source),
+                super::super::helpers::to_srgb::srgb_pixels(source)?,
                 target,
             )
         }
@@ -31,50 +33,42 @@ pub(crate) fn execute(source: &RgbImage, target: Mode) -> Result<DynamicImage, P
                 source.width(),
                 source.height(),
                 target,
-                luma_samples(source),
+                luma_samples(source)?,
             )
         }
         Mode::ImageCmyk8 => cmyk_output(source).map(DynamicImage::ImageCmyk8),
-        Mode::ImageYCbCr8 => Ok(DynamicImage::ImageYCbCr8(
-            crate::color::rgb_pixels_to_ycbcr(
-                source.width(),
-                source.height(),
-                super::super::helpers::to_srgb::srgb_pixels(source),
-            ),
-        )),
-        Mode::ImageHsv8 => Ok(DynamicImage::ImageHsv8(crate::color::rgb_pixels_to_hsv(
+        Mode::ImageYCbCr8 => crate::color::rgb_pixels_to_ycbcr(
             source.width(),
             source.height(),
-            super::super::helpers::to_srgb::srgb_pixels(source),
-        ))),
+            super::super::helpers::to_srgb::srgb_pixels(source)?,
+        )
+        .map(DynamicImage::ImageYCbCr8),
+        Mode::ImageHsv8 => crate::color::rgb_pixels_to_hsv(
+            source.width(),
+            source.height(),
+            super::super::helpers::to_srgb::srgb_pixels(source)?,
+        )
+        .map(DynamicImage::ImageHsv8),
         Mode::ImageI32 => scalar_output(source, true).map(DynamicImage::ImageI32),
         Mode::ImageF32 => scalar_output(source, false).map(DynamicImage::ImageF32),
         _ => Err(PilError::ValueError("image has wrong mode".into())),
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-shared-clut; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &RgbImage,
     dither: Option<&DitherMethod>,
 ) -> Result<DynamicImage, PilError> {
-    let mut output = GrayImage::new(source.width(), source.height());
-    if matches!(dither, Some(DitherMethod::None)) {
-        for (destination, [red, green, blue]) in output
-            .pixels_mut()
-            .zip(super::super::helpers::to_srgb::srgb_pixels(source))
-        {
-            let gray = crate::color::grayscale_rgb_pixel(&[red, green, blue], 0);
-            destination[0] = if gray >= 128 { u8::MAX } else { 0 };
-        }
-    } else {
-        crate::compute::pool_cpu::ops::color::helpers::convert::binary::diffuse_rgb_samples(
-            super::super::helpers::to_srgb::srgb_pixels(source),
-            &mut output,
-        )?;
-    }
-    Ok(DynamicImage::One(output))
+    crate::compute::pool_cpu::ops::color::helpers::convert::binary::rgb_samples_to_binary(
+        source.width(),
+        source.height(),
+        super::super::helpers::to_srgb::srgb_pixels(source)?,
+        dither,
+    )
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-shared-clut; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbImage,
     target: Mode,
@@ -91,7 +85,7 @@ pub(crate) fn execute_palette_target(
     crate::compute::pool_cpu::ops::color::helpers::convert::palette::web_palette_from_pixels(
         source.width(),
         source.height(),
-        super::super::helpers::to_srgb::srgb_pixels(source),
+        super::super::helpers::to_srgb::srgb_pixels(source)?,
         !matches!(dither, Some(DitherMethod::None)),
         target,
         metadata,
@@ -140,11 +134,13 @@ fn scalar_output(source: &RgbImage, integer: bool) -> Result<RgbaImage, PilError
         .ok_or_else(|| PilError::InternalError("LAB scalar output shape mismatch".into()))
 }
 
-fn luma_samples(source: &RgbImage) -> impl Iterator<Item = u8> + '_ {
-    super::super::helpers::to_srgb::srgb_pixels(source)
-        .map(|[red, green, blue]| crate::color::rgb_to_luma_u8(red, green, blue))
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-shared-clut; parity=pending; benchmark=pending
+fn luma_samples(source: &RgbImage) -> Result<impl Iterator<Item = u8> + '_, PilError> {
+    Ok(super::super::helpers::to_srgb::srgb_pixels(source)?
+        .map(|[red, green, blue]| crate::color::rgb_to_luma_u8(red, green, blue)))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-output-and-shared-clut; parity=pending; benchmark=pending
 fn encode_samples<const CHANNELS: usize>(
     source: &RgbImage,
     mut encode: impl FnMut([u8; 3]) -> [u8; CHANNELS],
@@ -152,8 +148,8 @@ fn encode_samples<const CHANNELS: usize>(
     let channels = u8::try_from(CHANNELS)
         .map_err(|_| PilError::InternalError("LAB Convert channel count was invalid".into()))?;
     let dimensions = CheckedDims::new_allow_empty(source.width(), source.height(), channels)?;
-    let mut output = Vec::with_capacity(dimensions.total_bytes());
-    for sample in super::super::helpers::to_srgb::srgb_pixels(source) {
+    let mut output = try_buffer_with_capacity(dimensions.total_bytes())?;
+    for sample in super::super::helpers::to_srgb::srgb_pixels(source)? {
         output.extend_from_slice(&encode(sample));
     }
     if output.len() != dimensions.total_bytes() {

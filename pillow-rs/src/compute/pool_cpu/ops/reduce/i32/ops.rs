@@ -35,12 +35,13 @@ pub(crate) enum ArchitectureStrategy<'a> {
         input: &'a crate::raster::RgbaImage,
         x_factor: u32,
         y_factor: u32,
+        context: ExecutionContext,
     },
 }
 
 pub(crate) type Strategy<'a> = Prepared<ArchitectureStrategy<'a>>;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: &'a crate::raster::RgbaImage,
     facts: StrategyInputs,
@@ -66,6 +67,7 @@ pub(crate) fn prepare<'a>(
             input,
             x_factor,
             y_factor,
+            context: *ctx,
         },
         architecture => {
             return Err(PilError::InternalError(format!(
@@ -76,8 +78,10 @@ pub(crate) fn prepare<'a>(
     Ok(Prepared::new(implementation, selection))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    let selection = *strategy.selection();
     match strategy.implementation {
         ArchitectureStrategy::Default {
             input,
@@ -89,6 +93,7 @@ pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> 
             input,
             x_factor,
             y_factor,
-        } => super::avx512f::reduce_impl::execute(input, x_factor, y_factor),
+            context,
+        } => super::avx512f::reduce_impl::execute(&context, &selection, input, x_factor, y_factor),
     }
 }

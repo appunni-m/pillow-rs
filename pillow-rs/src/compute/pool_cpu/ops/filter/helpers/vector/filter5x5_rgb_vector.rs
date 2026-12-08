@@ -1,5 +1,6 @@
 //! SIMD proof scan and exact BLUR ring kernel for native RGB Filter5x5.
 
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use wide::{u8x16, u16x8};
 
 const CHANNELS: usize = 3;
@@ -168,6 +169,7 @@ fn slide_columns(
 }
 
 /// Apply the exact RGB BLUR ring and preserve its copied two-pixel border.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(crate) fn apply_blur_ring(
     raw: &[u8],
     width: usize,
@@ -185,7 +187,7 @@ pub(crate) fn apply_blur_ring(
     let mut inner_columns = Vec::<u16>::new();
     inner_columns.try_reserve_exact(row_stride).ok()?;
     inner_columns.resize(row_stride, 0);
-    let mut output = raw.to_vec();
+    let mut output = try_copy_bytes(raw).ok()?;
     let tracked_capacity = outer_columns
         .capacity()
         .checked_add(inner_columns.capacity())?

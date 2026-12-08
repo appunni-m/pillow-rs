@@ -25,139 +25,12 @@ use crate::raster::{DynamicImage, Mode};
 // parity for every supported mode/architecture pair, including exact output
 // identity, selected/fallback receipts, tails, and empty inputs.
 
-pub(crate) enum PreparedAlphaComposite<'a> {
-    ImageLumaA8(super::luma_a8::ops::Strategy<'a>),
-    ImageRgba8(super::rgba8::ops::Strategy<'a>),
-}
-
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-fn classify_mode(mode: Mode) -> ModeSupport {
-    match mode {
-        Mode::ImageLumaA8 => super::luma_a8::ops::SUPPORT,
-        Mode::ImageRgba8 => super::rgba8::ops::SUPPORT,
-        Mode::One
-        | Mode::ImageLuma8
-        | Mode::ImageLaPremultiplied8
-        | Mode::ImagePalette8
-        | Mode::ImagePaletteAlpha8
-        | Mode::ImageRgb8
-        | Mode::ImageRgbPremultiplied8
-        | Mode::ImageRgbx8
-        | Mode::ImageCmyk8
-        | Mode::ImageYCbCr8
-        | Mode::ImageLab8
-        | Mode::ImageHsv8
-        | Mode::ImageI32
-        | Mode::ImageF32
-        | Mode::ImageI16
-        | Mode::ImageI16L
-        | Mode::ImageI16B
-        | Mode::ImageI16N
-        | Mode::ImageLumaA16
-        | Mode::ImageRgb16
-        | Mode::ImageRgba16
-        | Mode::ImageRgb32F
-        | Mode::ImageRgba32F => ModeSupport::Rejected {
-            mode,
-            reason: "image has wrong mode",
-            kind: RejectionKind::ValueError,
-        },
-    }
-}
-
-/// Complete support contract for Pillow's LA and RGBA AlphaComposite modes.
-// TODO(pillow-rs#3ptb): verify LA/RGBA pixels, im1-then-im2 load faults before
-// mode/size admission, eager static output, and instance-route receipts.
-pub(crate) static ALPHA_COMPOSITE_SUPPORT: OperationSupport =
-    OperationSupport::new(OperationId::AlphaComposite, &[], classify_mode);
-
-impl PreparedAlphaComposite<'_> {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    pub(crate) fn selection(&self) -> &StrategySelection {
-        match self {
-            Self::ImageLumaA8(strategy) => strategy.selection(),
-            Self::ImageRgba8(strategy) => strategy.selection(),
-        }
-    }
-
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
-        match self {
-            Self::ImageLumaA8(strategy) => strategy.execute(),
-            Self::ImageRgba8(strategy) => strategy.execute(),
-        }
-    }
-}
-
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-pub(crate) fn assess(
-    inputs: OperationInputs<'_>,
-    source: crate::compute::registry::support::SecondaryInputFacts,
-    destination_offset: (i32, i32),
-    source_offset: (i32, i32),
-    ctx: &ExecutionContext,
-) -> Result<SupportAssessment, PilError> {
-    let facts = inputs
-        .facts()
-        .with_alpha_composite(source, destination_offset, source_offset);
-    classify_mode(inputs.mode()).assess(ctx, facts)
-}
-
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-pub(crate) fn prepare<'a>(
-    input: OperationInputs<'a>,
-    source: Arc<DynamicImage>,
-    destination_offset: (i32, i32),
-    source_offset: (i32, i32),
-    ctx: &ExecutionContext,
-) -> Result<PreparedAlphaComposite<'a>, PilError> {
-    let secondary = crate::compute::registry::support::SecondaryInputFacts {
-        mode: source.mode(),
-        width: source.width(),
-        height: source.height(),
-        byte_len: Some(source.as_bytes().len()),
-    };
-    let selection = match assess(input, secondary, destination_offset, source_offset, ctx)? {
-        SupportAssessment::Ready(selection) => selection,
-        SupportAssessment::Rejected { reason, kind, .. } => return Err(kind.into_error(reason)),
-        SupportAssessment::Deferred { .. } => {
-            return Err(PilError::InternalError(
-                "AlphaComposite preparation received unresolved image facts".into(),
-            ));
-        }
-    };
-
-    match input.image {
-        DynamicImage::ImageLumaA8(destination) => Ok(PreparedAlphaComposite::ImageLumaA8(
-            super::luma_a8::ops::prepare(destination, source, selection)?,
-        )),
-        DynamicImage::ImageRgba8(destination) => Ok(PreparedAlphaComposite::ImageRgba8(
-            super::rgba8::ops::prepare(destination, source, selection)?,
-        )),
-        _ => Err(PilError::InternalError(
-            "AlphaComposite support and mode routing disagree".into(),
-        )),
-    }
-}
-
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-pub(crate) fn prepare_pipeline<'a>(
-    input: OperationInputs<'a>,
-    op: &'a PipelineOp,
-    ctx: &ExecutionContext,
-) -> Result<crate::compute::registry::PreparedOperation<'a>, PilError> {
-    let PipelineOp::AlphaComposite { source, dest, src } = op else {
-        return Err(PilError::ValueError("expected AlphaComposite op".into()));
-    };
-    if let ModeSupport::Rejected { reason, kind, .. } = classify_mode(input.mode()) {
-        return Err(kind.into_error(reason));
-    }
-    prepare(input, source.materialized_shared()?, *dest, *src, ctx)
-        .map(crate::compute::registry::PreparedOperation::from_alpha_composite)
-}
+pub(crate) use super::helpers::preparation::alpha_composite::{
+    ALPHA_COMPOSITE_SUPPORT, PreparedAlphaComposite, prepare, prepare_pipeline,
+};
 
 /// Prepares the full-frame RGBA fusion using each operation's declared strategy.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_mirror_fusion<'a>(
     image: &'a DynamicImage,
     alpha_composite: &PipelineOp,
@@ -234,14 +107,14 @@ macro_rules! composite_module_modes {
 
 macro_rules! define_composite_module_routes {
     ($($mode:ident => $module:ident),+ $(,)?) => {
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn composite_support(mode: Mode) -> ModeSupport {
             match mode {
                 $(Mode::$mode => super::$module::ops::COMPOSITE_MODULE_MODE_SUPPORT,)+
             }
         }
 
-        // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn execute_composite_mode(
             mode: Mode,
             source: &DynamicImage,
@@ -282,12 +155,12 @@ pub(crate) struct PreparedCompositeModule<'a> {
 }
 
 impl PreparedCompositeModule<'_> {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         execute_composite_mode(
             self.mode,
@@ -300,7 +173,7 @@ impl PreparedCompositeModule<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn prepare_composite_module<'a>(
     input: OperationInputs<'a>,
     destination: Arc<DynamicImage>,
@@ -308,24 +181,25 @@ fn prepare_composite_module<'a>(
     mask_alpha: bool,
     ctx: &ExecutionContext,
 ) -> Result<PreparedCompositeModule<'a>, PilError> {
+    let mode = input.mode();
     let facts = input.facts().with_composite_inputs(
-        input.mode(),
+        mode,
         secondary_facts(&destination),
         secondary_facts(&mask),
         mask_alpha,
     );
-    let selection = select_support(composite_support(input.mode()), facts, ctx, "Composite")?;
+    let selection = select_support(composite_support(mode), facts, ctx, "Composite")?;
     Ok(PreparedCompositeModule {
         source: input.image,
         destination,
         mask,
         mask_alpha,
-        mode: input.mode(),
+        mode,
         selection,
     })
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_composite_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -362,7 +236,7 @@ const BLEND_RGBA: &[Mode] = &[
 ];
 const BLEND_WRONG_MODES: &[Mode] = &[Mode::One, Mode::ImagePalette8, Mode::ImagePaletteAlpha8];
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 const fn blend_input_contract(modes: &'static [Mode]) -> InputContract {
     InputContract::BlendInputs {
         compatible_modes: modes,
@@ -390,7 +264,7 @@ const BLEND_AVX512F: &[Architecture] = &[Architecture::Avx512F];
 const BLEND_AVX_FMA: &[Architecture] = &[Architecture::AvxFma];
 const BLEND_NEON: &[Architecture] = &[Architecture::Neon];
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 const fn blend_vector_architectures(
     mode: Mode,
     channels: u8,
@@ -454,7 +328,7 @@ static BLEND_RGB_PREMULTIPLIED_ARCHITECTURES: [ImplementationSupport; 3] =
 static BLEND_RGBX_ARCHITECTURES: [ImplementationSupport; 3] =
     blend_vector_architectures(Mode::ImageRgbx8, 4, BLEND_RGBA_VECTOR_MODES);
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn blend_support(mode: Mode) -> ModeSupport {
     let (inputs, architectures) = match mode {
         Mode::ImageLuma8 => (BLEND_LUMA_INPUT, &BLEND_L_ARCHITECTURES[..]),
@@ -518,12 +392,12 @@ pub(crate) struct PreparedBlendModule<'a> {
 }
 
 impl PreparedBlendModule<'_> {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         execute_blend_mode(
             self.mode,
@@ -535,27 +409,28 @@ impl PreparedBlendModule<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_blend_module<'a>(
     input: OperationInputs<'a>,
     other: Arc<DynamicImage>,
     alpha: f64,
     ctx: &ExecutionContext,
 ) -> Result<PreparedBlendModule<'a>, PilError> {
+    let mode = input.mode();
     let facts = input
         .facts()
         .with_blend_inputs(secondary_facts(&other), alpha);
-    let selection = select_support(blend_support(input.mode()), facts, ctx, "Blend")?;
+    let selection = select_support(blend_support(mode), facts, ctx, "Blend")?;
     Ok(PreparedBlendModule {
         source: input.image,
         other,
         alpha,
-        mode: input.mode(),
+        mode,
         selection,
     })
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_blend_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -568,7 +443,7 @@ pub(crate) fn prepare_blend_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_blend_module)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn execute_blend_mode(
     mode: Mode,
     source: &DynamicImage,
@@ -665,7 +540,7 @@ const MERGE_NEON: &[Architecture] = &[Architecture::Neon];
 const MERGE_WASM_SIMD128: &[Architecture] = &[Architecture::WasmSimd128];
 const MERGE_AVX512F: &[Architecture] = &[Architecture::Avx512F];
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 const fn merge_native_architecture(
     mode: Mode,
     channels: u8,
@@ -686,7 +561,7 @@ const fn merge_native_architecture(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 const fn merge_four_architectures(mode: Mode) -> [ImplementationSupport; 4] {
     [
         ImplementationSupport::cpu(
@@ -728,7 +603,7 @@ const fn merge_four_architectures(mode: Mode) -> [ImplementationSupport; 4] {
     ]
 }
 
-static MERGE_LA_ARCHITECTURES: [ImplementationSupport; 4] = [
+pub(super) static MERGE_LA_ARCHITECTURES: [ImplementationSupport; 4] = [
     ImplementationSupport::cpu(
         OperationId::Merge,
         Mode::ImageLumaA8,
@@ -766,12 +641,13 @@ static MERGE_LA_ARCHITECTURES: [ImplementationSupport; 4] = [
         MERGE_WASM_SIMD128,
     ),
 ];
-static MERGE_RGBA_ARCHITECTURES: [ImplementationSupport; 4] =
+pub(super) static MERGE_RGBA_ARCHITECTURES: [ImplementationSupport; 4] =
     merge_four_architectures(Mode::ImageRgba8);
-static MERGE_CMYK_ARCHITECTURES: [ImplementationSupport; 4] =
+pub(super) static MERGE_CMYK_ARCHITECTURES: [ImplementationSupport; 4] =
     merge_four_architectures(Mode::ImageCmyk8);
 
-const MERGE_RGB_ARCHITECTURES: &[ImplementationSupport] = &[
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+pub(super) const MERGE_RGB_ARCHITECTURES: &[ImplementationSupport] = &[
     ImplementationSupport::cpu(
         OperationId::Merge,
         Mode::ImageRgb8,
@@ -822,7 +698,7 @@ const MERGE_RGB_ARCHITECTURES: &[ImplementationSupport] = &[
 ];
 
 /// Merge's support mode is the requested output identity, not its first band.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn merge_support(target_mode: Mode) -> ModeSupport {
     let (input, output) = match target_mode {
         Mode::One
@@ -855,13 +731,7 @@ fn merge_support(target_mode: Mode) -> ModeSupport {
             };
         }
     };
-    let architectures: &'static [ImplementationSupport] = match target_mode {
-        Mode::ImageLumaA8 => &MERGE_LA_ARCHITECTURES,
-        Mode::ImageRgb8 => MERGE_RGB_ARCHITECTURES,
-        Mode::ImageRgba8 => &MERGE_RGBA_ARCHITECTURES,
-        Mode::ImageCmyk8 => &MERGE_CMYK_ARCHITECTURES,
-        _ => &[],
-    };
+    let architectures = super::helpers::preparation::merge::architectures(target_mode);
     ModeSupport::cpu(
         OperationId::Merge,
         target_mode,
@@ -876,18 +746,19 @@ pub(crate) static MERGE_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::Merge, &[], merge_support)
         .with_rejected_output(OutputModeRule::ByTargetMode);
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=none; parity=pending; benchmark=pending
 pub(super) fn merge_facts(
     input: OperationInputs<'_>,
     target: Mode,
     bands: &[Image],
 ) -> Result<StrategyInputs, PilError> {
+    let source_mode = input.mode();
     let first_mode = bands
         .first()
         .map(Image::mode_identity)
         .transpose()?
-        .unwrap_or_else(|| input.mode());
-    if !bands.is_empty() && first_mode != input.mode() {
+        .unwrap_or(source_mode);
+    if !bands.is_empty() && first_mode != source_mode {
         return Err(PilError::InternalError(
             "Merge source and first band identities disagree".into(),
         ));
@@ -897,21 +768,16 @@ pub(super) fn merge_facts(
         .map(Image::size)
         .transpose()?
         .unwrap_or_else(|| (input.image.width(), input.image.height()));
-    let remaining_modes_are_luma = bands
-        .iter()
-        .skip(1)
-        .map(Image::mode_identity)
-        .collect::<Result<Vec<_>, _>>()?
-        .iter()
-        .all(|mode| *mode == Mode::ImageLuma8);
-    let dimensions_match = (input.image.width(), input.image.height()) == first_size
-        && bands
-            .iter()
-            .skip(1)
-            .map(Image::size)
-            .collect::<Result<Vec<_>, _>>()?
-            .iter()
-            .all(|size| *size == first_size);
+    // Preserve the full mode-read pass; `&=` intentionally does not short-circuit.
+    let mut remaining_modes_are_luma = true;
+    for band in bands.iter().skip(1) {
+        remaining_modes_are_luma &= band.mode_identity()? == Mode::ImageLuma8;
+    }
+    // Keep reading every band's size even after an earlier mismatch.
+    let mut dimensions_match = (input.image.width(), input.image.height()) == first_size;
+    for band in bands.iter().skip(1) {
+        dimensions_match &= band.size()? == first_size;
+    }
     Ok(input.facts().with_merge_bands(
         target,
         bands.len(),
@@ -921,7 +787,7 @@ pub(super) fn merge_facts(
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(super) fn select_merge(
     target: Mode,
     facts: StrategyInputs,
@@ -936,7 +802,7 @@ pub(super) fn select_merge(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(super) fn execute_merge_mode(
     mode: Mode,
     source: &DynamicImage,

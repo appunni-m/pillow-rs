@@ -3,6 +3,8 @@
 use super::convolution::{clip8_filter, pillow_kernel_row_3};
 use super::uniform_image::{SMALL_UNIFORM_BYTE_MAX_PIXELS, native_small_uniform_bytes};
 use crate::compute::helpers::filters::binomial3x3_parameters_match;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
+use crate::error::PilError;
 
 // ── Native-byte 3x3 filter ──
 
@@ -63,6 +65,7 @@ fn filter_3x3_byte_row(
 /// horizontally filtered rows.  The [1, 2, 1] weights and scale 16 keep every
 /// intermediate integral, so `(sum + 8) >> 4` matches Pillow's `f32` result
 /// without changing the copied one-pixel border.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 fn filter_3x3_binomial_la_rows(raw: &[u8], out: &mut [u8], width: usize, height: usize) -> bool {
     let Some(pixel_count) = width.checked_mul(height) else {
         return false;
@@ -78,7 +81,13 @@ fn filter_3x3_binomial_la_rows(raw: &[u8], out: &mut [u8], width: usize, height:
     }
 
     let row_samples = width * 2;
-    let mut horizontal_rows: [Vec<u16>; 3] = std::array::from_fn(|_| vec![0; row_samples]);
+    let mut horizontal_rows: [Vec<u16>; 3] = std::array::from_fn(|_| Vec::new());
+    for row in &mut horizontal_rows {
+        if row.try_reserve_exact(row_samples).is_err() {
+            return false;
+        }
+        row.resize(row_samples, 0);
+    }
     let fill_horizontal_row = |source_y: usize, destination: &mut [u16]| {
         let row_start = source_y * row_samples;
         for x in 1..width - 1 {
@@ -183,6 +192,7 @@ fn filter_3x3_constant_bytes(
 }
 
 /// Evaluate the retained small-uniform shortcut before a vector row pass.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(crate) fn execute_filter3x3_small_uniform_bytes(
     raw: &[u8],
     width: u32,
@@ -199,7 +209,7 @@ pub(crate) fn execute_filter3x3_small_uniform_bytes(
         return None;
     }
     let normalized_kernel = std::array::from_fn(|index| kernel[index] / scale);
-    let mut output = raw.to_vec();
+    let mut output = try_copy_bytes(raw).ok()?;
     filter_3x3_constant_bytes(
         raw,
         &mut output,
@@ -214,7 +224,7 @@ pub(crate) fn execute_filter3x3_small_uniform_bytes(
 
 /// Retains the packed-vector LA binomial specialization for architecture
 /// strategies that do not use the dedicated NEON kernel.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(crate) fn execute_filter3x3_la_binomial_vector_bytes(
     raw: &[u8],
     width: u32,
@@ -226,7 +236,7 @@ pub(crate) fn execute_filter3x3_la_binomial_vector_bytes(
     if !binomial3x3_parameters_match(kernel, scale, offset) {
         return None;
     }
-    let mut output = raw.to_vec();
+    let mut output = try_copy_bytes(raw).ok()?;
     let (vector_blocks, scalar_tail) =
         super::vector::apply_la_binomial(raw, &mut output, width as usize, height as usize)?;
     Some((output, vector_blocks, scalar_tail))
@@ -237,6 +247,7 @@ pub(crate) fn execute_filter3x3_la_binomial_vector_bytes(
 /// The caller supplies the exact channel count and whether the archived small
 /// uniform-image shortcut applies to its mode. This helper does not infer mode
 /// from the raster carrier or choose an output identity.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_filter3x3_native_bytes(
     raw: &[u8],
     width: u32,
@@ -246,11 +257,11 @@ pub(crate) fn execute_filter3x3_native_bytes(
     scale: f32,
     offset: f32,
     uniform_shortcut: bool,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, PilError> {
     let (width_i32, height_i32) = (width as i32, height as i32);
     let normalized_kernel: [f32; 9] = std::array::from_fn(|index| kernel[index] / scale);
     let rounding_bias = offset + 0.5;
-    let mut output = raw.to_vec();
+    let mut output = try_copy_bytes(raw)?;
     if uniform_shortcut
         && native_small_uniform_bytes(raw, width, height, channels, SMALL_UNIFORM_BYTE_MAX_PIXELS)
     {
@@ -274,10 +285,11 @@ pub(crate) fn execute_filter3x3_native_bytes(
             rounding_bias,
         );
     }
-    output
+    Ok(output)
 }
 
 /// Retains the archived two-channel LA specialization for its exact request.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(crate) fn execute_filter3x3_la_binomial_bytes(
     raw: &[u8],
     width: u32,
@@ -289,6 +301,6 @@ pub(crate) fn execute_filter3x3_la_binomial_bytes(
     if !binomial3x3_parameters_match(kernel, scale, offset) {
         return None;
     }
-    let mut output = raw.to_vec();
+    let mut output = try_copy_bytes(raw).ok()?;
     filter_3x3_binomial_la_rows(raw, &mut output, width as usize, height as usize).then_some(output)
 }

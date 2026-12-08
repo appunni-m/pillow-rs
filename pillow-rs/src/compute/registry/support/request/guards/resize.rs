@@ -6,7 +6,7 @@ use crate::compute::pool_cpu::ops::resize::helpers::boxed_crop;
 use crate::compute::pool_cpu::ops::resize::helpers::coefficients::{
     byte_coefficients_fit_i32, byte_coefficients_fit_source,
 };
-use crate::ops::pil_resize::{precompute_coeffs, precompute_coeffs_boxed_for_filter};
+use crate::ops::pil_resize::{try_precompute_coeffs, try_precompute_coeffs_boxed_for_filter};
 
 // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
 pub(crate) fn resize_filtered_fma_guard(input: StrategyInputs) -> GuardAssessment {
@@ -51,7 +51,7 @@ pub(crate) fn resize_filtered_fma_guard(input: StrategyInputs) -> GuardAssessmen
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn resize_avx512f_filtered_guard(input: StrategyInputs) -> GuardAssessment {
     let (width, height, filter, boxed, bounds) = match input.request {
         RequestFacts::Resize {
@@ -81,7 +81,7 @@ pub(crate) fn resize_avx512f_filtered_guard(input: StrategyInputs) -> GuardAsses
     resize_f32_vector_guard(input)
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn resize_f32_vector_guard(input: StrategyInputs) -> GuardAssessment {
     let (width, height, filter, boxed, bounds_bits) = match input.request {
         RequestFacts::Resize {
@@ -155,7 +155,7 @@ pub(crate) fn resize_f32_vector_guard(input: StrategyInputs) -> GuardAssessment 
     GuardAssessment::Satisfied
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn resize_avx512_nearest_guard(input: StrategyInputs) -> GuardAssessment {
     let (width, height) = match input.request {
         RequestFacts::Resize {
@@ -188,7 +188,7 @@ pub(crate) fn resize_avx512_nearest_guard(input: StrategyInputs) -> GuardAssessm
     }
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn resize_luma16_vector_guard(input: StrategyInputs) -> GuardAssessment {
     let (width, height, filter) = match input.request {
         RequestFacts::Resize {
@@ -330,7 +330,7 @@ pub(crate) fn resize_byte_nearest_vector_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn resize_byte_filtered_vector_guard(
     input: StrategyInputs,
     channels: u8,
@@ -378,8 +378,12 @@ pub(crate) fn resize_byte_filtered_vector_guard(
     {
         return GuardAssessment::Ineligible;
     }
-    let horizontal = precompute_coeffs(width, input.width, filter);
-    let vertical = precompute_coeffs(height, input.height, filter);
+    let Ok(horizontal) = try_precompute_coeffs(width, input.width, filter) else {
+        return GuardAssessment::Ineligible;
+    };
+    let Ok(vertical) = try_precompute_coeffs(height, input.height, filter) else {
+        return GuardAssessment::Ineligible;
+    };
     let coefficients_fit = match (usize::try_from(input.width), usize::try_from(input.height)) {
         (Ok(source_width), Ok(source_height)) => {
             byte_coefficients_fit_source(&horizontal, source_width)
@@ -428,7 +432,7 @@ pub(crate) fn resize_byte_boxed_nearest_vector_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn resize_byte_boxed_vector_guard(
     input: StrategyInputs,
     channels: u8,
@@ -495,10 +499,16 @@ pub(crate) fn resize_byte_boxed_vector_guard(
         return GuardAssessment::Satisfied;
     }
 
-    let horizontal =
-        precompute_coeffs_boxed_for_filter(width, input.width, bounds.0, bounds.2, filter);
-    let vertical =
-        precompute_coeffs_boxed_for_filter(height, input.height, bounds.1, bounds.3, filter);
+    let Ok(horizontal) =
+        try_precompute_coeffs_boxed_for_filter(width, input.width, bounds.0, bounds.2, filter)
+    else {
+        return GuardAssessment::Ineligible;
+    };
+    let Ok(vertical) =
+        try_precompute_coeffs_boxed_for_filter(height, input.height, bounds.1, bounds.3, filter)
+    else {
+        return GuardAssessment::Ineligible;
+    };
     let coefficient_shape_is_valid =
         match (usize::try_from(input.width), usize::try_from(input.height)) {
             (Ok(source_width), Ok(source_height)) => {

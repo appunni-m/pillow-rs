@@ -1,17 +1,18 @@
 //! Palette expansion and index remapping for [`Image`].
 
+use crate::checked_dims::try_vec_with_capacity;
 use crate::compute::registry::support::OperationId;
 use crate::error::PilError;
 use crate::pipeline::PipelineOp;
 use crate::raster::Mode;
 
 use super::super::Image;
-use super::{PaletteModel, operational_palette, split_palette_data};
+use super::{PaletteModel, split_palette_data};
 
 impl Image {
     /// Validates the exact image mode before a host adapter evaluates
     /// callback-capable palette or destination-map inputs.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn validate_remap_palette_mode(&self) -> Result<(), PilError> {
         let mode = self.mode_identity()?;
@@ -23,7 +24,7 @@ impl Image {
 
     /// Captures the palette bytes and color model used by a RemapPalette call
     /// before a host binding begins iterating a callback-capable destination map.
-    // VERIFY: source=reviewed@2026-11-26; parity=pass@migration-parity-31c07518eeb643f49dc41529b17d807f; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pass@migration-parity-31c07518eeb643f49dc41529b17d807f; benchmark=pending
     #[doc(hidden)]
     pub fn remap_palette_source_snapshot(&self) -> Result<(PaletteModel, Vec<u8>), PilError> {
         let mode = self.mode_identity()?;
@@ -34,7 +35,7 @@ impl Image {
 
     /// Returns the mode used when indexed samples are expanded for a
     /// palette-dependent operation, without decoding image pixels.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(crate) fn palette_expansion_mode(&self, source_mode: Mode) -> Option<Mode> {
         match source_mode {
             Mode::ImagePaletteAlpha8 => Some(Mode::ImageRgba8),
@@ -49,28 +50,12 @@ impl Image {
         }
     }
 
-    /// Extract palette from Paletted variant (for Pipeline propagation).
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-    pub(crate) fn extract_palette(&self) -> Option<Vec<u8>> {
-        match self {
-            Image::Paletted(data) if data.palette_attached => Some(operational_palette(data)),
-            Image::Paletted(_) => None,
-            Image::Loaded(data) => data.palette.clone(),
-            Image::Pipeline { palette, ops, .. } => palette
-                .clone()
-                .or_else(|| ops.palette_output()?.palette.clone()),
-            Image::Bytes { info, .. } => info
-                .as_ref()
-                .and_then(|info| info.palette.as_ref())
-                .map(|palette| palette.rgb.clone()),
-        }
-    }
-
     /// Remaps palette indices through `dest_map`.
     ///
-    /// `P` images operate on palette indices directly. Other modes operate on
-    /// RGB color values and return a `P`-tagged pipeline result. Values absent
-    /// from `dest_map` map to `0`, matching Pillow's inverse-map behavior.
+    /// `P` images remap their stored palette indices. `L` images remap their
+    /// grayscale byte values and return a `P`-tagged result with a grayscale
+    /// palette. Values absent from `dest_map` map to `0`, matching Pillow's
+    /// inverse-map behavior.
     ///
     /// # Errors
     ///
@@ -78,7 +63,7 @@ impl Image {
     /// or when `dest_map` contains more than 256 entries. A `P` image without
     /// an attached palette uses an empty RGB palette, matching Pillow. Errors
     /// resolving the source mode are propagated.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn remap_palette(&self, dest_map: &[u8]) -> Result<Image, PilError> {
         self.remap_palette_with_source(dest_map, None)
     }
@@ -88,7 +73,7 @@ impl Image {
     /// Pillow interprets `dest_map[new_index]` as the old index. Pixel samples
     /// therefore use the inverse mapping, while source palette bytes are copied
     /// in the selected palette model's band layout.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn remap_palette_with_source(
         &self,
         dest_map: &[u8],
@@ -99,7 +84,7 @@ impl Image {
 
     /// Remaps indices using a source palette whose model was resolved before
     /// host callbacks began iterating the destination map.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn remap_palette_with_source_model(
         &self,
@@ -115,13 +100,13 @@ impl Image {
 
         let (palette_model, source_bands, source_bytes) =
             remap_palette_source(self, mode, source_palette, source_palette_model)?;
-        let remapped_bytes = select_palette_entries(&source_bytes, dest_map, source_bands);
+        let remapped_bytes = select_palette_entries(&source_bytes, dest_map, source_bands)?;
         self.remap_palette_with_selected_entries_for_mode(dest_map, &remapped_bytes, palette_model)
     }
 
     /// Remaps indices after a host adapter has resolved callback-capable
     /// palette slices in Pillow's per-entry order.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn remap_palette_with_selected_entries(
         &self,
@@ -137,7 +122,7 @@ impl Image {
         self.remap_palette_with_selected_entries_for_mode(dest_map, selected_palette, palette_model)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn remap_palette_with_selected_entries_for_mode(
         &self,
         dest_map: &[u8],
@@ -168,7 +153,7 @@ impl Image {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pass@migration-parity-31c07518eeb643f49dc41529b17d807f; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pass@migration-parity-31c07518eeb643f49dc41529b17d807f; benchmark=pending
 fn remap_palette_source(
     image: &Image,
     mode: Mode,
@@ -214,14 +199,22 @@ fn remap_palette_source(
     Ok((model, model.remap_palette_bands(), bytes))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-fn select_palette_entries(source: &[u8], dest_map: &[u8], bands: usize) -> Vec<u8> {
-    let mut selected = Vec::with_capacity(dest_map.len() * bands);
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn select_palette_entries(
+    source: &[u8],
+    dest_map: &[u8],
+    bands: usize,
+) -> Result<Vec<u8>, PilError> {
+    let capacity = dest_map
+        .len()
+        .checked_mul(bands)
+        .ok_or_else(|| PilError::MemoryError("remapped palette byte size overflows".into()))?;
+    let mut selected = try_vec_with_capacity(capacity)?;
     for &old_index in dest_map {
         let start = usize::from(old_index) * bands;
         if let Some(entry) = source.get(start..start + bands) {
             selected.extend_from_slice(entry);
         }
     }
-    selected
+    Ok(selected)
 }

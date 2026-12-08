@@ -5,7 +5,7 @@ use crate::compute::helpers::resampling::rounding::round_up;
 use crate::compute::registry::support::StrategySelection;
 use crate::compute::{Architecture, ExecutionContext};
 use crate::error::PilError;
-use crate::ops::pil_resize::{FilterCoeffsF64, i32_samples_from_le_bytes};
+use crate::ops::pil_resize::{FilterCoeffsF64, try_i32_samples_from_le_bytes};
 use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
 use wide::f64x8;
@@ -14,10 +14,10 @@ use super::super::super::helpers::native_nearest::nearest_indices;
 use super::super::super::helpers::strategy::require_architecture;
 use super::super::super::helpers::typed_nearest::BoxBounds;
 use super::LANES;
-use super::kernels;
 use super::plan::{self, HorizontalPlan};
+use super::resize_kernels;
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     context: &ExecutionContext,
     input: &RgbaImage,
@@ -44,15 +44,15 @@ pub(crate) fn execute(
         return resize_nearest(input, width, height, source_dims.total_pixels());
     }
     let output_dims = CheckedDims::new(width, height, 4)?;
-    let source = i32_samples_from_le_bytes(input.as_raw(), source_dims.total_pixels());
+    let source = try_i32_samples_from_le_bytes(input.as_raw(), source_dims.total_pixels())?;
     let (horizontal, vertical) = super::super::super::helpers::coefficients::for_resize(
         (source_width, source_height),
         (width, height),
         filter,
         None,
-    );
+    )?;
     let horizontal_plan =
-        plan::build_horizontal(&horizontal, source_width as usize, width as usize)
+        plan::build_horizontal(&horizontal, source_width as usize, width as usize)?
             .ok_or_else(invalid_plan)?;
     let (output, blocks, used_neon) = execute_filtered(
         &source,
@@ -69,7 +69,7 @@ pub(crate) fn execute(
         .ok_or_else(|| PilError::ValueError("resize_i: failed to create output buffer".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn resize_nearest(
     input: &RgbaImage,
     width: u32,
@@ -77,11 +77,11 @@ fn resize_nearest(
     source_pixels: usize,
 ) -> Result<RgbaImage, PilError> {
     let (source_width, source_height) = input.dimensions();
-    let source = i32_samples_from_le_bytes(input.as_raw(), source_pixels);
-    let x_indices = nearest_indices(source_width, width).ok_or_else(invalid_plan)?;
-    let y_indices = nearest_indices(source_height, height).ok_or_else(invalid_plan)?;
+    let source = try_i32_samples_from_le_bytes(input.as_raw(), source_pixels)?;
+    let x_indices = nearest_indices(source_width, width)?.ok_or_else(invalid_plan)?;
+    let y_indices = nearest_indices(source_height, height)?.ok_or_else(invalid_plan)?;
     let output_dims = CheckedDims::new(width, height, 4)?;
-    let mut output = output_dims.alloc_buffer();
+    let mut output = output_dims.try_alloc_buffer()?;
     let mut vector_blocks = 0u64;
     for (output_y, &source_y) in y_indices.iter().enumerate() {
         let source_row = source_y
@@ -122,7 +122,7 @@ fn resize_nearest(
 
 // Always round the horizontal pass first; ResizeI32Neon admission routes
 // filtered shapes requiring Pillow's vertical-first order to Default.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_filtered(
     source: &[i32],
     source_width: usize,
@@ -136,7 +136,11 @@ fn execute_filtered(
     let intermediate_len = source_height
         .checked_mul(output_width)
         .ok_or_else(invalid_plan)?;
-    let mut intermediate = vec![0i32; intermediate_len];
+    let mut intermediate = Vec::new();
+    intermediate
+        .try_reserve_exact(intermediate_len)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    intermediate.resize(intermediate_len, 0);
     let (horizontal_blocks, horizontal_neon) = horizontal_pass(
         source,
         source_width,
@@ -145,7 +149,7 @@ fn execute_filtered(
         horizontal,
         &mut intermediate,
     )?;
-    let mut output = output_dims.alloc_buffer();
+    let mut output = output_dims.try_alloc_buffer()?;
     let (vertical_blocks, vertical_neon) = vertical_pass(
         &intermediate,
         output_width,
@@ -160,7 +164,7 @@ fn execute_filtered(
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn horizontal_pass(
     source: &[i32],
     source_width: usize,
@@ -200,7 +204,7 @@ fn horizontal_pass(
                             .ok_or_else(invalid_plan)?,
                 )
                 .ok_or_else(invalid_plan)?;
-            if let Some(values) = kernels::horizontal_block(source_row, block) {
+            if let Some(values) = resize_kernels::horizontal_block(source_row, block) {
                 destination.copy_from_slice(&values[..count]);
                 used_neon = true;
             } else {
@@ -227,7 +231,7 @@ fn horizontal_wide_block(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn vertical_pass(
     intermediate: &[i32],
     output_width: usize,
@@ -252,7 +256,7 @@ fn vertical_pass(
         for output_x in (0..output_width).step_by(LANES) {
             let count = (output_width - output_x).min(LANES);
             let values = if count == LANES {
-                kernels::vertical_block(
+                resize_kernels::vertical_block(
                     intermediate,
                     output_width,
                     output_x,

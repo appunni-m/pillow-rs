@@ -24,24 +24,39 @@ fn interpolate(a: i16, b: i16, shift: i32) -> i16 {
     value as i16
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-pub(super) fn prepare_table(table: &[f64]) -> Vec<i16> {
-    table
-        .iter()
-        .map(|value| {
-            let item = *value as f32;
-            let scaled = item * ((255 << PRECISION_BITS) as f32);
-            if scaled >= i16::MAX as f32 - 0.5 {
-                i16::MAX
-            } else if scaled <= i16::MIN as f32 + 0.5 {
-                i16::MIN
-            } else if item < 0.0 {
-                (scaled - 0.5) as i16
-            } else {
-                (scaled + 0.5) as i16
-            }
-        })
-        .collect()
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(super) fn prepare_table(table: &[f64]) -> Result<Vec<i16>, PilError> {
+    let mut prepared = Vec::new();
+    prepared
+        .try_reserve_exact(table.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    for value in table {
+        let item = *value as f32;
+        let scaled = item * ((255 << PRECISION_BITS) as f32);
+        let prepared_value = if scaled >= i16::MAX as f32 - 0.5 {
+            i16::MAX
+        } else if scaled <= i16::MIN as f32 + 0.5 {
+            i16::MIN
+        } else if item < 0.0 {
+            (scaled - 0.5) as i16
+        } else {
+            (scaled + 0.5) as i16
+        };
+        prepared.push(prepared_value);
+    }
+    Ok(prepared)
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn try_alpha_padding(source: &[u8], pixel_count: usize) -> Result<Vec<u8>, PilError> {
+    let mut padding = Vec::new();
+    padding
+        .try_reserve_exact(pixel_count)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    for pixel in source.chunks_exact(4) {
+        padding.push(pixel[3]);
+    }
+    Ok(padding)
 }
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
@@ -136,7 +151,7 @@ pub(super) fn write_pixel(
 /// This path is used by core-only color-space strategies that intentionally
 /// interpret their stored channels as table coordinates without converting
 /// the source mode to RGB.
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_native_rgb_samples(
     image: &RgbImage,
     size: (u32, u32, u32),
@@ -174,8 +189,8 @@ pub(crate) fn apply_native_rgb_samples(
     let size = (size.0 as usize, size.1 as usize, size.2 as usize);
     let channels = channels as usize;
     let scales = color_scales(size);
-    let prepared = prepare_table(table);
-    let mut output = output_dimensions.alloc_buffer();
+    let prepared = prepare_table(table)?;
+    let mut output = output_dimensions.try_alloc_buffer()?;
     for (source_pixel, output_pixel) in source
         .chunks_exact(3)
         .zip(output.chunks_exact_mut(target_channels))
@@ -192,13 +207,16 @@ pub(crate) fn apply_native_rgb_samples(
         );
     }
     let mut output = image_from_native_bytes(width, height, output, target_mode)?;
-    if target_mode == Mode::ImageRgb8
-        && channels == 3
-        && !output.replace_hidden_pixel_lanes(image.hidden_pixel_lanes().cloned())
-    {
-        return Err(PilError::InternalError(
-            "Color3DLut RGB output padding did not match its source extent".into(),
-        ));
+    if target_mode == Mode::ImageRgb8 && channels == 3 {
+        let lanes = image
+            .hidden_pixel_lanes()
+            .map(HiddenPixelLanes::try_clone)
+            .transpose()?;
+        if !output.replace_hidden_pixel_lanes(lanes) {
+            return Err(PilError::InternalError(
+                "Color3DLut RGB output padding did not match its source extent".into(),
+            ));
+        }
     }
     Ok(output)
 }
@@ -209,7 +227,7 @@ pub(crate) fn apply_native_rgb_samples(
 /// the source's fourth sample when a three-channel table expands to four
 /// output channels. This is alpha for RGBA and K for CMYK; the byte kernel
 /// does not reinterpret or convert either source mode.
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_native_rgba_samples(
     image: &RgbaImage,
     size: (u32, u32, u32),
@@ -247,8 +265,8 @@ pub(crate) fn apply_native_rgba_samples(
     let size = (size.0 as usize, size.1 as usize, size.2 as usize);
     let channels = channels as usize;
     let scales = color_scales(size);
-    let prepared = prepare_table(table);
-    let mut output = output_dimensions.alloc_buffer();
+    let prepared = prepare_table(table)?;
+    let mut output = output_dimensions.try_alloc_buffer()?;
     for (source_pixel, output_pixel) in source
         .chunks_exact(4)
         .zip(output.chunks_exact_mut(target_channels))
@@ -272,7 +290,7 @@ pub(crate) fn apply_native_rgba_samples(
     let mut output = image_from_native_bytes(width, height, output, target_mode)?;
     if target_mode == Mode::ImageRgb8 && channels == 3 {
         let pixel_count = source.len() / 4;
-        let padding = source.chunks_exact(4).map(|pixel| pixel[3]).collect();
+        let padding = try_alpha_padding(source, pixel_count)?;
         let lanes = HiddenPixelLanes::per_pixel(1, pixel_count, padding).ok_or_else(|| {
             PilError::InternalError("Color3DLut RGB output padding shape mismatch".into())
         })?;
@@ -287,7 +305,7 @@ pub(crate) fn apply_native_rgba_samples(
 
 /// Retain the fourth physical byte copied by Pillow's three-channel LUT path
 /// when the destination is the compact RGB carrier.
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn preserve_target_padding(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -310,7 +328,7 @@ pub(crate) fn preserve_target_padding(
         | DynamicImage::ImageLab8(_)
         | DynamicImage::ImageHsv8(_) => match source.hidden_pixel_lanes() {
             Some(lanes) if lanes.lane_count() == 1 && lanes.pixel_count() == pixel_count => {
-                Some(lanes.clone())
+                Some(lanes.try_clone()?)
             }
             Some(_) => {
                 return Err(PilError::InternalError(
@@ -329,7 +347,7 @@ pub(crate) fn preserve_target_padding(
                     "Color3DLut four-band source shape mismatch".into(),
                 ));
             }
-            let padding = source_bytes.chunks_exact(4).map(|pixel| pixel[3]).collect();
+            let padding = try_alpha_padding(source_bytes, pixel_count)?;
             Some(
                 HiddenPixelLanes::per_pixel(1, pixel_count, padding).ok_or_else(|| {
                     PilError::InternalError("Color3DLut RGB output padding shape mismatch".into())

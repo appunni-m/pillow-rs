@@ -1,6 +1,8 @@
 //! Native u16 and f32 sample rotation for exact core-only mode strategies.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::sample::copy::try_copy_samples;
+use crate::compute::pool_cpu::ops::rotate::helpers::allocation::try_filled_samples;
 use crate::compute::pool_cpu::ops::rotate::helpers::geometry::{
     discrete_angle, identity_contract, rotate_geometry,
 };
@@ -46,6 +48,7 @@ impl NativeSample for f32 {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute<P, S, const CHANNELS: usize, const FORCE_NEAREST: bool, const ALPHA: bool>(
     image: &ImageBuffer<P, Vec<S>>,
     request: RotateRequest,
@@ -55,7 +58,7 @@ where
     S: NativeSample,
 {
     if identity_contract(request) {
-        return Ok(image.clone());
+        return image.try_clone_owned();
     }
     if let Some(degree) = discrete_angle(request) {
         let (width, height) = image.dimensions();
@@ -71,6 +74,7 @@ where
     execute_affine::<P, S, CHANNELS, FORCE_NEAREST, ALPHA>(image, request)
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_affine<P, S, const CHANNELS: usize, const FORCE_NEAREST: bool, const ALPHA: bool>(
     image: &ImageBuffer<P, Vec<S>>,
     request: RotateRequest,
@@ -81,7 +85,7 @@ where
 {
     let geometry = rotate_geometry(image.width(), image.height(), request);
     let dimensions = CheckedDims::new(geometry.width, geometry.height, CHANNELS as u8)?;
-    let mut output = vec![S::default(); dimensions.total_pixels() * CHANNELS];
+    let mut output = try_filled_samples(dimensions.total_pixels(), CHANNELS, S::default())?;
     let fill = native_fill::<S, CHANNELS>(request.fill);
     let nearest = FORCE_NEAREST || request.nearest;
     if nearest {
@@ -93,7 +97,7 @@ where
             &mut output,
         );
     } else {
-        let mut source = image.as_raw().clone();
+        let mut source = try_copy_samples(image.as_raw())?;
         if ALPHA {
             premultiply::<S, CHANNELS>(&mut source);
         }
@@ -113,6 +117,7 @@ where
         .ok_or_else(|| PilError::InternalError("Rotate native sample result shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn rotate_discrete<P, S, const CHANNELS: usize>(
     image: &ImageBuffer<P, Vec<S>>,
     degree: u32,
@@ -133,7 +138,7 @@ where
     } else {
         CheckedDims::new(out_width, out_height, CHANNELS as u8)?
     };
-    let mut output = vec![S::default(); dimensions.total_pixels() * CHANNELS];
+    let mut output = try_filled_samples(dimensions.total_pixels(), CHANNELS, S::default())?;
     for y in 0..out_height {
         for x in 0..out_width {
             let (source_x, source_y) = match degree {
@@ -158,6 +163,7 @@ where
         .ok_or_else(|| PilError::InternalError("Rotate native sample result shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn rotate_90_non_expand<P, S, const CHANNELS: usize>(
     image: &ImageBuffer<P, Vec<S>>,
     degree: u32,
@@ -169,7 +175,7 @@ where
 {
     let (width, height) = image.dimensions();
     let dimensions = CheckedDims::new(width, height, CHANNELS as u8)?;
-    let mut output = vec![S::default(); dimensions.total_pixels() * CHANNELS];
+    let mut output = try_filled_samples(dimensions.total_pixels(), CHANNELS, S::default())?;
     let fill = native_fill::<S, CHANNELS>(fill);
     output
         .chunks_exact_mut(CHANNELS)

@@ -26,9 +26,9 @@ pub(crate) const SUPPORT: ModeSupport =
 pub(crate) const CHANNELS: usize = 3;
 pub(crate) const FLOAT_MODE: bool = false;
 
-// TODO(pillow-rs#3ptb): verify LAB text masks with partial coverage against the
-// encoded a/b channels after this mode-owned ink conversion.
-// VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): Verify partial-coverage LAB text masks against direct
+// stored-channel blending and hidden-lane output.
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn apply_text<const RGBA_MASK: bool>(
     selection: &StrategySelection,
     input: super::super::TextComposeInput<'_>,
@@ -41,7 +41,7 @@ pub(crate) fn apply_text<const RGBA_MASK: bool>(
         input.width,
         input.height,
         input.pixels.as_ref(),
-        crate::draw::lab_storage_ink(input.fill),
+        input.fill,
     )
     .map(super::super::TextComposeResult::Updated)
 }

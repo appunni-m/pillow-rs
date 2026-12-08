@@ -1,6 +1,7 @@
 //! Native byte Offset kernels.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::raster::buffer::ImageBuffer;
 use crate::raster::traits::Pixel;
@@ -186,7 +187,7 @@ fn offset_narrow_bytes(
     Some((vector_blocks, scalar_tail as u64))
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 /// Offset one exact-mode byte buffer through the shared architecture kernel.
 /// The mode owner supplies its typed buffer, so channel width comes from the
 /// pixel type and output identity remains with that owner.
@@ -206,7 +207,7 @@ where
         return Err(offset_layout_error());
     }
     if width == 0 || height == 0 {
-        return Ok(record_output(image.clone(), 0, 0));
+        return Ok(record_output(image.try_clone_owned()?, 0, 0));
     }
     if dimensions.total_bytes() < 16 {
         return Err(offset_layout_error());
@@ -218,7 +219,7 @@ where
         .ok_or_else(offset_layout_error)?;
     let total_len = dimensions.total_bytes();
     let source = image.as_raw();
-    let mut output = vec![0u8; total_len];
+    let mut output = try_filled_buffer(total_len, 0u8)?;
     let xshift = (-i64::from(xoffset)).rem_euclid(i64::from(width)) as usize;
     let yshift = (-i64::from(yoffset)).rem_euclid(i64::from(height)) as usize;
     let shift_bytes = xshift
@@ -269,15 +270,15 @@ where
 
     let mut result =
         ImageBuffer::from_raw(width, height, output).ok_or_else(offset_layout_error)?;
-    result
-        .remap_hidden_pixel_lanes_from(image, |index| {
-            let output_x = index % width_usize;
-            let output_y = index / width_usize;
-            let source_x = (output_x + xshift) % width_usize;
-            let source_y = (output_y + yshift) % height_usize;
-            source_y * width_usize + source_x
-        })
-        .ok_or_else(offset_layout_error)?;
+    if !result.remap_hidden_pixel_lanes_from(image, |index| {
+        let output_x = index % width_usize;
+        let output_y = index / width_usize;
+        let source_x = (output_x + xshift) % width_usize;
+        let source_y = (output_y + yshift) % height_usize;
+        source_y * width_usize + source_x
+    })? {
+        return Err(offset_layout_error());
+    }
     Ok(record_output(result, vector_blocks, scalar_tail))
 }
 

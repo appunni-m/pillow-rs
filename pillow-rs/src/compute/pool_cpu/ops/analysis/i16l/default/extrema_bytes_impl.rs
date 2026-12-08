@@ -1,7 +1,7 @@
 // NO_PILLOW_SUPPORT: this Rust/JS byte-valued result is outside Pillow's typed extrema API.
 use crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes;
 use crate::compute::pool_cpu::ops::analysis::helpers::get_data::Luma16Image;
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-pub(crate) fn execute(image: &Luma16Image) -> Vec<(u8, u8)> {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn execute(image: &Luma16Image) -> Result<Vec<(u8, u8)>, crate::error::PilError> {
     extrema_bytes::clipped_u16_luma(extrema_bytes::logical_samples(image))
 }

@@ -73,7 +73,11 @@ pub trait ImageOpsPaletteLutCallbacks: ImageOpsLutCallbacks {
 
 /// Applies Pillow's `_lut(..., palette=True)` route and its public palette APIs.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): freeze callback fault order and mutation cases for
+// copy, palette assertion/access, mode/len, getpalette, iterator acquisition
+// and next, channel lookup/comparison, LUT indexing, and putpalette. Include a
+// copy() override that returns the source image to expose palette mutation.
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub fn imageops_lut_with_palette_callbacks<C: ImageOpsPaletteLutCallbacks>(
     callbacks: &mut C,
     image: &C::Image,
@@ -90,7 +94,7 @@ pub fn imageops_lut_with_palette_callbacks<C: ImageOpsPaletteLutCallbacks>(
     super::point::imageops_lut_non_palette(callbacks, image, lut, operation)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn imageops_palette_lut<C: ImageOpsPaletteLutCallbacks>(
     callbacks: &mut C,
     image: &C::Image,

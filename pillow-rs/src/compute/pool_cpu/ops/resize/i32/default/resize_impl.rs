@@ -3,7 +3,7 @@
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::ops::pil_resize::{
-    F64MulAdd, PortableFma, PortableSeparateMulAdd, i32_samples_from_le_bytes,
+    F64MulAdd, PortableFma, PortableSeparateMulAdd, try_i32_samples_from_le_bytes,
 };
 use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
@@ -30,7 +30,7 @@ pub(crate) fn execute(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_with_pass_fma<H: F64MulAdd, V: F64MulAdd>(
     input: &RgbaImage,
     width: u32,
@@ -45,10 +45,10 @@ pub(crate) fn execute_with_pass_fma<H: F64MulAdd, V: F64MulAdd>(
         return empty(width, height);
     }
     if bounds.is_none() && (width, height) == (source_width, source_height) {
-        return Ok(input.clone());
+        return input.try_clone_owned();
     }
     let source_dims = CheckedDims::new_allow_empty(source_width, source_height, 4)?;
-    let source = i32_samples_from_le_bytes(input.as_raw(), source_dims.total_pixels());
+    let source = try_i32_samples_from_le_bytes(input.as_raw(), source_dims.total_pixels())?;
     if matches!(filter, ResampleFilter::Nearest) {
         return super::nearest::execute(&source, (source_width, source_height), (width, height));
     }
@@ -57,7 +57,7 @@ pub(crate) fn execute_with_pass_fma<H: F64MulAdd, V: F64MulAdd>(
         (width, height),
         filter,
         bounds,
-    );
+    )?;
     let (need_horizontal, need_vertical) =
         super::super::super::helpers::coefficients::resample_pass_requirements(
             (source_width, source_height),
@@ -67,7 +67,7 @@ pub(crate) fn execute_with_pass_fma<H: F64MulAdd, V: F64MulAdd>(
     // Pillow skips unchanged axes; a negative-lobe filter is not an identity
     // operation when evaluated at the same source and destination size.
     match (need_horizontal, need_vertical) {
-        (false, false) => return Ok(input.clone()),
+        (false, false) => return input.try_clone_owned(),
         (true, false) => {
             return super::super::helpers::streaming::execute_horizontal_only(
                 &source,
@@ -115,9 +115,9 @@ pub(crate) fn execute_with_pass_fma<H: F64MulAdd, V: F64MulAdd>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn empty(width: u32, height: u32) -> Result<RgbaImage, PilError> {
     let dims = CheckedDims::new_allow_empty(width, height, 4)?;
-    RgbaImage::from_raw(width, height, dims.alloc_buffer())
+    RgbaImage::from_raw(width, height, dims.try_alloc_buffer()?)
         .ok_or_else(|| PilError::ValueError("resize_i: failed to create output buffer".into()))
 }

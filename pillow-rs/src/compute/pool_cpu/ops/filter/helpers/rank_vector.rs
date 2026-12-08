@@ -14,6 +14,7 @@ const MAX_AREA: usize = 225;
 // TODO(pillow-rs#3ptb): freeze non-L native-byte MedianFilter/RankFilter
 // output and architecture/fallback receipts. L uses its exact-mode owner;
 // this shared kernel includes LA and RGB specializations plus native channels.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn execute_native_byte_rank(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
@@ -77,10 +78,11 @@ pub(crate) fn execute_native_byte_rank(
         image.width(),
         image.height(),
         output,
-    )
+    )?
     .ok_or_else(|| PilError::InternalError("byte rank output mode shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn rank_filter_native_bytes(
     raw: &[u8],
     width: u32,
@@ -110,7 +112,7 @@ fn rank_filter_native_bytes(
         usize::from(channels),
         super::SMALL_UNIFORM_BYTE_MAX_PIXELS,
     ) {
-        let mut output = vec![0; raw.len()];
+        let mut output = dimensions.try_alloc_buffer()?;
         let (blocks, scalar_tail) =
             crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes(
                 raw,
@@ -129,7 +131,7 @@ fn rank_filter_native_bytes(
     let channels = usize::from(channels);
     let half = size_usize / 2;
     let row_stride = dimensions.row_stride();
-    let mut output = vec![0u8; dimensions.total_bytes()];
+    let mut output = dimensions.try_alloc_buffer()?;
     for y in 0..height {
         let row_start = y * row_stride;
         super::vector::execute_rank_vector_row(

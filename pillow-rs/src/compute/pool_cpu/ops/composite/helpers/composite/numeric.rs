@@ -2,6 +2,7 @@
 
 use super::mask::Samples;
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
@@ -24,6 +25,7 @@ pub(super) fn execute_u16(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn execute_u16_channels<const CHANNELS: usize>(
     source: &DynamicImage,
     destination: &DynamicImage,
@@ -47,7 +49,7 @@ fn execute_u16_channels<const CHANNELS: usize>(
             "Composite u16 storage does not match its dimensions".into(),
         ));
     }
-    let mut output = destination_bytes.to_vec();
+    let mut output = try_copy_bytes(destination_bytes)?;
     blend_u16_samples::<CHANNELS>(
         source_bytes,
         &mut output,
@@ -97,7 +99,7 @@ fn blend_u16_samples<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn execute_f32(
     source: &DynamicImage,
     destination: &DynamicImage,
@@ -120,7 +122,7 @@ pub(super) fn execute_f32(
             "Composite f32 storage does not match its dimensions".into(),
         ));
     }
-    let mut output = destination_bytes.to_vec();
+    let mut output = try_copy_bytes(destination_bytes)?;
     blend_f32_samples(
         source_bytes,
         &mut output,

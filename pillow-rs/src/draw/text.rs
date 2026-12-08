@@ -1,4 +1,5 @@
 use super::{Draw, DrawColorInput, DrawTextFillValue, Mode};
+use crate::checked_dims::try_vec_with_capacity;
 use crate::compute::ExecutionContext;
 use crate::compute::registry::support::StrategySelection;
 use crate::error::PilError;
@@ -211,7 +212,7 @@ impl Draw {
 
     /// Paste a custom font's RGBA glyph colors through the existing Paste
     /// mode strategy, using the mask alpha as coverage.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn paste_text_color_mask(
         &mut self,
         position: (i32, i32),
@@ -265,7 +266,7 @@ impl Draw {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn execute_text_color_mask_with_context(
         &mut self,
         position: (i32, i32),
@@ -282,7 +283,7 @@ impl Draw {
             context,
         )?;
         if let Some(output) = output {
-            self.replace_draw_output(output);
+            self.replace_draw_output(output)?;
         }
         Ok(())
     }
@@ -290,7 +291,7 @@ impl Draw {
     /// Converts an RGBA glyph mask into Pillow's color-source and coverage
     /// images, composes them through the destination mode's Paste strategy,
     /// and restores eager Draw mutation semantics.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn paste_embedded_color_mask(
         &mut self,
         position: (i32, i32),
@@ -307,7 +308,7 @@ impl Draw {
                 "embedded-color font mask did not match its RGBA dimensions".into(),
             ));
         }
-        let mut coverage = Vec::with_capacity(expected_bytes / 4);
+        let mut coverage = try_vec_with_capacity(expected_bytes / 4)?;
         for pixel in rgba_mask.chunks_exact_mut(4) {
             coverage.push(pixel[3]);
             pixel[3] = ink_alpha;
@@ -349,6 +350,7 @@ impl Draw {
     ) -> Result<bool, PilError> {
         let route_inputs = crate::compute::registry::support::OperationRouteInputs {
             requested_backend: None,
+            architecture: None,
             width: size.0,
             height: size.1,
             loaded_image: None,
@@ -520,7 +522,7 @@ impl Draw {
         spacing: f64,
         options: &crate::font::ImageFontTextOptions,
     ) -> Result<(), PilError> {
-        let lines = text.split('\n');
+        let lines = text.try_split('\n')?;
         let positioned =
             multiline_text_positions(x, y, &lines, font, spacing, options, self.effective_mode()?)?;
         self.validate_text_options(options)?;
@@ -548,7 +550,7 @@ impl Draw {
         requested_backend: Option<crate::compute::Backend>,
         context: &ExecutionContext,
     ) -> Result<(), PilError> {
-        let lines = text.split('\n');
+        let lines = text.try_split('\n')?;
         let positioned =
             multiline_text_positions(x, y, &lines, font, spacing, options, self.effective_mode()?)?;
         self.validate_text_options(options)?;

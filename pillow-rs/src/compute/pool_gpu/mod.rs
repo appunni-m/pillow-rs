@@ -20,8 +20,8 @@ use crate::compute::{Backend, BackendImpl, PipelineResourceTelemetry};
 use crate::error::PilError;
 use crate::ops::pil_resize::{
     FilterCoeffs, FilterCoeffsF64, compact_resize_coeffs_to_source_span, filter_from_resample,
-    i32_samples_from_le_bytes, luma16_resample_big_endian, precompute_coeffs,
-    precompute_coeffs_boxed_for_filter, precompute_coeffs_f64,
+    luma16_resample_big_endian, try_i32_samples_from_le_bytes, try_precompute_coeffs,
+    try_precompute_coeffs_boxed_for_filter, try_precompute_coeffs_f64, try_vec_with_capacity,
 };
 use crate::pipeline::{ColorMode, PipelineOp, ResampleFilter, TransformMethod, TransposeMethod};
 #[cfg(target_endian = "little")]

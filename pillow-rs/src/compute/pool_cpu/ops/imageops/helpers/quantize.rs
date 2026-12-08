@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::compute::ExecutionContext;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::registry::support::PaletteInput;
 use crate::compute::registry::support::{
     OperationId, PaletteKnowledge, RequestFacts, StrategyInputs, StrategySelection,
@@ -127,7 +128,7 @@ impl PreparedQuantize<'_, '_> {
         build_paletted_image(width, height, quantized)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn validate_selection(&self) -> Result<(), PilError> {
         if self.image.mode() != self.mode {
             return Err(PilError::InternalError(
@@ -187,7 +188,7 @@ pub(crate) fn prepare<'image, 'palette>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pass@migration-parity-52143c418a264d9a92d1cb92f3583735; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 /// Maps a wrapper-admitted source carrier through supplied or mode-default P metadata.
 pub(crate) fn execute_with_palette(
     image: &DynamicImage,
@@ -247,11 +248,11 @@ pub(crate) fn execute_with_palette(
         ));
     }
     let (width, height) = (image.width(), image.height());
-    let palette: Vec<[u8; 3]> = palette_rgb
-        .chunks_exact(3)
-        .take(256)
-        .map(|entry| [entry[0], entry[1], entry[2]])
-        .collect();
+    let mapped_palette_entries = (palette_rgb.len() / 3).min(256);
+    let mut palette = try_buffer_with_capacity(mapped_palette_entries)?;
+    for entry in palette_rgb.chunks_exact(3).take(256) {
+        palette.push([entry[0], entry[1], entry[2]]);
+    }
     let indices = match image {
         DynamicImage::ImageLuma8(luma) => {
             imageops::luma8::ops::execute_quantize_with_palette(luma, &palette, dither, &selection)?
@@ -293,12 +294,12 @@ pub(crate) fn execute_with_palette(
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pass@migration-parity-8c3385ccbd7043bcbc13eebfa0daf52f; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Borrows or builds Pillow's default palette bytes from the source mode.
 fn default_palette_rgb(source_mode: Mode) -> Result<Cow<'static, [u8]>, PilError> {
     match quantize_mode_strategy(source_mode).source {
         QuantizeSource::Luma => Ok(Cow::Owned(
-            crate::compute::pool_cpu::helpers::quantization::identity_grayscale_palette(),
+            crate::compute::pool_cpu::helpers::quantization::identity_grayscale_palette()?,
         )),
         QuantizeSource::Rgb
         | QuantizeSource::Rgba
@@ -312,7 +313,7 @@ fn default_palette_rgb(source_mode: Mode) -> Result<Cow<'static, [u8]>, PilError
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pass@quantize-supplied-palette-20261112-cpu-default; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pass@quantize-supplied-palette-20261112-cpu-default; benchmark=pending
 fn select_quantize_request(
     image: &DynamicImage,
     source_palette: PaletteKnowledge,
@@ -612,7 +613,9 @@ fn quantize_rgb_premultiplied_source(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=arc-control-block-todo; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): use a fallible Arc control-block constructor if stable
+// Rust provides one; `Arc::new` currently has no stable MemoryError route.
 fn build_paletted_image(
     width: u32,
     height: u32,

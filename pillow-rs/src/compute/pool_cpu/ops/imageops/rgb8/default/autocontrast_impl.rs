@@ -3,11 +3,11 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbImage};
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(input: &RgbImage, lut: &[u8]) -> Result<DynamicImage, PilError> {
     let (width, height) = input.dimensions();
     if width == 0 || height == 0 {
-        return Ok(DynamicImage::ImageRgb8(input.clone()));
+        return Ok(DynamicImage::ImageRgb8(input.try_clone_owned()?));
     }
     let pixel_bytes = crate::checked_dims::CheckedDims::new(width, height, 3)?.total_bytes();
     if input.as_raw().len() < pixel_bytes {
@@ -16,9 +16,9 @@ pub(crate) fn execute(input: &RgbImage, lut: &[u8]) -> Result<DynamicImage, PilE
         ));
     }
     if super::super::super::helpers::histogram::lut_is_identity(lut, 3) {
-        return Ok(DynamicImage::ImageRgb8(input.clone()));
+        return Ok(DynamicImage::ImageRgb8(input.try_clone_owned()?));
     }
-    let mut output = input.clone();
+    let mut output = input.try_clone_owned()?;
     for (source, destination) in input.as_raw()[..pixel_bytes]
         .chunks_exact(3)
         .zip(output.as_mut()[..pixel_bytes].chunks_exact_mut(3))

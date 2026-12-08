@@ -1,5 +1,6 @@
 //! Original byte-prefix replacement, with source and payload strategies already chosen.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::registry::support::{
     PaletteKnowledge, PayloadOutput, RequestFacts, StrategyInputs,
 };
@@ -91,22 +92,28 @@ impl<'a> HiddenLaneUpdate<'a> {
 }
 
 /// Restores raw physical lanes after the selected mode and architecture kernel.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_hidden_lane_update(
     output: &mut DynamicImage,
     update: HiddenLaneUpdate,
 ) -> Result<(), PilError> {
     let has_explicit_lanes = update.lane_data.is_some();
-    if has_explicit_lanes
-        && (output.mode() != update.source.mode() || update.payload_mode != update.source.mode())
-    {
+    let output_mode = output.mode();
+    let source_mode = update.source.mode();
+    if has_explicit_lanes && (output_mode != source_mode || update.payload_mode != source_mode) {
         return Err(PilError::InternalError(
             "PutData hidden lanes did not match the output mode".into(),
         ));
     }
-    let source_lanes = (output.mode() == update.source.mode())
-        .then(|| update.source.hidden_pixel_lanes().cloned())
-        .flatten();
+    let source_lanes = if output_mode == source_mode {
+        update
+            .source
+            .hidden_pixel_lanes()
+            .map(HiddenPixelLanes::try_clone)
+            .transpose()?
+    } else {
+        None
+    };
     let lane_data = update.lane_data.as_deref().unwrap_or_default();
 
     match output {
@@ -187,7 +194,7 @@ where
     )
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn replace_complete_hidden_lanes<P: Pixel<Subpixel = u8>>(
     image: &mut ImageBuffer<P, Vec<u8>>,
     pixel_count: usize,
@@ -206,13 +213,11 @@ fn replace_complete_hidden_lanes<P: Pixel<Subpixel = u8>>(
                 PilError::InternalError("PutData hidden lane layout was invalid".into())
             })?
         } else {
-            HiddenPixelLanes::per_pixel(lane_count, pixel_count, lane_data.to_vec()).ok_or_else(
-                || {
-                    PilError::InternalError(
-                        "PutData hidden lane extent did not match its image".into(),
-                    )
-                },
-            )?
+            let lane_data =
+                crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(lane_data)?;
+            HiddenPixelLanes::per_pixel(lane_count, pixel_count, lane_data).ok_or_else(|| {
+                PilError::InternalError("PutData hidden lane extent did not match its image".into())
+            })?
         };
         Some(lanes)
     };
@@ -258,9 +263,12 @@ where
             default
         };
         if let Some(hidden_lanes) = &mut hidden_lanes {
-            if hidden_lanes.lane_count() != lane_count
-                || hidden_lanes.set_pixel(pixel_index, values).is_none()
-            {
+            if hidden_lanes.lane_count() != lane_count {
+                return Err(PilError::InternalError(
+                    "PutData hidden lane payload did not match its image".into(),
+                ));
+            }
+            if hidden_lanes.set_pixel(pixel_index, values)?.is_none() {
                 return Err(PilError::InternalError(
                     "PutData hidden lane payload did not match its image".into(),
                 ));
@@ -322,13 +330,21 @@ impl Prefix {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn apply<P: Pixel<Subpixel = u8>>(
         self,
         original: ImageBuffer<P, Vec<u8>>,
         data: &[u8],
     ) -> Result<ImageBuffer<P, Vec<u8>>, PilError> {
-        let mut pixels = original.into_raw();
+        self.apply_bytes(original.into_raw(), data)
+    }
+
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+    fn apply_bytes<P: Pixel<Subpixel = u8>>(
+        self,
+        mut pixels: Vec<u8>,
+        data: &[u8],
+    ) -> Result<ImageBuffer<P, Vec<u8>>, PilError> {
         pixels[..self.copy_len].copy_from_slice(&data[..self.copy_len]);
         ImageBuffer::from_raw(self.width, self.height, pixels)
             .ok_or_else(|| PilError::ValueError("putdata: buffer error".into()))
@@ -338,44 +354,46 @@ impl Prefix {
 /// Builds the operation-declared payload carrier before applying its byte prefix.
 /// Callers use this only when the payload has a different native sample or
 /// channel layout; same-layout payloads stay on the source mode's native writer.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn converted<P: Pixel<Subpixel = u8>>(
     width: u32,
     height: u32,
     data: &[u8],
-    convert: impl FnOnce() -> ImageBuffer<P, Vec<u8>>,
+    convert: impl FnOnce() -> Result<ImageBuffer<P, Vec<u8>>, PilError>,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError> {
     let prefix = Prefix::new(width, height, P::CHANNEL_COUNT, data.len());
-    prefix.apply(convert(), data)
+    prefix.apply(convert()?, data)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn native<P: Pixel<Subpixel = u8>>(
     image: &ImageBuffer<P, Vec<u8>>,
     data: &[u8],
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError> {
     let prefix = Prefix::new(image.width(), image.height(), P::CHANNEL_COUNT, data.len());
-    if prefix.expected != 0
-        && prefix.copy_len == prefix.expected
-        && let Some(output) = ImageBuffer::from_raw(
-            image.width(),
-            image.height(),
-            data[..prefix.expected].to_vec(),
-        )
-    {
-        return Ok(output);
+    if prefix.expected != 0 && prefix.copy_len == prefix.expected {
+        let mut pixels = try_buffer_with_capacity(prefix.expected)?;
+        pixels.extend_from_slice(&data[..prefix.expected]);
+        if let Some(output) = ImageBuffer::from_raw(image.width(), image.height(), pixels) {
+            return Ok(output);
+        }
     }
-    prefix.apply(image.clone(), data)
+    let source = image.as_raw();
+    let mut pixels = try_buffer_with_capacity(source.len())?;
+    pixels.extend_from_slice(source);
+    prefix.apply_bytes(pixels, data)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn clipped<P: Pixel<Subpixel = u8>>(
     image: &ImageBuffer<crate::raster::Luma<u16>, Vec<u16>>,
     pixel: impl Fn(u8) -> P,
-) -> ImageBuffer<P, Vec<u8>> {
-    ImageBuffer::from_fn(image.width(), image.height(), |x, y| {
-        pixel(image.get_pixel(x, y)[0].min(255) as u8)
-    })
+) -> Result<ImageBuffer<P, Vec<u8>>, PilError> {
+    let mut output = ImageBuffer::try_new(image.width(), image.height())?;
+    for (destination, source) in output.pixels_mut().zip(image.pixels()) {
+        *destination = pixel(source[0].min(255) as u8);
+    }
+    Ok(output)
 }

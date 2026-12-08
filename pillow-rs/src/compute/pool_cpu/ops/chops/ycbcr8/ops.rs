@@ -17,7 +17,7 @@ declare_byte_binary_architectures!(MODE, CHANNELS);
 static INVERT_ARCHITECTURES: [ImplementationSupport; 1] =
     [avx512f_byte_invert_architecture(MODE, CHANNELS)];
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn support(operation: OperationId) -> ModeSupport {
     let architectures: &[_] = if operation == OperationId::ChopsInvert {
         &INVERT_ARCHITECTURES
@@ -27,7 +27,7 @@ pub(crate) fn support(operation: OperationId) -> ModeSupport {
     super::super::ops::mode_support_with_architectures(MODE, operation, architectures)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &DynamicImage,
     request: super::super::ops::ChopsRequest,
@@ -114,7 +114,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_in_place(
     image: &mut DynamicImage,
     request: super::super::ops::ChopsRequest,

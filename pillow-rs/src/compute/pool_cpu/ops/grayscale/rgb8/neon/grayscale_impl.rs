@@ -1,6 +1,6 @@
 //! Original AArch64 NEON RGB arithmetic and padded vector tail.
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[allow(unsafe_code)]
 #[inline]
@@ -52,7 +52,7 @@ fn grayscale_rgb_luma_vector_neon(source: &[u8]) -> core::arch::aarch64::uint8x1
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[allow(unsafe_code)]
 #[inline]
@@ -67,15 +67,23 @@ fn grayscale_rgb_block_neon(source: &[u8]) -> [u8; 16] {
     output
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): freeze RGB8-to-L NEON output and selection/fallback
+// receipt cases after the Stage 5 source audit closes.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 /// Store complete NEON RGB blocks directly into the final grayscale vector.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[allow(unsafe_code)]
-pub(crate) fn execute(source: &[u8], pixels: usize) -> (Vec<u8>, u64) {
+pub(crate) fn execute(
+    source: &[u8],
+    pixels: usize,
+) -> Result<(Vec<u8>, u64), crate::error::PilError> {
     use core::arch::aarch64 as neon;
 
     let vector_pixels = pixels / 16 * 16;
-    let mut output = Vec::<u8>::with_capacity(pixels);
+    let mut output = Vec::<u8>::new();
+    output
+        .try_reserve_exact(pixels)
+        .map_err(|error| crate::error::PilError::MemoryError(error.to_string()))?;
     for pixel in (0..vector_pixels).step_by(16) {
         let source_start = pixel * 3;
         let values = grayscale_rgb_luma_vector_neon(&source[source_start..source_start + 48]);
@@ -99,5 +107,5 @@ pub(crate) fn execute(source: &[u8], pixels: usize) -> (Vec<u8>, u64) {
         output.extend_from_slice(&tail[..pixels - vector_pixels]);
     }
 
-    (output, pixels.div_ceil(16) as u64)
+    Ok((output, pixels.div_ceil(16) as u64))
 }

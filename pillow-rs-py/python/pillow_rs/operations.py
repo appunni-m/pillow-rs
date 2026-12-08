@@ -54,7 +54,7 @@ def convert(image: Image, mode: str) -> Image:
 
 # TODO(pillow-rs#3ptb): verify merge output, ordered faults, and route receipts
 # for supported targets and custom filter callback results.
-# VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 def merge(mode: str, bands):
     """Merge single-band images into a multi-band image."""
     (
@@ -86,7 +86,7 @@ def merge(mode: str, bands):
         return bands[0]._new(merged)
 
 
-# VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 def _image_blend_with_context(im1, im2, alpha, context_owner):
     """Run Blend under its source route and honor Pillow's eager boundary."""
     with _execution_context_scope(context_owner):
@@ -146,11 +146,19 @@ def alpha_composite(im1: Image, im2: Image) -> Image:
         return im1._new(result)
 
 
+# TODO(pillow-rs#3ptb): verify array-mode inference, P/PA palette identity,
+# hidden lanes, and producer callback/fault order in the frozen CPU matrix.
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 def fromarray(obj, mode=None):
     """Create an image from an array-interface object through the Rust core."""
     from . import _core
 
-    return Image(_core.fromarray(obj, mode))
+    image = Image(_core.fromarray(obj, mode))
+    if image.mode in ("P", "PA"):
+        from .imagepalette import ImagePalette
+
+        image._palette_object = ImagePalette()
+    return image
 
 
 # TODO(pillow-rs#3ptb): verify all supported-mode output bytes and hidden lanes,

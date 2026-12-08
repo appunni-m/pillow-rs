@@ -86,12 +86,14 @@ pub(super) struct EllipseState {
     previous_y: i32,
     previous_left: i32,
     previous_right: i32,
-    buffer: Vec<(i32, i32, i32)>,
+    buffer: [(i32, i32, i32); 4],
+    buffer_len: usize,
     finished: bool,
     leftmost: i32,
 }
 
 impl EllipseState {
+    // VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
     pub(super) fn new(a: i32, b: i32, width: i32) -> Self {
         let mut outer = QuarterState::new(a, b);
         let leftmost = a % 2;
@@ -104,7 +106,8 @@ impl EllipseState {
                 previous_y,
                 previous_left: leftmost,
                 previous_right,
-                buffer: Vec::with_capacity(4),
+                buffer: [(0, 0, 0); 4],
+                buffer_len: 0,
                 finished: false,
                 leftmost,
             }
@@ -115,15 +118,17 @@ impl EllipseState {
                 previous_y: 0,
                 previous_left: 0,
                 previous_right: 0,
-                buffer: Vec::with_capacity(4),
+                buffer: [(0, 0, 0); 4],
+                buffer_len: 0,
                 finished: true,
                 leftmost,
             }
         }
     }
 
+    // VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
     pub(super) fn next(&mut self) -> Option<(i32, i32, i32)> {
-        if self.buffer.is_empty() {
+        if self.buffer_len == 0 {
             if self.finished {
                 return None;
             }
@@ -161,19 +166,24 @@ impl EllipseState {
 
             let has_right_segment = left > 0 || left < right;
             if has_right_segment && y > 0 {
-                self.buffer
-                    .push((if left == 0 { 2 } else { left }, y, right));
+                self.push_buffer((if left == 0 { 2 } else { left }, y, right));
             }
             if y > 0 {
-                self.buffer.push((-right, y, -left));
+                self.push_buffer((-right, y, -left));
             }
             if has_right_segment {
-                self.buffer
-                    .push((if left == 0 { 2 } else { left }, -y, right));
+                self.push_buffer((if left == 0 { 2 } else { left }, -y, right));
             }
-            self.buffer.push((-right, -y, -left));
+            self.push_buffer((-right, -y, -left));
         }
-        self.buffer.pop()
+        self.buffer_len -= 1;
+        Some(self.buffer[self.buffer_len])
+    }
+
+    // VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
+    fn push_buffer(&mut self, span: (i32, i32, i32)) {
+        self.buffer[self.buffer_len] = span;
+        self.buffer_len += 1;
     }
 }
 

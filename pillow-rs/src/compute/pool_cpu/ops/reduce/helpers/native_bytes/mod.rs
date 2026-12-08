@@ -16,7 +16,7 @@ mod rgb_kernels;
 ))]
 pub(crate) mod wide;
 
-pub(crate) use general::{reduce_bytes, reduce_lab_bytes};
+pub(crate) use general::{reduce_bytes, reduce_hidden_pixel_lanes};
 #[cfg(any(
     all(
         any(target_arch = "x86", target_arch = "x86_64"),

@@ -2,6 +2,7 @@
 
 use image_slash_star::{ImageFormat, ImageInfo};
 
+use crate::checked_dims::{try_copy_slice, try_vec_with_capacity};
 use crate::compute::registry::support::PaletteInput;
 use crate::error::PilError;
 use crate::raster::Mode;
@@ -34,20 +35,36 @@ impl Image {
     /// A palette contains up to 768 bytes: 256 entries of `R, G, B`. Pipeline
     /// images can carry a copied palette so palette-safe operations preserve
     /// `P` mode.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): preserve this infallible public API contract while
+    // using try_palette for internal Result-returning copy paths.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn palette(&self) -> Option<Vec<u8>> {
+        self.palette_rgb_bytes().map(|palette| palette.to_vec())
+    }
+
+    /// Copies the resolved palette through a fallible allocation path.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    pub(crate) fn try_palette(&self) -> Result<Option<Vec<u8>>, PilError> {
+        self.palette_rgb_bytes()
+            .map(crate::image::try_copy_palette_slice)
+            .transpose()
+    }
+
+    /// Borrows the operational RGB palette bytes without copying attached data.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    pub(crate) fn palette_rgb_bytes(&self) -> Option<&[u8]> {
         match self {
             Image::Paletted(data) => data
                 .palette_attached
-                .then(|| super::operational_palette(data)),
-            Image::Loaded(data) => data.palette.clone(),
+                .then(|| super::operational_palette_ref(data)),
+            Image::Loaded(data) => data.palette.as_deref(),
             Image::Pipeline { palette, ops, .. } => palette
-                .clone()
-                .or_else(|| ops.palette_output()?.palette.clone()),
+                .as_deref()
+                .or_else(|| ops.palette_output()?.palette.as_deref()),
             Image::Bytes { info, .. } => info
                 .as_ref()
                 .and_then(|info| info.palette.as_ref())
-                .map(|palette| palette.rgb.clone()),
+                .map(|palette| palette.rgb.as_slice()),
         }
     }
 
@@ -174,23 +191,41 @@ impl Image {
     }
 
     /// Returns retained per-entry alpha values for an indexed image.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): preserve this infallible public API contract while
+    // using try_palette_alpha for internal Result-returning copy paths.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn palette_alpha(&self) -> Option<Vec<u8>> {
+        self.palette_alpha_bytes().map(|alpha| alpha.to_vec())
+    }
+
+    /// Copies retained alpha values through a fallible allocation path.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    pub(crate) fn try_palette_alpha(&self) -> Result<Option<Vec<u8>>, PilError> {
+        self.palette_alpha_bytes()
+            .map(crate::image::try_copy_palette_slice)
+            .transpose()
+    }
+
+    /// Borrows retained per-entry alpha values without copying the table.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    pub(crate) fn palette_alpha_bytes(&self) -> Option<&[u8]> {
         match self {
-            Image::Paletted(data) => data.palette_attached.then(|| data.palette_alpha.clone()),
-            Image::Loaded(data) if data.palette.is_some() => data.palette_alpha.clone(),
+            Image::Paletted(data) => data
+                .palette_attached
+                .then_some(data.palette_alpha.as_slice()),
+            Image::Loaded(data) if data.palette.is_some() => data.palette_alpha.as_deref(),
             Image::Loaded(_) => None,
             Image::Pipeline { .. } if !self.has_attached_palette() => None,
             Image::Pipeline {
                 palette_alpha, ops, ..
-            } => palette_alpha.clone().or_else(|| {
+            } => palette_alpha.as_deref().or_else(|| {
                 ops.palette_output()
-                    .and_then(|output| output.palette_alpha.clone())
+                    .and_then(|output| output.palette_alpha.as_deref())
             }),
             Image::Bytes { info, .. } => info
                 .as_ref()
                 .and_then(|info| info.palette.as_ref())
-                .map(|palette| palette.alpha.clone()),
+                .map(|palette| palette.alpha.as_slice()),
         }
     }
 
@@ -198,26 +233,35 @@ impl Image {
     ///
     /// Pipeline results retain this provenance; current dimensions and mode
     /// are reported by [`Image::size`] and [`Image::mode`] instead.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn image_info(&self) -> Option<ImageInfo> {
+        self.image_info_ref().cloned()
+    }
+
+    /// Borrows immutable source metadata using the same pipeline policy as
+    /// [`Image::image_info`].
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    pub(crate) fn image_info_ref(&self) -> Option<&ImageInfo> {
         match self {
-            Image::Loaded(data) => data.info.clone(),
-            Image::Paletted(data) => data.info.clone(),
-            Image::Bytes { info, .. } => info.clone(),
+            Image::Loaded(data) => data.info.as_ref(),
+            Image::Paletted(data) => data.info.as_ref(),
+            Image::Bytes { info, .. } => info.as_ref(),
             Image::Pipeline { ops, .. } if ops.source_info_suppressed() => None,
             Image::Pipeline { source, ops, .. } => match ops.palette_output() {
                 Some(output) => match output.wrapper_metadata {
                     crate::compute::pool_cpu::ops::color::ops::ConvertWrapperMetadata::PreserveSource
-                    | crate::compute::pool_cpu::ops::color::ops::ConvertWrapperMetadata::PreserveSourceLoaded => source.image_info(),
+                    | crate::compute::pool_cpu::ops::color::ops::ConvertWrapperMetadata::PreserveSourceLoaded => {
+                        source.image_info_ref()
+                    }
                     crate::compute::pool_cpu::ops::color::ops::ConvertWrapperMetadata::ExifOnly
                     | crate::compute::pool_cpu::ops::color::ops::ConvertWrapperMetadata::Drop => None,
                 },
-                None => source.image_info(),
+                None => source.image_info_ref(),
             },
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 
     pub(crate) fn source_format(&self) -> Option<ImageFormat> {
         match self {
@@ -251,28 +295,33 @@ impl Image {
     /// retain trailing black entries.
     // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
     pub fn getpalette_trimmed(&self) -> Option<Vec<u8>> {
-        self.extract_palette()
+        self.palette()
     }
 
     /// Returns palette bytes converted to RGBA, trimmed to the retained RGB
     /// palette length.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
-    pub fn getpalette_rgba(&self) -> Option<Vec<u8>> {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    pub fn getpalette_rgba(&self) -> Result<Option<Vec<u8>>, PilError> {
         if matches!(self.palette_data(), Some(PaletteData::Cmyk(_))) {
-            return None;
+            return Ok(None);
         }
-        let palette = self.getpalette_trimmed()?;
-        let alpha = if self.pending_palette_transparency().is_none() {
-            self.palette_alpha().unwrap_or_default()
-        } else {
-            Vec::new()
+        let Some(palette) = self.palette_rgb_bytes() else {
+            return Ok(None);
         };
-        let mut rgba = Vec::with_capacity(palette.len() / 3 * 4);
+        let alpha = if self.pending_palette_transparency().is_none() {
+            self.palette_alpha_bytes().unwrap_or_default()
+        } else {
+            &[]
+        };
+        let rgba_len = (palette.len() / 3)
+            .checked_mul(4)
+            .ok_or_else(|| PilError::MemoryError("RGBA palette size overflows".into()))?;
+        let mut rgba = try_vec_with_capacity(rgba_len)?;
         for (index, color) in palette.chunks_exact(3).enumerate() {
             rgba.extend_from_slice(color);
             rgba.push(alpha.get(index).copied().unwrap_or(255));
         }
-        Some(rgba)
+        Ok(Some(rgba))
     }
 
     /// Converts the retained palette to a Pillow ``getpalette(rawmode)``
@@ -285,21 +334,29 @@ impl Image {
     /// Native CMYK palette metadata also exposes its complete entries,
     /// inverted and planar layouts, RGB projection, and individual channels.
     /// Incomplete input bytes do not contribute to the palette's entry count.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn getpalette_rawmode(&self, rawmode: &str) -> Result<Option<Vec<u8>>, PilError> {
-        let Some(palette) = self.getpalette_trimmed() else {
+        let Some(palette) = self.try_palette()? else {
             return Ok(None);
         };
         if let Some(PaletteData::Cmyk(entries)) = self.palette_data() {
             let raw_palette = match rawmode {
-                "CMYK" => entries.clone(),
-                "CMYK;I" => entries[..entries.len() / 4 * 4]
-                    .iter()
-                    .map(|value| u8::MAX - value)
-                    .collect(),
+                "CMYK" => try_copy_slice(entries)?,
+                "CMYK;I" => {
+                    let complete = &entries[..entries.len() / 4 * 4];
+                    let mut inverted = try_vec_with_capacity(complete.len())?;
+                    for &value in complete {
+                        inverted.push(u8::MAX - value);
+                    }
+                    inverted
+                }
                 "CMYK;L" => {
                     let count = entries.len() / 4;
-                    let mut planar = vec![0; count * 4];
+                    let length = count.checked_mul(4).ok_or_else(|| {
+                        PilError::MemoryError("CMYK palette size overflows".into())
+                    })?;
+                    let mut planar = try_vec_with_capacity(length)?;
+                    planar.resize(length, 0);
                     for (index, color) in entries[..count * 4].chunks_exact(4).enumerate() {
                         for channel in 0..4 {
                             planar[channel * count + index] = color[channel];
@@ -315,10 +372,11 @@ impl Image {
                         "Y" => 2,
                         _ => 3,
                     };
-                    entries
-                        .chunks_exact(4)
-                        .map(|entry| entry[channel])
-                        .collect()
+                    let mut output = try_vec_with_capacity(entries.len() / 4)?;
+                    for entry in entries.chunks_exact(4) {
+                        output.push(entry[channel]);
+                    }
+                    output
                 }
                 _ => return Err(PilError::ValueError("unrecognized raw mode".into())),
             };
@@ -328,15 +386,13 @@ impl Image {
         // object, not from pending info["transparency"] decoded alongside a
         // P image. Keep the pending marker available to Image.info and
         // apply_transparency, but do not expose it as RGBA palette bytes yet.
-        let palette_alpha = if self.pending_palette_transparency().is_none() {
-            self.palette_alpha().unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-        let has_alpha = !palette_alpha.is_empty();
+        let has_alpha = self.pending_palette_transparency().is_none()
+            && self
+                .palette_alpha_bytes()
+                .is_some_and(|palette_alpha| !palette_alpha.is_empty());
         match rawmode {
             "RGB" => Ok(Some(palette)),
-            "RGBA" => Ok(self.getpalette_rgba()),
+            "RGBA" => self.getpalette_rgba(),
             "RGBX" => {
                 // Pillow has no RGBA->RGBX packer, so palettes carrying alpha
                 // data raise "unrecognized raw mode" for RGBX; palettes
@@ -344,7 +400,10 @@ impl Image {
                 if has_alpha {
                     return Err(PilError::ValueError("unrecognized raw mode".into()));
                 }
-                let mut out = Vec::with_capacity(palette.len() / 3 * 4);
+                let output_len = (palette.len() / 3)
+                    .checked_mul(4)
+                    .ok_or_else(|| PilError::MemoryError("RGBA palette size overflows".into()))?;
+                let mut out = try_vec_with_capacity(output_len)?;
                 for color in palette.chunks_exact(3) {
                     out.extend_from_slice(color);
                     out.push(255);

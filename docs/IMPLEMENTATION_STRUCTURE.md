@@ -514,6 +514,14 @@ scope, and any existing rejection stage. The wrapper dispatcher consumes this
 same declaration. Direct one-step target strategies remain in the source
 `ModeSupport`; do not duplicate them as wrapper compositions.
 
+When an option changes the route for the same source/target pair, include the
+option in typed `RequestFacts` and use
+`target_composition_for_request`, `target_compositions_for_request`, and
+`scope_for_target_request` at the operation boundary. The option-specific
+composition must reference the child operation's exact-mode support and be
+checked by the wrapper before it executes that child. Do not report the
+default route's scope for an option that selects a different child strategy.
+
 ## 4. Exact CPU placement
 
 The implementation path is:
@@ -569,10 +577,14 @@ pool_cpu/
   `mod.rs` re-exports it. Do not put algorithms or orchestration in `mod.rs`,
   or add a sibling `<family>.rs`.
 - Family `ops.rs` exposes each operation's support contract and composes the
-  exact mode strategy. Mode `ops.rs` exposes and selects its architecture
-  strategies. Keep their functions small and limited to orchestration;
-  inline direct forwarding when appropriate. Follow Section 3's shared
-  declaration contract rather than introducing independent support checks.
+  exact mode strategy. A mode's `ops.rs`, or a clearly named operation-specific
+  strategy file such as `convert.rs` or `expand.rs`, exposes and selects that
+  mode's architecture strategies. Use a named file when it keeps separate
+  operation strategies clear within one mode. These files contain only support,
+  preparation, and dispatch orchestration; keep pixel algorithms under the
+  exact architecture. Their functions remain small and consume the injected
+  context. Follow Section 3's shared declaration contract rather than
+  introducing independent support checks.
 - Implementation files own the original algorithm and typed loops. Their names
   describe the operation, such as `resize_impl.rs` or `color3dlut_impl.rs`.
 - Create mode folders only for actual supported implementations. Handle rejected

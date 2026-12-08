@@ -8,7 +8,7 @@ use crate::compute::pool_cpu::ops::resize::helpers::coefficients::{
     byte_coefficients_fit_i32, byte_coefficients_fit_source, horizontal_first,
 };
 use crate::error::PilError;
-use crate::ops::pil_resize::precompute_coeffs;
+use crate::ops::pil_resize::try_precompute_coeffs;
 use crate::pipeline::ResampleFilter;
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
@@ -95,12 +95,12 @@ fn execute_boxed_with_row_facts<const CHANNELS: usize, const PREMULTIPLY_STRAIGH
         destination_size.1,
         checked_channel_count::<CHANNELS>()?,
     )?;
-    Ok(transpose_samples::<CHANNELS>(
+    transpose_samples::<CHANNELS>(
         &transposed_output,
         destination_size.0,
         destination_size.1,
         output_dims,
-    ))
+    )
 }
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
@@ -124,7 +124,7 @@ fn checked_channel_count<const CHANNELS: usize>() -> Result<u8, PilError> {
         })
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn transpose_source<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -138,15 +138,10 @@ fn transpose_source<const CHANNELS: usize>(
     if source.len() != dimensions.total_bytes() {
         return Err(PilError::InternalError(invalid_source.into()));
     }
-    Ok(transpose_samples::<CHANNELS>(
-        source,
-        source_size.1,
-        source_size.0,
-        dimensions,
-    ))
+    transpose_samples::<CHANNELS>(source, source_size.1, source_size.0, dimensions)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn nonzero_rows<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -159,10 +154,17 @@ fn nonzero_rows<const CHANNELS: usize>(
         ));
     }
     let row_stride = dimensions.row_stride();
-    Ok(source
-        .chunks_exact(row_stride)
-        .map(|row| row.iter().any(|&sample| sample != 0))
-        .collect())
+    let row_count = usize::try_from(height)
+        .map_err(|_| PilError::DimensionError("Resize row count is too large".into()))?;
+    let mut rows = Vec::new();
+    rows.try_reserve_exact(row_count)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    rows.extend(
+        source
+            .chunks_exact(row_stride)
+            .map(|row| row.iter().any(|&sample| sample != 0)),
+    );
+    Ok(rows)
 }
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
@@ -170,7 +172,7 @@ fn needs_vertical_first(source: (u32, u32), destination: (u32, u32)) -> bool {
     source.0 != destination.0 && source.1 != destination.1 && !horizontal_first(source, destination)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_vertical_first<
     const CHANNELS: usize,
     const PREMULTIPLIED_ALPHA: bool,
@@ -197,7 +199,7 @@ fn execute_vertical_first<
         destination_size.0,
         checked_channel_count::<CHANNELS>()?,
     )?;
-    let mut transposed_output = transposed_output_dims.alloc_buffer();
+    let mut transposed_output = transposed_output_dims.try_alloc_buffer()?;
     execute_into_with_row_facts::<CHANNELS, PREMULTIPLIED_ALPHA, USE_BOUNDED_I32>(
         &transposed_source,
         (source_size.1, source_size.0),
@@ -212,7 +214,7 @@ fn execute_vertical_first<
         destination_size.0,
         destination_size.1,
         output_dims,
-    );
+    )?;
     output.copy_from_slice(&restored_output);
     Ok(())
 }
@@ -258,7 +260,7 @@ pub(crate) fn execute_with_sparse_rows<
     )
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_with_row_facts<
     const CHANNELS: usize,
     const PREMULTIPLIED_ALPHA: bool,
@@ -271,7 +273,7 @@ fn execute_with_row_facts<
     sparse_source_rows: Option<&[bool]>,
 ) -> Result<Vec<u8>, PilError> {
     let output_dims = CheckedDims::new(destination_size.0, destination_size.1, CHANNELS as u8)?;
-    let mut output = output_dims.alloc_buffer();
+    let mut output = output_dims.try_alloc_buffer()?;
     execute_into_with_row_facts::<CHANNELS, PREMULTIPLIED_ALPHA, USE_BOUNDED_I32>(
         source,
         source_size,
@@ -317,7 +319,7 @@ pub(crate) fn execute_into<
     Ok(true)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_into_with_row_facts<
     const CHANNELS: usize,
     const PREMULTIPLIED_ALPHA: bool,
@@ -368,8 +370,8 @@ fn execute_into_with_row_facts<
         );
     }
 
-    let horizontal = precompute_coeffs(destination_size.0, source_size.0, filter);
-    let vertical = precompute_coeffs(destination_size.1, source_size.1, filter);
+    let horizontal = try_precompute_coeffs(destination_size.0, source_size.0, filter)?;
+    let vertical = try_precompute_coeffs(destination_size.1, source_size.1, filter)?;
     let source_width = usize::try_from(source_size.0)
         .map_err(|_| PilError::DimensionError("Resize source width is too large".into()))?;
     let source_height = usize::try_from(source_size.1)
@@ -379,7 +381,7 @@ fn execute_into_with_row_facts<
     let output_height = usize::try_from(destination_size.1)
         .map_err(|_| PilError::DimensionError("Resize height is too large".into()))?;
     validate_coefficients(&horizontal, &vertical, source_width, source_height)?;
-    let plan = plan::build_resize_horizontal_plan::<CHANNELS>(&horizontal, output_width)
+    let plan = plan::build_resize_horizontal_plan::<CHANNELS>(&horizontal, output_width)?
         .ok_or_else(invalid_kernel_plan)?;
     let source_stride = source_width
         .checked_mul(CHANNELS)
@@ -387,12 +389,14 @@ fn execute_into_with_row_facts<
     let intermediate_stride = output_width
         .checked_mul(CHANNELS)
         .ok_or_else(invalid_kernel_plan)?;
-    let mut intermediate = intermediate_dims.alloc_buffer();
-    let mut premultiplied_row = if PREMULTIPLIED_ALPHA {
-        vec![0; source_stride]
-    } else {
-        Vec::new()
-    };
+    let mut intermediate = intermediate_dims.try_alloc_buffer()?;
+    let mut premultiplied_row = Vec::new();
+    if PREMULTIPLIED_ALPHA {
+        premultiplied_row
+            .try_reserve_exact(source_stride)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+        premultiplied_row.resize(source_stride, 0);
+    }
 
     let (horizontal_blocks, horizontal_tail) =
         horizontal_pass::<CHANNELS, PREMULTIPLIED_ALPHA, USE_BOUNDED_I32>(

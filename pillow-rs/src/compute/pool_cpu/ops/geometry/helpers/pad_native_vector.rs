@@ -7,6 +7,7 @@ use crate::raster::{ImageBuffer, Pixel};
 use wide::u8x16;
 
 /// Fills border spans and copies the resized source in its exact byte carrier.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn pad<P>(
     source: &ImageBuffer<P, Vec<u8>>,
     frame: super::pad_dimensions::PadFrame,
@@ -84,6 +85,7 @@ where
 }
 
 /// Appends full-width native-byte content with the archived fill-row strategy.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn pad_vertical_append<P, const VECTOR_FILL_ROW: bool>(
     source: &ImageBuffer<P, Vec<u8>>,
     frame: super::pad_dimensions::PadFrame,
@@ -137,7 +139,11 @@ where
         let counts = fill_row(&mut row, fill);
         (row, counts.0, counts.1)
     } else {
-        (fill.repeat(target_stride / channels), 0, 0)
+        (
+            super::pad_samples::repeat_fill(fill, target_stride / channels)?,
+            0,
+            0,
+        )
     };
     if fill_row.len() != target_stride {
         return Err(PilError::InternalError(
@@ -177,6 +183,7 @@ struct ContentWindow {
 }
 
 impl ContentWindow {
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     fn is_identity(
         self,
         source_width: usize,
@@ -203,12 +210,14 @@ struct VectorCounts {
 }
 
 impl VectorCounts {
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     fn add(&mut self, (blocks, tail): (u64, u64)) {
         self.blocks = self.blocks.saturating_add(blocks);
         self.tail = self.tail.saturating_add(tail);
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn content_window(
     frame: super::pad_dimensions::PadFrame,
     channels: usize,
@@ -278,6 +287,7 @@ fn content_window(
     })
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn compose_row(
     source: &[u8],
     window: &ContentWindow,
@@ -318,6 +328,7 @@ fn compose_row(
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn fill_row(row: &mut [u8], fill: &[u8]) -> (u64, u64) {
     let vector_len = row.len() / 16 * 16;
     let mut blocks = 0u64;
@@ -339,11 +350,13 @@ fn fill_row(row: &mut [u8], fill: &[u8]) -> (u64, u64) {
     (blocks, tail as u64)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn checked_product(left: usize, right: usize, message: &'static str) -> Result<usize, PilError> {
     left.checked_mul(right)
         .ok_or_else(|| PilError::DimensionError(message.into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn image_from_raw<P>(
     width: u32,
     height: u32,

@@ -1,9 +1,8 @@
-use crate::compute::Architecture;
-use crate::compute::Backend;
 use crate::compute::registry::support::{
     ImplementationSupport, ModeSupport, OperationId, OutputModeRule, StrategyGuard,
     StrategySelection,
 };
+use crate::compute::{Architecture, Backend, ExecutionContext};
 use crate::error::PilError;
 use crate::raster::{Mode, RgbaImage};
 
@@ -20,7 +19,7 @@ const GET_EXTREMA_ARCHITECTURES: &[ImplementationSupport] = &[ImplementationSupp
     StrategyGuard::GetExtremaI32Avx512F,
 )];
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) const GET_EXTREMA_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::GetExtrema,
     Mode::ImageI32,
@@ -48,13 +47,17 @@ pub(crate) fn execute_get_data(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn execute_getextrema(
     image: &RgbaImage,
     selection: StrategySelection,
+    context: &ExecutionContext,
 ) -> Result<crate::image::FormattedExtrema, PilError> {
     let implementation = selection.implementation;
-    if implementation.operation != OperationId::GetExtrema
+    if context.backend() != Backend::Cpu
+        || selection.requested_backend != context.backend()
+        || selection.requested_architecture != context.architecture()
+        || implementation.operation != OperationId::GetExtrema
         || implementation.mode != Mode::ImageI32
         || implementation.backend != Backend::Cpu
     {
@@ -63,9 +66,9 @@ pub(crate) fn execute_getextrema(
         ));
     }
     match implementation.architecture {
-        Architecture::Default => Ok(super::super::helpers::extrema::i32_scalar(image)),
+        Architecture::Default => super::super::helpers::extrema::i32_scalar(image),
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        Architecture::Avx512F => super::avx512f::extrema_impl::execute(image, &selection),
+        Architecture::Avx512F => super::avx512f::extrema_impl::execute(image, &selection, context),
         architecture => Err(PilError::InternalError(format!(
             "GetExtrema has no {:?} {architecture:?} strategy",
             Mode::ImageI32,

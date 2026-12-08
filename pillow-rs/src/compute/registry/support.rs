@@ -228,7 +228,7 @@ pub struct ImplementationSupport {
 
 impl ImplementationSupport {
     /// Binds a CPU implementation identity to its precise build and request contract.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub const fn cpu(
         operation: OperationId,
         mode: Mode,
@@ -255,7 +255,7 @@ impl ImplementationSupport {
 /// specialized siblings and permitted lower-architecture fallbacks.
 // TODO(pillow-rs#3ptb): verify exact/lower architecture selection and fallback
 // reasons across each operation's declared strategy set in the frozen parity.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn prioritized_implementations<'a>(
     architectures: &'a [ImplementationSupport],
     requested: Architecture,
@@ -387,7 +387,8 @@ pub struct OperationSupport {
     composed_operations: &'static [OperationId],
     classify: Option<fn(Mode) -> ModeSupport>,
     classify_route: Option<fn(Mode) -> OperationModeRoute>,
-    classify_target_composition: Option<fn(Mode, Mode) -> Option<OperationTargetComposition>>,
+    classify_target_composition:
+        Option<fn(Mode, Mode, RequestFacts) -> Option<OperationTargetComposition>>,
     /// Output identity retained by lazy metadata when a source mode is rejected.
     rejected_output: Option<OutputModeRule>,
 }
@@ -499,11 +500,13 @@ impl OperationSupport {
     ///
     /// Direct target strategies remain in each source mode's `ModeSupport`;
     /// this classifier declares only the wrapper-owned pair routes that add
-    /// child transitions or wrapper-specific outcomes.
+    /// child transitions or wrapper-specific outcomes. It receives request
+    /// facts so options can select a different declared child route.
     #[must_use]
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
     pub const fn with_target_compositions(
         mut self,
-        classify: fn(Mode, Mode) -> Option<OperationTargetComposition>,
+        classify: fn(Mode, Mode, RequestFacts) -> Option<OperationTargetComposition>,
     ) -> Self {
         self.classify_target_composition = Some(classify);
         self
@@ -511,23 +514,47 @@ impl OperationSupport {
 
     /// Returns the wrapper-owned route for an exact source/target pair, if any.
     #[must_use]
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
     pub fn target_composition_for(
         &self,
         source: Mode,
         target: Mode,
     ) -> Option<OperationTargetComposition> {
+        self.target_composition_for_request(source, target, RequestFacts::Unspecified)
+    }
+
+    /// Returns the wrapper-owned route for an exact request and mode pair.
+    #[must_use]
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
+    pub fn target_composition_for_request(
+        &self,
+        source: Mode,
+        target: Mode,
+        request: RequestFacts,
+    ) -> Option<OperationTargetComposition> {
         self.classify_target_composition
-            .and_then(|classify| classify(source, target))
+            .and_then(|classify| classify(source, target, request))
     }
 
     /// Enumerates wrapper-owned target compositions for one exact source mode.
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
     pub fn target_compositions_for(
         &self,
         source: Mode,
     ) -> impl Iterator<Item = OperationTargetComposition> + '_ {
+        self.target_compositions_for_request(source, RequestFacts::Unspecified)
+    }
+
+    /// Enumerates wrapper compositions that apply to the supplied request facts.
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
+    pub fn target_compositions_for_request(
+        &self,
+        source: Mode,
+        request: RequestFacts,
+    ) -> impl Iterator<Item = OperationTargetComposition> + '_ {
         Mode::ALL.into_iter().filter_map(move |target| {
             self.classify_target_composition
-                .and_then(|classify| classify(source, target))
+                .and_then(|classify| classify(source, target, request))
         })
     }
 
@@ -545,6 +572,7 @@ impl OperationSupport {
 
     /// Returns the child operation contracts linked to this declaration.
     #[must_use]
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
     pub fn composed_supports(&self) -> impl Iterator<Item = &'static OperationSupport> + '_ {
         self.composed_operations
             .iter()
@@ -554,7 +582,7 @@ impl OperationSupport {
 
     /// Returns this operation's explicit contract for one mode.
     #[must_use]
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
     pub fn for_mode(&self, mode: Mode) -> ModeSupport {
         match self.classify_route {
             Some(classify_route) => classify_route(mode).prepared_support(),
@@ -566,6 +594,7 @@ impl OperationSupport {
 
     /// Returns the full public route, including wrapper fallbacks and their outcomes.
     #[must_use]
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
     pub fn route_for_mode(&self, mode: Mode) -> OperationModeRoute {
         match self.classify_route {
             Some(classify_route) => classify_route(mode),
@@ -583,8 +612,21 @@ impl OperationSupport {
 
     /// Returns the contract scope for one exact source and target mode pair.
     #[must_use]
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
     pub fn scope_for_target(&self, source: Mode, target: Mode) -> Option<SupportScope> {
-        if let Some(composition) = self.target_composition_for(source, target) {
+        self.scope_for_target_request(source, target, RequestFacts::Unspecified)
+    }
+
+    /// Returns the Pillow/CoreOnly scope for one exact request and mode pair.
+    #[must_use]
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
+    pub fn scope_for_target_request(
+        &self,
+        source: Mode,
+        target: Mode,
+        request: RequestFacts,
+    ) -> Option<SupportScope> {
+        if let Some(composition) = self.target_composition_for_request(source, target, request) {
             return match composition.outcome {
                 OperationRouteOutcome::Produces => Some(composition.scope),
                 OperationRouteOutcome::Rejects { .. } => None,
@@ -594,11 +636,13 @@ impl OperationSupport {
     }
 
     /// Enumerates all identities, including rejected and internal modes.
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
     pub fn modes(&self) -> impl Iterator<Item = ModeSupport> {
         Mode::ALL.into_iter().map(|mode| self.for_mode(mode))
     }
 
     /// Enumerates all exact modes with their complete public routes.
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
     pub fn routes(&self) -> impl Iterator<Item = OperationModeRoute> + '_ {
         Mode::ALL.into_iter().map(|mode| self.route_for_mode(mode))
     }

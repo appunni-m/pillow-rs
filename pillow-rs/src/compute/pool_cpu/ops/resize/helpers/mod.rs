@@ -9,7 +9,6 @@ pub(crate) mod coefficients;
 pub(crate) mod hidden_lanes;
 pub(crate) mod luma16;
 pub(crate) mod luma16_vector;
-pub(crate) mod mode_dispatch;
 pub(crate) mod native_byte_vector;
 pub(crate) mod native_nearest;
 pub(crate) mod pad_window;

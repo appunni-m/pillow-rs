@@ -3,9 +3,10 @@
 use super::default::grayscale_impl;
 use crate::compute::pool_cpu::helpers::execution::prepared::Prepared;
 use crate::compute::{
-    ExecutionContext,
+    Architecture, ExecutionContext,
     registry::support::{
-        ModeSupport, OperationId, OutputModeRule, PaletteKnowledge, StrategyInputs,
+        ImplementationSupport, ModeSupport, OperationId, OutputModeRule, PaletteKnowledge,
+        StrategyGuard, StrategyInputs,
     },
 };
 use crate::error::PilError;
@@ -16,15 +17,29 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     Mode::ImageF32,
     OutputModeRule::Fixed(Mode::ImageLuma8),
     &[],
-    &[],
+    &ARCHITECTURES,
 );
+
+static ARCHITECTURES: [ImplementationSupport; 1] = [ImplementationSupport::cpu(
+    OperationId::Grayscale,
+    Mode::ImageF32,
+    Architecture::Avx512F,
+    cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+    &[Architecture::Avx512F],
+    StrategyGuard::NativePointwiseBytesAtLeast {
+        channels: 4,
+        minimum_bytes: 64,
+    },
+)];
 
 pub(crate) enum ArchitectureStrategy<'a> {
     Default(grayscale_impl::Kernel<'a>),
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    Avx512F(grayscale_impl::Kernel<'a>),
 }
 pub(crate) type Strategy<'a> = Prepared<ArchitectureStrategy<'a>>;
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: &'a grayscale_impl::Input,
     ctx: &ExecutionContext,
@@ -38,17 +53,46 @@ pub(crate) fn prepare<'a>(
         request: Default::default(),
     };
     let selection = SUPPORT.select(ctx, facts)?;
-    Ok(Prepared::new(
-        ArchitectureStrategy::Default(implementation),
-        selection,
-    ))
+    let strategy = match selection.implementation.architecture {
+        Architecture::Default => ArchitectureStrategy::Default(implementation),
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        Architecture::Avx512F
+            if selection.guard
+                == (StrategyGuard::NativePointwiseBytesAtLeast {
+                    channels: 4,
+                    minimum_bytes: 64,
+                }) =>
+        {
+            ArchitectureStrategy::Avx512F(implementation)
+        }
+        _ => {
+            return Err(PilError::InternalError(
+                "Grayscale selected an undeclared F architecture".into(),
+            ));
+        }
+    };
+    Ok(Prepared::new(strategy, selection))
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-pub(crate) fn execute(strategy: Strategy<'_>) -> DynamicImage {
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+#[allow(
+    unsafe_code,
+    reason = "prepared AVX-512F strategy validates host support"
+)]
+pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     match strategy.implementation {
         ArchitectureStrategy::Default(input) => {
-            DynamicImage::ImageLuma8(grayscale_impl::execute(input))
+            grayscale_impl::execute(input).map(DynamicImage::ImageLuma8)
+        }
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        ArchitectureStrategy::Avx512F(input) => {
+            // SAFETY: `prepare` creates this variant only after AVX-512F guard selection.
+            unsafe {
+                crate::compute::pool_cpu::ops::grayscale::f32::avx512f::grayscale_impl::execute(
+                    input,
+                )
+            }
+            .map(DynamicImage::ImageLuma8)
         }
     }
 }

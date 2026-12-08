@@ -70,7 +70,7 @@ impl ContrastStrategy<'_> {
 }
 
 /// Prepare LAB's archived L-mean, L-to-RGB-to-LAB base, and LAB blend routes.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn prepare_contrast<'a>(
     source: &'a RgbImage,
     facts: StrategyInputs,
@@ -84,7 +84,7 @@ pub(crate) fn prepare_contrast<'a>(
     )?;
     let (gray, lab_to_luma) = lab_contrast_luma(source, facts, context)?;
     let mean = rounded_mean(&gray);
-    let constant_luma = GrayImage::from_pixel(gray.width(), gray.height(), Luma([mean]));
+    let constant_luma = GrayImage::try_from_pixel(gray.width(), gray.height(), Luma([mean]))?;
     let (rgb, luma_to_rgb) = luma_contrast_rgb(&constant_luma, context)?;
     let (base, rgb_to_lab) = rgb_contrast_lab(&rgb, context)?;
     let blend = blend_selection(&base, factor, facts, context)?;

@@ -1,7 +1,7 @@
 //! Resample RGBX bytes as four native data channels without alpha handling.
 
 use crate::error::PilError;
-use crate::ops::pil_resize::precompute_coeffs;
+use crate::ops::pil_resize::try_precompute_coeffs;
 use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
 
@@ -25,7 +25,7 @@ pub(crate) fn execute(
 }
 
 /// Resizes RGBX bytes into a caller-owned full-width output window.
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_into_window(
     input: &RgbaImage,
     width: u32,
@@ -41,8 +41,8 @@ pub(crate) fn execute_into_window(
     {
         return Ok(false);
     }
-    let horizontal = precompute_coeffs(width, input.width(), filter);
-    let vertical = precompute_coeffs(height, input.height(), filter);
+    let horizontal = try_precompute_coeffs(width, input.width(), filter)?;
+    let vertical = try_precompute_coeffs(height, input.height(), filter)?;
     super::super::super::helpers::byte_samples::filtered_standard_into::<4>(
         input.as_raw(),
         input.dimensions(),

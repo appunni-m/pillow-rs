@@ -340,9 +340,9 @@ fn convert_transparency_value_for_route(
 
 // Pillow applies this only after the matrix kernel succeeds and Image._new has
 // copied wrapper metadata; keep Python indexing and numeric protocols here.
-// TODO(pillow-rs#3ptb): parity-check matrix transparency values and callback
-// faults, including malformed scalar keys.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): freeze matrix transparency values and callback faults,
+// including malformed scalar keys.
+// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(super) fn transform_matrix_transparency_from_python(
     matrix: &Bound<'_, PyAny>,
     transparency: &Bound<'_, PyAny>,
@@ -369,7 +369,7 @@ pub(super) fn transform_matrix_transparency_from_python(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
 fn matrix_transparency_pixel<'py>(
     matrix: &Bound<'py, PyAny>,
     transparency: &Bound<'py, PyAny>,
@@ -720,8 +720,9 @@ impl PyImage {
         )
     }
 
-    // TODO(pillow-rs#3ptb): verify matrix-transparency value and callback parity.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): freeze matrix-transparency values and callback
+    // faults, including malformed scalar keys.
+    // VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
     #[pyo3(signature = (matrix, transparency, plan))]
     fn _convert_matrix_transparency(
         &self,

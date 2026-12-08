@@ -34,14 +34,13 @@
 //! mode/architecture kernel. Nearest sampling follows that architecture's
 //! sampler; filtered LA/La/PA repeats the resulting first band into physical
 //! lanes 1 and 2, while filtered three-band modes retain the output fill byte.
-// TODO(pillow-rs#3ptb): verify public Image.transform apply/MESH results retain
-// or update PA palette and palette-alpha metadata as Pillow does, including
-// empty results, and retain a temporary P palette created from tuple
-// fillcolor only when no source palette is attached. Any attached source
-// palette, including an empty table, replaces the temporary one. The Python
-// wrapper still needs parity for palette truthiness/copy overrides. The
-// required contract is public Image.transform; do not add a separate
-// ImagingCore.transform parity lane.
+// TODO(pillow-rs#3ptb): verify public Image.transform preserves temporary P
+// tuple/name fill palettes when no source palette is attached, and lets any
+// attached source palette (including an empty table) replace that palette.
+// Verify PA palette and palette-alpha metadata across apply/MESH and empty
+// results, plus Python palette truthiness/copy overrides. These are source-
+// implemented but still lack frozen parity. The contract is public
+// Image.transform; do not add a separate ImagingCore.transform parity lane.
 
 use crate::compute::pool_cpu::ops::transform::helpers::strategy::{self, Strategy};
 use crate::compute::registry::support::{
@@ -186,7 +185,7 @@ impl PreparedTransform<'_> {
         strategy::selection(&self.strategy)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let source = self.strategy.implementation.image;
         let request = self.strategy.implementation.request;
@@ -212,7 +211,11 @@ impl PreparedTransform<'_> {
             Mode::ImageI16L => super::i16l::ops::execute(self.strategy),
             Mode::ImageI16B => super::i16b::ops::execute(self.strategy),
             Mode::ImageI16N => super::i16n::ops::execute(self.strategy),
-            mode => Err(PilError::InternalError(format!(
+            mode @ (Mode::ImageLumaA16
+            | Mode::ImageRgb16
+            | Mode::ImageRgba16
+            | Mode::ImageRgb32F
+            | Mode::ImageRgba32F) => Err(PilError::InternalError(format!(
                 "rejected Transform mode {mode:?} reached execution"
             ))),
         }?;
@@ -220,7 +223,7 @@ impl PreparedTransform<'_> {
         Ok(output)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub(crate) fn execute_into(self, output: &mut DynamicImage) -> Result<(), PilError> {
         let source = self.strategy.implementation.image;
         let request = self.strategy.implementation.request;
@@ -252,7 +255,11 @@ impl PreparedTransform<'_> {
             Mode::ImageI16L => super::i16l::ops::execute_into(self.strategy, output),
             Mode::ImageI16B => super::i16b::ops::execute_into(self.strategy, output),
             Mode::ImageI16N => super::i16n::ops::execute_into(self.strategy, output),
-            mode => Err(PilError::InternalError(format!(
+            mode @ (Mode::ImageLumaA16
+            | Mode::ImageRgb16
+            | Mode::ImageRgba16
+            | Mode::ImageRgb32F
+            | Mode::ImageRgba32F) => Err(PilError::InternalError(format!(
                 "rejected Transform mode {mode:?} reached direct destination execution"
             ))),
         }?;
@@ -261,7 +268,7 @@ impl PreparedTransform<'_> {
 
     /// Executes the selected native-mode kernel and records source validity
     /// during that same pixel traversal for an in-place ImagingCore write.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub(crate) fn execute_into_with_validity(
         self,
         output: &mut DynamicImage,
@@ -282,7 +289,7 @@ impl PreparedTransform<'_> {
         super::helpers::hidden_lanes::finish(source, output, request, &selection)
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(crate) fn apply_mesh_record(
         &self,
         output: &mut DynamicImage,
@@ -294,10 +301,7 @@ impl PreparedTransform<'_> {
         let implementation = &self.strategy.implementation;
         let request = implementation.request;
         let selection = self.selection();
-        if !matches!(request.method, TransformMethod::Mesh)
-            || implementation.image.mode() != self.mode
-            || output.mode() != self.mode
-        {
+        if !matches!(request.method, TransformMethod::Mesh) || output.mode() != self.mode {
             return Err(PilError::InternalError(
                 "Transform MESH record mode or request mismatch".into(),
             ));
@@ -367,13 +371,18 @@ impl PreparedTransform<'_> {
                     i16_output_plane,
                 )
             }
-            mode => Err(PilError::InternalError(format!(
+            mode @ (Mode::ImageLumaA16
+            | Mode::ImageRgb16
+            | Mode::ImageRgba16
+            | Mode::ImageRgb32F
+            | Mode::ImageRgba32F) => Err(PilError::InternalError(format!(
                 "rejected Transform MESH mode {mode:?} reached execution"
             ))),
         }
     }
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn execute_mode_into_with_validity(
     mode: Mode,
     strategy: Strategy<'_>,
@@ -421,13 +430,17 @@ fn execute_mode_into_with_validity(
         Mode::ImageI16L => super::i16l::ops::execute_into_with_validity(strategy, output, validity),
         Mode::ImageI16B => super::i16b::ops::execute_into_with_validity(strategy, output, validity),
         Mode::ImageI16N => super::i16n::ops::execute_into_with_validity(strategy, output, validity),
-        mode => Err(PilError::InternalError(format!(
+        mode @ (Mode::ImageLumaA16
+        | Mode::ImageRgb16
+        | Mode::ImageRgba16
+        | Mode::ImageRgb32F
+        | Mode::ImageRgba32F) => Err(PilError::InternalError(format!(
             "rejected Transform mode {mode:?} reached validity execution"
         ))),
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn apply_byte_mesh_record(
     mode: Mode,
     input: &DynamicImage,
@@ -475,13 +488,23 @@ fn apply_byte_mesh_record(
         Mode::ImageYCbCr8 => apply_mode!(super::ycbcr8::default::transform_impl::apply_mesh_record),
         Mode::ImageLab8 => apply_mode!(super::lab8::default::transform_impl::apply_mesh_record),
         Mode::ImageHsv8 => apply_mode!(super::hsv8::default::transform_impl::apply_mesh_record),
-        _ => Err(PilError::InternalError(
+        Mode::ImageI32
+        | Mode::ImageF32
+        | Mode::ImageI16
+        | Mode::ImageI16L
+        | Mode::ImageI16B
+        | Mode::ImageI16N
+        | Mode::ImageLumaA16
+        | Mode::ImageRgb16
+        | Mode::ImageRgba16
+        | Mode::ImageRgb32F
+        | Mode::ImageRgba32F => Err(PilError::InternalError(
             "non-byte mode reached Transform MESH byte router".into(),
         )),
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn apply_i16_mesh_record(
     mode: Mode,
     input: &DynamicImage,
@@ -529,13 +552,33 @@ fn apply_i16_mesh_record(
             source_scratch,
             output_plane,
         ),
-        _ => Err(PilError::InternalError(
+        Mode::One
+        | Mode::ImageLuma8
+        | Mode::ImageLumaA8
+        | Mode::ImageLaPremultiplied8
+        | Mode::ImagePalette8
+        | Mode::ImagePaletteAlpha8
+        | Mode::ImageRgb8
+        | Mode::ImageRgba8
+        | Mode::ImageRgbPremultiplied8
+        | Mode::ImageRgbx8
+        | Mode::ImageCmyk8
+        | Mode::ImageYCbCr8
+        | Mode::ImageLab8
+        | Mode::ImageHsv8
+        | Mode::ImageI32
+        | Mode::ImageF32
+        | Mode::ImageLumaA16
+        | Mode::ImageRgb16
+        | Mode::ImageRgba16
+        | Mode::ImageRgb32F
+        | Mode::ImageRgba32F => Err(PilError::InternalError(
             "non-I;16 mode reached Transform MESH I;16 router".into(),
         )),
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; support=25-modes; parity=pending; benchmark=pending
 fn prepare_mode<'a>(
     image: &'a DynamicImage,
     request: TransformRequest<'a>,
@@ -568,16 +611,25 @@ fn prepare_mode<'a>(
         DynamicImage::ImageI16L(_) => super::i16l::ops::prepare(image, request, context),
         DynamicImage::ImageI16B(_) => super::i16b::ops::prepare(image, request, context),
         DynamicImage::ImageI16N(_) => super::i16n::ops::prepare(image, request, context),
-        image => match SUPPORT.for_mode(image.mode()) {
-            ModeSupport::Rejected { reason, kind, .. } => Err(kind.into_error(reason)),
-            ModeSupport::Supported { .. } => Err(PilError::InternalError(
-                "Transform support declaration has no matching mode router".into(),
-            )),
-        },
+        DynamicImage::ImageLumaA16(_) => reject_mode(Mode::ImageLumaA16),
+        DynamicImage::ImageRgb16(_) => reject_mode(Mode::ImageRgb16),
+        DynamicImage::ImageRgba16(_) => reject_mode(Mode::ImageRgba16),
+        DynamicImage::ImageRgb32F(_) => reject_mode(Mode::ImageRgb32F),
+        DynamicImage::ImageRgba32F(_) => reject_mode(Mode::ImageRgba32F),
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-04; support=rejected-mode; parity=pending; benchmark=pending
+fn reject_mode<'a>(mode: Mode) -> Result<Strategy<'a>, PilError> {
+    match SUPPORT.for_mode(mode) {
+        ModeSupport::Rejected { reason, kind, .. } => Err(kind.into_error(reason)),
+        ModeSupport::Supported { .. } => Err(PilError::InternalError(
+            "Transform rejection router received a supported mode".into(),
+        )),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,
     request: TransformRequest<'a>,
@@ -600,7 +652,7 @@ pub(crate) fn prepare_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_transform)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn finish_mesh_records(
     mode: Mode,
     output: &mut DynamicImage,
@@ -620,6 +672,26 @@ pub(crate) fn finish_mesh_records(
         Mode::ImageI16N => {
             super::i16n::default::transform_impl::finish_mesh(output, request, output_plane)
         }
-        _ => Ok(()),
+        Mode::One
+        | Mode::ImageLuma8
+        | Mode::ImageLumaA8
+        | Mode::ImageLaPremultiplied8
+        | Mode::ImagePalette8
+        | Mode::ImagePaletteAlpha8
+        | Mode::ImageRgb8
+        | Mode::ImageRgba8
+        | Mode::ImageRgbPremultiplied8
+        | Mode::ImageRgbx8
+        | Mode::ImageCmyk8
+        | Mode::ImageYCbCr8
+        | Mode::ImageLab8
+        | Mode::ImageHsv8
+        | Mode::ImageI32
+        | Mode::ImageF32
+        | Mode::ImageLumaA16
+        | Mode::ImageRgb16
+        | Mode::ImageRgba16
+        | Mode::ImageRgb32F
+        | Mode::ImageRgba32F => Ok(()),
     }
 }

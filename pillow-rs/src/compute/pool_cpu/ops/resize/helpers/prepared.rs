@@ -89,7 +89,7 @@ impl PreparedResize<'_> {
     }
 
     /// Executes the retained mode and architecture strategy into a Pad window.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn execute_into_pad_window(&self, output: &mut [u8]) -> Result<bool, PilError> {
         if !self.supports_pad_window() {
             return Ok(false);
@@ -107,7 +107,7 @@ impl PreparedResize<'_> {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         if let ResizeRequest::Boxed {
             filter,
@@ -155,7 +155,7 @@ impl PreparedResize<'_> {
                 (self.width, self.height),
                 filter,
                 bounds,
-            )
+            )?
         {
             return Ok(cropped);
         }
@@ -286,7 +286,7 @@ fn execute_alpha_reducing_gap(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn execute_mode(
     image: &DynamicImage,
     context: ExecutionContext,
@@ -296,40 +296,67 @@ fn execute_mode(
     bounds: Option<(f64, f64, f64, f64)>,
     selection: StrategySelection,
 ) -> Result<DynamicImage, PilError> {
-    match image.mode() {
-        Mode::One
-        | Mode::ImageLuma8
-        | Mode::ImageLumaA8
-        | Mode::ImageLaPremultiplied8
-        | Mode::ImagePalette8
-        | Mode::ImagePaletteAlpha8
-        | Mode::ImageRgb8
-        | Mode::ImageRgba8
-        | Mode::ImageRgbPremultiplied8
-        | Mode::ImageRgbx8
-        | Mode::ImageCmyk8
-        | Mode::ImageYCbCr8
-        | Mode::ImageLab8
-        | Mode::ImageHsv8 => super::super::helpers::mode_dispatch::execute_byte_mode(
-            image, &context, &selection, width, height, filter, bounds,
-        ),
-        Mode::ImageI32 => super::super::i32::ops::resize(
-            &context, image, width, height, filter, bounds, &selection,
-        ),
-        Mode::ImageF32 => super::super::f32::ops::resize(
-            &context, image, width, height, filter, bounds, &selection,
-        ),
-        Mode::ImageI16 | Mode::ImageI16L | Mode::ImageI16B | Mode::ImageI16N => {
-            super::super::helpers::mode_dispatch::execute_luma16_mode(
-                image, &context, &selection, width, height, filter, bounds,
-            )
+    macro_rules! resize_byte_mode {
+        ($variant:ident, $owner:ident, $input:expr) => {
+            Ok(DynamicImage::$variant(super::super::$owner::ops::resize(
+                &context, &selection, $input, width, height, filter, bounds,
+            )?))
+        };
+    }
+
+    match image {
+        DynamicImage::One(input) => resize_byte_mode!(One, one, input),
+        DynamicImage::ImageLuma8(input) => resize_byte_mode!(ImageLuma8, luma8, input),
+        DynamicImage::ImageLumaA8(input) => resize_byte_mode!(ImageLumaA8, luma_a8, input),
+        DynamicImage::ImageLaPremultiplied8(input) => {
+            resize_byte_mode!(ImageLaPremultiplied8, la_premultiplied8, input)
         }
-        Mode::ImageLumaA16
-        | Mode::ImageRgb16
-        | Mode::ImageRgba16
-        | Mode::ImageRgb32F
-        | Mode::ImageRgba32F => super::super::helpers::mode_dispatch::execute_typed_mode(
-            image, &context, &selection, width, height, filter, bounds,
+        DynamicImage::ImagePalette8(input) => resize_byte_mode!(ImagePalette8, palette8, input),
+        DynamicImage::ImagePaletteAlpha8(input) => {
+            resize_byte_mode!(ImagePaletteAlpha8, palette_alpha8, input)
+        }
+        DynamicImage::ImageRgb8(input) => resize_byte_mode!(ImageRgb8, rgb8, input),
+        DynamicImage::ImageRgba8(input) => resize_byte_mode!(ImageRgba8, rgba8, input),
+        DynamicImage::ImageRgbPremultiplied8(input) => {
+            resize_byte_mode!(ImageRgbPremultiplied8, rgb_premultiplied8, input)
+        }
+        DynamicImage::ImageRgbx8(input) => resize_byte_mode!(ImageRgbx8, rgbx8, input),
+        DynamicImage::ImageCmyk8(input) => resize_byte_mode!(ImageCmyk8, cmyk8, input),
+        DynamicImage::ImageYCbCr8(input) => resize_byte_mode!(ImageYCbCr8, ycbcr8, input),
+        DynamicImage::ImageLab8(input) => resize_byte_mode!(ImageLab8, lab8, input),
+        DynamicImage::ImageHsv8(input) => resize_byte_mode!(ImageHsv8, hsv8, input),
+        DynamicImage::ImageI32(input) => super::super::i32::ops::resize(
+            &context, input, width, height, filter, bounds, &selection,
+        ),
+        DynamicImage::ImageF32(input) => super::super::f32::ops::resize(
+            &context, input, width, height, filter, bounds, &selection,
+        ),
+        DynamicImage::ImageI16(input) => super::super::i16::ops::resize_selected(
+            &context, &selection, input, width, height, filter, bounds,
+        ),
+        DynamicImage::ImageI16L(input) => super::super::i16l::ops::resize_selected(
+            &context, &selection, input, width, height, filter, bounds,
+        ),
+        DynamicImage::ImageI16B(input) => super::super::i16b::ops::resize_selected(
+            &context, &selection, input, width, height, filter, bounds,
+        ),
+        DynamicImage::ImageI16N(input) => super::super::i16n::ops::resize_selected(
+            &context, &selection, input, width, height, filter, bounds,
+        ),
+        DynamicImage::ImageLumaA16(input) => super::super::luma_a16::ops::resize_selected(
+            &context, &selection, input, width, height, filter, bounds,
+        ),
+        DynamicImage::ImageRgb16(input) => super::super::rgb16::ops::resize_selected(
+            &context, &selection, input, width, height, filter, bounds,
+        ),
+        DynamicImage::ImageRgba16(input) => super::super::rgba16::ops::resize_selected(
+            &context, &selection, input, width, height, filter, bounds,
+        ),
+        DynamicImage::ImageRgb32F(input) => super::super::rgb32f::ops::resize_selected(
+            &context, &selection, input, width, height, filter, bounds,
+        ),
+        DynamicImage::ImageRgba32F(input) => super::super::rgba32f::ops::resize_selected(
+            &context, &selection, input, width, height, filter, bounds,
         ),
     }
 }
@@ -364,7 +391,7 @@ fn resize_request_facts(
 }
 
 /// Prepares a typed Resize dependency for another CPU operation.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_direct<'a>(
     inputs: OperationInputs<'a>,
     width: u32,
@@ -373,7 +400,8 @@ pub(crate) fn prepare_direct<'a>(
     bounds: Option<(f64, f64, f64, f64)>,
     ctx: &ExecutionContext,
 ) -> Result<PreparedResize<'a>, PilError> {
-    let filter = effective_filter(inputs.mode(), filter);
+    let mode = inputs.mode();
+    let filter = effective_filter(mode, filter);
     let bounds = match bounds {
         Some(bounds) => Some(super::super::helpers::boxed_crop::validate_bounds(
             bounds,
@@ -384,15 +412,17 @@ pub(crate) fn prepare_direct<'a>(
     let boxed = bounds.is_some();
     let support = if boxed { &BOXED_SUPPORT } else { &SUPPORT };
     let facts = resize_request_facts(inputs.facts(), width, height, filter, bounds);
-    let selected = selection(support.for_mode(inputs.mode()), facts, ctx)?;
-    prepare_direct_with_selection(inputs, width, height, filter, bounds, ctx, selected)
+    let selected = selection(support.for_mode(mode), facts, ctx)?;
+    prepare_direct_with_request(
+        inputs, width, height, filter, bounds, None, ctx, selected, mode,
+    )
 }
 
 /// Binds a previously assessed exact-mode Resize selection to its image input.
 ///
 /// Composite operations use this after materializing an intermediate raster;
 /// the stored support decision is retained rather than selected a second time.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_direct_with_selection<'a>(
     inputs: OperationInputs<'a>,
     width: u32,
@@ -402,11 +432,14 @@ pub(crate) fn prepare_direct_with_selection<'a>(
     ctx: &ExecutionContext,
     selected: StrategySelection,
 ) -> Result<PreparedResize<'a>, PilError> {
-    prepare_direct_with_request(inputs, width, height, filter, bounds, None, ctx, selected)
+    let mode = inputs.mode();
+    prepare_direct_with_request(
+        inputs, width, height, filter, bounds, None, ctx, selected, mode,
+    )
 }
 
 /// Binds a prepared straight-alpha reducing-gap strategy to its image input.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn prepare_direct_with_reducing_gap_selection<'a>(
     inputs: OperationInputs<'a>,
     width: u32,
@@ -417,6 +450,7 @@ pub(crate) fn prepare_direct_with_reducing_gap_selection<'a>(
     ctx: &ExecutionContext,
     selected: StrategySelection,
 ) -> Result<PreparedResize<'a>, PilError> {
+    let mode = inputs.mode();
     prepare_direct_with_request(
         inputs,
         width,
@@ -426,10 +460,11 @@ pub(crate) fn prepare_direct_with_reducing_gap_selection<'a>(
         Some(reducing_gap),
         ctx,
         selected,
+        mode,
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn prepare_direct_with_request<'a>(
     inputs: OperationInputs<'a>,
     width: u32,
@@ -439,13 +474,14 @@ fn prepare_direct_with_request<'a>(
     reducing_gap: Option<f64>,
     ctx: &ExecutionContext,
     selected: StrategySelection,
+    mode: Mode,
 ) -> Result<PreparedResize<'a>, PilError> {
-    if effective_filter(inputs.mode(), filter) != filter {
+    if effective_filter(mode, filter) != filter {
         return Err(PilError::InternalError(
             "prepared Resize selection uses a non-effective mode filter".into(),
         ));
     }
-    if reducing_gap.is_some() && reducing_gap_support(inputs.mode()).is_none() {
+    if reducing_gap.is_some() && reducing_gap_support(mode).is_none() {
         return Err(PilError::InternalError(
             "prepared reducing-gap Resize requires a straight-alpha mode".into(),
         ));
@@ -463,7 +499,7 @@ fn prepare_direct_with_request<'a>(
         OperationId::Resize
     };
     if selected.implementation.operation != expected_operation
-        || selected.implementation.mode != inputs.mode()
+        || selected.implementation.mode != mode
         || selected.requested_backend != ctx.backend()
         || selected.requested_architecture != ctx.architecture()
     {
@@ -490,12 +526,13 @@ fn prepare_direct_with_request<'a>(
 }
 
 /// Prepares ordinary or boxed Resize using the operation's declared support.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     inputs: OperationInputs<'a>,
     op: &'a PipelineOp,
     ctx: &ExecutionContext,
 ) -> Result<crate::compute::registry::PreparedOperation<'a>, PilError> {
+    let mode = inputs.mode();
     let (width, height, filter, request, support, route_support) = match op {
         PipelineOp::Resize { w, h, filter } => (
             *w,
@@ -513,7 +550,7 @@ pub(crate) fn prepare_pipeline<'a>(
             reducing_gap,
         } => {
             let route_support = if reducing_gap.is_some() {
-                Some(reducing_gap_support(inputs.mode()).ok_or_else(|| {
+                Some(reducing_gap_support(mode).ok_or_else(|| {
                     PilError::InternalError(
                         "reducing-gap ResizeBoxed is limited to straight-alpha modes".into(),
                     )
@@ -536,7 +573,7 @@ pub(crate) fn prepare_pipeline<'a>(
         }
         _ => return Err(PilError::ValueError("expected Resize op".into())),
     };
-    let filter = effective_filter(inputs.mode(), filter);
+    let filter = effective_filter(mode, filter);
     let request = match request {
         ResizeRequest::Standard { .. } => ResizeRequest::Standard { filter },
         ResizeRequest::Boxed {
@@ -558,7 +595,7 @@ pub(crate) fn prepare_pipeline<'a>(
     };
     let facts = resize_request_facts(inputs.facts(), width, height, filter, bounds);
     let selected = selection(
-        route_support.unwrap_or_else(|| support.for_mode(inputs.mode())),
+        route_support.unwrap_or_else(|| support.for_mode(mode)),
         facts,
         ctx,
     )?;

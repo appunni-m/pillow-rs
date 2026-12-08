@@ -1,6 +1,8 @@
 //! Native-sample kernels and arithmetic shared by Filter5x5 mode strategies.
 
 use super::uniform_image::{SMALL_UNIFORM_BYTE_MAX_PIXELS, native_small_uniform_bytes};
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
+use crate::error::PilError;
 
 const VECTOR_SMALL_UNIFORM_FILTER5X5_MAX_PIXELS: usize = 256 * 256;
 
@@ -16,7 +18,7 @@ pub(crate) use native_bytes::{
     binomial5x5_parameters_match, filter_5x5_byte_rows, filter_5x5_constant_bytes,
     filter_5x5_la_single_outlier_rows, filter_5x5_uniform_luma_rows,
     filter_5x5_uniform_rgba_identity, filter_5x5_uniform_rgba_rows,
-    la_single_outlier5x5_parameters_match, uniform5x5_parameters_match,
+    la_single_outlier5x5_parameters_match, try_u16_rows, uniform5x5_parameters_match,
 };
 
 pub(in crate::compute::pool_cpu::ops::filter) use native_bytes::{
@@ -72,6 +74,7 @@ pub(crate) fn apply_native_rows(
 }
 
 /// Run the shared native-byte convolution for modes without a specialized path.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_filter5x5_native_bytes(
     raw: &[u8],
     width: usize,
@@ -80,9 +83,9 @@ pub(crate) fn execute_filter5x5_native_bytes(
     kernel: &[f32; 25],
     scale: f32,
     offset: f32,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, PilError> {
     let normalized = normalized_kernel(kernel, scale);
-    let mut output = raw.to_vec();
+    let mut output = try_copy_bytes(raw)?;
     apply_native_rows(
         raw,
         &mut output,
@@ -92,7 +95,7 @@ pub(crate) fn execute_filter5x5_native_bytes(
         &normalized,
         offset + 0.5,
     );
-    output
+    Ok(output)
 }
 
 /// Prove and copy a bounded uniform image when Filter5x5 is an identity.
@@ -159,6 +162,7 @@ pub(crate) fn execute_filter5x5_small_uniform_bytes(
 }
 
 /// Apply the retained large-uniform or vector RGB BLUR-ring fast path.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 pub(crate) fn execute_filter5x5_rgb_vector_fast_path(
     raw: &[u8],
     width: u32,
@@ -185,7 +189,7 @@ pub(crate) fn execute_filter5x5_rgb_vector_fast_path(
                 crate::compute::record_pipeline_operation_scalar_tail(evidence.scalar_tail_pixels);
             }
             if evidence.is_uniform {
-                return Some(raw.to_vec());
+                return Some(try_copy_bytes(raw).ok()?);
             }
         }
     }

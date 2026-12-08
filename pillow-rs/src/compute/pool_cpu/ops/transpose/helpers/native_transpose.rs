@@ -10,7 +10,7 @@ use crate::raster::{EncodableLayout, ImageBuffer, Pixel};
 use wide::{f32x4, u8x16, u16x8};
 
 /// Transposes a typed byte image through the mode's selected native strategy.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn transpose_u8<P, const CHANNELS: usize, const TILE: usize>(
     image: &ImageBuffer<P, Vec<u8>>,
     method: &TransposeMethod,
@@ -27,7 +27,7 @@ where
 }
 
 /// Transposes typed u16 samples as opaque native-endian byte pairs.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn transpose_u16<P, const TILE: usize>(
     image: &ImageBuffer<P, Vec<u16>>,
     method: &TransposeMethod,
@@ -40,10 +40,13 @@ where
     let (bytes, output_width, output_height, vector_blocks, scalar_tail) =
         transpose_bytes::<2, TILE>(source, width, height, method)?;
     let mut chunks = bytes.chunks_exact(2);
-    let output_samples = chunks
-        .by_ref()
-        .map(|sample| u16::from_ne_bytes([sample[0], sample[1]]))
-        .collect::<Vec<_>>();
+    let mut output_samples = Vec::new();
+    output_samples
+        .try_reserve_exact(chunks.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    for sample in chunks.by_ref() {
+        output_samples.push(u16::from_ne_bytes([sample[0], sample[1]]));
+    }
     if !chunks.remainder().is_empty() {
         return Err(PilError::InternalError(
             "native u16 transpose returned a partial sample".into(),
@@ -54,7 +57,7 @@ where
     Ok((output, vector_blocks, scalar_tail))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn transpose_bytes<const CHANNELS: usize, const TILE: usize>(
     source: &[u8],
     width: u32,
@@ -84,7 +87,7 @@ fn transpose_bytes<const CHANNELS: usize, const TILE: usize>(
         output_height,
         CHANNELS as u8,
     )?;
-    let mut output = output_dims.alloc_buffer();
+    let mut output = output_dims.try_alloc_buffer()?;
     let width = width as usize;
     let height = height as usize;
     let (vector_blocks, scalar_tail) = match method {
@@ -124,7 +127,7 @@ fn transpose_bytes<const CHANNELS: usize, const TILE: usize>(
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn transpose_tiled<const CHANNELS: usize, const TILE: usize>(
     source: &[u8],
     output: &mut [u8],
@@ -155,7 +158,7 @@ fn transpose_tiled<const CHANNELS: usize, const TILE: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn transpose_same_dimensions<const CHANNELS: usize>(
     source: &[u8],
     output: &mut [u8],
@@ -199,7 +202,7 @@ fn transpose_same_dimensions<const CHANNELS: usize>(
     Ok((vector_blocks, scalar_tail))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn transpose_gathered_axis_swap<const CHANNELS: usize>(
     source: &[u8],
     output: &mut [u8],
@@ -232,7 +235,7 @@ fn transpose_gathered_axis_swap<const CHANNELS: usize>(
     Ok((vector_blocks, scalar_tail))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn transpose_gathered_row(
     source: &[u8],
     output: &mut [u8],
@@ -282,7 +285,7 @@ fn transpose_gathered_row(
     Some((vector_blocks, scalar_tail as u64))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 #[inline]
 fn gathered_source_column(
     method: &TransposeMethod,
@@ -299,7 +302,7 @@ fn gathered_source_column(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn copy_native_bytes(source: &[u8], output: &mut [u8]) -> Option<(u64, u64)> {
     if source.len() != output.len() {
         return None;
@@ -326,7 +329,7 @@ fn copy_native_bytes(source: &[u8], output: &mut [u8]) -> Option<(u64, u64)> {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn transpose_tile<const CHANNELS: usize, const TILE: usize>(
     source: &[u8],
     source_stride: usize,
@@ -369,7 +372,7 @@ fn transpose_tile<const CHANNELS: usize, const TILE: usize>(
     rows
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn transpose_row_group<const CHANNELS: usize, const TILE: usize>(
     source: &[u8],
     output: &mut [u8],

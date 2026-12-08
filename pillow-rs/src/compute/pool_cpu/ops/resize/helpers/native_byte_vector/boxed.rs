@@ -12,11 +12,11 @@ use crate::compute::pool_cpu::ops::resize::helpers::coefficients::{
 };
 use crate::error::PilError;
 use crate::ops::pil_resize::{
-    FilterCoeffs, compact_resize_coeffs_to_source_span, precompute_coeffs_boxed_for_filter,
+    FilterCoeffs, compact_resize_coeffs_to_source_span, try_precompute_coeffs_boxed_for_filter,
 };
 use crate::pipeline::ResampleFilter;
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(super) fn execute<const CHANNELS: usize, const PREMULTIPLY_STRAIGHT_ALPHA: bool>(
     source: &[u8],
     source_size: (u32, u32),
@@ -38,13 +38,15 @@ pub(super) fn execute<const CHANNELS: usize, const PREMULTIPLY_STRAIGHT_ALPHA: b
     }
     let plan =
         BoxedResizePlan::new::<CHANNELS>(source, source_size, destination_size, bounds, filter)?;
-    let mut intermediate = plan.intermediate_dims.alloc_buffer();
-    let mut output = plan.output_dims.alloc_buffer();
-    let mut premultiplied_row = if PREMULTIPLY_STRAIGHT_ALPHA {
-        vec![0; plan.source_stride]
-    } else {
-        Vec::new()
-    };
+    let mut intermediate = plan.intermediate_dims.try_alloc_buffer()?;
+    let mut output = plan.output_dims.try_alloc_buffer()?;
+    let mut premultiplied_row = Vec::new();
+    if PREMULTIPLY_STRAIGHT_ALPHA {
+        premultiplied_row
+            .try_reserve_exact(plan.source_stride)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+        premultiplied_row.resize(plan.source_stride, 0);
+    }
     let horizontal = horizontal_stage::<CHANNELS, PREMULTIPLY_STRAIGHT_ALPHA>(
         source,
         &plan,
@@ -92,7 +94,7 @@ struct BoxedResizePlan {
 }
 
 impl BoxedResizePlan {
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     fn new<const CHANNELS: usize>(
         source: &[u8],
         source_size: (u32, u32),
@@ -108,20 +110,20 @@ impl BoxedResizePlan {
             ));
         }
         let bounds = narrow_valid_bounds(source_size, bounds).ok_or_else(invalid_boxed_plan)?;
-        let horizontal = precompute_coeffs_boxed_for_filter(
+        let horizontal = try_precompute_coeffs_boxed_for_filter(
             destination_size.0,
             source_size.0,
             bounds.0,
             bounds.2,
             filter,
-        );
-        let mut vertical = precompute_coeffs_boxed_for_filter(
+        )?;
+        let mut vertical = try_precompute_coeffs_boxed_for_filter(
             destination_size.1,
             source_size.1,
             bounds.1,
             bounds.3,
             filter,
-        );
+        )?;
         validate_coefficients(&horizontal, &vertical, source_size)?;
         let need_horizontal = horizontal_stage_needed(source_size.0, destination_size.0, bounds);
         let need_vertical = vertical_stage_needed(source_size.1, destination_size.1, bounds);
@@ -141,10 +143,9 @@ impl BoxedResizePlan {
             .and_then(|width| width.checked_mul(CHANNELS))
             .ok_or_else(invalid_boxed_plan)?;
         let horizontal_plan = if need_horizontal {
-            Some(
-                build_resize_horizontal_plan::<CHANNELS>(&horizontal, intermediate_width)
-                    .ok_or_else(invalid_boxed_plan)?,
-            )
+            let plan = build_resize_horizontal_plan::<CHANNELS>(&horizontal, intermediate_width)?
+                .ok_or_else(invalid_boxed_plan)?;
+            Some(plan)
         } else {
             None
         };

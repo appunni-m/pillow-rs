@@ -11,7 +11,7 @@ use crate::raster::RgbaImage;
 
 const LANES: usize = crate::compute::pool_cpu::ops::reduce::helpers::i32_avx512f::LANES;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn execute(
     context: &ExecutionContext,
     input: &RgbaImage,
@@ -68,7 +68,7 @@ pub(crate) fn execute(
     Ok(result)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn reduce_source_row_pair_avx512f(
     source: &[i32],
     source_width: usize,

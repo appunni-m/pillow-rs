@@ -1,3 +1,4 @@
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::registry::support::{
     ModeSupport, OperationId, OperationValueResult, OutputModeRule, PixelValueShape,
     StrategySelection,
@@ -85,21 +86,39 @@ pub(crate) fn scalar_u8(image: &GrayImage, x: u32, y: u32) -> FormattedPixelValu
 }
 
 /// Reads the two byte components used by LA, La, and PA.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
-pub(crate) fn components_u8_2(image: &GrayAlphaImage, x: u32, y: u32) -> FormattedPixelValue {
-    FormattedPixelValue::Components(image.get_pixel(x, y).0.to_vec())
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn components_u8_2(
+    image: &GrayAlphaImage,
+    x: u32,
+    y: u32,
+) -> Result<FormattedPixelValue, PilError> {
+    Ok(FormattedPixelValue::Components(try_copy_components(
+        &image.get_pixel(x, y).0,
+    )?))
 }
 
 /// Reads a native three-byte pixel.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
-pub(crate) fn components_u8_3(image: &RgbImage, x: u32, y: u32) -> FormattedPixelValue {
-    FormattedPixelValue::Components(image.get_pixel(x, y).0.to_vec())
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn components_u8_3(
+    image: &RgbImage,
+    x: u32,
+    y: u32,
+) -> Result<FormattedPixelValue, PilError> {
+    Ok(FormattedPixelValue::Components(try_copy_components(
+        &image.get_pixel(x, y).0,
+    )?))
 }
 
 /// Reads four native byte components, including physical RGBX and CMYK lanes.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
-pub(crate) fn components_u8_4(image: &RgbaImage, x: u32, y: u32) -> FormattedPixelValue {
-    FormattedPixelValue::Components(image.get_pixel(x, y).0.to_vec())
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn components_u8_4(
+    image: &RgbaImage,
+    x: u32,
+    y: u32,
+) -> Result<FormattedPixelValue, PilError> {
+    Ok(FormattedPixelValue::Components(try_copy_components(
+        &image.get_pixel(x, y).0,
+    )?))
 }
 
 /// Reads the raw I sample from Pillow's four-byte scalar carrier.
@@ -143,45 +162,70 @@ pub(crate) fn scalar_u16(
 }
 
 /// Reads native unsigned 16-bit LA samples.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn components_u16_2(
     image: &ImageBuffer<LumaA<u16>, Vec<u16>>,
     x: u32,
     y: u32,
-) -> FormattedPixelValue {
-    FormattedPixelValue::U16Components(image.get_pixel(x, y).0.to_vec())
+) -> Result<FormattedPixelValue, PilError> {
+    Ok(FormattedPixelValue::U16Components(try_copy_components(
+        &image.get_pixel(x, y).0,
+    )?))
 }
 
 /// Reads native unsigned 16-bit RGB samples.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn components_u16_3(
     image: &ImageBuffer<Rgb<u16>, Vec<u16>>,
     x: u32,
     y: u32,
-) -> FormattedPixelValue {
-    FormattedPixelValue::U16Components(image.get_pixel(x, y).0.to_vec())
+) -> Result<FormattedPixelValue, PilError> {
+    Ok(FormattedPixelValue::U16Components(try_copy_components(
+        &image.get_pixel(x, y).0,
+    )?))
 }
 
 /// Reads native unsigned 16-bit RGBA samples.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn components_u16_4(
     image: &ImageBuffer<Rgba<u16>, Vec<u16>>,
     x: u32,
     y: u32,
-) -> FormattedPixelValue {
-    FormattedPixelValue::U16Components(image.get_pixel(x, y).0.to_vec())
+) -> Result<FormattedPixelValue, PilError> {
+    Ok(FormattedPixelValue::U16Components(try_copy_components(
+        &image.get_pixel(x, y).0,
+    )?))
 }
 
 /// Reads native 32-bit float RGB samples.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
-pub(crate) fn components_f32_3(image: &Rgb32FImage, x: u32, y: u32) -> FormattedPixelValue {
-    FormattedPixelValue::FloatComponents(image.get_pixel(x, y).0.to_vec())
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn components_f32_3(
+    image: &Rgb32FImage,
+    x: u32,
+    y: u32,
+) -> Result<FormattedPixelValue, PilError> {
+    Ok(FormattedPixelValue::FloatComponents(try_copy_components(
+        &image.get_pixel(x, y).0,
+    )?))
 }
 
 /// Reads native 32-bit float RGBA samples.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
-pub(crate) fn components_f32_4(image: &Rgba32FImage, x: u32, y: u32) -> FormattedPixelValue {
-    FormattedPixelValue::FloatComponents(image.get_pixel(x, y).0.to_vec())
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn components_f32_4(
+    image: &Rgba32FImage,
+    x: u32,
+    y: u32,
+) -> Result<FormattedPixelValue, PilError> {
+    Ok(FormattedPixelValue::FloatComponents(try_copy_components(
+        &image.get_pixel(x, y).0,
+    )?))
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn try_copy_components<T: Copy>(components: &[T]) -> Result<Vec<T>, PilError> {
+    let mut output = try_buffer_with_capacity(components.len())?;
+    output.extend_from_slice(components);
+    Ok(output)
 }
 
 /// Reads one pixel using the Rust/JavaScript accessor's fixed RGBA8 shape.

@@ -14,9 +14,9 @@ use crate::raster::{GrayAlphaImage, GrayImage, Mode};
 // no equivalent Pillow image input.
 // TODO(pillow-rs#3ptb): add target-only expected outputs for noncanonical One
 // destination samples in constant-alpha and image-mask PutAlpha routes.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn constant(image: &GrayImage, alpha: u8) -> Result<GrayAlphaImage, PilError> {
-    let mut output = GrayAlphaImage::new(image.width(), image.height());
+    let mut output = GrayAlphaImage::try_new(image.width(), image.height())?;
     for (destination, source) in output.pixels_mut().zip(image.pixels()) {
         destination[0] = bilevel_luma(source[0]);
         destination[1] = alpha;
@@ -33,12 +33,12 @@ pub(crate) fn mask(image: &GrayImage, mask: MaskStrategy<'_>) -> Result<GrayAlph
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn masked_samples<const MASK_ONE: bool>(
     image: &GrayImage,
     mask: &[u8],
 ) -> Result<GrayAlphaImage, PilError> {
-    let mut output = GrayAlphaImage::new(image.width(), image.height());
+    let mut output = GrayAlphaImage::try_new(image.width(), image.height())?;
     for ((destination, source), alpha) in output
         .pixels_mut()
         .zip(image.pixels())

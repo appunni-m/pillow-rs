@@ -138,7 +138,7 @@ impl PreparedExecution {
 }
 
 /// Executes one family-prepared CPU operation using the pipeline's routed context.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn execute_prepared_cpu_arch_operation(
     prepared: &PreparedExecution,
     op: &PipelineOp,
@@ -165,7 +165,7 @@ pub(crate) fn execute_prepared_cpu_arch_operation(
 /// The raster strategy owns indices and per-pixel alpha. The Image wrapper
 /// owns the generated palette and source-metadata policy, so keep those
 /// results together across the lazy materialization boundary.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn execute_prepared_cpu_arch_convert_output(
     prepared: &PreparedExecution,
     op: &PipelineOp,
@@ -222,7 +222,7 @@ pub(crate) fn execute_prepared_cpu_arch_convert_output(
 }
 
 /// Prepares a pipeline while retaining contexts injected by its composed caller.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn prepare_execution_with_context(
     ops: &[PipelineOp],
     requested_backend: Option<Backend>,
@@ -374,7 +374,7 @@ pub(crate) fn merge_pipeline_resource_telemetry(
 /// backend phase when telemetry is enabled. The logical source identity is a
 /// typed `Mode`; CPU strategy selection always reads the exact mode from the
 /// supplied `DynamicImage`.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn execute_prepared(
     prepared: &PreparedExecution,
     ops: &[PipelineOp],
@@ -386,7 +386,7 @@ pub(crate) fn execute_prepared(
 
 /// Executes a prepared pipeline with palette metadata resolved by its image
 /// wrapper. The mode-bearing raster still owns the current mode identity.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn execute_prepared_with_palette(
     prepared: &PreparedExecution,
     ops: &[PipelineOp],
@@ -511,7 +511,7 @@ fn reset_execution_telemetry() {
     let _ = take_pipeline_resize_coeff_cache_stats();
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn execute_prepared_on_backend(
     prepared: &PreparedExecution,
     ops: &[PipelineOp],
@@ -624,7 +624,9 @@ fn clear_failed_execution_telemetry() {
 }
 
 /// Shared-result counterpart to [`execute_prepared_with_palette`].
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): wrapping successful results in Arc uses the infallible
+// allocator after the operation has executed.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 pub(crate) fn execute_prepared_shared_with_palette(
     prepared: &PreparedExecution,
     ops: &[PipelineOp],

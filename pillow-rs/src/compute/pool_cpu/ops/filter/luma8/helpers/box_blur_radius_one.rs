@@ -55,8 +55,18 @@ fn horizontal_radius_one_row(source: &[u8], destination: &mut [u8]) {
 }
 
 /// Keep three horizontal rows in a ring and preserve Pillow's pass rounding.
-fn filter_radius_one(raw: &[u8], output: &mut [u8], width: usize, height: usize) {
-    let mut rows = [vec![0u8; width], vec![0u8; width], vec![0u8; width]];
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn filter_radius_one(
+    raw: &[u8],
+    output: &mut [u8],
+    width: usize,
+    height: usize,
+) -> Result<(), PilError> {
+    let mut rows = [
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(width, 0)?,
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(width, 0)?,
+        crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(width, 0)?,
+    ];
     let mut next_horizontal_row = 0usize;
     let last_row = height - 1;
     let whole_weight = u32x16::splat(BOX_BLUR_SCALE / 3);
@@ -96,8 +106,10 @@ fn filter_radius_one(raw: &[u8], output: &mut [u8], width: usize, height: usize)
             output_row[x..x + count].copy_from_slice(&packed[..count]);
         }
     }
+    Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::luma8) fn execute_radius_one(
     image: &DynamicImage,
 ) -> Result<DynamicImage, PilError> {
@@ -130,8 +142,8 @@ pub(in crate::compute::pool_cpu::ops::filter::luma8) fn execute_radius_one(
         );
     }
 
-    let mut output = vec![0u8; expected];
-    filter_radius_one(input.as_raw(), &mut output, width, height);
+    let mut output = crate::compute::pool_cpu::helpers::allocation::try_filled_buffer(expected, 0)?;
+    filter_radius_one(input.as_raw(), &mut output, width, height)?;
     crate::compute::record_pipeline_operation_path("vector");
     crate::compute::record_pipeline_operation_vector_blocks(
         width.div_ceil(16) as u64 * height as u64 * 2,

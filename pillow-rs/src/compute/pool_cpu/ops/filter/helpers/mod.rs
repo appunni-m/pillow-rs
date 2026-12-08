@@ -51,7 +51,7 @@ pub(crate) use filter5x5::{
     filter_5x5_uniform_rgba_identity, filter_5x5_uniform_rgba_rows,
     is_small_uniform_bytes as is_small_uniform_filter5x5_bytes,
     la_single_outlier5x5_parameters_match, normalized_kernel as normalized_filter5x5_kernel,
-    uniform5x5_parameters_match,
+    try_u16_rows as try_filter_u16_rows, uniform5x5_parameters_match,
 };
 pub(in crate::compute::pool_cpu::ops::filter) use filter5x5::{
     filter_5x5_binomial_la_rows, filter_5x5_binomial_luma_rows,
@@ -60,7 +60,8 @@ pub(in crate::compute::pool_cpu::ops::filter) use i16_kernel::{
     execute_u16_filter3x3, execute_u16_filter5x5,
 };
 pub(crate) use mode_leaf::{
-    execute_native_filter_identity_copy, native_filter_mode_leaf, native_filter3x3_arch_leaf,
+    execute_filter3x3_vectorized_bytes, execute_native_filter_identity_copy,
+    execute_native_filter3x3_bytes, native_filter_mode_leaf, native_filter3x3_arch_leaf,
     native_filter3x3_architectures, native_filter5x5_arch_dispatch, native_filter5x5_arch_leaf,
     native_filter5x5_architectures, native_filter5x5_mode_fast_path, record_filter3x3_vector_work,
 };

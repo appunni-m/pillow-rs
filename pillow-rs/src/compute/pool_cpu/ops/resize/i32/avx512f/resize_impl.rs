@@ -6,7 +6,9 @@ use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 use crate::raster::{Mode, RgbaImage};
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): verify I32 AVX-512F selection, fallback, and output
+// parity in the frozen CPU matrix.
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute(
     context: &ExecutionContext,
     input: &RgbaImage,

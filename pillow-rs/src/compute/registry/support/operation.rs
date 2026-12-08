@@ -360,13 +360,14 @@ pub enum OperationId {
 
 impl OperationId {
     /// Returns the contract owned by this operation's execution entry point.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
     #[must_use]
     pub fn support(self) -> &'static OperationSupport {
         operation_support_match!(self)
     }
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 fn analysis_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::Histogram => &cpu_ops::analysis::ops::HISTOGRAM_SUPPORT,
@@ -380,6 +381,7 @@ fn analysis_support(id: OperationId) -> &'static OperationSupport {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 fn geometry_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::Draw => &cpu_ops::draw::ops::SUPPORT,
@@ -403,6 +405,7 @@ fn geometry_support(id: OperationId) -> &'static OperationSupport {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 fn filter_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::Filter3x3 => &cpu_ops::filter::ops::FILTER3X3_SUPPORT,
@@ -423,7 +426,7 @@ fn filter_support(id: OperationId) -> &'static OperationSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 fn imageops_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::Grayscale => &cpu_ops::grayscale::ops::SUPPORT,
@@ -451,6 +454,7 @@ fn imageops_support(id: OperationId) -> &'static OperationSupport {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 fn color_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::ConvertLab => &cpu_ops::color::ops::SUPPORT,
@@ -462,7 +466,7 @@ fn color_support(id: OperationId) -> &'static OperationSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 fn effects_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::EffectSpread => &cpu_ops::effects::ops::EFFECT_SPREAD_SUPPORT,
@@ -474,6 +478,7 @@ fn effects_support(id: OperationId) -> &'static OperationSupport {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 fn composite_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::AlphaComposite => &cpu_ops::composite::ops::ALPHA_COMPOSITE_SUPPORT,
@@ -484,6 +489,7 @@ fn composite_support(id: OperationId) -> &'static OperationSupport {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 fn mutation_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::Paste => &cpu_ops::paste::ops::SUPPORT,
@@ -510,6 +516,7 @@ fn mutation_support(id: OperationId) -> &'static OperationSupport {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 fn enhance_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::Brightness => &cpu_ops::enhance::ops::SUPPORT,
@@ -520,6 +527,7 @@ fn enhance_support(id: OperationId) -> &'static OperationSupport {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 fn chops_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::ChopsAdd => &cpu_ops::chops::ops::ADD_SUPPORT,

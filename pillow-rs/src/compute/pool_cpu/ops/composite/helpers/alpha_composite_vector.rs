@@ -1,9 +1,11 @@
 //! Shared eight-pixel AlphaComposite vector kernel for exact LA and RGBA modes.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use wide::{i32x8, u16x8, u32x8};
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply<const CHANNELS: usize>(
     source: &[u8],
     destination: &[u8],
@@ -25,7 +27,7 @@ pub(crate) fn apply<const CHANNELS: usize>(
         )));
     }
 
-    let mut output = destination.to_vec();
+    let mut output = try_copy_bytes(destination)?;
     alpha_composite_chunk::<CHANNELS>(source, &mut output);
     let pixels = dimensions.total_bytes() / CHANNELS;
     let vector_blocks = pixels / 8;

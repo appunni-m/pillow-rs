@@ -57,7 +57,7 @@ impl<K: RadiusSevenHorizontalKernel> MiddleBlock<K> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[cfg(target_arch = "x86_64")]
 pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn execute_radius_seven<
     K: RadiusSevenHorizontalKernel,
@@ -98,8 +98,8 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn execute_radius_seven<
 
     let (mut work, mut scratch) = blur_passes::<K>(
         &kernel,
-        input.as_raw().to_vec(),
-        dimensions.alloc_buffer(),
+        crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(input.as_raw())?,
+        dimensions.try_alloc_buffer()?,
         dimensions.width as usize,
         dimensions.height as usize,
         whole_weight,

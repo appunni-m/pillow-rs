@@ -372,7 +372,7 @@ impl PipelineOperationTelemetryCapture {
     }
 
     /// Starts a nested capture without discarding the caller's ordered receipts.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn begin_preserving_current() -> Self {
         let enabled = pipeline_telemetry_enabled();
         let mut capture = Self {
@@ -401,7 +401,7 @@ impl PipelineOperationTelemetryCapture {
     }
 
     /// Saves receipts emitted by the most recently completed materialization.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn capture(&mut self) {
         if !self.enabled {
             return;
@@ -412,7 +412,7 @@ impl PipelineOperationTelemetryCapture {
     }
 
     /// Restores captured receipts before the next operation appends its own.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn restore(&mut self) {
         if !self.enabled || self.restored {
             return;
@@ -442,7 +442,7 @@ impl PipelineOperationTelemetryCapture {
 }
 
 impl Drop for PipelineOperationTelemetryCapture {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     fn drop(&mut self) {
         self.restore();
     }
@@ -511,7 +511,7 @@ pub(crate) fn begin_pipeline_operation_telemetry(operation: &'static str) {
 }
 
 /// Mark the active operation's data path.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_path(path: &'static str) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -646,7 +646,7 @@ pub(crate) fn record_pipeline_operation_unsupported(operation: &'static str) {
 }
 
 /// Record the concrete mode/architecture strategy selected for an operation.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_selection(selection: &StrategySelection) {
     if !pipeline_telemetry_enabled() {
         return;

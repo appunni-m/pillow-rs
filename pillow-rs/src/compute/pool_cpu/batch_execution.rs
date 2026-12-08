@@ -15,7 +15,7 @@ use crate::raster::DynamicImage;
 
 /// Prepare and execute each operation in order, preserving the mode returned
 /// by each operation as the next operation's typed input identity.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(super) fn execute_batch(
     ops: &[PipelineOp],
     image: &DynamicImage,
@@ -43,12 +43,12 @@ pub(super) fn execute_batch(
         )?;
     }
 
-    let output = finish_batch_output(ops, image, result, &mut resources);
+    let output = finish_batch_output(ops, image, result, &mut resources)?;
     crate::compute::record_pipeline_resource_telemetry(resources);
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn execute_batch_step(
     ops: &[PipelineOp],
     index: usize,
@@ -82,7 +82,7 @@ fn execute_batch_step(
     Ok(index + 1)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn execute_owned_special(
     op: &PipelineOp,
     context: &ExecutionContext,
@@ -116,7 +116,7 @@ fn execute_owned_special(
     Ok(false)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn execute_prepared_operation(
     op: &PipelineOp,
     image: &DynamicImage,
@@ -163,22 +163,22 @@ fn execute_prepared_operation(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn finish_batch_output(
     ops: &[PipelineOp],
     image: &DynamicImage,
     result: Option<DynamicImage>,
     resources: &mut crate::compute::PipelineResourceTelemetry,
-) -> DynamicImage {
+) -> Result<DynamicImage, PilError> {
     match result {
-        Some(output) => output,
+        Some(output) => Ok(output),
         None => {
-            let output = image.clone();
+            let output = image.try_clone_owned()?;
             if !ops.is_empty() {
                 crate::compute::record_pipeline_allocation(output.as_bytes().len());
                 account_host_buffer_boundary(resources, image, &output);
             }
-            output
+            Ok(output)
         }
     }
 }
@@ -196,7 +196,7 @@ enum OwnedInvertKind {
     Chops,
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn execute_owned_chops_affine(
     image: &mut DynamicImage,
     op: &PipelineOp,
@@ -250,7 +250,7 @@ fn execute_owned_chops_affine(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn prepare_owned_invert(
     image: &DynamicImage,
     op: &PipelineOp,
@@ -297,7 +297,14 @@ fn prepare_owned_invert(
     )
     .ok()?;
     let architecture = selection.implementation.architecture;
-    (architecture != Architecture::Default).then_some(OwnedInvertPlan {
+    // The owned helper uses the compile-target 128-bit `wide` kernel. Keep an
+    // AVX-512F selection on its mode-owned prepared leaf so execution matches
+    // the recorded implementation.
+    matches!(
+        architecture,
+        Architecture::Sse2 | Architecture::Neon | Architecture::WasmSimd128
+    )
+    .then_some(OwnedInvertPlan {
         mode,
         selection,
         channels,
@@ -307,7 +314,7 @@ fn prepare_owned_invert(
 
 // TODO(pillow-rs#3ptb): verify raw-byte Paste follow-on parity for both
 // in-place inversion lane policies before closing this source path.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn execute_owned_invert(image: &mut DynamicImage, plan: &OwnedInvertPlan) -> Result<(), PilError> {
     if image.mode() != plan.mode {
         return Err(PilError::InternalError(
@@ -363,7 +370,7 @@ struct FusedStep {
     operations: usize,
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn execute_fused_run(
     ops: &[PipelineOp],
     start: usize,
@@ -470,7 +477,7 @@ fn execute_fused_run(
 /// Keeps point-LUT fusion on Eval's exact native-byte input contract.
 /// Overlong Rust storage falls through to each operation's declared strategy,
 /// preserving its own suffix or exact-byte behavior.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn point_lut_fusion_storage_is_exact(image: &DynamicImage, bands: usize) -> bool {
     (image.width() as usize)
         .checked_mul(image.height() as usize)
@@ -478,7 +485,7 @@ fn point_lut_fusion_storage_is_exact(image: &DynamicImage, bands: usize) -> bool
         .is_some_and(|expected| image.as_bytes().len() == expected)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn draw_run_end(ops: &[PipelineOp], start: usize) -> usize {
     let mut end = start + 1;
     while end < ops.len() && crate::compute::pool_cpu::ops::draw::is_draw_op(&ops[end]) {
@@ -487,7 +494,7 @@ fn draw_run_end(ops: &[PipelineOp], start: usize) -> usize {
     end
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn execute_alpha_composite_mirror_run(
     ops: &[PipelineOp],
     start: usize,
@@ -543,18 +550,25 @@ fn execute_alpha_composite_mirror_run(
             return Err(error);
         }
     };
-    let vector = alpha_architecture != Architecture::Default;
     record_fused_operation_telemetry(
         &fused_ops[0],
         &alpha_selection,
-        if vector { "vector" } else { "cpu" },
+        if alpha_architecture == Architecture::Default {
+            "cpu"
+        } else {
+            "vector"
+        },
         execution.composite_vector_blocks,
         execution.composite_scalar_tail,
     );
     record_fused_operation_telemetry(
         &fused_ops[1],
         &mirror_selection,
-        if vector { "native-copy" } else { "cpu" },
+        if mirror_architecture == Architecture::Default {
+            "cpu"
+        } else {
+            "native-copy"
+        },
         execution.mirror_vector_blocks,
         execution.mirror_scalar_tail,
     );
@@ -565,7 +579,7 @@ fn execute_alpha_composite_mirror_run(
     }))
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn record_fused_operation_telemetry(
     op: &PipelineOp,
     selection: &StrategySelection,
@@ -581,7 +595,7 @@ fn record_fused_operation_telemetry(
     finish_pipeline_operation_telemetry();
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn execute_chops_multiply_screen_run(
     ops: &[PipelineOp],
     start: usize,
@@ -631,7 +645,7 @@ fn execute_chops_multiply_screen_run(
     }))
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn execute_rgb_putpixel_thumbnail_run(
     ops: &[PipelineOp],
     start: usize,
@@ -672,7 +686,7 @@ fn execute_rgb_putpixel_thumbnail_run(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn execute_transpose_run(
     ops: &[PipelineOp],
     start: usize,
@@ -739,7 +753,7 @@ fn execute_transpose_run(
     }))
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn finish_failed_unprepared_run(ops: &[PipelineOp]) {
     for op in ops {
         begin_pipeline_operation_telemetry(crate::compute::registry::variant_key(op));
@@ -748,7 +762,7 @@ fn finish_failed_unprepared_run(ops: &[PipelineOp]) {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn finish_failed_prepared_run(ops: &[PipelineOp], selection: &StrategySelection) {
     let architecture = selection.implementation.architecture;
     for _ in ops {
@@ -760,7 +774,7 @@ fn finish_failed_prepared_run(ops: &[PipelineOp], selection: &StrategySelection)
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn finish_prepared_transpose_run(
     ops: &[PipelineOp],
     uses_default: bool,
@@ -774,7 +788,7 @@ fn finish_prepared_transpose_run(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn execute_point_run(
     ops: &[PipelineOp],
     image: &DynamicImage,
@@ -783,7 +797,7 @@ fn execute_point_run(
     lut: Vec<u8>,
 ) -> Result<DynamicImage, PilError> {
     if super::ops::imageops::helpers::point_lut::is_identity(&lut, bands) {
-        let mut output = image.clone();
+        let mut output = image.try_clone_owned()?;
         // Pillow allocates a fresh zeroed ImagingPoint result. Preserve that
         // observable lane state even when composition reduces the LUT to identity.
         super::ops::imageops::helpers::hidden_lanes::initialize_point_output_lanes(&mut output)?;
@@ -834,7 +848,7 @@ fn execute_point_run(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn put_pixel_run_end(ops: &[PipelineOp], start: usize) -> usize {
     let mut end = start + 1;
     while end < ops.len() && matches!(&ops[end], PipelineOp::PutPixel { .. }) {
@@ -843,7 +857,7 @@ fn put_pixel_run_end(ops: &[PipelineOp], start: usize) -> usize {
     end
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn execute_put_pixel_run(
     ops: &[PipelineOp],
     image: &DynamicImage,
@@ -879,7 +893,7 @@ fn execute_put_pixel_run(
     output
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn finish_cpu_operation_telemetry(ops: &[PipelineOp], selection: Option<&StrategySelection>) {
     let architecture = selection.map(|selection| selection.implementation.architecture);
     let path = match architecture {
@@ -897,7 +911,7 @@ fn finish_cpu_operation_telemetry(ops: &[PipelineOp], selection: Option<&Strateg
 }
 
 /// Start per-operation receipts in pipeline order before their LIFO completion.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn begin_cpu_operations_telemetry(ops: &[PipelineOp]) {
     for op in ops {
         begin_pipeline_operation_telemetry(crate::compute::registry::variant_key(op));
@@ -911,7 +925,9 @@ fn begin_cpu_operations_telemetry(ops: &[PipelineOp]) {
 // and strategy fallbacks absent; path=cpu records the attempted backend, not
 // a fabricated Default selection. The RGB PutPixel+Thumbnail preparation-error
 // branch opens and closes each per-operation receipt without a selection. Verify
-// those distinctions and receipt order in frozen parity. Source review covers
+// those distinctions and receipt order in frozen parity. AlphaComposite+Mirror
+// success telemetry reports each prepared strategy's architecture separately.
+// Source review covers
 // generic registry preparation; Draw runs; guarded AlphaComposite+Mirror;
 // same-source Multiply+Screen; composed byte point LUTs; transpose runs;
 // prepared PutPixel batches; RGB PutPixel+Thumbnail with its selected

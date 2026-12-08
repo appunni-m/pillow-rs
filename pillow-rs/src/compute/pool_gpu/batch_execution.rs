@@ -166,6 +166,7 @@ impl GpuInner {
         self.execute_batch_chunks(config, &estimates, &auxiliary_cache, buffers)
     }
 
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     fn try_execute_f_resize_tiled(
         &self,
         ops: &[PipelineOp],
@@ -195,8 +196,8 @@ impl GpuInner {
             return None;
         }
         let (kernel, support) = filter_from_resample(*filter);
-        let horizontal = precompute_coeffs_f64(*out_w, dimensions.0, kernel, support);
-        let vertical = precompute_coeffs_f64(*out_h, dimensions.1, kernel, support);
+        let horizontal = try_precompute_coeffs_f64(*out_w, dimensions.0, kernel, support).ok()?;
+        let vertical = try_precompute_coeffs_f64(*out_h, dimensions.1, kernel, support).ok()?;
         if !gpu_f_resize_coefficients_need_tiles(&horizontal)
             && !gpu_f_resize_coefficients_need_tiles(&vertical)
         {

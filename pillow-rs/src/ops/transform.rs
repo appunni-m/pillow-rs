@@ -9,6 +9,7 @@ use crate::pipeline::{PipelineOp, ResampleFilter, TransformMethod};
 use crate::raster::Mode;
 
 mod fill;
+mod palette;
 mod public;
 pub(crate) use fill::public_transform_fill;
 pub(crate) use public::parse_transform_resample;
@@ -16,6 +17,31 @@ pub(crate) use public::validate_transform_resample_filter;
 pub use public::{
     PreparedTransformOutput, TransformMeshAccumulator, transform_resample_public_error,
 };
+
+/// Palette mutation performed at the public Transform destination load boundary.
+#[doc(hidden)]
+pub enum TransformPaletteAction<'a> {
+    /// Attach the wrapper palette bytes without loading source pixels.
+    Attach {
+        /// Palette bytes returned by the wrapper palette object.
+        data: &'a [u8],
+        /// Raw byte layout returned by the wrapper palette object.
+        rawmode: &'a str,
+        /// Public palette color model.
+        model: Option<crate::image::PaletteModel>,
+    },
+    /// Commit alpha encoded in a raw LA/PA palette.
+    CommitAlpha,
+    /// Apply one transparency index and alpha value.
+    PutAlpha {
+        /// Palette index to modify.
+        index: i32,
+        /// Alpha value to store.
+        alpha: i32,
+    },
+    /// Apply a byte-prefix transparency table.
+    PutAlphas(&'a [u8]),
+}
 
 /// Host-neutral transform data after the binding has performed only Python
 /// sequence extraction.
@@ -60,13 +86,14 @@ pub enum TransformFill {
 }
 
 /// Mode-resolved destination fill staged before Transform data callbacks.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[doc(hidden)]
 #[derive(Debug, Clone)]
 pub struct PreparedTransformFill {
     mode: Mode,
     fill: (u8, u8, u8, u8),
     palette_fill: Option<u8>,
+    palette: Option<Vec<u8>>,
     fill_is_none: bool,
 }
 
@@ -114,34 +141,32 @@ fn reduce_c_int(value: i64) -> Result<i32, PilError> {
     })
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=removed; parity=pending; benchmark=pending
 fn parse_reduce_factors(factor: ReduceFactor) -> Result<(i32, i32), PilError> {
-    let values = match factor {
-        ReduceFactor::Scalar(value) => [value, value].to_vec(),
-        ReduceFactor::Sequence(values) => values,
-        ReduceFactor::SequenceLength { length } => {
-            return Err(PilError::TypeError(format!(
-                "argument 1 must be sequence of length 2, not {length}"
-            )));
+    match factor {
+        ReduceFactor::Scalar(value) => {
+            let value = reduce_c_int(value)?;
+            Ok((value, value))
         }
-        ReduceFactor::FloatingSequence(_) => {
-            return Err(PilError::TypeError(
-                "'float' object cannot be interpreted as an integer".into(),
-            ));
+        ReduceFactor::Sequence(values) => {
+            if values.len() != 2 {
+                return Err(PilError::TypeError(format!(
+                    "argument 1 must be sequence of length 2, not {}",
+                    values.len()
+                )));
+            }
+            Ok((reduce_c_int(values[0])?, reduce_c_int(values[1])?))
         }
-        ReduceFactor::Invalid(type_name) => {
-            return Err(PilError::TypeError(format!(
-                "'{type_name}' object cannot be interpreted as an integer"
-            )));
-        }
-    };
-    if values.len() != 2 {
-        return Err(PilError::TypeError(format!(
-            "argument 1 must be sequence of length 2, not {}",
-            values.len()
-        )));
+        ReduceFactor::SequenceLength { length } => Err(PilError::TypeError(format!(
+            "argument 1 must be sequence of length 2, not {length}"
+        ))),
+        ReduceFactor::FloatingSequence(_) => Err(PilError::TypeError(
+            "'float' object cannot be interpreted as an integer".into(),
+        )),
+        ReduceFactor::Invalid(type_name) => Err(PilError::TypeError(format!(
+            "'{type_name}' object cannot be interpreted as an integer"
+        ))),
     }
-
-    Ok((reduce_c_int(values[0])?, reduce_c_int(values[1])?))
 }
 
 fn validate_reduce_factors(x_factor: i32, y_factor: i32) -> Result<(u32, u32), PilError> {
@@ -280,7 +305,7 @@ impl Image {
 
     /// Applies Resize's fixed-arity reduction request without allocating host
     /// sequences.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub(crate) fn reduce_for_resize(
         &self,
         factors: (i64, i64),
@@ -305,7 +330,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn reduce_validated(
         &self,
         x_factor: u32,
@@ -462,6 +487,7 @@ impl Image {
     ///
     /// Currently returns `Ok(Image)`; invalid factor handling is reported by
     /// pipeline execution.
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub fn reduce(&self, x_factor: u32, y_factor: u32) -> Result<Image, PilError> {
         Ok(Image::push_op(
             self,

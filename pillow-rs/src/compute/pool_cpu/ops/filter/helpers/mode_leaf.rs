@@ -2,10 +2,15 @@
 
 /// Copy a native filter identity through the shared vector-copy path and
 /// publish the same operation receipt as the archived architecture adapter.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_native_filter_identity_copy(
     raw: &[u8],
 ) -> Result<Vec<u8>, crate::error::PilError> {
-    let mut output = vec![0; raw.len()];
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(raw.len())
+        .map_err(|error| crate::error::PilError::MemoryError(error.to_string()))?;
+    output.resize(raw.len(), 0);
     let (vector_blocks, scalar_tail) =
         crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes(raw, &mut output)
             .ok_or_else(|| {
@@ -29,6 +34,41 @@ pub(crate) fn record_filter3x3_vector_work(vector_blocks: u64, scalar_tail: u64)
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallback; parity=pending; benchmark=pending
+pub(crate) fn execute_native_filter3x3_bytes<
+    const CHANNELS: usize,
+    const UNIFORM_SHORTCUT: bool,
+    const LA_SPECIAL: bool,
+>(
+    raw: &[u8],
+    width: u32,
+    height: u32,
+    kernel: &[f32; 9],
+    scale: f32,
+    offset: f32,
+) -> Result<Vec<u8>, crate::error::PilError> {
+    let specialized = if LA_SPECIAL {
+        crate::compute::pool_cpu::ops::filter::helpers::execute_filter3x3_la_binomial_bytes(
+            raw, width, height, kernel, scale, offset,
+        )
+    } else {
+        None
+    };
+    match specialized {
+        Some(output) => Ok(output),
+        None => crate::compute::pool_cpu::ops::filter::helpers::execute_filter3x3_native_bytes(
+            raw,
+            width,
+            height,
+            CHANNELS,
+            kernel,
+            scale,
+            offset,
+            UNIFORM_SHORTCUT,
+        ),
+    }
+}
+
 macro_rules! native_filter_mode_leaf {
     (
         $variant:ident,
@@ -38,14 +78,13 @@ macro_rules! native_filter_mode_leaf {
         $la_special:expr,
         $filter5x5_impl:path
     ) => {
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
         pub(crate) fn execute(
             image: &crate::raster::DynamicImage,
             request: $crate::compute::pool_cpu::ops::filter::ops::FilterRequest,
         ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
             use $crate::compute::pool_cpu::ops::filter::helpers::{
-                execute_filter3x3_la_binomial_bytes, execute_filter3x3_native_bytes,
-                execute_native_bytes_filter,
+                execute_native_bytes_filter, execute_native_filter3x3_bytes,
             };
 
             match request {
@@ -59,30 +98,18 @@ macro_rules! native_filter_mode_leaf {
                             "filter mode strategy received a mismatched raster variant".into(),
                         ));
                     };
-                    let output = if $la_special {
-                        execute_filter3x3_la_binomial_bytes(
-                            input.as_raw(),
-                            input.width(),
-                            input.height(),
-                            &kernel,
-                            scale,
-                            offset,
-                        )
-                    } else {
-                        None
-                    }
-                    .unwrap_or_else(|| {
-                        execute_filter3x3_native_bytes(
-                            input.as_raw(),
-                            input.width(),
-                            input.height(),
-                            $channels,
-                            &kernel,
-                            scale,
-                            offset,
-                            $uniform_shortcut,
-                        )
-                    });
+                    let output = execute_native_filter3x3_bytes::<
+                        $channels,
+                        $uniform_shortcut,
+                        $la_special,
+                    >(
+                        input.as_raw(),
+                        input.width(),
+                        input.height(),
+                        &kernel,
+                        scale,
+                        offset,
+                    )?;
                     $crate::raster::$carrier::from_raw(input.width(), input.height(), output)
                         .map($crate::raster::DynamicImage::$variant)
                         .ok_or_else(|| {
@@ -109,7 +136,7 @@ macro_rules! native_filter_mode_leaf {
                         &kernel,
                         scale,
                         offset,
-                    );
+                    )?;
                     $crate::raster::$carrier::from_raw(input.width(), input.height(), output)
                         .map($crate::raster::DynamicImage::$variant)
                         .ok_or_else(|| {
@@ -133,7 +160,9 @@ macro_rules! native_filter_mode_leaf {
                         request,
                     )?;
                     let Some(output) = output else {
-                        return Ok(image.clone());
+                        return Ok(crate::raster::DynamicImage::$variant(
+                            input.try_clone_owned()?,
+                        ));
                     };
                     $crate::raster::$carrier::from_raw(input.width(), input.height(), output)
                         .map($crate::raster::DynamicImage::$variant)
@@ -394,7 +423,7 @@ macro_rules! native_filter5x5_arch_leaf {
                 })
         }
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
         pub(super) fn execute_filter5x5_vectorized(
             image: &crate::raster::DynamicImage,
             request: $crate::compute::pool_cpu::ops::filter::ops::FilterRequest,
@@ -440,7 +469,10 @@ macro_rules! native_filter5x5_arch_leaf {
                 output
             } else {
                 let normalized = std::array::from_fn(|index| kernel[index] / scale);
-                let mut output = input.as_raw().clone();
+                let mut output =
+                    $crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(
+                        input.as_raw(),
+                    )?;
                 let (vector_blocks, scalar_tail) =
                     $crate::compute::pool_cpu::ops::filter::helpers::apply_filter5x5_vector(
                         input.as_raw(),
@@ -498,6 +530,67 @@ macro_rules! native_filter5x5_arch_dispatch {
 
 pub(crate) use native_filter5x5_arch_dispatch;
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallback; parity=pending; benchmark=pending
+pub(crate) fn execute_filter3x3_vectorized_bytes<const CHANNELS: usize, const LA_BINOMIAL: bool>(
+    raw: &[u8],
+    width: u32,
+    height: u32,
+    kernel: &[f32; 9],
+    scale: f32,
+    offset: f32,
+) -> Result<Vec<u8>, crate::error::PilError> {
+    let la_binomial = if LA_BINOMIAL {
+        crate::compute::pool_cpu::ops::filter::helpers::execute_filter3x3_la_binomial_vector_bytes(
+            raw, width, height, kernel, scale, offset,
+        )
+    } else {
+        None
+    };
+    if let Some((output, vector_blocks, scalar_tail)) = la_binomial {
+        crate::compute::pool_cpu::ops::filter::helpers::record_filter3x3_vector_work(
+            vector_blocks,
+            scalar_tail,
+        );
+        return Ok(output);
+    }
+    if let Some(output) =
+        crate::compute::pool_cpu::ops::filter::helpers::execute_filter3x3_small_uniform_bytes(
+            raw, width, height, CHANNELS, kernel, scale, offset,
+        )
+    {
+        let first_interior = (width as usize + 1) * CHANNELS;
+        if raw[..CHANNELS] == output[first_interior..first_interior + CHANNELS] {
+            crate::compute::record_pipeline_operation_path("native-copy");
+        } else {
+            crate::compute::record_pipeline_operation_path("scalar-control");
+        }
+        return Ok(output);
+    }
+
+    let normalized = std::array::from_fn(|index| kernel[index] / scale);
+    let mut output = crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(raw)?;
+    let (vector_blocks, scalar_tail) =
+        crate::compute::pool_cpu::ops::filter::helpers::apply_filter3x3_vector(
+            raw,
+            &mut output,
+            width as usize,
+            height as usize,
+            CHANNELS,
+            &normalized,
+            offset + 0.5,
+        )
+        .ok_or_else(|| {
+            crate::error::PilError::ValueError(
+                "filter output buffer does not match its mode".into(),
+            )
+        })?;
+    crate::compute::pool_cpu::ops::filter::helpers::record_filter3x3_vector_work(
+        vector_blocks,
+        scalar_tail,
+    );
+    Ok(output)
+}
+
 macro_rules! native_filter3x3_arch_leaf {
     ($variant:ident, $carrier:ident, $channels:expr) => {
         $crate::compute::pool_cpu::ops::filter::helpers::native_filter3x3_arch_leaf!(
@@ -510,7 +603,7 @@ macro_rules! native_filter3x3_arch_leaf {
         );
     };
     (@impl, $variant:ident, $carrier:ident, $channels:expr, $la_binomial:expr) => {
-        // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
         pub(super) fn execute_filter3x3_vectorized(
             image: &crate::raster::DynamicImage,
             request: $crate::compute::pool_cpu::ops::filter::ops::FilterRequest,
@@ -542,70 +635,11 @@ macro_rules! native_filter3x3_arch_leaf {
                         )
                     });
             }
-            let la_binomial = if $la_binomial {
-                $crate::compute::pool_cpu::ops::filter::helpers::execute_filter3x3_la_binomial_vector_bytes(
-                    input.as_raw(),
-                    input.width(),
-                    input.height(),
-                    &kernel,
-                    scale,
-                    offset,
-                )
-            } else {
-                None
-            };
-            let output = if let Some((output, vector_blocks, scalar_tail)) = la_binomial {
-                $crate::compute::pool_cpu::ops::filter::helpers::record_filter3x3_vector_work(
-                    vector_blocks,
-                    scalar_tail,
-                );
-                output
-            } else if let Some(output) =
-                $crate::compute::pool_cpu::ops::filter::helpers::execute_filter3x3_small_uniform_bytes(
-                    input.as_raw(),
-                    input.width(),
-                    input.height(),
+            let output =
+                $crate::compute::pool_cpu::ops::filter::helpers::execute_filter3x3_vectorized_bytes::<
                     $channels,
-                    &kernel,
-                    scale,
-                    offset,
-                )
-            {
-                let input_bytes = input.as_raw();
-                let first_interior = (input.width() as usize + 1) * $channels;
-                if input_bytes[..$channels]
-                    == output[first_interior..first_interior + $channels]
-                {
-                    $crate::compute::record_pipeline_operation_path("native-copy");
-                    output
-                } else {
-                    $crate::compute::record_pipeline_operation_path("scalar-control");
-                    output
-                }
-            } else {
-                let normalized = std::array::from_fn(|index| kernel[index] / scale);
-                let mut output = input.as_raw().clone();
-                let (vector_blocks, scalar_tail) =
-                    $crate::compute::pool_cpu::ops::filter::helpers::apply_filter3x3_vector(
-                        input.as_raw(),
-                        &mut output,
-                        input.width() as usize,
-                        input.height() as usize,
-                        $channels,
-                        &normalized,
-                        offset + 0.5,
-                    )
-                    .ok_or_else(|| {
-                        $crate::error::PilError::ValueError(
-                            "filter output buffer does not match its mode".into(),
-                        )
-                    })?;
-                $crate::compute::pool_cpu::ops::filter::helpers::record_filter3x3_vector_work(
-                    vector_blocks,
-                    scalar_tail,
-                );
-                output
-            };
+                    $la_binomial,
+                >(input.as_raw(), input.width(), input.height(), &kernel, scale, offset)?;
             $crate::raster::$carrier::from_raw(input.width(), input.height(), output)
                 .map($crate::raster::DynamicImage::$variant)
                 .ok_or_else(|| {

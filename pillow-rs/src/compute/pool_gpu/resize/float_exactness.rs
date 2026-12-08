@@ -35,6 +35,7 @@ fn gpu_f_resize_integer_coefficients_match(fixed: &FilterCoeffs, exact: &FilterC
         })
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_gpu) fn gpu_f_resize_integer_is_exact(
     ops: &[PipelineOp],
     image: &DynamicImage,
@@ -82,10 +83,20 @@ pub(in crate::compute::pool_gpu) fn gpu_f_resize_integer_is_exact(
     }
 
     let (kernel, support) = filter_from_resample(*filter);
-    let horizontal = gpu_resize_coefficients(*w, source_dimensions.0, *filter);
-    let vertical = gpu_resize_coefficients(*h, source_dimensions.1, *filter);
-    let horizontal_f64 = precompute_coeffs_f64(*w, source_dimensions.0, kernel, support);
-    let vertical_f64 = precompute_coeffs_f64(*h, source_dimensions.1, kernel, support);
+    let Ok(horizontal) = gpu_resize_coefficients(*w, source_dimensions.0, *filter) else {
+        return false;
+    };
+    let Ok(vertical) = gpu_resize_coefficients(*h, source_dimensions.1, *filter) else {
+        return false;
+    };
+    let Ok(horizontal_f64) = try_precompute_coeffs_f64(*w, source_dimensions.0, kernel, support)
+    else {
+        return false;
+    };
+    let Ok(vertical_f64) = try_precompute_coeffs_f64(*h, source_dimensions.1, kernel, support)
+    else {
+        return false;
+    };
     if !gpu_f_resize_integer_coefficients_match(&horizontal, &horizontal_f64)
         || !gpu_f_resize_integer_coefficients_match(&vertical, &vertical_f64)
     {
@@ -369,6 +380,7 @@ fn gpu_f_resize_dyadic_plan_is_exact(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn gpu_f_resize_dyadic_box_chain_is_exact(
     geometries: &[GpuFDyadicResizeGeometry],
     min_exponent: i32,
@@ -380,12 +392,26 @@ fn gpu_f_resize_dyadic_box_chain_is_exact(
             return false;
         }
         let (kernel, support) = filter_from_resample(filter);
-        let horizontal = gpu_resize_coefficients(output_dimensions.0, source_dimensions.0, filter);
-        let vertical = gpu_resize_coefficients(output_dimensions.1, source_dimensions.1, filter);
-        let horizontal_f64 =
-            precompute_coeffs_f64(output_dimensions.0, source_dimensions.0, kernel, support);
-        let vertical_f64 =
-            precompute_coeffs_f64(output_dimensions.1, source_dimensions.1, kernel, support);
+        let Ok(horizontal) =
+            gpu_resize_coefficients(output_dimensions.0, source_dimensions.0, filter)
+        else {
+            return false;
+        };
+        let Ok(vertical) =
+            gpu_resize_coefficients(output_dimensions.1, source_dimensions.1, filter)
+        else {
+            return false;
+        };
+        let Ok(horizontal_f64) =
+            try_precompute_coeffs_f64(output_dimensions.0, source_dimensions.0, kernel, support)
+        else {
+            return false;
+        };
+        let Ok(vertical_f64) =
+            try_precompute_coeffs_f64(output_dimensions.1, source_dimensions.1, kernel, support)
+        else {
+            return false;
+        };
         if !gpu_f_resize_dyadic_rows_match(&horizontal, &horizontal_f64)
             || !gpu_f_resize_dyadic_rows_match(&vertical, &vertical_f64)
         {
@@ -408,6 +434,7 @@ fn gpu_f_resize_dyadic_box_chain_is_exact(
         <= 23
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn gpu_f_resize_dyadic_single_is_exact(
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
@@ -417,12 +444,24 @@ fn gpu_f_resize_dyadic_single_is_exact(
     max_exponent: i32,
 ) -> bool {
     let (kernel, support) = filter_from_resample(filter);
-    let horizontal = gpu_resize_coefficients(output_dimensions.0, source_dimensions.0, filter);
-    let vertical = gpu_resize_coefficients(output_dimensions.1, source_dimensions.1, filter);
-    let horizontal_f64 =
-        precompute_coeffs_f64(output_dimensions.0, source_dimensions.0, kernel, support);
-    let vertical_f64 =
-        precompute_coeffs_f64(output_dimensions.1, source_dimensions.1, kernel, support);
+    let Ok(horizontal) = gpu_resize_coefficients(output_dimensions.0, source_dimensions.0, filter)
+    else {
+        return false;
+    };
+    let Ok(vertical) = gpu_resize_coefficients(output_dimensions.1, source_dimensions.1, filter)
+    else {
+        return false;
+    };
+    let Ok(horizontal_f64) =
+        try_precompute_coeffs_f64(output_dimensions.0, source_dimensions.0, kernel, support)
+    else {
+        return false;
+    };
+    let Ok(vertical_f64) =
+        try_precompute_coeffs_f64(output_dimensions.1, source_dimensions.1, kernel, support)
+    else {
+        return false;
+    };
     if !gpu_f_resize_dyadic_rows_match(&horizontal, &horizontal_f64)
         || !gpu_f_resize_dyadic_rows_match(&vertical, &vertical_f64)
     {

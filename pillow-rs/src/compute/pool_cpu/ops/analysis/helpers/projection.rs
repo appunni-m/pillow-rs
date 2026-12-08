@@ -1,9 +1,18 @@
 //! Native-sample projection loops shared by exact-mode strategies.
 
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{Mode, RgbImage, RgbaImage};
 
 pub(crate) type ProjectionAxes = (Vec<u32>, Vec<u32>);
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn zeroed_axes(width: usize, height: usize) -> Result<ProjectionAxes, crate::error::PilError> {
+    Ok((
+        try_filled_buffer(width, 0u32)?,
+        try_filled_buffer(height, 0u32)?,
+    ))
+}
 
 /// Result and execution evidence produced by a prepared projection strategy.
 #[derive(Debug)]
@@ -62,7 +71,7 @@ pub(crate) fn storage_error(mode: Mode) -> crate::error::PilError {
 }
 // TODO(pillow-rs#3ptb): freeze overlong-carrier output/fault behavior through
 // the target-only GetProjection mode and architecture matrix.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 /// Project native samples without changing their mode or pixel representation.
 pub(crate) fn project_native_bytes(
     bytes: &[u8],
@@ -89,8 +98,7 @@ pub(crate) fn project_native_bytes(
         )
     })?;
 
-    let mut horizontal = vec![0; width];
-    let mut vertical = vec![0; height];
+    let (mut horizontal, mut vertical) = zeroed_axes(width, height)?;
     if width == 0 {
         return Ok((horizontal, vertical));
     }
@@ -104,7 +112,7 @@ pub(crate) fn project_native_bytes(
 }
 
 /// Project LA, La, and PA pixels using their complete four-byte storage word.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 // TODO(pillow-rs#3ptb): import the generated cases into the frozen input snapshot and run every selector.
 pub(crate) fn project_two_band_bytes(
     bytes: &[u8],
@@ -133,8 +141,7 @@ pub(crate) fn project_two_band_bytes(
         ));
     }
 
-    let mut horizontal = vec![0; width];
-    let mut vertical = vec![0; height];
+    let (mut horizontal, mut vertical) = zeroed_axes(width, height)?;
     for (index, pixel) in bytes.chunks_exact(2).enumerate() {
         let hidden_nonzero = hidden_lanes
             .and_then(|lanes| lanes.for_pixel(index))
@@ -147,39 +154,7 @@ pub(crate) fn project_two_band_bytes(
     Ok((horizontal, vertical))
 }
 
-/// Project LAB pixels after accounting for the stored neutral a/b offsets.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub(crate) fn project_lab_bytes(
-    bytes: &[u8],
-    width: u32,
-    height: u32,
-) -> Result<ProjectionAxes, crate::error::PilError> {
-    let width = width as usize;
-    let height = height as usize;
-    let sample_count = width.checked_mul(height).ok_or_else(|| {
-        crate::error::PilError::DimensionError("getprojection sample count overflow".into())
-    })?;
-    let expected_bytes = sample_count.checked_mul(3).ok_or_else(|| {
-        crate::error::PilError::DimensionError("getprojection byte count overflow".into())
-    })?;
-    let bytes = bytes.get(..expected_bytes).ok_or_else(|| {
-        crate::error::PilError::InternalError(
-            "GetProjection LAB storage did not match its dimensions".into(),
-        )
-    })?;
-
-    let mut horizontal = vec![0; width];
-    let mut vertical = vec![0; height];
-    for (index, pixel) in bytes.chunks_exact(3).enumerate() {
-        if pixel[0] != 0 || pixel[1] != 128 || pixel[2] != 128 {
-            horizontal[index % width] = 1;
-            vertical[index / width] = 1;
-        }
-    }
-    Ok((horizontal, vertical))
-}
-
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 /// Preserve Pillow's I/F stored-word test, including F negative-zero bits.
 pub(crate) fn project_stored_words(
     bytes: &[u8],
@@ -200,8 +175,7 @@ pub(crate) fn project_stored_words(
         )
     })?;
 
-    let mut horizontal = vec![0; width];
-    let mut vertical = vec![0; height];
+    let (mut horizontal, mut vertical) = zeroed_axes(width, height)?;
     if row_bytes == 0 {
         return Ok((horizontal, vertical));
     }
@@ -305,25 +279,24 @@ fn cmyk_projection_scan_row(
     };
     (row_nonzero, scalar_tail_pixels)
 }
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 /// Scan native CMYK bytes with the existing 16-byte serial grouping.
-pub(crate) fn cmyk_projection(image: &RgbaImage) -> (Vec<u32>, Vec<u32>) {
+pub(crate) fn cmyk_projection(image: &RgbaImage) -> Result<ProjectionAxes, crate::error::PilError> {
     cmyk_projection_with_blocks(image, 16, |samples| {
         let mut packed = [0; 16];
         packed.copy_from_slice(samples);
         u128::from_ne_bytes(packed) != 0
     })
-    .0
+    .map(|(axes, _)| axes)
 }
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 /// Preserve the existing scalar RGB row traversal for narrow images.
-pub(crate) fn rgb_projection(image: &RgbImage) -> (Vec<u32>, Vec<u32>) {
+pub(crate) fn rgb_projection(image: &RgbImage) -> Result<ProjectionAxes, crate::error::PilError> {
     let (width, height) = (image.width() as usize, image.height() as usize);
     if width >= 64 {
         return rgb_projection_wide(image, width, height);
     }
-    let mut horizontal = vec![0u32; width];
-    let mut vertical = vec![0u32; height];
+    let (mut horizontal, mut vertical) = zeroed_axes(width, height)?;
     for (y, row) in image.rows().enumerate() {
         let mut row_nonzero = false;
         for (x, pixel) in row.enumerate() {
@@ -334,12 +307,15 @@ pub(crate) fn rgb_projection(image: &RgbImage) -> (Vec<u32>, Vec<u32>) {
         }
         vertical[y] = u32::from(row_nonzero);
     }
-    (horizontal, vertical)
+    Ok((horizontal, vertical))
 }
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-fn rgb_projection_wide(image: &RgbImage, width: usize, height: usize) -> ProjectionAxes {
-    let mut horizontal = vec![0; width];
-    let mut vertical = vec![0; height];
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn rgb_projection_wide(
+    image: &RgbImage,
+    width: usize,
+    height: usize,
+) -> Result<ProjectionAxes, crate::error::PilError> {
+    let (mut horizontal, mut vertical) = zeroed_axes(width, height)?;
     let row_bytes = width * 3;
     let mut covered_columns = 0usize;
     let mut all_columns_covered = false;
@@ -370,18 +346,17 @@ fn rgb_projection_wide(image: &RgbImage, width: usize, height: usize) -> Project
         }
         vertical[y] = u32::from(row_nonzero);
     }
-    (horizontal, vertical)
+    Ok((horizontal, vertical))
 }
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 /// Keep CMYK block detection separate from row and axis bookkeeping.
 pub(crate) fn cmyk_projection_with_blocks(
     image: &RgbaImage,
     block_bytes: usize,
     mut block_has_nonzero: impl FnMut(&[u8]) -> bool,
-) -> ((Vec<u32>, Vec<u32>), u64) {
+) -> Result<((Vec<u32>, Vec<u32>), u64), crate::error::PilError> {
     let (width, height) = (image.width() as usize, image.height() as usize);
-    let mut horizontal = vec![0u32; width];
-    let mut vertical = vec![0u32; height];
+    let (mut horizontal, mut vertical) = zeroed_axes(width, height)?;
     let mut covered_columns = 0usize;
     let mut all_columns_covered = width == 0;
     let row_bytes = width * 4;
@@ -406,5 +381,5 @@ pub(crate) fn cmyk_projection_with_blocks(
             vertical[y] = 1;
         }
     }
-    ((horizontal, vertical), scalar_tail_pixels)
+    Ok(((horizontal, vertical), scalar_tail_pixels))
 }

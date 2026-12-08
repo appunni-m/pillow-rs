@@ -1,4 +1,5 @@
 use super::super::DrawLayout;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::GenericImageView;
 use crate::raster::buffer::HiddenPixelLanes;
@@ -17,12 +18,19 @@ pub(super) struct SimdDrawSpanWriter {
 }
 
 impl SimdDrawSpanWriter {
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    pub(super) fn new(image: &DynamicImage, layout: DrawLayout, alpha_blend_rgb: bool) -> Self {
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    pub(super) fn try_new(
+        image: &DynamicImage,
+        layout: DrawLayout,
+        alpha_blend_rgb: bool,
+    ) -> Result<Self, PilError> {
         let (image_width, image_height) = image.dimensions();
-        Self {
-            output: image.as_bytes().to_vec(),
-            hidden_lanes: image.hidden_pixel_lanes().cloned(),
+        Ok(Self {
+            output: try_copy_bytes(image.as_bytes())?,
+            hidden_lanes: image
+                .hidden_pixel_lanes()
+                .map(HiddenPixelLanes::try_clone)
+                .transpose()?,
             image_width,
             image_height,
             mode: layout.mode,
@@ -30,7 +38,7 @@ impl SimdDrawSpanWriter {
             alpha_blend_rgb,
             vector_blocks: 0,
             scalar_tail: 0,
-        }
+        })
     }
 
     pub(super) fn write(
@@ -43,7 +51,7 @@ impl SimdDrawSpanWriter {
         self.write_span(i64::from(x0), i64::from(x1), i64::from(y), color)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
     pub(super) fn write_span(
         &mut self,
         x0: i64,
@@ -68,14 +76,14 @@ impl SimdDrawSpanWriter {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
     pub(super) fn into_image(self) -> Result<DynamicImage, PilError> {
         let mut image = crate::compute::pool_cpu::helpers::dynamic_image::from_raw_bytes(
             self.mode,
             self.image_width,
             self.image_height,
             self.output,
-        )
+        )?
         .ok_or_else(|| {
             PilError::InternalError("SIMD Draw output dimensions were invalid".into())
         })?;
@@ -87,7 +95,7 @@ impl SimdDrawSpanWriter {
         Ok(image)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     fn update_hidden_lanes(
         &mut self,
         x0: i64,
@@ -142,7 +150,12 @@ impl SimdDrawSpanWriter {
                     "SIMD Draw hidden pixel lanes were not initialized".into(),
                 ));
             };
-            if lanes.lane_count() != lane_count || lanes.set_pixel(pixel_index, values).is_none() {
+            if lanes.lane_count() != lane_count {
+                return Err(PilError::InternalError(
+                    "SIMD Draw hidden pixel lane payload did not match its image".into(),
+                ));
+            }
+            if lanes.set_pixel(pixel_index, values)?.is_none() {
                 return Err(PilError::InternalError(
                     "SIMD Draw hidden pixel lane payload did not match its image".into(),
                 ));
@@ -151,7 +164,7 @@ impl SimdDrawSpanWriter {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     fn default_hidden_lanes(&self, lane_count: usize) -> Result<HiddenPixelLanes, PilError> {
         let pixel_count = usize::try_from(self.image_width)
             .ok()
@@ -172,7 +185,10 @@ impl SimdDrawSpanWriter {
                         "SIMD Draw compact image byte extent did not match its dimensions".into(),
                     ));
                 }
-                let mut values = Vec::with_capacity(expected);
+                let mut values = Vec::new();
+                values
+                    .try_reserve_exact(expected)
+                    .map_err(|error| PilError::MemoryError(error.to_string()))?;
                 for pixel in self.output.chunks_exact(2) {
                     values.extend_from_slice(&[pixel[0], pixel[0]]);
                 }

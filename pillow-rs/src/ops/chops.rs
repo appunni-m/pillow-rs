@@ -11,6 +11,15 @@ use crate::image::Image;
 use crate::pipeline::PipelineOp;
 use crate::raster::Mode;
 
+/// Retains a secondary input for a deferred Chops operation.
+// TODO(pillow-rs#3ptb): stable `Arc::try_new` is unavailable, so lazy Chops
+// constructors cannot report this control-block allocation as MemoryError.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+#[inline]
+fn retained_operand(image: &Image) -> Arc<Image> {
+    Arc::new(image.clone())
+}
+
 // TODO(pillow-rs#3ptb): freeze direct Rust Chops mode-resolution and decoder
 // fault ordering at construction and first materialization. Python ImageChops
 // wrappers load both operands in Pillow order before calling these lazy
@@ -66,7 +75,7 @@ pub fn add(image1: &Image, image2: &Image, scale: f64, offset: f64) -> Result<Im
     Ok(Image::push_op(
         image1,
         PipelineOp::Add {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
             scale,
             offset,
         },
@@ -89,7 +98,7 @@ pub fn subtract(
     Ok(Image::push_op(
         image1,
         PipelineOp::Subtract {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
             scale,
             offset,
         },
@@ -107,7 +116,7 @@ pub fn multiply(image1: &Image, image2: &Image) -> Result<Image, PilError> {
     Ok(Image::push_op(
         image1,
         PipelineOp::Multiply {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
         },
     ))
 }
@@ -123,7 +132,7 @@ pub fn screen(image1: &Image, image2: &Image) -> Result<Image, PilError> {
     Ok(Image::push_op(
         image1,
         PipelineOp::Screen {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
         },
     ))
 }
@@ -139,7 +148,7 @@ pub fn darker(image1: &Image, image2: &Image) -> Result<Image, PilError> {
     Ok(Image::push_op(
         image1,
         PipelineOp::Darker {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
         },
     ))
 }
@@ -155,7 +164,7 @@ pub fn lighter(image1: &Image, image2: &Image) -> Result<Image, PilError> {
     Ok(Image::push_op(
         image1,
         PipelineOp::Lighter {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
         },
     ))
 }
@@ -171,7 +180,7 @@ pub fn difference(image1: &Image, image2: &Image) -> Result<Image, PilError> {
     Ok(Image::push_op(
         image1,
         PipelineOp::Difference {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
         },
     ))
 }
@@ -187,7 +196,7 @@ pub fn overlay(image1: &Image, image2: &Image) -> Result<Image, PilError> {
     Ok(Image::push_op(
         image1,
         PipelineOp::Overlay {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
         },
     ))
 }
@@ -203,7 +212,7 @@ pub fn soft_light(image1: &Image, image2: &Image) -> Result<Image, PilError> {
     Ok(Image::push_op(
         image1,
         PipelineOp::SoftLight {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
         },
     ))
 }
@@ -219,7 +228,7 @@ pub fn hard_light(image1: &Image, image2: &Image) -> Result<Image, PilError> {
     Ok(Image::push_op(
         image1,
         PipelineOp::HardLight {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
         },
     ))
 }
@@ -235,7 +244,7 @@ pub fn logical_and(image1: &Image, image2: &Image) -> Result<Image, PilError> {
     Ok(Image::push_op(
         image1,
         PipelineOp::LogicalAnd {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
         },
     ))
 }
@@ -251,7 +260,7 @@ pub fn logical_or(image1: &Image, image2: &Image) -> Result<Image, PilError> {
     Ok(Image::push_op(
         image1,
         PipelineOp::LogicalOr {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
         },
     ))
 }
@@ -267,7 +276,7 @@ pub fn logical_xor(image1: &Image, image2: &Image) -> Result<Image, PilError> {
     Ok(Image::push_op(
         image1,
         PipelineOp::LogicalXor {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
         },
     ))
 }
@@ -327,7 +336,7 @@ pub fn add_modulo(image1: &Image, image2: &Image) -> Result<Image, PilError> {
     Ok(Image::push_op(
         image1,
         PipelineOp::AddModulo {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
         },
     ))
 }
@@ -343,7 +352,7 @@ pub fn subtract_modulo(image1: &Image, image2: &Image) -> Result<Image, PilError
     Ok(Image::push_op(
         image1,
         PipelineOp::SubtractModulo {
-            other: Arc::new(image2.clone()),
+            other: retained_operand(image2),
         },
     ))
 }

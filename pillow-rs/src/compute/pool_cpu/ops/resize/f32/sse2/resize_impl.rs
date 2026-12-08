@@ -7,7 +7,7 @@ use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
 
-// VERIFY: source=reviewed@2026-11-28; parity=pass@f32-vector-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute(
     context: &ExecutionContext,
     input: &RgbaImage,
@@ -29,6 +29,6 @@ pub(crate) fn execute(
         height,
         filter,
         bounds,
-        super::super::x86_64::filters::filter_from_resample,
+        super::super::helpers::x86_filters::filter_from_resample,
     )
 }

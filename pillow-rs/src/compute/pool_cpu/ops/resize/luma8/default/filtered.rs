@@ -5,30 +5,37 @@ use crate::compute::pool_cpu::ops::resize::helpers::coefficients::{
     byte_coefficients_fit_i32, byte_coefficients_fit_source, fixed_point_to_u8_i32,
     horizontal_first,
 };
+use crate::error::PilError;
 use crate::ops::pil_resize::FilterCoeffs;
 
-// VERIFY: source=reviewed@2026-11-15; parity=pass@migration-parity-2bfa926483a74aacabb70f25db18f807; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &[u8],
     source_size: (u32, u32),
     destination_size: (u32, u32),
     horizontal: &FilterCoeffs,
     vertical: &FilterCoeffs,
-) -> Option<Vec<u8>> {
-    let output_dims = CheckedDims::new(destination_size.0, destination_size.1, 1).ok()?;
-    let mut output = vec![0; output_dims.total_bytes()];
-    execute_into(
+) -> Result<Option<Vec<u8>>, PilError> {
+    let Some(output_dims) = CheckedDims::new(destination_size.0, destination_size.1, 1).ok() else {
+        return Ok(None);
+    };
+    let mut output = output_dims.try_alloc_buffer()?;
+    if execute_into(
         source,
         source_size,
         destination_size,
         horizontal,
         vertical,
         &mut output,
-    )?;
-    Some(output)
+    )?
+    .is_none()
+    {
+        return Ok(None);
+    }
+    Ok(Some(output))
 }
 
-// VERIFY: source=reviewed@2026-11-15; parity=pass@migration-parity-2bfa926483a74aacabb70f25db18f807; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 /// Resizes native L bytes into a caller-owned output window.
 pub(crate) fn execute_into(
     source: &[u8],
@@ -37,19 +44,30 @@ pub(crate) fn execute_into(
     horizontal: &FilterCoeffs,
     vertical: &FilterCoeffs,
     output: &mut [u8],
-) -> Option<()> {
+) -> Result<Option<()>, PilError> {
     if !horizontal_first(source_size, destination_size) {
-        return None;
+        return Ok(None);
     }
-    let source_dims = CheckedDims::new(source_size.0, source_size.1, 1).ok()?;
-    let intermediate_dims = CheckedDims::new(destination_size.0, source_size.1, 1).ok()?;
-    let output_dims = CheckedDims::new(destination_size.0, destination_size.1, 1).ok()?;
+    let Some(source_dims) = CheckedDims::new(source_size.0, source_size.1, 1).ok() else {
+        return Ok(None);
+    };
+    let Some(intermediate_dims) = CheckedDims::new(destination_size.0, source_size.1, 1).ok()
+    else {
+        return Ok(None);
+    };
+    let Some(output_dims) = CheckedDims::new(destination_size.0, destination_size.1, 1).ok() else {
+        return Ok(None);
+    };
     let (source_width, source_height) = source_size;
     let (output_width, output_height) = destination_size;
-    let source_width = usize::try_from(source_width).ok()?;
-    let source_height = usize::try_from(source_height).ok()?;
-    let output_width = usize::try_from(output_width).ok()?;
-    let output_height = usize::try_from(output_height).ok()?;
+    let (Ok(source_width), Ok(source_height), Ok(output_width), Ok(output_height)) = (
+        usize::try_from(source_width),
+        usize::try_from(source_height),
+        usize::try_from(output_width),
+        usize::try_from(output_height),
+    ) else {
+        return Ok(None);
+    };
     if horizontal.xmin.len() != output_width
         || vertical.xmin.len() != output_height
         || !byte_coefficients_fit_source(horizontal, source_width)
@@ -57,17 +75,20 @@ pub(crate) fn execute_into(
         || !byte_coefficients_fit_i32(horizontal)
         || !byte_coefficients_fit_i32(vertical)
     {
-        return None;
+        return Ok(None);
     }
-    let intermediate_len = intermediate_dims.total_bytes();
     if source.len() != source_dims.total_bytes() || output.len() != output_dims.total_bytes() {
-        return None;
+        return Ok(None);
     }
 
-    let mut intermediate = vec![0; intermediate_len];
+    let mut intermediate = intermediate_dims.try_alloc_buffer()?;
     for source_y in 0..source_height {
-        let source_start = source_y.checked_mul(source_width)?;
-        let destination_start = source_y.checked_mul(output_width)?;
+        let Some(source_start) = source_y.checked_mul(source_width) else {
+            return Ok(None);
+        };
+        let Some(destination_start) = source_y.checked_mul(output_width) else {
+            return Ok(None);
+        };
         horizontal_row(
             &source[source_start..source_start + source_width],
             horizontal,
@@ -75,7 +96,7 @@ pub(crate) fn execute_into(
         );
     }
     vertical_rows(&intermediate, output_width, vertical, output);
-    Some(())
+    Ok(Some(()))
 }
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending

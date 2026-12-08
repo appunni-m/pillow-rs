@@ -4,21 +4,21 @@ use super::{coefficients, typed_nearest::BoxBounds};
 use crate::pipeline::ResampleFilter;
 use crate::raster::{ImageBuffer, Pixel};
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn resize<P: Pixel<Subpixel = f32>>(
     input: &ImageBuffer<P, Vec<f32>>,
     destination_width: u32,
     destination_height: u32,
     filter: ResampleFilter,
     bounds: BoxBounds,
-) -> ImageBuffer<P, Vec<f32>> {
+) -> Result<ImageBuffer<P, Vec<f32>>, crate::error::PilError> {
     if matches!(filter, ResampleFilter::Nearest) {
         return super::typed_nearest::resize(input, destination_width, destination_height, bounds);
     }
     let (source_width, source_height) = input.dimensions();
     if source_width == 0 || source_height == 0 || destination_width == 0 || destination_height == 0
     {
-        return ImageBuffer::new(destination_width, destination_height);
+        return ImageBuffer::try_new(destination_width, destination_height);
     }
 
     let channel_count = usize::from(P::CHANNEL_COUNT);
@@ -27,13 +27,13 @@ pub(crate) fn resize<P: Pixel<Subpixel = f32>>(
         (destination_width, destination_height),
         filter,
         bounds,
-    );
+    )?;
     let (need_horizontal, need_vertical) = coefficients::resample_pass_requirements(
         (source_width, source_height),
         (destination_width, destination_height),
         bounds,
     );
-    let mut intermediate = ImageBuffer::<P, Vec<f32>>::new(destination_width, source_height);
+    let mut intermediate = ImageBuffer::<P, Vec<f32>>::try_new(destination_width, source_height)?;
     if need_horizontal {
         for source_y in 0..source_height {
             let source_start = source_y as usize * source_width as usize * channel_count;
@@ -53,10 +53,10 @@ pub(crate) fn resize<P: Pixel<Subpixel = f32>>(
     }
 
     if !need_vertical {
-        return intermediate;
+        return Ok(intermediate);
     }
 
-    let mut output = ImageBuffer::<P, Vec<f32>>::new(destination_width, destination_height);
+    let mut output = ImageBuffer::<P, Vec<f32>>::try_new(destination_width, destination_height)?;
     for destination_y in 0..destination_height {
         let output_start = destination_y as usize * destination_width as usize * channel_count;
         let output_end = output_start + destination_width as usize * channel_count;
@@ -70,28 +70,22 @@ pub(crate) fn resize<P: Pixel<Subpixel = f32>>(
             &mut output.as_mut()[output_start..output_end],
         );
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn resize_with_alpha<P: Pixel<Subpixel = f32>>(
     input: &ImageBuffer<P, Vec<f32>>,
     destination_width: u32,
     destination_height: u32,
     filter: ResampleFilter,
     bounds: BoxBounds,
-) -> ImageBuffer<P, Vec<f32>> {
+) -> Result<ImageBuffer<P, Vec<f32>>, crate::error::PilError> {
     if matches!(filter, ResampleFilter::Nearest) {
         return resize(input, destination_width, destination_height, filter, bounds);
     }
     let channel_count = usize::from(P::CHANNEL_COUNT);
-    let Some(mut premultiplied) = ImageBuffer::<P, Vec<f32>>::from_raw(
-        input.width(),
-        input.height(),
-        input.as_raw().to_vec(),
-    ) else {
-        unreachable!("cloned typed image retains its validated sample count");
-    };
+    let mut premultiplied = super::typed_nearest::copy_buffer(input)?;
     premultiply_f32(&mut premultiplied, channel_count);
     let mut output = resize(
         &premultiplied,
@@ -99,9 +93,9 @@ pub(crate) fn resize_with_alpha<P: Pixel<Subpixel = f32>>(
         destination_height,
         filter,
         bounds,
-    );
+    )?;
     unpremultiply_f32(&mut output, channel_count);
-    output
+    Ok(output)
 }
 
 // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending

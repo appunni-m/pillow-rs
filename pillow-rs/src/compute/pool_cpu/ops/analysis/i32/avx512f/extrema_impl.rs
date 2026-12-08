@@ -1,10 +1,10 @@
 //! Sixteen-lane AVX-512F GetExtrema for native signed ImageI32 samples.
 
-#![allow(unsafe_code)] // The exact-mode strategy selects AVX-512F before this leaf.
+#![allow(unsafe_code)] // Exact-mode dispatch and the injected context authorize this leaf.
 
 use crate::checked_dims::CheckedDims;
 use crate::compute::registry::support::{OperationId, StrategyGuard, StrategySelection};
-use crate::compute::{Architecture, Backend};
+use crate::compute::{Architecture, Backend, ExecutionContext};
 use crate::error::PilError;
 use crate::image::FormattedExtrema;
 use crate::raster::{Mode, RgbaImage};
@@ -13,15 +13,17 @@ const SAMPLE_BYTES: usize = 4;
 const VECTOR_BYTES: usize = 64;
 const VECTOR_SAMPLES: usize = VECTOR_BYTES / SAMPLE_BYTES;
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &RgbaImage,
     selection: &StrategySelection,
+    context: &ExecutionContext,
 ) -> Result<FormattedExtrema, PilError> {
-    validate(image, selection)?;
+    validate(image, selection, context)?;
     let raw = image.as_raw();
     let vector_bytes = raw.len() / VECTOR_BYTES * VECTOR_BYTES;
-    // SAFETY: validate confirms the selected AVX-512F strategy and complete storage layout.
+    // SAFETY: validate confirms AVX-512F support in the injected context, the selected strategy,
+    // and the complete storage layout.
     let (mut minimum, mut maximum) = unsafe { reduce_blocks(&raw[..vector_bytes]) };
     let mut scalar_tail = 0usize;
     for sample in raw[vector_bytes..].chunks_exact(SAMPLE_BYTES) {
@@ -36,11 +38,18 @@ pub(crate) fn execute(
     Ok(FormattedExtrema::Integer((minimum, maximum)))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-fn validate(image: &RgbaImage, selection: &StrategySelection) -> Result<(), PilError> {
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+fn validate(
+    image: &RgbaImage,
+    selection: &StrategySelection,
+    context: &ExecutionContext,
+) -> Result<(), PilError> {
     let dimensions = CheckedDims::new(image.width(), image.height(), SAMPLE_BYTES as u8)?;
     let implementation = selection.implementation;
-    if selection.requested_backend != Backend::Cpu
+    if context.backend() != Backend::Cpu
+        || context.architecture() != Architecture::Avx512F
+        || !context.supports_architecture(Architecture::Avx512F)
+        || selection.requested_backend != Backend::Cpu
         || selection.requested_architecture != Architecture::Avx512F
         || implementation.backend != Backend::Cpu
         || implementation.operation != OperationId::GetExtrema
@@ -57,7 +66,7 @@ fn validate(image: &RgbaImage, selection: &StrategySelection) -> Result<(), PilE
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[target_feature(enable = "avx512f")]
 unsafe fn reduce_blocks(raw: &[u8]) -> (i32, i32) {

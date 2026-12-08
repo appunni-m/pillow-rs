@@ -1,5 +1,6 @@
 use crate::checked_dims::CheckedDims;
 use crate::compute::Architecture;
+use crate::compute::pool_cpu::helpers::allocation::{try_buffer_with_capacity, try_filled_buffer};
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage, RgbImage};
 use wide::u8x16;
@@ -8,7 +9,7 @@ use wide::u8x16;
 pub(crate) const EQUALIZE_VECTOR_MINIMUM_BYTES: usize = 4097;
 
 /// Reduce L samples to their extrema for the serial preflight strategy.
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn scalar_luma_minmax(raw: &[u8]) -> Option<(u8, u8)> {
     let (&first, rest) = raw.split_first()?;
     Some(
@@ -20,7 +21,7 @@ fn scalar_luma_minmax(raw: &[u8]) -> Option<(u8, u8)> {
 }
 
 /// Reduce a native L byte slice to its extrema using the selected vector strategy.
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn native_luma_minmax(raw: &[u8]) -> Option<(u8, u8)> {
     if raw.is_empty() {
         return None;
@@ -42,7 +43,7 @@ fn native_luma_minmax(raw: &[u8]) -> Option<(u8, u8)> {
     Some((minimum, maximum))
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 pub(crate) fn native_luma_lut_tables(lut: &[u8]) -> Option<[u8x16; 16]> {
     if lut.len() != 256 {
         return None;
@@ -58,7 +59,7 @@ pub(crate) fn native_luma_lut_tables(lut: &[u8]) -> Option<[u8x16; 16]> {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn native_luma_lut_chunk(input: u8x16, tables: &[u8x16; 16]) -> u8x16 {
     let low = input & u8x16::splat(0x0f);
     let high: u8x16 = input >> 4u32;
@@ -76,7 +77,7 @@ fn native_luma_lut_chunk(input: u8x16, tables: &[u8x16; 16]) -> u8x16 {
     bit3.select(level3[0], level3[1])
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 pub(crate) fn apply_native_luma_lut_row(
     source: &[u8],
     destination: &mut [u8],
@@ -106,7 +107,7 @@ enum AutocontrastMinMaxStrategy {
 // TODO(pillow-rs#3ftb): GPU batch Autocontrast still uses this contextless
 // host-preflight entrypoint; thread its injected CPU architecture when the GPU
 // backend work resumes.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn autocontrast_lut(
     img: &DynamicImage,
     options: &crate::pipeline::AutocontrastOptions,
@@ -121,7 +122,7 @@ pub(crate) fn autocontrast_lut(
 }
 
 /// Build the LUT using the extrema implementation selected for the CPU call.
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 pub(crate) fn autocontrast_lut_for_architecture(
     img: &DynamicImage,
     options: &crate::pipeline::AutocontrastOptions,
@@ -138,7 +139,7 @@ pub(crate) fn autocontrast_lut_for_architecture(
     autocontrast_lut_with_minmax_strategy(img, options, mask, minmax_strategy)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 fn autocontrast_lut_with_minmax_strategy(
     img: &DynamicImage,
     options: &crate::pipeline::AutocontrastOptions,
@@ -160,7 +161,7 @@ fn autocontrast_lut_with_minmax_strategy(
     if options.preserve_tone && matches!(img, DynamicImage::ImageRgb8(_)) {
         // Pillow gathers statistics from `image.convert("L")`, then expands
         // the one-channel LUT for `_lut(image, lut)` without changing RGB mode.
-        let mut rgb_lut = Vec::with_capacity(768);
+        let mut rgb_lut = try_buffer_with_capacity(768)?;
         rgb_lut.extend_from_slice(&lut);
         rgb_lut.extend_from_slice(&lut);
         rgb_lut.extend_from_slice(&lut);
@@ -174,7 +175,7 @@ fn autocontrast_lut_with_minmax_strategy(
 /// The Python ImageOps facade computes the histogram before coercing
 /// `ignore` and `cutoff`, matching Pillow's observable fault order. This
 /// entrypoint keeps the bin arithmetic and LUT construction in Rust.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn autocontrast_lut_from_histogram(
     histogram: &[u32],
     options: &crate::pipeline::AutocontrastOptions,
@@ -206,7 +207,7 @@ struct AutocontrastHistogram {
     zero_cutoff_luma_bounds: Option<(u8, u8)>,
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn collect_autocontrast_histogram(
     img: &DynamicImage,
     mask: Option<&std::sync::Arc<crate::image::Image>>,
@@ -284,7 +285,7 @@ fn collect_autocontrast_histogram(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn fill_native_autocontrast_histogram(
     img: &DynamicImage,
     unmasked: bool,
@@ -322,24 +323,24 @@ fn fill_native_autocontrast_histogram(
     true
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 fn normalize_ignored_bins(ignore: &Option<Vec<i64>>) -> Result<Vec<usize>, PilError> {
     let Some(ignore) = ignore else {
         return Ok(Vec::new());
     };
-    ignore
-        .iter()
-        .map(|&index| {
-            let normalized = if index < 0 { index + 256 } else { index };
-            usize::try_from(normalized)
-                .ok()
-                .filter(|&index| index < 256)
-                .ok_or_else(|| PilError::IndexError("list assignment index out of range".into()))
-        })
-        .collect()
+    let mut normalized_bins = try_buffer_with_capacity(ignore.len())?;
+    for &index in ignore {
+        let normalized = if index < 0 { index + 256 } else { index };
+        let index = usize::try_from(normalized)
+            .ok()
+            .filter(|&index| index < 256)
+            .ok_or_else(|| PilError::IndexError("list assignment index out of range".into()))?;
+        normalized_bins.push(index);
+    }
+    Ok(normalized_bins)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn validate_cutoff(total: usize, cutoff: f64) -> Result<(), PilError> {
     let count = total as f64 * cutoff / 100.0;
     if count.is_nan() {
@@ -355,7 +356,7 @@ fn validate_cutoff(total: usize, cutoff: f64) -> Result<(), PilError> {
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn cutoff_count(total: usize, cutoff: f64) -> Result<(bool, usize), PilError> {
     validate_cutoff(total, cutoff)?;
     let count = (total as f64 * cutoff / 100.0).floor();
@@ -369,7 +370,7 @@ fn cutoff_count(total: usize, cutoff: f64) -> Result<(bool, usize), PilError> {
     Ok((negative, magnitude))
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn trim_histogram_edge(histogram: &mut [usize; 256], cutoff: (bool, usize), high: bool) {
     if cutoff.0 {
         let edge = if high {
@@ -402,13 +403,13 @@ fn trim_histogram_edge(histogram: &mut [usize; 256], cutoff: (bool, usize), high
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 fn build_autocontrast_lut(
     histogram: &AutocontrastHistogram,
     cutoff: (f64, f64),
     ignored: &[usize],
 ) -> Result<Vec<u8>, PilError> {
-    let mut lut = vec![0u8; histogram.channels * 256];
+    let mut lut = try_filled_buffer(histogram.channels * 256, 0u8)?;
     for channel in 0..histogram.channels {
         let mut bins = histogram.values[channel];
         for &index in ignored {
@@ -429,7 +430,7 @@ fn build_autocontrast_lut(
     Ok(lut)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn build_lut_channel(
     lut: &mut [u8],
     mut bins: [usize; 256],
@@ -453,12 +454,12 @@ fn build_lut_channel(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn fill_channel_from_bounds(channel: &mut [u8], low: u8, high: u8) {
     fill_autocontrast_lut_from_bounds(channel, usize::from(low), usize::from(high));
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 pub(crate) fn fill_autocontrast_lut_from_bounds(channel: &mut [u8], low: usize, high: usize) {
     if high <= low {
         fill_identity_channel(channel);
@@ -467,14 +468,14 @@ pub(crate) fn fill_autocontrast_lut_from_bounds(channel: &mut [u8], low: usize, 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn fill_identity_channel(channel: &mut [u8]) {
     for (index, value) in channel.iter_mut().enumerate() {
         *value = index as u8;
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn fill_contrast_channel(channel: &mut [u8], low: f64, high: f64) {
     let scale = 255.0 / (high - low);
     let offset = -low * scale;
@@ -491,7 +492,7 @@ fn fill_contrast_channel(channel: &mut [u8], low: f64, high: f64) {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn equalize_histogram<const BANKS: usize>(raw: &[u8], channels: usize) -> [[u32; 256]; 3] {
     let mut banks = [[[0u32; 260]; 3]; BANKS];
     if channels == 1 {
@@ -552,27 +553,29 @@ fn equalize_histogram<const BANKS: usize>(raw: &[u8], channels: usize) -> [[u32;
 /// Histogram construction is scalar reduction/control work. The returned
 /// native-band table is intentionally separate from applying it so SIMD can
 /// keep the complete pixel pass in its vector LUT data plane.
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn equalize_lut(
     img: &DynamicImage,
     channels: usize,
     mask: Option<&DynamicImage>,
-) -> Option<Vec<u8>> {
+) -> Result<Option<Vec<u8>>, PilError> {
     equalize_lut_for_bytes(img.as_bytes(), img.width(), img.height(), channels, mask)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn equalize_lut_for_bytes(
     raw: &[u8],
     width: u32,
     height: u32,
     channels: usize,
     mask: Option<&DynamicImage>,
-) -> Option<Vec<u8>> {
+) -> Result<Option<Vec<u8>>, PilError> {
     if !matches!(channels, 1 | 3) {
-        return None;
+        return Ok(None);
     }
-    let raw = logical_byte_prefix(raw, width, height, channels)?;
+    let Some(raw) = logical_byte_prefix(raw, width, height, channels) else {
+        return Ok(None);
+    };
 
     let mut histograms = [[0u32; 256]; 3];
     // Masked selection retains its exact nonzero-byte predicate; unmasked
@@ -581,9 +584,11 @@ pub(crate) fn equalize_lut_for_bytes(
         if (mask.width(), mask.height()) != (width, height)
             || !matches!(mask, DynamicImage::One(_) | DynamicImage::ImageLuma8(_))
         {
-            return None;
+            return Ok(None);
         }
-        let mask_bytes = logical_byte_prefix(mask.as_bytes(), width, height, 1)?;
+        let Some(mask_bytes) = logical_byte_prefix(mask.as_bytes(), width, height, 1) else {
+            return Ok(None);
+        };
         for (pixel, &selected) in raw.chunks_exact(channels).zip(mask_bytes) {
             if selected != 0 {
                 for (histogram, &value) in histograms.iter_mut().zip(pixel) {
@@ -597,15 +602,15 @@ pub(crate) fn equalize_lut_for_bytes(
         histograms = equalize_histogram::<4>(raw, channels);
     }
 
-    let mut lut = vec![0u8; channels * 256];
+    let mut lut = try_filled_buffer(channels * 256, 0u8)?;
     for (histogram, table) in histograms[..channels].iter().zip(lut.chunks_exact_mut(256)) {
         fill_equalize_lut_channel(histogram, table);
     }
-    Some(lut)
+    Ok(Some(lut))
 }
 
 /// Returns the logical pixel prefix; callers retain any suffix as non-pixel storage.
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 pub(crate) fn logical_byte_prefix(
     raw: &[u8],
     width: u32,
@@ -619,19 +624,19 @@ pub(crate) fn logical_byte_prefix(
 }
 
 /// Builds an Equalize LUT from the eager public histogram result.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
-pub(crate) fn equalize_lut_from_histogram(histogram: &[u32]) -> Option<Vec<u8>> {
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn equalize_lut_from_histogram(histogram: &[u32]) -> Result<Option<Vec<u8>>, PilError> {
     if histogram.len() % 256 != 0 {
-        return None;
+        return Ok(None);
     }
-    let mut lut = vec![0u8; histogram.len()];
+    let mut lut = try_filled_buffer(histogram.len(), 0u8)?;
     for (counts, table) in histogram.chunks_exact(256).zip(lut.chunks_exact_mut(256)) {
         fill_equalize_lut_channel(counts, table);
     }
-    Some(lut)
+    Ok(Some(lut))
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 fn fill_equalize_lut_channel(histogram: &[u32], lut: &mut [u8]) {
     for (value, output) in lut.iter_mut().enumerate() {
         *output = value as u8;
@@ -662,7 +667,7 @@ fn fill_equalize_lut_channel(histogram: &[u32], lut: &mut [u8]) {
         cumulative += count;
     }
 }
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
 pub(crate) fn lut_is_identity(lut: &[u8], channels: usize) -> bool {
     lut.len() == channels.saturating_mul(256)
         && lut.chunks_exact(256).all(|table| {
@@ -675,26 +680,40 @@ pub(crate) fn lut_is_identity(lut: &[u8], channels: usize) -> bool {
 
 /// Applies native L/RGB lookup tables using the archived portable-vector path.
 /// Partial L blocks and RGB pixel groups are padded without exposing padding.
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_native_lut(
     source: &[u8],
     width: usize,
     height: usize,
     channels: usize,
     lut: &[u8],
-) -> Option<(Vec<u8>, u64, u64)> {
-    if !matches!(channels, 1 | 3) || lut.len() != channels.checked_mul(256)? {
-        return None;
+) -> Result<Option<(Vec<u8>, u64, u64)>, PilError> {
+    if !matches!(channels, 1 | 3) {
+        return Ok(None);
     }
-    let row_stride = width.checked_mul(channels)?;
-    let expected_len = row_stride.checked_mul(height)?;
+    let Some(expected_lut_len) = channels.checked_mul(256) else {
+        return Ok(None);
+    };
+    if lut.len() != expected_lut_len {
+        return Ok(None);
+    }
+    let Some(row_stride) = width.checked_mul(channels) else {
+        return Ok(None);
+    };
+    let Some(expected_len) = row_stride.checked_mul(height) else {
+        return Ok(None);
+    };
     if source.len() != expected_len {
-        return None;
+        return Ok(None);
     }
-    let tables: Vec<[u8x16; 16]> = (0..channels)
-        .map(|channel| native_luma_lut_tables(&lut[channel * 256..(channel + 1) * 256]))
-        .collect::<Option<_>>()?;
-    let mut output = vec![0; source.len()];
+    let mut tables = try_buffer_with_capacity(channels)?;
+    for channel in 0..channels {
+        let Some(table) = native_luma_lut_tables(&lut[channel * 256..(channel + 1) * 256]) else {
+            return Ok(None);
+        };
+        tables.push(table);
+    }
+    let mut output = try_filled_buffer(source.len(), 0u8)?;
     if channels == 1 {
         for (source_row, output_row) in source
             .chunks_exact(row_stride.max(1))
@@ -732,11 +751,11 @@ pub(crate) fn apply_native_lut(
         .div_ceil(16)
         .saturating_mul(channels)
         .saturating_mul(height) as u64;
-    Some((output, blocks, 0))
+    Ok(Some((output, blocks, 0)))
 }
 
 /// Applies a three-band RGB table to the already allocated P-to-RGB result.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn apply_native_rgb_lut_in_place(
     bytes: &mut [u8],
     width: usize,
@@ -781,7 +800,7 @@ pub(crate) fn apply_native_rgb_lut_in_place(
     Some((blocks, 0))
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_luma_autocontrast_architecture(
     input: &GrayImage,
     lut: &[u8],
@@ -790,9 +809,9 @@ pub(crate) fn apply_luma_autocontrast_architecture(
     let raw = input.as_raw();
     if width == 0 || height == 0 {
         crate::compute::record_pipeline_operation_path("native-copy");
-        return Ok(DynamicImage::ImageLuma8(input.clone()));
+        return Ok(DynamicImage::ImageLuma8(input.try_clone_owned()?));
     }
-    let (output, blocks, tail) = apply_native_lut(raw, width as usize, height as usize, 1, lut)
+    let (output, blocks, tail) = apply_native_lut(raw, width as usize, height as usize, 1, lut)?
         .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?;
     crate::compute::record_pipeline_operation_vector_blocks(blocks);
     crate::compute::record_pipeline_operation_scalar_tail(tail);
@@ -800,7 +819,7 @@ pub(crate) fn apply_luma_autocontrast_architecture(
     crate::image_utils::raw_bytes_to_image(width, height, output, 1)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_luma_equalize_architecture(
     input: &GrayImage,
     lut: &[u8],
@@ -811,11 +830,14 @@ pub(crate) fn apply_luma_equalize_architecture(
         .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?;
     if width == 0 || height == 0 || lut_is_identity(lut, 1) {
         crate::compute::record_pipeline_operation_path("native-copy");
-        return Ok(DynamicImage::ImageLuma8(input.clone()));
+        return Ok(DynamicImage::ImageLuma8(input.try_clone_owned()?));
     }
     let (mut output, blocks, tail) =
-        apply_native_lut(source, width as usize, height as usize, 1, lut)
+        apply_native_lut(source, width as usize, height as usize, 1, lut)?
             .ok_or_else(|| PilError::InternalError("histogram L buffer shape mismatch".into()))?;
+    output
+        .try_reserve_exact(raw.len() - source.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     output.extend_from_slice(&raw[source.len()..]);
     crate::compute::record_pipeline_operation_vector_blocks(blocks);
     crate::compute::record_pipeline_operation_scalar_tail(tail);
@@ -825,7 +847,7 @@ pub(crate) fn apply_luma_equalize_architecture(
     Ok(DynamicImage::ImageLuma8(output))
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_rgb_autocontrast_architecture(
     input: &RgbImage,
     lut: &[u8],
@@ -834,9 +856,9 @@ pub(crate) fn apply_rgb_autocontrast_architecture(
     let raw = input.as_raw();
     if width == 0 || height == 0 {
         crate::compute::record_pipeline_operation_path("native-copy");
-        return Ok(DynamicImage::ImageRgb8(input.clone()));
+        return Ok(DynamicImage::ImageRgb8(input.try_clone_owned()?));
     }
-    let (output, blocks, tail) = apply_native_lut(raw, width as usize, height as usize, 3, lut)
+    let (output, blocks, tail) = apply_native_lut(raw, width as usize, height as usize, 3, lut)?
         .ok_or_else(|| PilError::InternalError("histogram RGB buffer shape mismatch".into()))?;
     crate::compute::record_pipeline_operation_vector_blocks(blocks);
     crate::compute::record_pipeline_operation_scalar_tail(tail);
@@ -844,7 +866,7 @@ pub(crate) fn apply_rgb_autocontrast_architecture(
     crate::image_utils::raw_bytes_to_image(width, height, output, 3)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_rgb_equalize_architecture(
     input: &RgbImage,
     lut: &[u8],
@@ -855,11 +877,14 @@ pub(crate) fn apply_rgb_equalize_architecture(
         .ok_or_else(|| PilError::InternalError("histogram RGB buffer shape mismatch".into()))?;
     if width == 0 || height == 0 || lut_is_identity(lut, 3) {
         crate::compute::record_pipeline_operation_path("native-copy");
-        return Ok(DynamicImage::ImageRgb8(input.clone()));
+        return Ok(DynamicImage::ImageRgb8(input.try_clone_owned()?));
     }
     let (mut output, blocks, tail) =
-        apply_native_lut(source, width as usize, height as usize, 3, lut)
+        apply_native_lut(source, width as usize, height as usize, 3, lut)?
             .ok_or_else(|| PilError::InternalError("histogram RGB buffer shape mismatch".into()))?;
+    output
+        .try_reserve_exact(raw.len() - source.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     output.extend_from_slice(&raw[source.len()..]);
     crate::compute::record_pipeline_operation_vector_blocks(blocks);
     crate::compute::record_pipeline_operation_scalar_tail(tail);
@@ -870,7 +895,7 @@ pub(crate) fn apply_rgb_equalize_architecture(
 }
 
 /// Applies a selected RGB kernel to an owned palette-expanded result buffer.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn apply_rgb_architecture_in_place(
     mut input: RgbImage,
     lut: &[u8],
@@ -893,7 +918,7 @@ pub(crate) fn apply_rgb_architecture_in_place(
 ///
 /// The palette is wrapper metadata; this kernel deliberately transforms the
 /// stored index bytes and keeps the output's exact P identity.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_palette_architecture(
     input: &GrayImage,
     lut: &[u8],
@@ -906,10 +931,10 @@ pub(crate) fn apply_palette_architecture(
     }
     if width == 0 || height == 0 || lut_is_identity(lut, 1) {
         crate::compute::record_pipeline_operation_path("native-copy");
-        return Ok(DynamicImage::ImagePalette8(input.clone()));
+        return Ok(DynamicImage::ImagePalette8(input.try_clone_owned()?));
     }
     let (output, blocks, tail) =
-        apply_native_lut(input.as_raw(), width as usize, height as usize, 1, lut).ok_or_else(
+        apply_native_lut(input.as_raw(), width as usize, height as usize, 1, lut)?.ok_or_else(
             || PilError::InternalError("P Autocontrast buffer shape mismatch".into()),
         )?;
     crate::compute::record_pipeline_operation_vector_blocks(blocks);

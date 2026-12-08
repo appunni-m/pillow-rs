@@ -61,6 +61,10 @@ struct PipelineOpChain {
 }
 
 impl PipelineOps {
+    // TODO(pillow-rs#3ptb): this infallible graph constructor allocates two
+    // Arc control blocks; propagate allocation failure if the API gains a
+    // fallible pipeline-construction boundary.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn empty() -> Self {
         Self {
             chain: Arc::new(PipelineOpChain {
@@ -91,6 +95,9 @@ impl PipelineOps {
         Self::one_with_origin(op, origin)
     }
 
+    // TODO(pillow-rs#3ptb): operation-chain and palette-cache Arc allocation
+    // cannot report MemoryError through this infallible constructor.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn one_with_origin(op: PipelineOp, origin: Option<crate::PipelineTelemetryOrigin>) -> Self {
         let mode_preserving = op_preserves_mode(&op);
         Self {
@@ -117,7 +124,10 @@ impl PipelineOps {
         self.append_with_origin(op, origin)
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): appending a chain node and creating its palette
+    // cache use infallible Arc allocation; propagate failures through a
+    // fallible graph-construction boundary.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn append_with_origin(
         &self,
         op: PipelineOp,
@@ -135,7 +145,10 @@ impl PipelineOps {
             }),
             prefix_cache: self.prefix_cache.clone(),
             palette_output: Arc::new(OnceLock::new()),
-            source_format_suppressed: false,
+            // Appending a node must not restore source provenance after `copy`.
+            // TODO(pillow-rs#3ptb): parity-check copy followed by a lazy
+            // palette-producing operation against source_format metadata.
+            source_format_suppressed: self.source_format_suppressed,
             source_info_suppressed: self.source_info_suppressed,
             preserves_palette: false,
             execution_context: self.execution_context,
@@ -153,7 +166,9 @@ impl PipelineOps {
             })
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): make lazy operation flattening report allocation
+    // failure; the current borrowed-slice API and OnceLock cannot return it.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn as_slice(&self) -> &[PipelineOp] {
         self.chain
             .flattened
@@ -172,7 +187,9 @@ impl PipelineOps {
             .as_ref()
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): make telemetry-origin flattening report allocation
+    // failure; the current borrowed-slice API and OnceLock cannot return it.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn operation_origins(&self) -> &[Option<crate::PipelineTelemetryOrigin>] {
         self.chain
             .flattened_origins
@@ -241,7 +258,7 @@ impl PipelineOps {
     }
 
     /// Returns a CPU execution context injected by a composed image operation.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub(crate) fn execution_context(&self) -> Option<crate::compute::ExecutionContext> {
         self.execution_context
     }
@@ -250,7 +267,9 @@ impl PipelineOps {
     ///
     /// Context changes invalidate any prefix pixels and palette output produced
     /// under a different architecture.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): resetting this shared cache creates an infallible
+    // Arc control block; propagate failure when context binding can return it.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn with_execution_context(
         mut self,
         execution_context: crate::compute::ExecutionContext,
@@ -371,7 +390,9 @@ pub struct PipelineModeCache {
 }
 
 impl PipelineModeCache {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): make the mode cache's Arc allocation fallible when
+    // lazy graph construction can propagate MemoryError.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn new() -> Self {
         Self {
             state: Arc::new(OnceLock::new()),
@@ -399,10 +420,16 @@ impl PipelineModeCache {
     }
 }
 
+// TODO(pillow-rs#3ptb): make this Arc-backed cache constructor fallible and
+// propagate errors through image and pipeline constructors.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 pub(crate) fn materialization_cache() -> MaterializationCache {
     Arc::new(OnceLock::new())
 }
 
+// TODO(pillow-rs#3ptb): make this Arc-backed cache constructor fallible and
+// propagate errors through image and pipeline constructors.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 pub(crate) fn pipeline_shape_cache() -> PipelineShapeCache {
     Arc::new(OnceLock::new())
 }
@@ -461,7 +488,7 @@ struct PipelineOutputMetadata {
     preserves_palette: bool,
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn pipeline_output_metadata(source: &Image, op: &PipelineOp) -> PipelineOutputMetadata {
     let source_is_paletted = source.has_palette_samples();
     let palette_safe = source_is_paletted
@@ -494,7 +521,20 @@ fn pipeline_output_metadata(source: &Image, op: &PipelineOp) -> PipelineOutputMe
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=passed@2026-12-02; benchmark=pending
+/// Applies the source pipeline's route to image operands on one queued op.
+// TODO(pillow-rs#3ptb): add nested lazy-operand selection/fallback receipts
+// and verify cache reuse when the inherited route is already identical.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+fn inherit_operation_route(source: &Image, op: &mut PipelineOp) {
+    if let Some(backend) = source.backend() {
+        Image::lock_op_backend_recursive(op, backend);
+    }
+    if let Some(context) = source.injected_execution_context() {
+        Image::inject_op_execution_context_recursive(op, context);
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-07; parity=passed@2026-12-02; benchmark=pending
 fn generated_pipeline_icc_profile(source: &Image, op: &PipelineOp) -> Option<Arc<[u8]>> {
     match op {
         PipelineOp::ConvertLab { icc_profile } => Some(Arc::clone(icc_profile)),
@@ -516,11 +556,11 @@ fn generated_pipeline_icc_profile(source: &Image, op: &PipelineOp) -> Option<Arc
         } if source.known_mode_identity() == Some(Mode::ImageLab8) => {
             Some(crate::lab::output_srgb_profile().into())
         }
-        _ => source.compatibility_icc_profile().map(Arc::from),
+        _ => source.compatibility_icc_profile_shared(),
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn new_pipeline_node(
     source: Arc<Image>,
     ops: PipelineOps,
@@ -555,7 +595,7 @@ fn new_pipeline_node(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn append_pipeline_op(
     source: &Arc<Image>,
     ops: &PipelineOps,
@@ -610,7 +650,7 @@ fn append_pipeline_op(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn pipeline_output_mode(
     source: &Image,
     op: &PipelineOp,
@@ -664,7 +704,7 @@ fn pipeline_output_mode(
 
 // TODO(pillow-rs#3ptb): parity-check P/PA PutAlpha palette and wrapper
 // metadata retention, including errors after Python promotion.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn pipeline_output_palette(
     source: &Image,
     op: &PipelineOp,
@@ -734,8 +774,10 @@ fn pipeline_output_palette(
     let preserve_palette = (palette_safe || putalpha_preserves_indexed_palette)
         && !matches!(op, PipelineOp::ExtractBand { .. })
         && !palette_dropped_by_pa_operation;
+    // TODO(pillow-rs#3ptb): Image::push_op has an infallible return type, so
+    // this boundary must retain the public Image::palette copy for now.
     let palette = if preserve_palette {
-        source.extract_palette()
+        source.palette()
     } else {
         None
     };
@@ -792,7 +834,10 @@ impl Image {
     /// source of a new pipeline. Mode metadata and palettes are carried forward
     /// when the operation can preserve them; mode-changing operations declare
     /// a replacement output identity when the contract can resolve it.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): this infallible API also allocates source and
+    // operation-chain Arc control blocks; add a fallible counterpart before
+    // claiming allocation-failure coverage for lazy graph construction.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub fn push_op(source: &Image, op: PipelineOp) -> Image {
         let generated_icc_profile = generated_pipeline_icc_profile(source, &op);
         let PipelineOutputMetadata {
@@ -805,6 +850,10 @@ impl Image {
             palette_data,
             preserves_palette,
         } = pipeline_output_metadata(source, &op);
+        let mut op = op;
+        // Bind nested images before flattening or splitting the pipeline. A
+        // same-context fast path on the new root cannot bind new operands.
+        inherit_operation_route(source, &mut op);
         let palette_conversion = matches!(
             &op,
             PipelineOp::Convert {
@@ -895,12 +944,16 @@ impl Image {
     /// A separate node is required for mode-changing operations: flattening
     /// into an existing pipeline would pass the final mode tag to operations
     /// that execute before the mode transition.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): this infallible API allocates a source Arc and
+    // pipeline caches; propagate MemoryError through a fallible graph boundary.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn push_mode_changing_op(
         source: &Image,
         op: PipelineOp,
         output_mode: Mode,
     ) -> Image {
+        let mut op = op;
+        inherit_operation_route(source, &mut op);
         let image = Image::Pipeline {
             source: Arc::new(source.clone()),
             ops: PipelineOps::one(op),

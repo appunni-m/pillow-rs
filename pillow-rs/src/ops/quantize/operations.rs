@@ -1,7 +1,5 @@
 //! Public Image quantization inputs and CPU strategy routing.
 
-use std::sync::Arc;
-
 use crate::compute::PipelineOperationTelemetryCapture;
 use crate::error::PilError;
 use crate::image::Image;
@@ -188,8 +186,9 @@ impl Image {
         }
     }
 
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn carry_compatibility_icc_profile(&self, mut output: Image) -> Image {
-        let Some(profile) = self.compatibility_icc_profile().map(Arc::from) else {
+        let Some(profile) = self.compatibility_icc_profile_shared() else {
             return output;
         };
         match &mut output {

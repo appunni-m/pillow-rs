@@ -50,6 +50,7 @@ macro_rules! declare_prepared_operations {
                 }
             }
 
+            // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
             /// Executes the original typed algorithm selected during preparation.
             ///
             /// # Errors

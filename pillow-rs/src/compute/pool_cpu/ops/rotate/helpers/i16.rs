@@ -1,5 +1,6 @@
 //! Native u16 rotation, including Pillow's byte-plane I;16 filter behavior.
 
+use super::allocation::try_filled_samples;
 use crate::checked_dims::CheckedDims;
 use crate::compute::pool_cpu::ops::rotate::helpers::geometry::{
     discrete_angle, identity_contract, rotate_geometry,
@@ -9,12 +10,13 @@ use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 use crate::raster::{ImageBuffer, Luma};
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute<const BIG_ENDIAN: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     request: RotateRequest,
 ) -> Result<ImageBuffer<Luma<u16>, Vec<u16>>, PilError> {
     if identity_contract(request) {
-        return Ok(image.clone());
+        return image.try_clone_owned();
     }
     if let Some(degree) = discrete_angle(request) {
         let (width, height) = image.dimensions();
@@ -28,6 +30,7 @@ pub(crate) fn execute<const BIG_ENDIAN: bool>(
     execute_filtered::<BIG_ENDIAN>(image, request)
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn rotate_discrete(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     degree: u32,
@@ -45,7 +48,7 @@ fn rotate_discrete(
     } else {
         CheckedDims::new(out_width, out_height, 1)?
     };
-    let mut output = vec![0; dimensions.total_pixels()];
+    let mut output = try_filled_samples(dimensions.total_pixels(), 1, 0)?;
     for y in 0..out_height {
         for x in 0..out_width {
             let (sx, sy) = match degree {
@@ -61,6 +64,7 @@ fn rotate_discrete(
         .ok_or_else(|| PilError::InternalError("rotate I;16 result shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_nearest<const BIG_ENDIAN: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     request: RotateRequest,
@@ -72,7 +76,7 @@ fn execute_nearest<const BIG_ENDIAN: bool>(
         .map_or(0, |color| u16::from_le_bytes([color.0, color.1]));
     let (width, height) = image.dimensions();
     let [a, b, c, d, e, f] = geometry.affine;
-    let mut output = vec![fill; dimensions.total_pixels()];
+    let mut output = try_filled_samples(dimensions.total_pixels(), 1, fill)?;
     for y in 0..geometry.height {
         for x in 0..geometry.width {
             // Pillow's I;16 nearest branch uses Geometry.c's floating-point
@@ -95,6 +99,7 @@ fn execute_nearest<const BIG_ENDIAN: bool>(
         .ok_or_else(|| PilError::InternalError("rotate I;16 result shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_filtered<const BIG_ENDIAN: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     request: RotateRequest,
@@ -105,7 +110,7 @@ fn execute_filtered<const BIG_ENDIAN: bool>(
         .fill
         .map_or(0, |fill| u16::from_le_bytes([fill.0, fill.1]));
     let fill_bytes = encode::<BIG_ENDIAN>(fill_value);
-    let mut output = vec![fill_value; dimensions.total_pixels()];
+    let mut output = try_filled_samples(dimensions.total_pixels(), 1, fill_value)?;
     let [a, b, c, d, e, f] = geometry.affine;
     let (source_width, source_height) = image.dimensions();
     for y in 0..geometry.height {

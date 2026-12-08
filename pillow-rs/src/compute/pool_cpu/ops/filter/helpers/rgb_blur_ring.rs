@@ -4,6 +4,8 @@
 //! Per channel, the ring sum is therefore a 5x5 sum minus the centered 3x3
 //! sum. Both totals use byte samples and remain exact in `u16`.
 
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
+
 const CHANNELS: usize = 3;
 const BLUR_RING_KERNEL: [f32; 25] = [
     1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0,
@@ -23,6 +25,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn parameters_match(
 /// Apply the ring convolution to native RGB bytes, preserving the copied
 /// two-pixel border. `None` declines before changing output when dimensions,
 /// lengths, or scratch allocation cannot be represented.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 #[inline(never)]
 pub(in crate::compute::pool_cpu::ops::filter) fn apply(
     raw: &[u8],
@@ -35,7 +38,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn apply(
         return None;
     }
     if width < 5 || height < 5 {
-        return Some(raw.to_vec());
+        return Some(try_copy_bytes(raw).ok()?);
     }
 
     let mut wide_columns = Vec::<u16>::new();
@@ -64,7 +67,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn apply(
         }
     }
 
-    let mut output = raw.to_vec();
+    let mut output = try_copy_bytes(raw).ok()?;
     for y in 2..height - 2 {
         let mut wide = [0u16; CHANNELS];
         let mut inner = [0u16; CHANNELS];

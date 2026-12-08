@@ -342,7 +342,7 @@ pub(crate) fn imageops_fill_from_python(
     Ok(pillow_rs::ImageOpsColor::TupleComponents(components))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn imageops_palette_fill_from_python(
     py: Python<'_>,
     value: &Bound<'_, PyAny>,
@@ -370,7 +370,7 @@ fn imageops_palette_fill_from_python(
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn imageops_temporary_palette_fill_from_python(
     py: Python<'_>,
     value: &Bound<'_, PyAny>,
@@ -396,7 +396,77 @@ fn imageops_temporary_palette_fill_from_python(
     Ok(Some(pillow_rs::ImageOpsColor::PaletteFill {
         index,
         palette,
+        palette_model: pillow_rs::PaletteModel::Rgb,
     }))
+}
+
+/// Adapts Pad's palette fill through the copied ImagePalette and contain result.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn imageops_pad_fill_from_python(
+    py: Python<'_>,
+    value: Option<&Bound<'_, PyAny>>,
+    mode: pillow_rs::Mode,
+    image: &Bound<'_, PyAny>,
+    palette_histogram_image: Option<pillow_rs::Image>,
+) -> PyResult<pillow_rs::ImageOpsColor> {
+    if !matches!(
+        mode,
+        pillow_rs::Mode::ImagePalette8 | pillow_rs::Mode::ImagePaletteAlpha8
+    ) {
+        return imageops_fill_from_python(py, value, mode);
+    }
+    let Some(value) = value else {
+        return Ok(pillow_rs::ImageOpsColor::None);
+    };
+    if value.is_none() {
+        return Ok(pillow_rs::ImageOpsColor::None);
+    }
+
+    let color = if value.cast::<PyString>().is_ok() {
+        let pillow_mode = mode
+            .pillow_name()
+            .expect("palette mode has a Pillow spelling");
+        py.import("pillow_rs.imagecolor")?
+            .getattr("getcolor")?
+            .call1((value, pillow_mode))?
+    } else {
+        value.clone()
+    };
+    let palette = image.getattr("palette")?;
+    if !palette.is_truthy()? {
+        return imageops_fill_from_python(py, Some(&color), mode);
+    }
+
+    let palette_mode = palette.getattr("mode")?;
+    let palette_data = image.call_method1("getpalette", (&palette_mode,))?;
+    let palette_type = py
+        .import("pillow_rs.imagepalette")?
+        .getattr("ImagePalette")?;
+    let palette = palette_type.call1((&palette_mode, palette_data))?;
+    if let Ok(tuple) = color.cast::<PyTuple>() {
+        if matches!(tuple.len(), 3 | 4) {
+            let palette_histogram_image = palette_histogram_image
+                .map(|inner| {
+                    let native = Py::new(py, crate::image::PyImage { inner })?;
+                    image.call_method1("_new", (native.bind(py),))
+                })
+                .transpose()?;
+            let allocation_image = palette_histogram_image.as_ref().unwrap_or(image);
+            let index = palette
+                .call_method1("getcolor", (&color, allocation_image))?
+                .extract::<u8>()?;
+            let palette = palette.getattr("palette")?.extract::<Vec<u8>>()?;
+            let model_name = palette_mode.extract::<String>()?;
+            let palette_model = pillow_rs::PaletteModel::from_pillow_name(&model_name)
+                .ok_or_else(|| PyValueError::new_err("unrecognized palette mode"))?;
+            return Ok(pillow_rs::ImageOpsColor::PaletteFill {
+                index,
+                palette,
+                palette_model,
+            });
+        }
+    }
+    imageops_fill_from_python(py, Some(&color), mode)
 }
 
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
@@ -508,7 +578,7 @@ pub(crate) fn convert_palette_is_adaptive_from_python(
     value.rich_compare(adaptive, CompareOp::Eq)?.is_truthy()
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn convert_matrix_from_python(value: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
     let length = value.len()?;
     if !matches!(length, 4 | 12) {

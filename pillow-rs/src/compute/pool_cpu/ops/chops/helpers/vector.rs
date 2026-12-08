@@ -8,7 +8,7 @@ use wide::{f32x8, u8x16, u16x16};
 
 use super::binary::BinaryOperation;
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 // Scope: Chops binary SIMD request dispatch and selected typed vector owner.
 /// Executes a validated native-byte architecture strategy.
 pub(crate) fn execute<P>(
@@ -101,7 +101,7 @@ where
     )
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn execute_invert_with_kernel<P, K>(
     image: &ImageBuffer<P, Vec<u8>>,
     kernel: K,
@@ -137,7 +137,7 @@ where
     )? {
         crate::compute::pool_cpu::helpers::bytes::native_invert::NativeInvertOutput::Empty => {
             crate::compute::record_pipeline_operation_path("native-copy");
-            Ok(image.clone())
+            image.try_clone_owned()
         }
         crate::compute::pool_cpu::helpers::bytes::native_invert::NativeInvertOutput::Exact(
             bytes,
@@ -159,7 +159,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 // Scope: native-byte binary kernels process full blocks and a padded final tail.
 fn execute_bytes<P, K>(
     image: &ImageBuffer<P, Vec<u8>>,
@@ -186,9 +186,9 @@ where
     }
     if left.is_empty() {
         crate::compute::record_pipeline_operation_path("native-copy");
-        return Ok(image.clone());
+        return image.try_clone_owned();
     }
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     apply_blocks(left, right, &mut output, kernel);
     crate::compute::record_pipeline_operation_vector_blocks(
         u64::try_from(left.len().div_ceil(16)).unwrap_or(u64::MAX),
@@ -199,7 +199,7 @@ where
         .ok_or_else(|| PilError::ValueError("channel_op_binary buffer error".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 // Scope: all binary Chops vector blocks and padded final tails.
 #[inline(always)]
 fn apply_blocks<K>(left: &[u8], right: &[u8], output: &mut [u8], kernel: K)
@@ -222,7 +222,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 // Scope: ChopsAdd SIMD arithmetic, row boundaries, tails, and archived parity.
 fn execute_native<P>(
     image: &ImageBuffer<P, Vec<u8>>,
@@ -249,9 +249,9 @@ where
     let (scale, offset, subtract) = affine_parameters(operation)?;
     if left.is_empty() {
         crate::compute::record_pipeline_operation_path("native-copy");
-        return Ok(image.clone());
+        return image.try_clone_owned();
     }
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     if exact_default_parameters(operation) {
         apply_saturating(left, right, &mut output, subtract);
         crate::compute::record_pipeline_operation_vector_blocks(
@@ -533,7 +533,7 @@ fn affine_sample(left: u8, right: u8, scale: f32, offset: f32, subtract: bool) -
     (value / scale + offset).clamp(0.0, 255.0) as u8
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 // Scope: Multiply/Screen use floor division by 255 as in the archive.
 #[inline]
 pub(super) fn divide_255(value: u16x16) -> u16x16 {

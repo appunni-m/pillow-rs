@@ -45,7 +45,8 @@ use std::sync::Arc;
 mod support;
 pub(crate) use support::TransposeTransform;
 pub use support::{
-    AutocontrastOptions, ColorMode, DitherMethod, ResampleFilter, TransformMethod, TransposeMethod,
+    AutocontrastOptions, ColorMode, DitherMethod, NativeColorInput, PadColorInput, ResampleFilter,
+    TransformMethod, TransposeMethod,
 };
 
 /// Independent margins used by the Pillow `ImageOps.expand` operation.
@@ -89,106 +90,6 @@ impl ExpandMargins {
         }
     }
 }
-
-/// Unnarrowed scalar or component input for a native-sample geometry fill.
-#[doc(hidden)]
-#[derive(Debug, Clone, Copy)]
-pub struct NativeColorInput(NativeColorInputValue);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum NativeColorInputValue {
-    IntegerScalar(i64),
-    IntegerComponents { values: [i64; 4], len: u8 },
-    FloatScalar(u64),
-    FloatComponents { values: [u64; 4], len: u8 },
-}
-
-impl NativeColorInput {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
-    pub(crate) const fn scalar(value: i64) -> Self {
-        Self(NativeColorInputValue::IntegerScalar(value))
-    }
-
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
-    pub(crate) fn components(values: &[i64]) -> Option<Self> {
-        if values.len() > 4 {
-            return None;
-        }
-        let mut components = [0; 4];
-        components[..values.len()].copy_from_slice(values);
-        Some(Self(NativeColorInputValue::IntegerComponents {
-            values: components,
-            len: values.len() as u8,
-        }))
-    }
-
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
-    pub(crate) fn floating_scalar(value: f64) -> Self {
-        Self(NativeColorInputValue::FloatScalar(value.to_bits()))
-    }
-
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
-    pub(crate) fn floating_components(values: &[f64]) -> Option<Self> {
-        if values.len() > 4 {
-            return None;
-        }
-        let mut components = [0; 4];
-        for (destination, value) in components.iter_mut().zip(values) {
-            *destination = value.to_bits();
-        }
-        Some(Self(NativeColorInputValue::FloatComponents {
-            values: components,
-            len: values.len() as u8,
-        }))
-    }
-
-    /// Returns one input band or the exact-mode default for a missing band.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
-    pub(crate) const fn component(self, band: usize, default: i64) -> i64 {
-        match self.0 {
-            NativeColorInputValue::IntegerScalar(value) if band == 0 => value,
-            NativeColorInputValue::IntegerScalar(_) => default,
-            NativeColorInputValue::IntegerComponents { values, len } if band < len as usize => {
-                values[band]
-            }
-            NativeColorInputValue::IntegerComponents { .. }
-            | NativeColorInputValue::FloatScalar(_)
-            | NativeColorInputValue::FloatComponents { .. } => default,
-        }
-    }
-
-    /// Returns one native float sample, preserving floating-point input values.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=n/a
-    pub(crate) fn float_component(self, band: usize, default: f64) -> f64 {
-        match self.0 {
-            NativeColorInputValue::IntegerScalar(value) if band == 0 => value as f64,
-            NativeColorInputValue::IntegerScalar(_) => default,
-            NativeColorInputValue::IntegerComponents { values, len } if band < len as usize => {
-                values[band] as f64
-            }
-            NativeColorInputValue::IntegerComponents { .. } => default,
-            NativeColorInputValue::FloatScalar(value) if band == 0 => f64::from_bits(value),
-            NativeColorInputValue::FloatScalar(_) => default,
-            NativeColorInputValue::FloatComponents { values, len } if band < len as usize => {
-                f64::from_bits(values[band])
-            }
-            NativeColorInputValue::FloatComponents { .. } => default,
-        }
-    }
-}
-
-impl PartialEq for NativeColorInput {
-    // VERIFY: source=reviewed@2026-11-30; parity=n/a; benchmark=n/a
-    fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
-    }
-}
-
-impl Eq for NativeColorInput {}
-
-/// Compatibility name for callers that used the original Pad fill payload.
-#[doc(hidden)]
-pub type PadColorInput = NativeColorInput;
 
 /// Every image-producing operation maps to one variant.
 /// Input image is the source; output image is the result of applying this op.

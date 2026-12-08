@@ -3,6 +3,7 @@
 #![allow(unsafe_code)] // Exact-mode strategy selection and guards admit these leaves.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::sample::copy::try_copy_samples;
 use crate::compute::registry::support::{Backend, OperationId, StrategyGuard, StrategySelection};
 use crate::error::PilError;
 use crate::raster::{ImageBuffer, Mode, Pixel};
@@ -26,7 +27,7 @@ pub(crate) fn invert_u16<P: Pixel<Subpixel = u16>>(
     crate::compute::pool_cpu::helpers::sample::avx512f_invert::invert_u16(image)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn invert_f32<P: Pixel<Subpixel = f32>>(
     image: &ImageBuffer<P, Vec<f32>>,
     mode: Mode,
@@ -35,7 +36,7 @@ pub(crate) fn invert_f32<P: Pixel<Subpixel = f32>>(
 ) -> Result<ImageBuffer<P, Vec<f32>>, PilError> {
     let samples = validate(image, mode, bytes_per_pixel, 4, selection)?;
     let vector_samples = samples / F32_LANES * F32_LANES;
-    let mut output = image.as_raw().clone();
+    let mut output = try_copy_samples(image.as_raw())?;
     // SAFETY: the prepared resolver admitted AVX-512F on this CPU; validation checks the exact
     // mode and layout, and this loop processes only complete 64-byte blocks in a separate output.
     unsafe { invert_f32_blocks(image.as_raw(), &mut output, vector_samples) };

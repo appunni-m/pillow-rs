@@ -85,11 +85,11 @@ pub(crate) fn prepare<'a>(
     Ok(Prepared::new(implementation, selection))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     match strategy.implementation {
         ArchitectureStrategy::Default(implementation) => {
-            Ok(super::default::crop_impl::execute(implementation))
+            super::default::crop_impl::execute(implementation)
         }
         ArchitectureStrategy::Sse2 { image, region } => {
             sse2::crop_impl::execute(image, region).map(DynamicImage::ImageI16N)

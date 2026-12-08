@@ -1,7 +1,5 @@
-use super::conversion::muldiv255;
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
-use crate::raster::RgbaImage;
 
 // TODO(pillow-rs#3ptb): if parallel scheduling is retained, move it into the
 // separate `pool_parallel` backend after CPU source closure.
@@ -36,6 +34,7 @@ const GRAYSCALE_GREEN_CONTRIBUTIONS: [u32; 256] = grayscale_contribution_table(3
 #[cfg(target_arch = "x86_64")]
 const GRAYSCALE_BLUE_CONTRIBUTIONS: [u32; 256] = grayscale_contribution_table(7471);
 
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[inline(always)]
 pub(crate) fn grayscale_rgb_pixel(pixel: &[u8], rounding: u32) -> u8 {
     #[cfg(target_arch = "x86_64")]
@@ -66,6 +65,7 @@ pub(crate) fn grayscale_rgb_pixel(pixel: &[u8], rounding: u32) -> u8 {
 }
 
 #[cfg(target_arch = "x86_64")]
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[inline(always)]
 pub(super) fn grayscale_rgb_pixel_lookup(pixel: &[u8], rounding: u32) -> u8 {
     let sum = GRAYSCALE_RED_CONTRIBUTIONS[usize::from(pixel[0])]
@@ -75,6 +75,7 @@ pub(super) fn grayscale_rgb_pixel_lookup(pixel: &[u8], rounding: u32) -> u8 {
     (sum >> 16) as u8
 }
 
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 /// Converts tightly packed RGB-like pixels to luma using a compile-time lane width.
 ///
 /// Mode-owned RGB, RGBA, and RGBX strategies share this scalar arithmetic; the
@@ -83,102 +84,26 @@ pub(crate) fn grayscale_rgb_bytes<const CHANNELS: usize>(
     source: &[u8],
     dims: CheckedDims,
     rounding: u32,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, PilError> {
     let expected_pixels = dims.total_pixels();
-    let mut gray: Vec<u8> = source
-        .chunks_exact(CHANNELS)
-        .take(expected_pixels)
-        .map(|pixel| grayscale_rgb_pixel(pixel, rounding))
-        .collect();
+    let mut gray = crate::checked_dims::try_vec_with_capacity(expected_pixels)?;
+    gray.extend(
+        source
+            .chunks_exact(CHANNELS)
+            .take(expected_pixels)
+            .map(|pixel| grayscale_rgb_pixel(pixel, rounding)),
+    );
     // Valid image buffers yield every pixel and avoid zero-initializing the
     // output before overwriting it. Keep zero-fill behavior for truncated input.
     gray.resize(expected_pixels, 0);
-    gray
+    Ok(gray)
 }
 
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[inline(always)]
 pub(crate) fn cmyk_muldiv255_byte(channel: u8, ink: u8) -> u8 {
     // For byte inputs, t <= 65,153 and t + (t >> 8) <= 65,407, so Pillow's
     // exact MULDIV255 identity fits entirely in u16.
     let t = u16::from(channel) * u16::from(ink) + 128;
     (((t >> 8) + t) >> 8) as u8
-}
-
-/// Converts a CMYK image to Pillow-compatible grayscale.
-///
-/// The input is stored as RGBA where channels mean `C`, `M`, `Y`, and `K`.
-/// Output dimensions match the input and each output pixel is an `L` byte.
-#[inline]
-fn cmyk_pixel_to_truncated_luma(pixel: &[u8]) -> u8 {
-    let ink = 255u32 - u32::from(pixel[3]);
-    let red = (ink - muldiv255(u32::from(pixel[0]), ink)) as u8;
-    let green = (ink - muldiv255(u32::from(pixel[1]), ink)) as u8;
-    let blue = (ink - muldiv255(u32::from(pixel[2]), ink)) as u8;
-    let value =
-        (299u32 * u32::from(red) + 587u32 * u32::from(green) + 114u32 * u32::from(blue)) / 1000;
-    value.min(255) as u8
-}
-
-#[inline]
-fn cmyk_to_binary_row(source: &[u8], output: &mut [u8]) {
-    for (value, pixel) in output.iter_mut().zip(source.chunks_exact(4)) {
-        *value = if cmyk_pixel_to_truncated_luma(pixel) >= 128 {
-            255
-        } else {
-            0
-        };
-    }
-}
-
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub fn cmyk_to_grayscale_truncate(image: &RgbaImage) -> Result<crate::raster::GrayImage, PilError> {
-    let (w, h) = image.dimensions();
-    let cmyk = image.as_raw();
-    let dims = CheckedDims::new(w, h, 1)?;
-    let expected_source_bytes = dims
-        .total_pixels()
-        .checked_mul(4)
-        .ok_or_else(|| PilError::InternalError("CMYK binary conversion size overflow".into()))?;
-    if cmyk.len() != expected_source_bytes {
-        return Err(PilError::InternalError(
-            "CMYK binary conversion source buffer mismatch".into(),
-        ));
-    }
-    let mut gray = dims.alloc_buffer();
-    for (index, pixel) in cmyk.chunks_exact(4).enumerate() {
-        gray[index] = cmyk_pixel_to_truncated_luma(pixel);
-    }
-    crate::raster::GrayImage::from_raw(w, h, gray)
-        .ok_or_else(|| PilError::InternalError("cmyk grayscale buffer mismatch".to_string()))
-}
-
-/// Converts CMYK storage directly to Pillow's no-dither binary output.
-///
-/// This preserves the exact truncated luminance and `>= 128` threshold while
-/// avoiding a grayscale intermediate and a second full-frame pass.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub fn cmyk_to_binary_truncate(image: &RgbaImage) -> Result<crate::raster::GrayImage, PilError> {
-    let (w, h) = image.dimensions();
-    let cmyk = image.as_raw();
-    let dims = CheckedDims::new(w, h, 1)?;
-    let expected_source_bytes = dims
-        .total_pixels()
-        .checked_mul(4)
-        .ok_or_else(|| PilError::InternalError("CMYK binary conversion size overflow".into()))?;
-    if cmyk.len() != expected_source_bytes {
-        return Err(PilError::InternalError(
-            "CMYK binary conversion source buffer mismatch".into(),
-        ));
-    }
-    let mut output = dims.alloc_buffer();
-    let source_stride = (w as usize) * 4;
-    let output_stride = w as usize;
-    for (source, output) in cmyk
-        .chunks_exact(source_stride)
-        .zip(output.chunks_exact_mut(output_stride))
-    {
-        cmyk_to_binary_row(source, output);
-    }
-    crate::raster::GrayImage::from_raw(w, h, output)
-        .ok_or_else(|| PilError::InternalError("cmyk binary buffer mismatch".to_string()))
 }

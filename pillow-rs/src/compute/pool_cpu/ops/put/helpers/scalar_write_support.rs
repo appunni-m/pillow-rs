@@ -74,6 +74,7 @@ pub(crate) const fn put_pixel(mode: Mode, supported: bool) -> ModeSupport {
 
 const I16_BYTES_INPUTS: &[InputContract] = &[InputContract::CallerValidatedRawI16ByteRows];
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) const fn put_data_l16_bytes(mode: Mode, supported: bool) -> ModeSupport {
     if supported {
         ModeSupport::serial(OperationId::PutDataL16Bytes, mode, I16_BYTES_INPUTS)

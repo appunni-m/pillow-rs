@@ -1,4 +1,4 @@
-use std::ops::{Deref, DerefMut};
+use std::ops::{Deref, DerefMut, Range};
 
 use crate::raster::traits::Pixel;
 
@@ -10,7 +10,7 @@ where
     Container: Deref<Target = [P::Subpixel]> + DerefMut,
 {
     /// Copies a pixel region without changing the mode-owned lane sidecar.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; sidecar=preserved; parity=pending; benchmark=pending
     pub(crate) fn copy_region_from(&mut self, source: &Self, x: u32, y: u32) -> bool {
         let Some(right) = x.checked_add(source.width) else {
             return false;
@@ -67,7 +67,7 @@ where
         true
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; sidecar=preserved; parity=pending; benchmark=pending
     /// Updates logical samples while leaving mode-owned physical lanes intact.
     #[track_caller]
     pub(crate) fn put_pixel_preserving_hidden_lanes(&mut self, x: u32, y: u32, pixel: P) {
@@ -80,5 +80,16 @@ where
             Some(pixel_indices) => pixel_indices,
         };
         *<P as Pixel>::from_slice_mut(&mut self.data[pixel_indices]) = pixel;
+    }
+
+    /// Writes a prevalidated sample span while preserving paired physical lanes.
+    /// The caller must validate `range` and update any corresponding sidecar first.
+    // VERIFY: source=reviewed@2026-12-07; sidecar=preserved; parity=pending; benchmark=pending
+    pub(crate) fn write_validated_samples_preserving_hidden_lanes(
+        &mut self,
+        range: Range<usize>,
+        samples: &[P::Subpixel],
+    ) {
+        self.data[range].copy_from_slice(samples);
     }
 }

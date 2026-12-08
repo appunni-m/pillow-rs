@@ -1,6 +1,7 @@
 //! Original serial band algorithms, shared only by modes with the same contract.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::{try_buffer_with_capacity, try_filled_buffer};
 use crate::compute::registry::support::{
     ImplementationSupport, InputContract, ModeSupport, OperationId, OutputModeRule,
     PaletteKnowledge, RequestFacts, StrategyInputs,
@@ -15,7 +16,7 @@ pub(crate) struct CheckedBand<'a, P: Pixel> {
 }
 
 impl<'a, P: Pixel> CheckedBand<'a, P> {
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn new(
         input: &'a ImageBuffer<P, Vec<P::Subpixel>>,
         index: u8,
@@ -38,7 +39,7 @@ impl<'a, P: Pixel> CheckedBand<'a, P> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn facts<P: Pixel>(
     input: &ImageBuffer<P, Vec<P::Subpixel>>,
     index: u8,
@@ -52,7 +53,7 @@ pub(crate) fn facts<P: Pixel>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) const fn output_mode(mode: Mode) -> Mode {
     match mode {
         Mode::ImageLumaA16 | Mode::ImageRgb16 | Mode::ImageRgba16 => Mode::ImageI16,
@@ -88,7 +89,7 @@ pub(crate) const fn output_bytes_per_pixel(mode: Mode) -> u8 {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) const fn support(
     mode: Mode,
     inputs: &'static [InputContract],
@@ -145,83 +146,78 @@ fn finish_bytes(width: u32, height: u32, samples: Vec<u8>) -> Result<DynamicImag
     crate::image_utils::raw_bytes_to_image_allow_empty(width, height, samples, 1)
 }
 
-fn gray(width: u32, height: u32) -> GrayImage {
-    let output = GrayImage::new(width, height);
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+fn gray(width: u32, height: u32) -> Result<GrayImage, PilError> {
+    let output = GrayImage::try_new(width, height)?;
     if output.as_raw().capacity() != 0 {
         crate::compute::record_pipeline_allocation(output.as_raw().capacity());
     }
-    output
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn luma(input: CheckedBand<'_, Luma<u8>>) -> Result<DynamicImage, PilError> {
     let pixel_count = input.dimensions.total_pixels();
     let samples = if input.index < 3 {
-        input
-            .input
-            .as_raw()
-            .iter()
-            .copied()
-            .take(pixel_count)
-            .collect()
+        let mut samples = try_buffer_with_capacity(pixel_count)?;
+        samples.extend(input.input.as_raw().iter().copied().take(pixel_count));
+        samples
     } else {
-        vec![u8::MAX; pixel_count]
+        try_filled_buffer(pixel_count, u8::MAX)?
     };
     finish_bytes(input.input.width(), input.input.height(), samples)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): Rerun LAB GetBand parity with direct stored A/B bytes.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn rgb(input: CheckedBand<'_, Rgb<u8>>) -> Result<DynamicImage, PilError> {
     let channel = input.index.min(3);
     let pixel_count = input.dimensions.total_pixels();
     let samples = if channel < 3 {
-        input
-            .input
-            .as_raw()
-            .chunks_exact(3)
-            .take(pixel_count)
-            .map(|pixel| pixel[channel])
-            .collect()
+        let mut samples = try_buffer_with_capacity(pixel_count)?;
+        samples.extend(
+            input
+                .input
+                .as_raw()
+                .chunks_exact(3)
+                .take(pixel_count)
+                .map(|pixel| pixel[channel]),
+        );
+        samples
     } else {
-        vec![u8::MAX; pixel_count]
+        try_filled_buffer(pixel_count, u8::MAX)?
     };
     finish_bytes(input.input.width(), input.input.height(), samples)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-/// Converts centered LAB carrier channels to Pillow's unsigned band values.
-///
-/// This assumes the mode-owned image constructors have applied the LAB A/B
-/// carrier bias; public `Image.frombytes` output parity remains pending.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+/// Copies the stored LAB channel selected by Pillow's `Image.getchannel`.
 pub(crate) fn lab(input: CheckedBand<'_, Rgb<u8>>) -> Result<DynamicImage, PilError> {
     let channel = input.index.min(3);
     let pixel_count = input.dimensions.total_pixels();
     let samples = if channel < 3 {
-        input
-            .input
-            .as_raw()
-            .chunks_exact(3)
-            .take(pixel_count)
-            .map(|pixel| {
-                if channel == 0 {
-                    pixel[channel]
-                } else {
-                    pixel[channel].wrapping_add(128)
-                }
-            })
-            .collect()
+        let mut samples = try_buffer_with_capacity(pixel_count)?;
+        samples.extend(
+            input
+                .input
+                .as_raw()
+                .chunks_exact(3)
+                .take(pixel_count)
+                .map(|pixel| pixel[channel]),
+        );
+        samples
     } else {
-        vec![u8::MAX; pixel_count]
+        try_filled_buffer(pixel_count, u8::MAX)?
     };
     finish_bytes(input.input.width(), input.input.height(), samples)
 }
 
 /// LA and RGBA retain their original four-pixel unrolling and logical tail.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn grouped<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     input: CheckedBand<'_, P>,
 ) -> Result<DynamicImage, PilError> {
-    let mut gray = gray(input.input.width(), input.input.height());
+    let mut gray = gray(input.input.width(), input.input.height())?;
     let band = input.index.min(CHANNELS - 1);
     let source = input.input.as_raw();
     let output = gray.as_mut();
@@ -292,6 +288,7 @@ pub(crate) fn grouped_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
 
 /// Extracts one CoreOnly high-depth band as a native unsigned 16-bit image.
 /// None supplies the mode's opaque maximum for defensive RGB band requests.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn native_u16<P: Pixel<Subpixel = u16>>(
     input: CheckedBand<'_, P>,
     selected: Option<usize>,
@@ -309,7 +306,10 @@ pub(crate) fn native_u16<P: Pixel<Subpixel = u16>>(
         ));
     }
     let channel = selected.filter(|&index| index < usize::from(P::CHANNEL_COUNT));
-    let mut samples = Vec::with_capacity(pixel_count);
+    let mut samples = Vec::new();
+    samples
+        .try_reserve_exact(pixel_count)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for pixel in source.chunks_exact(channels).take(pixel_count) {
         samples.push(channel.map_or(u16::MAX, |index| pixel[index]));
     }
@@ -329,6 +329,7 @@ pub(crate) fn native_u16<P: Pixel<Subpixel = u16>>(
 
 /// Extracts one CoreOnly high-depth band as the native F32 scalar carrier.
 /// None supplies 1.0 for defensive RGB band requests.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn native_f32<P: Pixel<Subpixel = f32>>(
     input: CheckedBand<'_, P>,
     selected: Option<usize>,
@@ -345,7 +346,7 @@ pub(crate) fn native_f32<P: Pixel<Subpixel = f32>>(
         ));
     }
     let dimensions = CheckedDims::new_allow_empty(input.input.width(), input.input.height(), 4)?;
-    let mut bytes = dimensions.alloc_buffer();
+    let mut bytes = dimensions.try_alloc_buffer()?;
     let channel = selected.filter(|&index| index < channels);
     for (destination, pixel) in bytes
         .chunks_exact_mut(4)
@@ -361,18 +362,22 @@ pub(crate) fn native_f32<P: Pixel<Subpixel = f32>>(
     Ok(DynamicImage::ImageF32(image))
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn clipped_luma16(input: CheckedBand<'_, Luma<u16>>) -> Result<DynamicImage, PilError> {
     let pixel_count = input.dimensions.total_pixels();
     let samples = if input.index < 3 {
-        input
-            .input
-            .as_raw()
-            .iter()
-            .take(pixel_count)
-            .map(|sample| (*sample).min(u16::from(u8::MAX)) as u8)
-            .collect()
+        let mut samples = try_buffer_with_capacity(pixel_count)?;
+        samples.extend(
+            input
+                .input
+                .as_raw()
+                .iter()
+                .take(pixel_count)
+                .map(|sample| (*sample).min(u16::from(u8::MAX)) as u8),
+        );
+        samples
     } else {
-        vec![u8::MAX; pixel_count]
+        try_filled_buffer(pixel_count, u8::MAX)?
     };
     finish_bytes(input.input.width(), input.input.height(), samples)
 }

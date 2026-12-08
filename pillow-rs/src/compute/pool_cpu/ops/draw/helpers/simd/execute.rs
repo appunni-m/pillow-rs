@@ -8,12 +8,13 @@ use crate::error::PilError;
 use crate::pipeline::PipelineOp;
 use crate::raster::DynamicImage;
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn execute(
     image: &DynamicImage,
     ops: &[PipelineOp],
     layout: DrawLayout,
 ) -> Result<DynamicImage, PilError> {
-    let mut output = image.clone();
+    let mut output = image.try_clone_owned()?;
     for op in ops {
         output = match op {
             PipelineOp::DrawLine { .. } => simd_draw_line(&output, op, layout)?,
@@ -97,6 +98,7 @@ fn simd_draw_point(
 /// primitive. Horizontal and one-pixel vertical spans use masked vector
 /// stores, so the adapter never delegates a supported rectangle to the CPU
 /// draw canvas or widens its samples through RGBA.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn simd_draw_rectangle(
     img: &DynamicImage,
     op: &PipelineOp,
@@ -134,7 +136,7 @@ fn simd_draw_rectangle(
         // the canvas. No pixel data needs a vector kernel in that case, but it
         // is still a SIMD control-plane result rather than a CPU fallback.
         crate::compute::record_pipeline_operation_path("scalar-control");
-        return Ok(img.clone());
+        return img.try_clone_owned();
     }
     simd_draw_rectangle_native(
         img,

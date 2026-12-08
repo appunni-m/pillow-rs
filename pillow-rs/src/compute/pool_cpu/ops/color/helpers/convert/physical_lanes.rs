@@ -1,12 +1,13 @@
 //! Physical-lane compatibility for compact RGB-family Convert results.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::pool_cpu::helpers::bytes::hidden_lanes::default_hidden_pixel_lanes;
 use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{DynamicImage, GrayAlphaImage, Mode, RgbImage};
 
-// VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn preserve_compact_rgb_lane(
     source: &RgbImage,
     target: Mode,
@@ -15,10 +16,17 @@ pub(crate) fn preserve_compact_rgb_lane(
     if !uses_rgb_family_storage(target) {
         return Ok(());
     }
-    replace_target_lanes(target, output, source.hidden_pixel_lanes().cloned())
+    replace_target_lanes(
+        target,
+        output,
+        source
+            .hidden_pixel_lanes()
+            .map(HiddenPixelLanes::try_clone)
+            .transpose()?,
+    )
 }
 
-// VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn preserve_luma_alpha_lane(
     source: &GrayAlphaImage,
     target: Mode,
@@ -39,7 +47,7 @@ pub(crate) fn preserve_luma_alpha_lane(
 }
 
 /// Carries the input X/A byte through Pillow's LAB, YCbCr, and HSV conversions.
-// VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn preserve_fourth_byte(
     source: &[u8],
     width: u32,
@@ -65,7 +73,7 @@ pub(crate) fn preserve_fourth_byte(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn preserve_target_lane_values(
     target: Mode,
     width: u32,
@@ -92,7 +100,7 @@ pub(crate) fn preserve_target_lane_values(
         match first {
             None => first = Some(value),
             Some(initial) if varying.is_none() && value != initial => {
-                let mut per_pixel = Vec::with_capacity(pixel_count);
+                let mut per_pixel = try_buffer_with_capacity(pixel_count)?;
                 per_pixel.resize(index, initial);
                 per_pixel.push(value);
                 varying = Some(per_pixel);
@@ -130,6 +138,7 @@ pub(crate) fn preserve_target_lane_values(
     replace_target_lanes(target, output, lanes)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn uses_rgb_family_storage(target: Mode) -> bool {
     matches!(
         target,
@@ -137,6 +146,7 @@ fn uses_rgb_family_storage(target: Mode) -> bool {
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn carries_fourth_byte_to_color_space_target(target: Mode) -> bool {
     matches!(
         target,
@@ -144,11 +154,12 @@ fn carries_fourth_byte_to_color_space_target(target: Mode) -> bool {
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn carries_luma_alpha_lane(target: Mode) -> bool {
     matches!(target, Mode::ImageRgb8 | Mode::ImageHsv8)
 }
 
-// VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn replace_target_lanes(
     target: Mode,
     output: &mut DynamicImage,

@@ -38,6 +38,38 @@ fn allocation_lengths(total_pixels: u64, total_bytes: u64) -> Result<(usize, usi
     Ok((total_pixels, total_bytes))
 }
 
+/// Reserves a typed vector without initializing its elements.
+///
+/// Use this for non-raster scratch and result vectors that must report
+/// allocation failure through the owning Pillow-compatible `Result`.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn try_vec_with_capacity<T>(capacity: usize) -> Result<Vec<T>, PilError> {
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(capacity)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    Ok(values)
+}
+
+/// Copies a slice into a fallibly reserved vector.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn try_copy_slice<T: Copy>(source: &[T]) -> Result<Vec<T>, PilError> {
+    let mut values = try_vec_with_capacity(source.len())?;
+    values.extend_from_slice(source);
+    Ok(values)
+}
+
+/// Copies UTF-8 text while reporting allocation failure.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn try_copy_string(source: &str) -> Result<String, PilError> {
+    let mut value = String::new();
+    value
+        .try_reserve_exact(source.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    value.push_str(source);
+    Ok(value)
+}
+
 /// Default maximum pixel count accepted by [`CheckedDims::new`].
 ///
 /// The value allows roughly one GiB of RGBA data:
@@ -238,11 +270,27 @@ impl CheckedDims {
     /// Allocates a zero-filled pixel buffer with [`CheckedDims::total_bytes`].
     ///
     /// Use this helper instead of manually calculating a vector length.
+    // TODO(pillow-rs#3ptb): GPU readback still uses this infallible helper;
+    // migrate those callsites during the GPU stage. Active CPU operation and
+    // font callers now use `try_alloc_buffer`.
     #[inline]
     pub fn alloc_buffer(&self) -> Vec<u8> {
         let buffer = vec![0u8; self.total_bytes];
         crate::compute::record_pipeline_allocation(buffer.len());
         buffer
+    }
+
+    /// Fallibly allocates a zero-filled pixel buffer with [`Self::total_bytes`].
+    ///
+    /// Use this when an operation must report allocation failure through its
+    /// Pillow-compatible `Result` instead of relying on the global allocator's
+    /// abort behavior.
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    pub fn try_alloc_buffer(&self) -> Result<Vec<u8>, PilError> {
+        let mut buffer = try_vec_with_capacity(self.total_bytes)?;
+        buffer.resize(self.total_bytes, 0);
+        crate::compute::record_pipeline_allocation(buffer.len());
+        Ok(buffer)
     }
 }
 

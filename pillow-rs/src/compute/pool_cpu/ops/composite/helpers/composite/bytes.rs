@@ -2,6 +2,7 @@
 
 use super::mask::Samples;
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
@@ -26,6 +27,7 @@ pub(super) fn execute(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn execute_channels<const CHANNELS: usize>(
     source: &DynamicImage,
     destination: &DynamicImage,
@@ -45,7 +47,7 @@ fn execute_channels<const CHANNELS: usize>(
             "Composite byte storage does not match its dimensions".into(),
         ));
     }
-    let mut output = destination.as_bytes().to_vec();
+    let mut output = try_copy_bytes(destination.as_bytes())?;
     let overlap_width = source_width.min(destination_width) as usize;
     let overlap_height = source_height.min(destination_height) as usize;
     let source_width = source_width as usize;

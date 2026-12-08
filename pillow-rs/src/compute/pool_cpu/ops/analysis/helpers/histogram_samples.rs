@@ -9,6 +9,7 @@
 // TODO(pillow-rs#3ptb): freeze CoreOnly histogram parity for u16 rounding,
 // f32 clamp/NaN/rounding, RGB32F's opaque fourth band, and masked scans.
 
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::raster::{ImageBuffer, Pixel};
 
@@ -17,13 +18,16 @@ use crate::raster::{ImageBuffer, Pixel};
 // lane 3, which is the native alpha sample in each compact carrier.
 // TODO(pillow-rs#3ptb): verify masked LA/La/PA alpha bins with varied masks and
 // retained hidden-lane values against the pinned Pillow 13.0 output.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-pub(crate) fn byte_bands<P>(image: &ImageBuffer<P, Vec<u8>>, mask_raw: Option<&[u8]>) -> Vec<u32>
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn byte_bands<P>(
+    image: &ImageBuffer<P, Vec<u8>>,
+    mask_raw: Option<&[u8]>,
+) -> Result<Vec<u32>, PilError>
 where
     P: Pixel<Subpixel = u8>,
 {
     let channels = usize::from(P::CHANNEL_COUNT);
-    let mut histogram = vec![0u32; 256 * channels];
+    let mut histogram = try_filled_buffer(256 * channels, 0u32)?;
     if let Some(mask) = mask_raw {
         for (index, pixel) in image.pixels().enumerate() {
             if mask[index] == 0 {
@@ -41,7 +45,7 @@ where
             }
         }
     }
-    histogram
+    Ok(histogram)
 }
 
 /// Bins native u16 channels into the established 256-bin output directly.
@@ -52,13 +56,16 @@ where
 /// `(sample + 128) / 257` is the same rounded full-range mapping as
 /// `FromPrimitive<u16> for u8`, used by the archived byte projection. The
 /// source buffer remains u16; only the destination bin index is calculated.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub(crate) fn u16_bands<P>(image: &ImageBuffer<P, Vec<u16>>, mask_raw: Option<&[u8]>) -> Vec<u32>
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn u16_bands<P>(
+    image: &ImageBuffer<P, Vec<u16>>,
+    mask_raw: Option<&[u8]>,
+) -> Result<Vec<u32>, PilError>
 where
     P: Pixel<Subpixel = u16>,
 {
     let channels = usize::from(P::CHANNEL_COUNT);
-    let mut histogram = vec![0u32; 256 * channels];
+    let mut histogram = try_filled_buffer(256 * channels, 0u32)?;
     if let Some(mask) = mask_raw {
         for (index, pixel) in image.pixels().enumerate() {
             if mask[index] == 0 {
@@ -77,7 +84,7 @@ where
             }
         }
     }
-    histogram
+    Ok(histogram)
 }
 
 /// Bins native f32 channels into 256 normalized-value bins directly.
@@ -89,8 +96,11 @@ where
 /// `FromPrimitive<f32> for u8`, which the archived byte projection used. Each
 /// bin is computed from the f32 sample without materializing that projected
 /// byte or another sample buffer.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub(crate) fn f32_bands<P>(image: &ImageBuffer<P, Vec<f32>>, mask_raw: Option<&[u8]>) -> Vec<u32>
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn f32_bands<P>(
+    image: &ImageBuffer<P, Vec<f32>>,
+    mask_raw: Option<&[u8]>,
+) -> Result<Vec<u32>, PilError>
 where
     P: Pixel<Subpixel = f32>,
 {
@@ -102,25 +112,25 @@ where
 ///
 /// Preserves RGB32F's established four-band Histogram result without building
 /// the projected RGBA8 image; the final band is opaque for included pixels.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn f32_rgb_bands_with_opaque_alpha(
     image: &ImageBuffer<crate::raster::Rgb<f32>, Vec<f32>>,
     mask_raw: Option<&[u8]>,
-) -> Vec<u32> {
+) -> Result<Vec<u32>, PilError> {
     f32_bands_impl::<crate::raster::Rgb<f32>, true>(image, mask_raw)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn f32_bands_impl<P, const OPAQUE_ALPHA: bool>(
     image: &ImageBuffer<P, Vec<f32>>,
     mask_raw: Option<&[u8]>,
-) -> Vec<u32>
+) -> Result<Vec<u32>, PilError>
 where
     P: Pixel<Subpixel = f32>,
 {
     let channels = usize::from(P::CHANNEL_COUNT);
     let output_channels = channels + if OPAQUE_ALPHA { 1 } else { 0 };
-    let mut histogram = vec![0u32; 256 * output_channels];
+    let mut histogram = try_filled_buffer(256 * output_channels, 0u32)?;
     let mut included_pixels = 0u32;
     if let Some(mask) = mask_raw {
         for (index, pixel) in image.pixels().enumerate() {
@@ -149,7 +159,7 @@ where
     if OPAQUE_ALPHA {
         histogram[channels * 256 + 255] = included_pixels;
     }
-    histogram
+    Ok(histogram)
 }
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
@@ -168,41 +178,41 @@ fn f32_byte_bin(sample: f32) -> usize {
 /// masked path selects those same byte positions with `mask[x]`.
 // TODO(pillow-rs#3ptb): freeze exact I;16 endian, odd-width row-prefix, and
 // masked byte-selection parity cases.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn l16_byte_prefix_native(
     image: &ImageBuffer<crate::raster::Luma<u16>, Vec<u16>>,
     mask_raw: Option<&[u8]>,
-) -> Vec<u32> {
+) -> Result<Vec<u32>, PilError> {
     l16_byte_prefix::<{ cfg!(target_endian = "big") }>(image, mask_raw)
 }
 
 /// Preserves Pillow's little-endian I;16L byte-prefix histogram.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn l16_byte_prefix_little_endian(
     image: &ImageBuffer<crate::raster::Luma<u16>, Vec<u16>>,
     mask_raw: Option<&[u8]>,
-) -> Vec<u32> {
+) -> Result<Vec<u32>, PilError> {
     l16_byte_prefix::<false>(image, mask_raw)
 }
 
 /// Preserves Pillow's big-endian I;16B byte-prefix histogram.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn l16_byte_prefix_big_endian(
     image: &ImageBuffer<crate::raster::Luma<u16>, Vec<u16>>,
     mask_raw: Option<&[u8]>,
-) -> Vec<u32> {
+) -> Result<Vec<u32>, PilError> {
     l16_byte_prefix::<true>(image, mask_raw)
 }
 
 /// Bins the archived byte prefix while keeping endian choice compile-time.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn l16_byte_prefix<const BIG_ENDIAN: bool>(
     image: &ImageBuffer<crate::raster::Luma<u16>, Vec<u16>>,
     mask_raw: Option<&[u8]>,
-) -> Vec<u32> {
+) -> Result<Vec<u32>, PilError> {
     let (width, height) = image.dimensions();
     let width = width as usize;
-    let mut histogram = vec![0u32; 256];
+    let mut histogram = try_filled_buffer(256, 0u32)?;
     let raw = image.as_raw();
     if let Some(mask) = mask_raw {
         for y in 0..height as usize {
@@ -225,7 +235,7 @@ fn l16_byte_prefix<const BIG_ENDIAN: bool>(
             }
         }
     }
-    histogram
+    Ok(histogram)
 }
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
@@ -241,7 +251,7 @@ fn l16_prefix_byte<const BIG_ENDIAN: bool>(samples: &[u16], x: usize) -> u8 {
 }
 
 /// Matches Pillow's extrema-scaled histogram for unmasked signed integer data.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn i32_scalar(
     image: &crate::raster::RgbaImage,
     mask_raw: Option<&[u8]>,
@@ -269,7 +279,7 @@ pub(crate) fn i32_scalar(
 // edge cases with two's-complement wrapping before the float32 scaling.
 // TODO(pillow-rs#3ptb): freeze the full-range INT32 extrema behavior against
 // the pinned Pillow build; the C source does not define the overflow result.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn i32_scalar_with_extrema(
     image: &crate::raster::RgbaImage,
     mask_raw: Option<&[u8]>,
@@ -279,7 +289,7 @@ pub(crate) fn i32_scalar_with_extrema(
     if mask_raw.is_some() {
         return Err(PilError::ValueError("image has wrong mode".into()));
     }
-    let mut histogram = vec![0u32; 256];
+    let mut histogram = try_filled_buffer(256, 0u32)?;
     if image.width() == 0 || image.height() == 0 || minimum >= maximum {
         return Ok(histogram);
     }
@@ -295,7 +305,7 @@ pub(crate) fn i32_scalar_with_extrema(
 }
 
 /// Matches Pillow's extrema-scaled histogram for unmasked float data.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn f32_scalar(
     image: &crate::raster::RgbaImage,
     mask_raw: Option<&[u8]>,
@@ -327,7 +337,7 @@ pub(crate) fn f32_scalar(
 // defining the NaN and infinity cases that C leaves undefined.
 // TODO(pillow-rs#3ptb): freeze explicit-extrema NaN/infinity and finite range
 // boundaries against the pinned Pillow build after source migration.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn f32_scalar_with_extrema(
     image: &crate::raster::RgbaImage,
     mask_raw: Option<&[u8]>,
@@ -337,7 +347,7 @@ pub(crate) fn f32_scalar_with_extrema(
     if mask_raw.is_some() {
         return Err(PilError::ValueError("image has wrong mode".into()));
     }
-    let mut histogram = vec![0u32; 256];
+    let mut histogram = try_filled_buffer(256, 0u32)?;
     if image.width() == 0 || image.height() == 0 || minimum >= maximum {
         return Ok(histogram);
     }

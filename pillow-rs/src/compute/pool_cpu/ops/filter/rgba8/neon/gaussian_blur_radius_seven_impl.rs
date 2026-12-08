@@ -2,12 +2,13 @@
 
 use crate::checked_dims::CheckedDims;
 use crate::compute::ExecutionContext;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbaImage};
 
 use super::gaussian_blur_radius_seven::{NeonKernel, blur_vertical_rows};
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn execute_gaussian_blur_radius_seven(
     image: &DynamicImage,
     sigma: f32,
@@ -43,8 +44,8 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn execute_gaussian_blur_ra
 
     let width = dimensions.width as usize;
     let height = dimensions.height as usize;
-    let mut work = input.as_raw().to_vec();
-    let mut scratch = dimensions.alloc_buffer();
+    let mut work = try_copy_bytes(input.as_raw())?;
+    let mut scratch = dimensions.try_alloc_buffer()?;
     crate::compute::record_pipeline_operation_path("vector");
     for _ in 0..3 {
         let blocks = super::super::helpers::blur_horizontal_rows::<NeonKernel>(

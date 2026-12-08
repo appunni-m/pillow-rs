@@ -58,6 +58,7 @@ try:
         CROP_CORE_ONLY_MODES,
         CROP_PILLOW_MODE_CASES,
         CORE_ONLY_RAW_MODES,
+        DIRECT_INVERT_AVX512F_BYTE_MODES,
         DIRECT_POSTERIZE_MODES,
         DIRECT_STAT_MODES,
         DIRECT_ROTATE_MODES,
@@ -92,6 +93,7 @@ except ModuleNotFoundError:
         CROP_CORE_ONLY_MODES,
         CROP_PILLOW_MODE_CASES,
         CORE_ONLY_RAW_MODES,
+        DIRECT_INVERT_AVX512F_BYTE_MODES,
         DIRECT_POSTERIZE_MODES,
         DIRECT_STAT_MODES,
         DIRECT_ROTATE_MODES,
@@ -172,6 +174,7 @@ TARGET_OUTPUT_MATRIX_OPERATIONS = {
         "getbbox": ("",),
         "getdata": ("",),
         "get_flattened_data": ("",),
+        "histogram": ("",),
         "reduce": tuple(REDUCE_MATRIX_FACTORS),
         "resize": ("",),
         "putdata": ("",),
@@ -201,6 +204,9 @@ TARGET_OUTPUT_MATRIX_MODES = {
         "getbbox": tuple(mode_id for _mode, mode_id, *_ in CORE_ONLY_RAW_MODES),
         "getdata": tuple(mode_id for _mode, mode_id, *_ in CORE_ONLY_RAW_MODES),
         "get_flattened_data": tuple(
+            mode_id for _mode, mode_id, *_ in CORE_ONLY_RAW_MODES
+        ),
+        "histogram": tuple(
             mode_id for _mode, mode_id, *_ in CORE_ONLY_RAW_MODES
         ),
         "putdata": tuple(mode_id for _mode, mode_id, *_ in CORE_ONLY_RAW_MODES),
@@ -1036,7 +1042,7 @@ def looks_like_error(edge: str) -> bool:
     )
 
 
-# VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
 def operation_requirements(
     endpoint: Endpoint,
     parameters: list[dict[str, Any]],
@@ -1083,8 +1089,8 @@ def operation_requirements(
         # modes, CoreOnly target-output extensions, and the three rejected modes.
         supported_modes = [mode for mode, _mode_id in BRIGHTNESS_PILLOW_MODES]
     elif endpoint.source_path == "PIL.ImageOps.invert":
-        # Pillow's palette-aware LUT route also supports indexed P images.
-        supported_modes = list(dict.fromkeys([*supported_modes, "P"]))
+        # Pillow's LUT route supports packed bilevel and indexed P images.
+        supported_modes = list(dict.fromkeys([*supported_modes, "1", "P"]))
     elif endpoint.source_path == "PIL.ImageChops.invert":
         # Invert has exact byte behavior across all Pillow storage modes.
         supported_modes = [mode for mode, _mode_id, _channels in CHOPS_INVERT_PILLOW_MODES]
@@ -1170,6 +1176,13 @@ def operation_requirements(
             *supported_modes,
             *(mode for mode, _mode_id, _raw in CORE_ONLY_RAW_MODES),
         ]
+    elif endpoint.source_path == "PIL.Image.Image.histogram":
+        # The five native typed histogram paths extend the public Rust API.
+        # Keep their exact identities separate from Pillow mode support.
+        supported_modes = list(dict.fromkeys([
+            *supported_modes,
+            *(mode for mode, _mode_id, _raw in CORE_ONLY_RAW_MODES),
+        ]))
     if (
         endpoint.surface == "PIL.ImageEnhance"
         and endpoint.operation in {"Brightness", "Color", "Contrast", "Sharpness"}
@@ -1275,7 +1288,10 @@ def operation_requirements(
                 ),
                 mode_slug(str(mode)),
             )
-        elif endpoint.source_path == "PIL.Image.Image.getbbox":
+        elif endpoint.source_path in {
+            "PIL.Image.Image.getbbox",
+            "PIL.Image.Image.histogram",
+        }:
             mode_id = next(
                 (
                     mode_id
@@ -1325,6 +1341,10 @@ def operation_requirements(
             }
             and any(mode_name == mode for mode_name, _mode_id, _raw in CORE_ONLY_RAW_MODES)
         )
+        histogram_core_only_output = (
+            endpoint.source_path == "PIL.Image.Image.histogram"
+            and any(mode_name == mode for mode_name, _mode_id, _raw in CORE_ONLY_RAW_MODES)
+        )
         reduce_core_only_output = (
             endpoint.source_path == "PIL.Image.Image.reduce"
             and any(
@@ -1342,6 +1362,7 @@ def operation_requirements(
             or putdata_core_only_output
             or getbbox_core_only_output
             or getdata_core_only_output
+            or histogram_core_only_output
             or reduce_core_only_output
             else ["parity", "benchmark", "coverage"]
             if getbbox_pillow_mode
@@ -1355,6 +1376,8 @@ def operation_requirements(
             description = f"Native typed GetBBox output for {mode_id} (NO_PILLOW_SUPPORT)."
         elif getdata_core_only_output:
             description = f"Native GetData output for {mode_id} (NO_PILLOW_SUPPORT)."
+        elif histogram_core_only_output:
+            description = f"Native Histogram output for {mode_id} (NO_PILLOW_SUPPORT)."
         elif reduce_core_only_output:
             description = f"Native typed Reduce output for {mode_id} (NO_PILLOW_SUPPORT)."
         elif getbbox_pillow_mode:
@@ -1559,7 +1582,241 @@ def operation_requirements(
                 ["parity", "coverage"],
             )
         )
+    if endpoint.source_path == "PIL.Image.Image.filter":
+        requirements.append(
+            requirement(
+                f"{prefix}.avx512f.rgba-gaussian-radius-seven",
+                "performance",
+                "Compare RGBA radius-seven GaussianBlur on AVX-512F full-call workloads after block, tail, and fallback parity cases pass.",
+                ["parity", "coverage", "benchmark"],
+            )
+        )
     if endpoint.source_path == "PIL.Image.Image.convert":
+        requirements.extend(
+            [
+                requirement(
+                    f"{prefix}.avx512f.no-dither.full-block",
+                    "boundary",
+                    "Explicit no-dither L, RGB, LA, RGBA, RGBa, RGBX, CMYK, P, PA, YCbCr, HSV, I, F, and I;16 variants convert to One with a complete AVX-512F block.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.no-dither.scalar-tail",
+                    "boundary",
+                    "Explicit no-dither L, RGB, LA, RGBA, RGBa, RGBX, CMYK, P, PA, YCbCr, HSV, I, F, and I;16 variants preserve the scalar tail after an AVX-512F block.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.no-dither.below-block-fallback",
+                    "boundary",
+                    "A Pillow-comparable L, RGB, LA, RGBA, RGBa, RGBX, CMYK, P, PA, YCbCr, I, or F AVX-512F request below sixteen pixels selects the same-mode Default conversion.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.dithered-fallback",
+                    "boundary",
+                    "A Pillow-comparable L, RGB, LA, RGBA, RGBa, RGBX, CMYK, P, PA, YCbCr, I, or F AVX-512F request with Pillow's default dither selects the same-mode Default conversion.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.performance",
+                    "performance",
+                    "Measure explicit no-dither Pillow-comparable modes converting to One plus materialization under an AVX-512F request; CoreOnly modes use their recorded per-mode workload requirements.",
+                    ["parity", "benchmark", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.minimum-block-performance",
+                    "performance",
+                    "Measure each AVX-512F Convert-to-One route at its sixteen-pixel admission boundary, including the public call and materialization; use recorded target outputs for CoreOnly I;16 modes.",
+                    ["parity", "benchmark", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.palette-alpha",
+                    "boundary",
+                    "P/PA-to-One thresholds use palette RGB while ignoring palette-entry alpha and PA pixel alpha.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.rgb-premultiplied",
+                    "boundary",
+                    "RGBa-to-One exactly unpremultiplies color lanes, preserves the alpha-zero and alpha-255 rules, and thresholds the straight RGB sum.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.rgb-packed-triplet",
+                    "boundary",
+                    "RGB-to-One gathers only the first fifteen packed triplets in each complete sixteen-pixel block and thresholds the final pixel scalarly without reading beyond the row storage.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.ycbcr-source-lut",
+                    "boundary",
+                    "YCbCr-to-One uses the exact four Pillow lookup tables and arithmetic shifts for the RGB projection, with masked packed-triplet gathering and a scalar sixteenth pixel.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.hsv-factor-table",
+                    "boundary",
+                    "HSV-to-One gathers the exact prepared float32 HSV factors for packed hue/saturation lanes, rounds channels like the scalar conversion, and thresholds the scalar sixteenth pixel without reading past its block.",
+                    ["parity", "coverage"],
+                ),
+            ]
+        )
+        for target_name in ("rgba", "rgbx", "cmyk"):
+            target_mode = target_name.upper()
+            target_prefix = f"{prefix}.avx512f.ycbcr-to-{target_name}"
+            for suffix, description in (
+                (
+                    "full-block",
+                    f"YCbCr-to-{target_mode} uses the exact YCbCr table arithmetic and packed four-byte AVX-512F output for one complete block.",
+                ),
+                (
+                    "scalar-tail",
+                    f"YCbCr-to-{target_mode} preserves the exact scalar tail after each packed AVX-512F block.",
+                ),
+                (
+                    "below-block-fallback",
+                    f"A YCbCr-to-{target_mode} request below sixteen pixels selects the same-mode Default conversion.",
+                ),
+            ):
+                requirements.append(
+                    requirement(
+                        f"{target_prefix}.{suffix}",
+                        "boundary",
+                        description,
+                        ["parity", "coverage"],
+                    )
+                )
+            requirements.extend(
+                [
+                    requirement(
+                        f"{target_prefix}.performance",
+                        "performance",
+                        f"Measure YCbCr-to-{target_mode} plus materialization under AVX-512F on the frozen material workload.",
+                        ["parity", "benchmark", "coverage"],
+                    ),
+                    requirement(
+                        f"{target_prefix}.minimum-block-performance",
+                        "performance",
+                        f"Measure YCbCr-to-{target_mode} plus materialization at the sixteen-pixel AVX-512F admission boundary.",
+                        ["parity", "benchmark", "coverage"],
+                    ),
+                ]
+            )
+        for target_name, target_mode in (
+            ("rgba", "RGBA"),
+            ("rgbx", "RGBX"),
+            ("cmyk", "CMYK"),
+            ("rgb-premultiplied", "RGBa"),
+        ):
+            target_prefix = f"{prefix}.avx512f.hsv-to-{target_name}"
+            for suffix, description in (
+                (
+                    "full-block",
+                    f"HSV-to-{target_mode} gathers the prepared float32 HSV factors and packs one complete four-byte AVX-512F block.",
+                ),
+                (
+                    "scalar-tail",
+                    f"HSV-to-{target_mode} preserves exact scalar HSV conversion for the block's final pixel and any image remainder.",
+                ),
+                (
+                    "below-block-fallback",
+                    f"An HSV-to-{target_mode} request below sixteen pixels selects the same-mode Default conversion.",
+                ),
+            ):
+                requirements.append(
+                    requirement(
+                        f"{target_prefix}.{suffix}",
+                        "boundary",
+                        description,
+                        ["parity", "coverage"],
+                    )
+                )
+            requirements.extend(
+                [
+                    requirement(
+                        f"{target_prefix}.performance",
+                        "performance",
+                        f"Measure HSV-to-{target_mode} plus materialization under AVX-512F on the frozen material workload.",
+                        ["parity", "benchmark", "coverage"],
+                    ),
+                    requirement(
+                        f"{target_prefix}.minimum-block-performance",
+                        "performance",
+                        f"Measure HSV-to-{target_mode} plus materialization at the sixteen-pixel AVX-512F admission boundary.",
+                        ["parity", "benchmark", "coverage"],
+                    ),
+                ]
+            )
+        for mode_name, mode_id in (
+            ("I;16", "i16"),
+            ("I;16L", "i16l"),
+            ("I;16B", "i16b"),
+            ("I;16N", "i16n"),
+        ):
+            mode_prefix = f"{prefix}.avx512f.i16-to-one.{mode_id}"
+            requirements.append(
+                requirement(
+                    f"{prefix}.mode.i16-to-one-extension.{mode_id}",
+                    "boundary",
+                    f"Recorded Rust-only {mode_name}-to-One output (NO_PILLOW_SUPPORT).",
+                    ["target_output", "coverage"],
+                )
+            )
+            for suffix, description in (
+                ("full-block", "one complete AVX-512F block"),
+                ("scalar-tail", "an AVX-512F block followed by a scalar tail"),
+                ("below-block-fallback", "same-mode Default fallback below one block"),
+                ("dithered-fallback", "same-mode Default fallback for default dithering"),
+            ):
+                requirements.append(
+                    requirement(
+                        f"{mode_prefix}.{suffix}",
+                        "boundary",
+                        f"Recorded {mode_name}-to-One output with {description} (NO_PILLOW_SUPPORT).",
+                        ["target_output", "coverage"],
+                    )
+                )
+            requirements.append(
+                requirement(
+                    f"{mode_prefix}.performance",
+                    "performance",
+                    f"Measure {mode_name}-to-One plus materialization under AVX-512F; compare target profiles without a Pillow baseline (NO_PILLOW_SUPPORT).",
+                    ["target_output", "benchmark", "coverage"],
+                )
+            )
+        for mode_name, mode_id, _raw in CORE_ONLY_RAW_MODES:
+            mode_prefix = f"{prefix}.avx512f.core-only-to-one.{mode_id}"
+            requirements.append(
+                requirement(
+                    f"{prefix}.mode.core-only-to-one.{mode_id}",
+                    "boundary",
+                    f"Recorded native Rust Convert-to-One output for {mode_name} (NO_PILLOW_SUPPORT).",
+                    ["target_output", "coverage"],
+                )
+            )
+            for suffix, description in (
+                ("full-block", "one complete AVX-512F block"),
+                ("scalar-tail", "an AVX-512F block followed by a scalar tail"),
+                ("below-block-fallback", "same-mode Default fallback below one block"),
+                ("dithered-fallback", "same-mode Default fallback for default dithering"),
+            ):
+                requirements.append(
+                    requirement(
+                        f"{mode_prefix}.{suffix}",
+                        "boundary",
+                        f"Recorded {mode_name}-to-One output with {description} (NO_PILLOW_SUPPORT).",
+                        ["target_output", "coverage"],
+                    )
+                )
+            requirements.append(
+                requirement(
+                    f"{mode_prefix}.performance",
+                    "performance",
+                    f"Measure {mode_name}-to-One plus materialization under AVX-512F; compare target profiles without a Pillow baseline (NO_PILLOW_SUPPORT).",
+                    ["target_output", "benchmark", "coverage"],
+                )
+            )
         requirements.append(
             requirement(
                 f"{prefix}.edge.f32-to-i-rust-defined-cast",
@@ -1924,7 +2181,16 @@ def operation_contract(
                     requirement(
                         f"PIL.Image.Image._migration_direct_invert.mode.{mode_id}",
                         "mode",
-                        f"Direct Rust Invert complements native samples in {mode} mode.",
+                        f"Direct Rust Invert output in exact Pillow mode {mode}.",
+                        ["target_output", "benchmark", "coverage"],
+                    )
+                    for mode, mode_id, _channels in DIRECT_INVERT_AVX512F_BYTE_MODES
+                ],
+                *[
+                    requirement(
+                        f"PIL.Image.Image._migration_direct_invert.mode.{mode_id}",
+                        "mode",
+                        f"Direct Rust Invert complements native samples in {mode} mode (NO_PILLOW_SUPPORT).",
                         ["target_output", "benchmark", "coverage"],
                     )
                     for mode, mode_id, _raw in CORE_ONLY_RAW_MODES
@@ -1932,31 +2198,31 @@ def operation_contract(
                 requirement(
                     "PIL.Image.Image._migration_direct_invert.avx512f.full-block",
                     "boundary",
-                    "AVX-512F handles a complete typed vector block for each CoreOnly mode.",
+                    "AVX-512F handles a complete vector block for every declared byte and typed direct Invert mode.",
                     ["target_output", "coverage"],
                 ),
                 requirement(
                     "PIL.Image.Image._migration_direct_invert.avx512f.scalar-tail",
                     "boundary",
-                    "AVX-512F handles a complete vector block and typed scalar tail for each CoreOnly mode.",
+                    "AVX-512F handles a complete vector block and scalar tail for every declared byte and typed direct Invert mode.",
                     ["target_output", "coverage"],
                 ),
                 requirement(
                     "PIL.Image.Image._migration_direct_invert.avx512f.fallback",
                     "boundary",
-                    "AVX-512F requests below the typed block threshold select the same-mode Default strategy.",
+                    "AVX-512F requests below the vector block threshold select the same-mode Default strategy.",
                     ["target_output", "coverage"],
                 ),
                 requirement(
                     "PIL.Image.Image._migration_direct_invert.avx512f.material",
                     "success_path",
-                    "AVX-512F produces the recorded output for 1024x768 typed mode inputs.",
+                    "AVX-512F produces the recorded output for 1024x768 byte and typed mode inputs.",
                     ["target_output", "coverage"],
                 ),
                 requirement(
                     "PIL.Image.Image._migration_direct_invert.performance.standard",
                     "performance",
-                    "Measure full typed Invert calls and materialization for every CoreOnly mode across CPU architecture selectors.",
+                    "Measure full direct Invert calls and materialization for every AVX-512F mode across CPU architecture selectors.",
                     ["benchmark", "coverage"],
                 ),
             ]

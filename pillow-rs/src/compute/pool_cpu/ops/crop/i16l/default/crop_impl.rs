@@ -1,6 +1,7 @@
 //! Serial i16l crop, retaining the original native sample algorithm.
 
 use crate::compute::registry::support::InputContract;
+use crate::error::PilError;
 use crate::raster::{DynamicImage, ImageBuffer, Luma};
 
 use super::super::super::helpers::crop::{CropRegion, SampleCrop};
@@ -14,6 +15,7 @@ pub(crate) fn prepare<'a>(image: &'a Input, region: CropRegion) -> Crop<'a> {
     SampleCrop::new(image, region)
 }
 
-pub(crate) fn execute(crop: Crop<'_>) -> DynamicImage {
-    DynamicImage::ImageI16L(crop.execute())
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn execute(crop: Crop<'_>) -> Result<DynamicImage, PilError> {
+    crop.execute().map(DynamicImage::ImageI16L)
 }

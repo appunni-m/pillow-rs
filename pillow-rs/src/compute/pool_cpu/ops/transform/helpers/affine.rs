@@ -1,5 +1,6 @@
 use super::projective::cubic_sample;
 use super::scalar::affine_nearest_fixed;
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 
 // VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
@@ -442,6 +443,7 @@ fn write_affine_fill_pixel(output_pixel: &mut [u8], channels: usize, fill_color:
 
 /// Apply an affine transform working on the native number of channels.
 /// When `nearest` is true, uses nearest-neighbor sampling.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(super) fn transform_affine_generic(
     raw: &[u8],
     source_dimensions: (u32, u32),
@@ -467,7 +469,7 @@ pub(super) fn transform_affine_generic(
         })
         .and_then(|pixels| pixels.checked_mul(channels))
         .ok_or_else(|| PilError::ValueError("image dimensions are too large".into()))?;
-    let mut output = vec![0u8; output_len];
+    let mut output = try_filled_buffer(output_len, 0u8)?;
     transform_affine_generic_into(
         raw,
         source_dimensions,

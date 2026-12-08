@@ -23,29 +23,30 @@ pub(super) fn gpu_resize_nearest_uses_coefficients(logical_mode: Option<&str>) -
 /// can select a neighboring source pixel at a representable boundary. A
 /// one-tap table preserves that scalar control-plane decision while leaving
 /// every pixel read/write on the device.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn gpu_resize_coefficients(
     out_size: u32,
     in_size: u32,
     filter: ResampleFilter,
-) -> Arc<FilterCoeffs> {
+) -> Result<Arc<FilterCoeffs>, PilError> {
     if !matches!(filter, ResampleFilter::Nearest) {
-        return precompute_coeffs(out_size, in_size, filter);
+        return try_precompute_coeffs(out_size, in_size, filter);
     }
     if out_size == 0 || in_size == 0 {
-        return Arc::new(FilterCoeffs {
+        return Ok(Arc::new(FilterCoeffs {
             xmin: Vec::new(),
             count: Vec::new(),
             offsets: Vec::new(),
             weights: Vec::new(),
-        });
+        }));
     }
 
     let scale = f64::from(in_size) / f64::from(out_size);
     let mut source_position = scale * 0.5;
-    let mut xmin = Vec::with_capacity(out_size as usize);
-    let mut count = Vec::with_capacity(out_size as usize);
-    let mut offsets = Vec::with_capacity(out_size as usize);
-    let mut weights = Vec::with_capacity(out_size as usize);
+    let mut xmin = try_vec_with_capacity(out_size as usize)?;
+    let mut count = try_vec_with_capacity(out_size as usize)?;
+    let mut offsets = try_vec_with_capacity(out_size as usize)?;
+    let mut weights = try_vec_with_capacity(out_size as usize)?;
     for _ in 0..out_size {
         let source = if source_position >= f64::from(in_size) {
             in_size - 1
@@ -58,12 +59,12 @@ pub(super) fn gpu_resize_coefficients(
         weights.push(1i64 << 22);
         source_position += scale;
     }
-    Arc::new(FilterCoeffs {
+    Ok(Arc::new(FilterCoeffs {
         xmin,
         count,
         offsets,
         weights,
-    })
+    }))
 }
 
 /// Validate the fixed-point coefficient table consumed by the separable resize
@@ -333,6 +334,7 @@ pub(super) fn encode_resize_compact_box_axis(
     Ok(words)
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn gpu_resize_coefficients_are_safe(
     filter: ResampleFilter,
     source_dimensions: (u32, u32),
@@ -343,8 +345,12 @@ pub(super) fn gpu_resize_coefficients_are_safe(
     if source_w == 0 || source_h == 0 || output_w == 0 || output_h == 0 {
         return false;
     }
-    let horizontal = gpu_resize_coefficients(output_w, source_w, filter);
-    let vertical = gpu_resize_coefficients(output_h, source_h, filter);
+    let Ok(horizontal) = gpu_resize_coefficients(output_w, source_w, filter) else {
+        return false;
+    };
+    let Ok(vertical) = gpu_resize_coefficients(output_h, source_h, filter) else {
+        return false;
+    };
     resize_coeff_word_count(&horizontal).is_ok() && resize_coeff_word_count(&vertical).is_ok()
 }
 
@@ -357,53 +363,56 @@ pub(super) fn gpu_resize_coefficients_are_safe(
 /// `ImageOps.fit` passes its crop box through the float ABI before those
 /// coefficients are calculated, so retaining the fractional box is essential
 /// at pixel boundaries.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn gpu_fit_coefficients(
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
     bleed: f64,
     centering: (f64, f64),
     filter: ResampleFilter,
-) -> Option<(FilterCoeffs, FilterCoeffs)> {
-    let (crop_left, crop_top, crop_w, crop_h) = gpu_fit_box(
+) -> Result<Option<(FilterCoeffs, FilterCoeffs)>, PilError> {
+    let Some((crop_left, crop_top, crop_w, crop_h)) = gpu_fit_box(
         source_dimensions.0,
         source_dimensions.1,
         output_dimensions.0,
         output_dimensions.1,
         bleed,
         centering,
-    )?;
+    ) else {
+        return Ok(None);
+    };
     if matches!(filter, ResampleFilter::Nearest) {
-        return Some((
+        return Ok(Some((
             gpu_fit_nearest_coefficients(
                 output_dimensions.0,
                 source_dimensions.0,
                 crop_left,
                 crop_left + crop_w,
-            ),
+            )?,
             gpu_fit_nearest_coefficients(
                 output_dimensions.1,
                 source_dimensions.1,
                 crop_top,
                 crop_top + crop_h,
-            ),
-        ));
+            )?,
+        )));
     }
-    Some((
-        precompute_coeffs_boxed_for_filter(
+    Ok(Some((
+        try_precompute_coeffs_boxed_for_filter(
             output_dimensions.0,
             source_dimensions.0,
             crop_left,
             crop_left + crop_w,
             filter,
-        ),
-        precompute_coeffs_boxed_for_filter(
+        )?,
+        try_precompute_coeffs_boxed_for_filter(
             output_dimensions.1,
             source_dimensions.1,
             crop_top,
             crop_top + crop_h,
             filter,
-        ),
-    ))
+        )?,
+    )))
 }
 
 /// Build one-tap tables for Pillow's boxed nearest affine mapping.
@@ -413,29 +422,30 @@ pub(super) fn gpu_fit_coefficients(
 /// float box bounds for each output pixel.  Keep that mapping in the host
 /// control table (after the same f32 boundary conversion) so the exact
 /// resize kernels can still own every byte read and write.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn gpu_fit_nearest_coefficients(
     output_size: u32,
     source_size: u32,
     box_start: f64,
     box_end: f64,
-) -> FilterCoeffs {
+) -> Result<FilterCoeffs, PilError> {
     if output_size == 0 || source_size == 0 {
-        return FilterCoeffs {
+        return Ok(FilterCoeffs {
             xmin: Vec::new(),
             count: Vec::new(),
             offsets: Vec::new(),
             weights: Vec::new(),
-        };
+        });
     }
     let box_start_f32 = box_start as f32;
     let box_end_f32 = box_end as f32;
     let box_start = box_start_f32 as f64;
     let scale = f64::from(box_end_f32 - box_start_f32) / f64::from(output_size);
     let last_source = i64::from(source_size - 1);
-    let mut xmin = Vec::with_capacity(output_size as usize);
-    let mut count = Vec::with_capacity(output_size as usize);
-    let mut offsets = Vec::with_capacity(output_size as usize);
-    let mut weights = Vec::with_capacity(output_size as usize);
+    let mut xmin = try_vec_with_capacity(output_size as usize)?;
+    let mut count = try_vec_with_capacity(output_size as usize)?;
+    let mut offsets = try_vec_with_capacity(output_size as usize)?;
+    let mut weights = try_vec_with_capacity(output_size as usize)?;
     // ImagingScaleAffine initializes one center coordinate and advances it
     // cumulatively. Recomputing each `(index + 0.5) * scale` can cross an
     // upsample boundary differently after f64 rounding.
@@ -448,23 +458,24 @@ pub(super) fn gpu_fit_nearest_coefficients(
         weights.push(1i64 << 22);
         coordinate += scale;
     }
-    FilterCoeffs {
+    Ok(FilterCoeffs {
         xmin,
         count,
         offsets,
         weights,
-    }
+    })
 }
 
 /// Build the exact boxed coefficient pair consumed by the device resize
 /// passes. Boxed nearest uses Pillow's cumulative affine coordinate walk;
 /// filtered modes use the shared float32-boundary fixed-point table builder.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn gpu_resize_boxed_coefficients(
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
     bounds: (f64, f64, f64, f64),
     filter: ResampleFilter,
-) -> (FilterCoeffs, FilterCoeffs) {
+) -> Result<(FilterCoeffs, FilterCoeffs), PilError> {
     let (left, top, right, bottom) = (
         f64::from(bounds.0 as f32),
         f64::from(bounds.1 as f32),
@@ -472,29 +483,30 @@ pub(super) fn gpu_resize_boxed_coefficients(
         f64::from(bounds.3 as f32),
     );
     if matches!(filter, ResampleFilter::Nearest) {
-        return (
-            gpu_fit_nearest_coefficients(output_dimensions.0, source_dimensions.0, left, right),
-            gpu_fit_nearest_coefficients(output_dimensions.1, source_dimensions.1, top, bottom),
-        );
+        return Ok((
+            gpu_fit_nearest_coefficients(output_dimensions.0, source_dimensions.0, left, right)?,
+            gpu_fit_nearest_coefficients(output_dimensions.1, source_dimensions.1, top, bottom)?,
+        ));
     }
-    (
-        precompute_coeffs_boxed_for_filter(
+    Ok((
+        try_precompute_coeffs_boxed_for_filter(
             output_dimensions.0,
             source_dimensions.0,
             left,
             right,
             filter,
-        ),
-        precompute_coeffs_boxed_for_filter(
+        )?,
+        try_precompute_coeffs_boxed_for_filter(
             output_dimensions.1,
             source_dimensions.1,
             top,
             bottom,
             filter,
-        ),
-    )
+        )?,
+    ))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn gpu_resize_boxed_coefficients_are_safe(
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
@@ -524,11 +536,15 @@ pub(super) fn gpu_resize_boxed_coefficients_are_safe(
     {
         return false;
     }
-    let (horizontal, vertical) =
-        gpu_resize_boxed_coefficients(source_dimensions, output_dimensions, bounds, filter);
+    let Ok((horizontal, vertical)) =
+        gpu_resize_boxed_coefficients(source_dimensions, output_dimensions, bounds, filter)
+    else {
+        return false;
+    };
     resize_coeff_word_count(&horizontal).is_ok() && resize_coeff_word_count(&vertical).is_ok()
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn gpu_fit_coefficients_are_safe(
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
@@ -536,7 +552,7 @@ pub(super) fn gpu_fit_coefficients_are_safe(
     centering: (f64, f64),
     filter: ResampleFilter,
 ) -> bool {
-    let Some((horizontal, vertical)) = gpu_fit_coefficients(
+    let Ok(Some((horizontal, vertical))) = gpu_fit_coefficients(
         source_dimensions,
         output_dimensions,
         bleed,
@@ -608,6 +624,7 @@ impl GpuInner {
         }
     }
 
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     fn prepare_resize_coefficients(
         &self,
         context: BatchResizeCoefficientContext<'_>,
@@ -622,8 +639,8 @@ impl GpuInner {
         {
             return Ok(None);
         }
-        let horizontal = gpu_resize_coefficients(output_w, source_w, filter);
-        let vertical = gpu_resize_coefficients(output_h, source_h, filter);
+        let horizontal = gpu_resize_coefficients(output_w, source_w, filter)?;
+        let vertical = gpu_resize_coefficients(output_h, source_h, filter)?;
         let exact_f64 = (context.f_resize_f64_is_exact || context.f_resize_f64_ordered_is_exact)
             && !matches!(filter, ResampleFilter::Nearest)
             && (context.logical_mode == Some("F")
@@ -646,6 +663,7 @@ impl GpuInner {
         self.prepare_exact_f64_resize_coefficients(context, filter, img2_arena, auxiliary_cache)
     }
 
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     fn prepare_exact_f64_resize_coefficients(
         &self,
         context: BatchResizeCoefficientContext<'_>,
@@ -664,16 +682,14 @@ impl GpuInner {
             let horizontal_words = if gpu_f_resize_compact_box_axis(source_w, output_w) {
                 encode_resize_compact_box_axis(source_w, output_w)?
             } else {
-                encode_resize_coeffs_f64(&precompute_coeffs_f64(
-                    output_w, source_w, kernel, support,
-                ))?
+                let coefficients = try_precompute_coeffs_f64(output_w, source_w, kernel, support)?;
+                encode_resize_coeffs_f64(coefficients.as_ref())?
             };
             let vertical_words = if gpu_f_resize_compact_box_axis(source_h, output_h) {
                 encode_resize_compact_box_axis(source_h, output_h)?
             } else {
-                encode_resize_coeffs_f64(&precompute_coeffs_f64(
-                    output_h, source_h, kernel, support,
-                ))?
+                let coefficients = try_precompute_coeffs_f64(output_h, source_h, kernel, support)?;
+                encode_resize_coeffs_f64(coefficients.as_ref())?
             };
             return self
                 .append_resize_coeff_word_ranges(
@@ -685,8 +701,8 @@ impl GpuInner {
                 )
                 .map(Some);
         }
-        let horizontal = precompute_coeffs_f64(output_w, source_w, kernel, support);
-        let vertical = precompute_coeffs_f64(output_h, source_h, kernel, support);
+        let horizontal = try_precompute_coeffs_f64(output_w, source_w, kernel, support)?;
+        let vertical = try_precompute_coeffs_f64(output_h, source_h, kernel, support)?;
         self.append_resize_f64_coeff_ranges(
             img2_arena,
             auxiliary_cache,
@@ -697,6 +713,7 @@ impl GpuInner {
         .map(Some)
     }
 
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     fn prepare_pad_coefficients(
         &self,
         context: BatchResizeCoefficientContext<'_>,
@@ -722,8 +739,8 @@ impl GpuInner {
             && !matches!(filter, ResampleFilter::Nearest)
         {
             let (kernel, support) = filter_from_resample(filter);
-            let horizontal = precompute_coeffs_f64(resize_w, source_w, kernel, support);
-            let vertical = precompute_coeffs_f64(resize_h, source_h, kernel, support);
+            let horizontal = try_precompute_coeffs_f64(resize_w, source_w, kernel, support)?;
+            let vertical = try_precompute_coeffs_f64(resize_h, source_h, kernel, support)?;
             return self
                 .append_resize_f64_coeff_ranges(
                     img2_arena,
@@ -734,8 +751,8 @@ impl GpuInner {
                 )
                 .map(Some);
         }
-        let horizontal = gpu_resize_coefficients(resize_w, source_w, filter);
-        let vertical = gpu_resize_coefficients(resize_h, source_h, filter);
+        let horizontal = gpu_resize_coefficients(resize_w, source_w, filter)?;
+        let vertical = gpu_resize_coefficients(resize_h, source_h, filter)?;
         self.append_resize_coeff_ranges(
             img2_arena,
             auxiliary_cache,
@@ -746,6 +763,7 @@ impl GpuInner {
         .map(Some)
     }
 
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     fn prepare_fit_coefficients(
         &self,
         context: BatchResizeCoefficientContext<'_>,
@@ -761,7 +779,7 @@ impl GpuInner {
             bleed,
             centering,
             filter,
-        )
+        )?
         .ok_or_else(|| PilError::ValueError("GPU Fit has no safe crop geometry".into()))?;
         self.append_resize_coeff_ranges(
             img2_arena,

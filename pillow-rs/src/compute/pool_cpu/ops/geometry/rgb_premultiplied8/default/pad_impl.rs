@@ -6,10 +6,15 @@ use crate::compute::pool_cpu::ops::geometry::helpers::{
 use crate::error::PilError;
 use crate::raster::RgbaImage;
 
-pub(crate) fn pad(image: &RgbaImage, frame: PadFrame) -> Result<RgbaImage, PilError> {
-    let fill = match frame.color {
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) const fn fill(color: Option<(u8, u8, u8, u8)>) -> [u8; 4] {
+    match color {
         Some(color) => [color.0, color.1, color.2, color.3],
         None => [0, 0, 0, 0],
-    };
-    samples::pad(image, frame, fill)
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+pub(crate) fn pad(image: &RgbaImage, frame: PadFrame) -> Result<RgbaImage, PilError> {
+    samples::pad(image, frame, fill(frame.color))
 }

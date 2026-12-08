@@ -2,7 +2,7 @@
 
 use crate::raster::GenericImageView;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::HashMap;
 
 use crate::error::PilError;
 use crate::pipeline::{PipelineOp, ResampleFilter};
@@ -16,7 +16,7 @@ pub(crate) struct ReducedRgbThumbnail {
     pub(crate) sparse_nonzero_rows: Option<Vec<bool>>,
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn prepare(
     image: &DynamicImage,
     putpixel_ops: &[PipelineOp],
@@ -57,7 +57,7 @@ pub(crate) fn prepare(
         &overrides,
         &mut reduced_bytes,
         sparse_nonzero_rows.as_deref_mut(),
-    );
+    )?;
     let reduced = RgbImage::from_raw(reduced_width, reduced_height, reduced_bytes)
         .ok_or_else(|| PilError::InternalError("RGB reduction buffer shape mismatch".into()))?;
     let mut reduced = DynamicImage::ImageRgb8(reduced);
@@ -83,13 +83,13 @@ pub(crate) fn prepare(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn collect_rgb_pixel_overrides(
     putpixel_ops: &[PipelineOp],
     source_width: u32,
     source_height: u32,
-) -> Result<BTreeMap<usize, [u8; 3]>, PilError> {
-    let mut overrides = BTreeMap::new();
+) -> Result<HashMap<usize, [u8; 3]>, PilError> {
+    let mut overrides = HashMap::new();
     for op in putpixel_ops {
         let PipelineOp::PutPixel {
             x,
@@ -106,29 +106,41 @@ fn collect_rgb_pixel_overrides(
             return Err(PilError::IndexError("image index out of range".into()));
         }
         let pixel_index = *y as usize * source_width as usize + *x as usize;
-        overrides.insert(pixel_index, [color.0, color.1, color.2]);
+        let color = [color.0, color.1, color.2];
+        if let Some(previous) = overrides.get_mut(&pixel_index) {
+            *previous = color;
+        } else {
+            overrides
+                .try_reserve(1)
+                .map_err(|error| PilError::MemoryError(error.to_string()))?;
+            overrides.insert(pixel_index, color);
+        }
     }
     Ok(overrides)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 #[inline(always)]
 fn apply_rgb_pixel_overrides(
     source_bytes: &[u8],
     source_width: u32,
     reduced_width: u32,
-    overrides: &BTreeMap<usize, [u8; 3]>,
+    overrides: &HashMap<usize, [u8; 3]>,
     reduced_bytes: &mut [u8],
     mut sparse_nonzero_rows: Option<&mut [bool]>,
-) {
-    let affected_blocks = overrides
-        .keys()
-        .map(|&pixel_index| {
-            let x = pixel_index % source_width as usize;
-            let y = pixel_index / source_width as usize;
-            (y / 2) * reduced_width as usize + x / 2
-        })
-        .collect::<BTreeSet<_>>();
+) -> Result<(), PilError> {
+    let mut affected_blocks =
+        crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity::<usize>(
+            overrides.len(),
+        )?;
+    for &pixel_index in overrides.keys() {
+        let x = pixel_index % source_width as usize;
+        let y = pixel_index / source_width as usize;
+        affected_blocks.push((y / 2) * reduced_width as usize + x / 2);
+    }
+    // Preserve the previous BTreeSet's ascending block traversal.
+    affected_blocks.sort_unstable();
+    affected_blocks.dedup();
     for block_index in affected_blocks {
         let block_x = block_index % reduced_width as usize;
         let block_y = block_index / reduced_width as usize;
@@ -167,4 +179,5 @@ fn apply_rgb_pixel_overrides(
             }
         }
     }
+    Ok(())
 }

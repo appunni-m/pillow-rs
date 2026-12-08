@@ -139,6 +139,7 @@ fn rank_filter_bytes_extreme_vertical_row(
 /// duplicating the edge samples does not change a min or max. The intermediate
 /// buffer is one full frame, while the per-line queues are bounded by one
 /// image dimension and reused across channels.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 fn rank_filter_bytes_extreme_separable(
     raw: &[u8],
     out: &mut [u8],
@@ -173,11 +174,17 @@ fn rank_filter_bytes_extreme_separable(
         return false;
     }
 
-    let mut horizontal = vec![0u8; total_bytes];
+    let mut horizontal = Vec::new();
+    if horizontal.try_reserve_exact(total_bytes).is_err() {
+        return false;
+    }
+    horizontal.resize(total_bytes, 0);
 
     for y in 0..height {
         let row_start = y * row_stride;
-        let mut queues: [Vec<usize>; 4] = std::array::from_fn(|_| Vec::with_capacity(width));
+        let Some(mut queues) = try_index_queues(width) else {
+            return false;
+        };
         rank_filter_bytes_extreme_line(
             &raw[row_start..row_start + row_stride],
             &mut horizontal[row_start..row_start + row_stride],
@@ -193,8 +200,9 @@ fn rank_filter_bytes_extreme_separable(
 
     for y in 0..height {
         let row_start = y * row_stride;
-        let mut queues: [Vec<usize>; 4] =
-            std::array::from_fn(|_| Vec::with_capacity(queue_capacity));
+        let Some(mut queues) = try_index_queues(queue_capacity) else {
+            return false;
+        };
         rank_filter_bytes_extreme_vertical_row(
             &horizontal,
             &mut out[row_start..row_start + row_stride],
@@ -208,6 +216,15 @@ fn rank_filter_bytes_extreme_separable(
         );
     }
     true
+}
+
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
+fn try_index_queues(capacity: usize) -> Option<[Vec<usize>; 4]> {
+    let mut queues: [Vec<usize>; 4] = std::array::from_fn(|_| Vec::new());
+    for queue in &mut queues {
+        queue.try_reserve_exact(capacity).ok()?;
+    }
+    Some(queues)
 }
 
 pub(crate) const SMALL_RANK_AREA: usize = 49;
@@ -533,6 +550,7 @@ fn rank_filter_bytes_histogram(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
 /// Generic rank filter: selects the neighborhood value at `rank`.
 /// PIL uses clamping for border pixels and preserves each byte mode's channels.
 fn rank_filter_impl(
@@ -555,7 +573,7 @@ fn rank_filter_impl(
         // every output pixel. The mode leaf retains the exact source variant.
         return Ok(None);
     }
-    let mut out = CheckedDims::new(w as u32, h as u32, channels as u8)?.alloc_buffer();
+    let mut out = CheckedDims::new(w as u32, h as u32, channels as u8)?.try_alloc_buffer()?;
     let separable_extreme = size >= 5 && w.max(h) > 512 && (rank == 0 || rank == area - 1);
     if separable_extreme
         && rank_filter_bytes_extreme_separable(

@@ -5,7 +5,7 @@ use crate::error::PilError;
 use wide::u16x8;
 
 /// Executes a destination-mode vectorized I;16 Paste plan.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 #[expect(
     clippy::arithmetic_side_effects,
     reason = "prepared extents validate every sample and mask access"
@@ -25,7 +25,11 @@ pub(crate) fn execute(plan: Luma16Plan<'_>, source: &[u16]) -> Result<Vec<u16>, 
             "I;16 Paste storage did not match dimensions".into(),
         ));
     }
-    let mut output = plan.destination.to_vec();
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(plan.destination.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output.extend_from_slice(plan.destination);
     let mut copy_vector_blocks = 0_u64;
     match (plan.mask.as_deref(), plan.mask_layout) {
         (None, None) => {

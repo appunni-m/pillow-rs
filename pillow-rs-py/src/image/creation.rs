@@ -525,7 +525,7 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     #[classmethod]
     #[pyo3(signature = (mode, size, color=None))]
     fn new(
@@ -553,7 +553,7 @@ impl PyImage {
         Ok(PyImage { inner: image })
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     #[classmethod]
     #[pyo3(signature = (fp, mode=None, formats=None))]
     fn open(
@@ -717,7 +717,7 @@ impl PyImage {
 
     // TODO(pillow-rs#3ptb): verify selected/fallback load receipts and errors
     // at the wrapper load boundary.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     #[pyo3(signature = (execution_context=None))]
     fn load(
         &mut self,

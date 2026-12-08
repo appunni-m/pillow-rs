@@ -3,8 +3,8 @@ use crate::raster::Mode;
 use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{ImageBuffer, Pixel};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-// Scope: Chops byte binaries use the canonical RGB omitted-byte fallback.
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// Scope: Reduce partial blocks and Chops byte binaries use mode fallbacks.
 /// Returns the canonical omitted bytes for a logical pixel when no producer
 /// state was retained for its compact carrier.
 pub(crate) fn default_hidden_pixel_lanes(mode: Mode, first_sample: u8) -> Option<[u8; 2]> {
@@ -21,7 +21,7 @@ pub(crate) fn default_hidden_pixel_lanes(mode: Mode, first_sample: u8) -> Option
     }
 }
 
-// VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 /// Materializes canonical omitted bytes from a compact logical raster.
 pub(crate) fn default_hidden_lanes_for_bytes(
     mode: Mode,
@@ -53,7 +53,10 @@ pub(crate) fn default_hidden_lanes_for_bytes(
     let lane_size = pixel_count
         .checked_mul(lane_count)
         .ok_or_else(|| PilError::InternalError("physical-lane extent overflow".into()))?;
-    let mut values = Vec::with_capacity(lane_size);
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(lane_size)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for pixel in logical_bytes.chunks_exact(carrier_width) {
         let lanes = default_hidden_pixel_lanes(mode, pixel[0]).ok_or_else(|| {
             PilError::InternalError("mode omitted its physical-lane fallback".into())
@@ -105,7 +108,7 @@ pub(crate) fn hidden_lanes_for_pixel_ref(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 /// Update omitted bytes for a compact carrier, materializing untouched lanes
 /// from the operation's mode-specific fallback only when needed.
 pub(crate) fn update_hidden_lanes<P, F>(
@@ -127,9 +130,12 @@ where
         ));
     }
     if let Some(hidden_lanes) = hidden_lanes {
-        if hidden_lanes.lane_count() != lane_count
-            || hidden_lanes.set_pixel(pixel_index, values).is_none()
-        {
+        if hidden_lanes.lane_count() != lane_count {
+            return Err(PilError::InternalError(
+                "hidden pixel lane payload did not match its image".into(),
+            ));
+        }
+        if hidden_lanes.set_pixel(pixel_index, values)?.is_none() {
             return Err(PilError::InternalError(
                 "hidden pixel lane payload did not match its image".into(),
             ));
@@ -151,7 +157,10 @@ where
     let storage_size = pixel_count
         .checked_mul(lane_count)
         .ok_or_else(|| PilError::DimensionError("hidden pixel lane size overflow".into()))?;
-    let mut storage = Vec::with_capacity(storage_size);
+    let mut storage = Vec::new();
+    storage
+        .try_reserve_exact(storage_size)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for pixel in image.pixels() {
         storage.extend_from_slice(&fallback(pixel)[..lane_count]);
     }
@@ -159,7 +168,7 @@ where
         HiddenPixelLanes::per_pixel(lane_count, pixel_count, storage).ok_or_else(|| {
             PilError::InternalError("hidden pixel lane storage did not match its image".into())
         })?;
-    if lanes.set_pixel(pixel_index, values).is_none() {
+    if lanes.set_pixel(pixel_index, values)?.is_none() {
         return Err(PilError::InternalError(
             "hidden pixel lane index did not match its image".into(),
         ));

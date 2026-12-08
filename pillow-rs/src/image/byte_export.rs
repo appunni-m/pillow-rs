@@ -1,5 +1,6 @@
 //! Pillow-compatible byte export methods for [`Image`].
 
+use crate::checked_dims::{try_copy_slice, try_vec_with_capacity};
 use crate::error::PilError;
 use crate::format::parse_format_str;
 
@@ -60,13 +61,16 @@ impl AsRef<[u8]> for ImageByteExport {
 }
 
 /// Pack validated luma rows using Pillow's nonzero-pixel rule and MSB order.
-fn pack_mode1_rows(pixels: &[u8], width: usize, height: usize) -> Vec<u8> {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn pack_mode1_rows(pixels: &[u8], width: usize, height: usize) -> Result<Vec<u8>, PilError> {
     if width == 0 || height == 0 {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     debug_assert!(pixels.len() >= width * height);
     let row_bytes = width.div_ceil(8);
-    let mut packed = vec![0; row_bytes * height];
+    let packed_len = row_bytes * height;
+    let mut packed = try_vec_with_capacity(packed_len)?;
+    packed.resize(packed_len, 0);
     for (source, destination) in pixels
         .chunks_exact(width)
         .zip(packed.chunks_exact_mut(row_bytes))
@@ -89,18 +93,19 @@ fn pack_mode1_rows(pixels: &[u8], width: usize, height: usize) -> Vec<u8> {
             });
         }
     }
-    packed
+    Ok(packed)
 }
 
-fn l16_bytes_in_mode_order(bytes: &[u8], mode_is_big_endian: bool) -> Vec<u8> {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn l16_bytes_in_mode_order(bytes: &[u8], mode_is_big_endian: bool) -> Result<Vec<u8>, PilError> {
     if cfg!(target_endian = "big") == mode_is_big_endian {
-        return bytes.to_vec();
+        return try_copy_slice(bytes);
     }
-    let mut ordered = Vec::with_capacity(bytes.len());
+    let mut ordered = try_vec_with_capacity(bytes.len())?;
     for sample in bytes.chunks_exact(2) {
         ordered.extend_from_slice(&[sample[1], sample[0]]);
     }
-    ordered
+    Ok(ordered)
 }
 
 impl Image {
@@ -139,12 +144,12 @@ impl Image {
     ///
     /// Returns [`PilError`] when materialization or mode-specific byte packing
     /// fails.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub fn tobytes(&self) -> Result<Vec<u8>, PilError> {
         self.tobytes_mode(self.mode_identity()?)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn tobytes_mode(&self, mode: Mode) -> Result<Vec<u8>, PilError> {
         let palette_bytes = match self {
             Image::Loaded(data) => data.palette.as_deref().map(<[u8]>::len),
@@ -164,31 +169,28 @@ impl Image {
             return Err(PilError::ValueError("invalid palette size".to_owned()));
         }
         if let Image::Paletted(data) = self {
-            return Ok(data.indices.as_bytes().to_vec());
+            return try_copy_slice(data.indices.as_bytes());
         }
         let image = self.materialized_shared()?;
         if matches!(mode, Mode::ImageI32 | Mode::ImageF32) {
-            return Ok(image.as_bytes().to_vec());
+            return try_copy_slice(image.as_bytes());
         }
         if is_l16_identity(mode) {
-            return Ok(l16_bytes_in_mode_order(
-                image.as_bytes(),
-                l16_identity_uses_big_endian(mode),
-            ));
+            return l16_bytes_in_mode_order(image.as_bytes(), l16_identity_uses_big_endian(mode));
         }
         if mode == Mode::One {
-            return Ok(pack_mode1_rows(
+            return pack_mode1_rows(
                 image.as_bytes(),
                 image.width() as usize,
                 image.height() as usize,
-            ));
+            );
         }
         if mode == Mode::ImageLab8 {
-            let mut output = image.as_bytes().to_vec();
+            let mut output = try_copy_slice(image.as_bytes())?;
             super::lab_carrier::shift_packed_chroma(&mut output);
             return Ok(output);
         }
-        Ok(image.as_bytes().to_vec())
+        try_copy_slice(image.as_bytes())
     }
 
     /// Returns one byte per logical image sample.
@@ -217,7 +219,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when materialization or mode-specific byte packing
     /// fails.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn tobytes_formatted(&self, mode: Mode) -> Result<Vec<u8>, PilError> {
         self.tobytes_mode(mode)
     }
@@ -232,7 +234,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when materialization or mode-specific byte packing
     /// fails.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn tobytes_encoded(
         &self,
         mode: Mode,
@@ -262,7 +264,10 @@ impl Image {
         }
         let mut data = self.tobytes_formatted(mode)?;
         if mode == Mode::ImageRgb8 && raw_mode == "RGBA" {
-            let mut expanded = Vec::with_capacity(data.len() / 3 * 4);
+            let expanded_len = (data.len() / 3)
+                .checked_mul(4)
+                .ok_or_else(|| PilError::OverflowError("raw RGBA output size overflow".into()))?;
+            let mut expanded = try_vec_with_capacity(expanded_len)?;
             for pixel in data.chunks_exact(3) {
                 expanded.extend_from_slice(pixel);
                 expanded.push(255);

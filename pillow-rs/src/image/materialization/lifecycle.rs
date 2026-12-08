@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use super::{
     DynamicImage, Image, LoadedData, PaletteData, PalettedData, PilError, declared_pipeline_mode,
     expand_palette, image_from_materialized, map_codec_error, materialization_cache,
@@ -14,10 +12,12 @@ impl Image {
     ///
     /// # Errors
     ///
-    /// Returns [`PilError`] when lazy decoding or pipeline execution fails.
+    /// Returns [`PilError`] when lazy decoding, palette expansion allocation,
+    /// or pipeline execution fails.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn materialize_for_ops(&self) -> Result<DynamicImage, PilError> {
         // Fast path: Paletted images have direct palette→RGB conversion
-        if let Some(rgb) = self.paletted_to_rgb() {
+        if let Some(rgb) = self.paletted_to_rgb()? {
             return Ok(rgb);
         }
         // Pipeline-based P-mode images need palette→RGB conversion
@@ -25,29 +25,32 @@ impl Image {
             && self.known_mode_identity() == Some(crate::raster::Mode::ImagePalette8)
         {
             let img = self.materialize()?; // Luma8 indices
-            if let Some(palette) = self.palette() {
+            if let Some(palette) = self.try_palette()? {
                 let indices = img.to_luma8();
                 let palette_alpha = self.palette_alpha().unwrap_or_default();
-                return Ok(expand_palette(&indices, &palette, &palette_alpha));
+                return expand_palette(&indices, &palette, &palette_alpha);
             }
         }
         self.materialize()
     }
 
     /// Convert Paletted image to RGB for rendering/saving. Returns None for non-Paletted.
-    pub(crate) fn paletted_to_rgb(&self) -> Option<DynamicImage> {
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    pub(crate) fn paletted_to_rgb(&self) -> Result<Option<DynamicImage>, PilError> {
         if let Image::Paletted(data) = self {
-            Some(expand_palette(
+            Ok(Some(expand_palette(
                 &data.indices.to_luma8(),
                 &data.palette,
                 &data.palette_alpha,
-            ))
+            )?))
         } else {
-            None
+            Ok(None)
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): copied ImageInfo/EXIF/palette metadata still uses
+    // infallible Clone; immutable ICC profile storage is shared by Arc.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn pipeline_to_loaded(
         image_handle: &Image,
         source: &Image,
@@ -59,7 +62,7 @@ impl Image {
         palette_alpha: &Option<Vec<u8>>,
     ) -> Result<Image, PilError> {
         let image = image_handle.materialized_shared()?;
-        let compatibility_icc_profile = image_handle.compatibility_icc_profile().map(Arc::from);
+        let compatibility_icc_profile = image_handle.compatibility_icc_profile_shared();
         if let Some(output) = ops.palette_output() {
             let source_format = image_handle.source_format();
             let info = image_handle.image_info();
@@ -198,7 +201,7 @@ impl Image {
     }
 
     /// Forces a lazy image through the architecture captured by its caller.
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn load_with_execution_context(
         &mut self,

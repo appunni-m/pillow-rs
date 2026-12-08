@@ -1,6 +1,7 @@
 //! Serial native-sample implementations for ImageRgb8.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 use std::sync::Arc;
@@ -57,7 +58,7 @@ fn interleave_byte_bands(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn interleave_rgb_luma_bands(red: &[u8], green: &[u8], blue: &[u8]) -> Result<Vec<u8>, PilError> {
     if red.len() != green.len() || red.len() != blue.len() {
         return Err(PilError::InternalError(
@@ -69,7 +70,7 @@ fn interleave_rgb_luma_bands(red: &[u8], green: &[u8], blue: &[u8]) -> Result<Ve
         .checked_mul(3)
         .ok_or_else(|| PilError::ValueError("merge: output length overflow".into()))?;
     const PIXELS_PER_CHUNK: usize = 64;
-    let mut output = Vec::with_capacity(output_len);
+    let mut output = try_buffer_with_capacity(output_len)?;
     let mut red_chunks = red.chunks_exact(PIXELS_PER_CHUNK);
     let mut green_chunks = green.chunks_exact(PIXELS_PER_CHUNK);
     let mut blue_chunks = blue.chunks_exact(PIXELS_PER_CHUNK);

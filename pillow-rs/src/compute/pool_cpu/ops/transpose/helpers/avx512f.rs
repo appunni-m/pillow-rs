@@ -14,13 +14,18 @@ use std::arch::x86_64 as arch;
 const LANES: usize = 16;
 const MAX_PIXELS: u64 = i32::MAX as u64;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn transpose_native32(
     raw: &[u8],
     width: u32,
     height: u32,
     method: TransposeMethod,
 ) -> Result<(u32, u32, Vec<u8>), PilError> {
+    if !std::is_x86_feature_detected!("avx512f") {
+        return Err(PilError::InternalError(
+            "AVX-512F transpose is unavailable on this CPU".into(),
+        ));
+    }
     let source_dims = CheckedDims::new(width, height, 4)?;
     let pixels = u64::from(width) * u64::from(height);
     if width < LANES as u32 || height < LANES as u32 || pixels > MAX_PIXELS {
@@ -44,8 +49,12 @@ pub(crate) fn transpose_native32(
     };
     let (output_width, output_height) = (height, width);
     let output_dims = CheckedDims::new(output_width, output_height, 4)?;
-    let mut output = output_dims.alloc_buffer();
-    // SAFETY: the prepared exact-mode guard validates axis-swapping methods and the i32 index bound.
+    let mut output = output_dims.try_alloc_buffer()?;
+    // SAFETY: this helper is reached only through the prepared AVX-512F
+    // transpose variant, which is constructed after context capability and
+    // exact-mode request selection. The request guard validates the axis-
+    // swapping method, minimum dimensions, and i32 index bound; CheckedDims
+    // validates both the logical source prefix and the owned output extent.
     unsafe {
         transpose_rows(
             source,
@@ -63,7 +72,7 @@ pub(crate) fn transpose_native32(
     Ok((output_width, output_height, output))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn transpose_rows(
     source: &[u8],
@@ -96,7 +105,11 @@ unsafe fn transpose_rows(
             }
             let output_index = output_y * output_width + output_x;
             let mask = ((1u32 << active) - 1) as arch::__mmask16;
-            // SAFETY: indices reference valid source dwords; the mask stores active output lanes.
+            // SAFETY: every gathered index is clamped to a valid source
+            // coordinate, including inactive tail lanes; source contains the
+            // checked logical raster prefix. The output allocation is disjoint
+            // and large enough for the row, and the mask limits stores to the
+            // remaining active destination lanes.
             unsafe {
                 let index_vector = arch::_mm512_loadu_si512(indices.as_ptr().cast());
                 let values =

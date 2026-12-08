@@ -486,13 +486,14 @@ fn normalize_rotate_request(
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn resolve_rotate_fill(
     source_mode: Mode,
     fillcolor: ImageOpsColor,
 ) -> Result<(Option<(u8, u8, u8, u8)>, Option<Vec<u8>>), PilError> {
     match fillcolor {
         ImageOpsColor::None => Ok((None, None)),
-        ImageOpsColor::PaletteFill { index, palette } if source_mode == Mode::ImagePalette8 => {
+        ImageOpsColor::PaletteFill { index, palette, .. } if source_mode == Mode::ImagePalette8 => {
             Ok((Some((index, index, index, u8::MAX)), Some(palette)))
         }
         ImageOpsColor::PaletteFill { .. } => {

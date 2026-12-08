@@ -13,17 +13,22 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn apply_rgba(
     source: &[u8],
     destination: &[u8],
     width: u32,
     height: u32,
 ) -> Result<Vec<u8>, PilError> {
+    if !std::is_x86_feature_detected!("avx512f") {
+        return Err(PilError::InternalError(
+            "AlphaComposite AVX-512F strategy is unavailable on this CPU".into(),
+        ));
+    }
     let dimensions = checked_layout(source, destination, width, height, 4, "RGBA")?;
     let pixels = dimensions.total_bytes() / 4;
     let vector_pixels = pixels / RGBA_BLOCK_PIXELS * RGBA_BLOCK_PIXELS;
-    let mut output = destination.to_vec();
+    let mut output = copy_output(destination)?;
     for start in (0..vector_pixels).step_by(RGBA_BLOCK_PIXELS) {
         let byte_offset = start * 4;
         // SAFETY: the exact RGBA strategy selects AVX-512F and each call spans
@@ -47,17 +52,22 @@ pub(crate) fn apply_rgba(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn apply_la(
     source: &[u8],
     destination: &[u8],
     width: u32,
     height: u32,
 ) -> Result<Vec<u8>, PilError> {
+    if !std::is_x86_feature_detected!("avx512f") {
+        return Err(PilError::InternalError(
+            "AlphaComposite AVX-512F strategy is unavailable on this CPU".into(),
+        ));
+    }
     let dimensions = checked_layout(source, destination, width, height, 2, "LA")?;
     let pixels = dimensions.total_bytes() / 2;
     let vector_pixels = pixels / LA_BLOCK_PIXELS * LA_BLOCK_PIXELS;
-    let mut output = destination.to_vec();
+    let mut output = copy_output(destination)?;
     for start in (0..vector_pixels).step_by(LA_BLOCK_PIXELS) {
         let byte_offset = start * 2;
         // SAFETY: the exact LA strategy selects AVX-512F and each call spans
@@ -81,7 +91,7 @@ pub(crate) fn apply_la(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn checked_layout(
     source: &[u8],
     destination: &[u8],
@@ -99,7 +109,17 @@ fn checked_layout(
     Ok(dimensions)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+fn copy_output(destination: &[u8]) -> Result<Vec<u8>, PilError> {
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(destination.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output.extend_from_slice(destination);
+    Ok(output)
+}
+
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn record_execution(vector_blocks: usize, scalar_tail: usize) {
     crate::compute::record_pipeline_operation_path(if vector_blocks == 0 {
         "scalar-control"
@@ -111,14 +131,14 @@ fn record_execution(vector_blocks: usize, scalar_tail: usize) {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn vector(value: i32) -> arch::__m512i {
     arch::_mm512_set1_epi32(value)
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn shift_for_div255(value: arch::__m512i) -> arch::__m512i {
     let shifted = { arch::_mm512_srli_epi32(value, 8) };
@@ -127,7 +147,7 @@ unsafe fn shift_for_div255(value: arch::__m512i) -> arch::__m512i {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn coefficient(
     source_alpha: arch::__m512i,
@@ -157,7 +177,7 @@ unsafe fn coefficient(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn color_channel<const SHIFT: u32>(
     source: arch::__m512i,
@@ -179,14 +199,14 @@ unsafe fn color_channel<const SHIFT: u32>(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn output_alpha(output_alpha_255: arch::__m512i) -> arch::__m512i {
     let biased = unsafe { arch::_mm512_add_epi32(output_alpha_255, vector(0x80)) };
     unsafe { shift_for_div255(biased) }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn rgba_block(source: *const u8, destination: *const u8, output: *mut u8) {
     let source = unsafe { arch::_mm512_loadu_si512(source.cast()) };
@@ -237,7 +257,7 @@ unsafe fn rgba_block(source: *const u8, destination: *const u8, output: *mut u8)
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn composite_la_sample(
     source_luma: arch::__m512i,
@@ -271,7 +291,7 @@ unsafe fn composite_la_sample(
     arch::_mm512_mask_mov_epi32(result, transparent, destination_pixel)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn la_block(source: *const u8, destination: *const u8, output: *mut u8) {
     let source = unsafe { arch::_mm512_loadu_si512(source.cast()) };

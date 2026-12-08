@@ -2,6 +2,8 @@
 
 use std::sync::OnceLock;
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
+use crate::error::PilError;
 use crate::raster::RgbImage;
 
 const GRID: usize = 33;
@@ -31,15 +33,36 @@ const XYZ_TO_LINEAR_SRGB: [[f64; 3]; 3] = [
 static LAB_TO_SRGB_CLUT: OnceLock<Vec<[u16; 3]>> = OnceLock::new();
 
 /// Converts packed LAB8 samples through a cached 33³ sRGB lookup table.
-pub(crate) fn srgb_pixels(source: &RgbImage) -> impl ExactSizeIterator<Item = [u8; 3]> + '_ {
-    let clut = LAB_TO_SRGB_CLUT.get_or_init(build_clut).as_slice();
-    source
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn srgb_pixels(
+    source: &RgbImage,
+) -> Result<impl ExactSizeIterator<Item = [u8; 3]> + '_, PilError> {
+    let clut = lab_to_srgb_clut()?;
+    Ok(source
         .pixels()
-        .map(move |pixel| lab_to_srgb_pixel(pixel.0, clut))
+        .map(move |pixel| lab_to_srgb_pixel(pixel.0, clut)))
 }
 
-fn build_clut() -> Vec<[u16; 3]> {
-    let mut clut = Vec::with_capacity(CLUT_SIZE);
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-retryable-init; parity=pending; benchmark=pending
+fn lab_to_srgb_clut() -> Result<&'static [[u16; 3]], PilError> {
+    if let Some(clut) = LAB_TO_SRGB_CLUT.get() {
+        return Ok(clut.as_slice());
+    }
+
+    // Build before publishing so an allocation failure does not poison the
+    // process-wide cache. Concurrent first callers may build duplicate tables;
+    // only the first completed table is retained.
+    let clut = build_clut()?;
+    let _ = LAB_TO_SRGB_CLUT.set(clut);
+    LAB_TO_SRGB_CLUT
+        .get()
+        .map(Vec::as_slice)
+        .ok_or_else(|| PilError::InternalError("LAB lookup cache initialization failed".into()))
+}
+
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn build_clut() -> Result<Vec<[u16; 3]>, PilError> {
+    let mut clut = try_buffer_with_capacity(CLUT_SIZE)?;
     for l in 0..GRID {
         for a in 0..GRID {
             for b in 0..GRID {
@@ -51,7 +74,7 @@ fn build_clut() -> Vec<[u16; 3]> {
             }
         }
     }
-    clut
+    Ok(clut)
 }
 
 fn grid_coordinate(index: usize) -> u16 {

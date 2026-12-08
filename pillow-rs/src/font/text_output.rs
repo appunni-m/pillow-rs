@@ -9,8 +9,9 @@ impl FreeTypeFont {
     }
 
     /// Return Pillow's public text bounding box for a Python `bytes` text argument.
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn getbbox_bytes(&self, text: &[u8]) -> Result<(i32, i32, i32, i32), PilError> {
-        let text = pillow_bytes_to_text(text);
+        let text = pillow_bytes_to_text(text)?;
         self.getbbox(&text)
     }
 
@@ -37,6 +38,7 @@ impl FreeTypeFont {
     }
 
     /// Return Pillow's public text bounding box for byte text using optional layout arguments.
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn getbbox_bytes_with_options(
         &self,
         text: &[u8],
@@ -47,7 +49,7 @@ impl FreeTypeFont {
                 (left as f32, top as f32, right as f32, bottom as f32)
             });
         }
-        let text = pillow_bytes_to_text(text);
+        let text = pillow_bytes_to_text(text)?;
         self.getbbox_with_options(&text, options)
     }
 
@@ -136,9 +138,10 @@ impl FreeTypeFont {
     }
 
     /// Return Pillow's public binary-mode text bounding box for byte text.
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     #[cfg(feature = "test-api")]
     pub fn getbbox_binary_bytes(&self, text: &[u8]) -> Result<(i32, i32, i32, i32), PilError> {
-        let text = pillow_bytes_to_text(text);
+        let text = pillow_bytes_to_text(text)?;
         self.getbbox_binary(&text)
     }
 
@@ -148,8 +151,9 @@ impl FreeTypeFont {
     }
 
     /// Return Pillow's public `getmask2` mask and offset tuple for byte text.
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn getmask2_bytes(&self, text: &[u8]) -> Result<FontMaskAndOffset, PilError> {
-        let text = pillow_bytes_to_text(text);
+        let text = pillow_bytes_to_text(text)?;
         self.getmask2(&text)
     }
 
@@ -163,12 +167,13 @@ impl FreeTypeFont {
     }
 
     /// Return Pillow's public `getmask2` result for byte text using optional render arguments.
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn getmask2_bytes_with_options(
         &self,
         text: &[u8],
         options: &ImageFontTextOptions,
     ) -> Result<FontMaskAndOffset, PilError> {
-        let text = pillow_bytes_to_text(text);
+        let text = pillow_bytes_to_text(text)?;
         self.getmask2_text_with_options(FontTextRef::String(&text), options)
     }
 
@@ -182,12 +187,13 @@ impl FreeTypeFont {
     }
 
     /// `getmask2` byte-text variant with Pillow's fractional start parameter.
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn getmask2_bytes_with_start(
         &self,
         text: &[u8],
         start: (f64, f64),
     ) -> Result<FontMaskAndOffset, PilError> {
-        let text = pillow_bytes_to_text(text);
+        let text = pillow_bytes_to_text(text)?;
         self.getmask2_with_start(&text, start)
     }
 

@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use std::ops::Deref;
 use std::sync::Arc;
 
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::compute::registry::support::StrategySelection;
 use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
@@ -52,12 +53,16 @@ where
             .unwrap_or_else(|| self.source.as_bytes())
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn initialize_destination(&self) -> Result<Vec<u8>, PilError> {
         match self.destination_initialization {
-            DestinationInitialization::CloneDestination => Ok(self.destination.to_vec()),
+            DestinationInitialization::CloneDestination => try_copy_bytes(self.destination),
             DestinationInitialization::ZeroThenVectorCopy => {
-                let mut output = vec![0; self.destination.len()];
+                let mut output = Vec::new();
+                output
+                    .try_reserve_exact(self.destination.len())
+                    .map_err(|error| PilError::MemoryError(error.to_string()))?;
+                output.resize(self.destination.len(), 0);
                 let (copy_blocks, copy_tail) =
                     crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes(
                         self.destination,
@@ -74,7 +79,7 @@ where
     }
 
     /// Computes the physical lanes omitted by a compact destination carrier.
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn hidden_output_lanes(&self) -> Result<Option<HiddenPixelLanes>, PilError> {
         let Some(lane_count) = hidden_lane_count(self.destination_mode) else {
             return Ok(None);
@@ -86,7 +91,10 @@ where
         let destination_lane_bytes = checked_product(pixel_count, lane_count, "destination lanes")?;
         let source_physical = self.hidden_source_bytes()?;
         self.check_hidden_lane_extents(pixel_count, source_physical.len())?;
-        let mut output = Vec::with_capacity(destination_lane_bytes);
+        let mut output = Vec::new();
+        output
+            .try_reserve_exact(destination_lane_bytes)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
         let destination_width = usize::try_from(self.destination_size.0)
             .map_err(|_| paste_overflow("destination width"))?;
         let destination_height = usize::try_from(self.destination_size.1)
@@ -109,7 +117,7 @@ where
             .ok_or_else(|| paste_layout_error("computed hidden lane extent"))
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn check_hidden_lane_extents(
         &self,
         pixel_count: usize,
@@ -129,7 +137,7 @@ where
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     fn hidden_source_bytes(&self) -> Result<Cow<'_, [u8]>, PilError> {
         if let Some(bytes) = self.source_physical.as_deref() {
             return Ok(Cow::Borrowed(bytes));
@@ -137,12 +145,12 @@ where
         if byte_carrier_pixel_width(self.source.mode()) == Some(4) {
             return Ok(Cow::Borrowed(self.source.as_bytes()));
         }
-        let bytes = physical_four_byte_source(&*self.source)
+        let bytes = physical_four_byte_source(&*self.source)?
             .ok_or_else(|| paste_layout_error("source physical pixel layout"))?;
         Ok(Cow::Owned(bytes))
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn append_hidden_pixel(
         &self,
         output: &mut Vec<u8>,
@@ -181,7 +189,7 @@ where
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn source_position(
         &self,
         destination_x: usize,
@@ -204,7 +212,7 @@ where
         ))
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn paste_hidden_lane(
         &self,
         lane: usize,
@@ -233,7 +241,7 @@ where
         self.blend_hidden_lane(source_x, source_y, source, destination)
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn blend_hidden_lane(
         &self,
         source_x: usize,
@@ -279,7 +287,7 @@ where
 }
 
 /// Runs a selected implementation and restores the destination's full physical lanes.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn execute_with_hidden_lanes<'a, I>(
     strategy: BytePlan<'a, I>,
     execute: impl FnOnce(BytePlan<'a, I>) -> Result<DynamicImage, PilError>,
@@ -301,7 +309,7 @@ where
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn default_hidden_lane(mode: Mode, lane: usize, logical_first: u8) -> u8 {
     crate::compute::pool_cpu::helpers::bytes::hidden_lanes::default_hidden_pixel_lanes(
         mode,
@@ -376,7 +384,7 @@ pub(crate) struct NativeF32Plan<'a> {
     pub(crate) selection: StrategySelection,
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn byte_plan<'a, I>(
     destination: &'a ImageBuffer<impl Pixel<Subpixel = u8>, Vec<u8>>,
     destination_size: (u32, u32),
@@ -442,7 +450,7 @@ pub(crate) fn composite_byte_plan<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn byte_plan_with_initialization<'a, I>(
     destination: &'a [u8],
     destination_size: (u32, u32),
@@ -483,7 +491,7 @@ where
         SourceLayout::PhysicalFourBytesToLumaAlpha
         | SourceLayout::PhysicalFourBytesToRgb
         | SourceLayout::PhysicalFourBytesToFour => {
-            Some(physical_four_byte_source(&*source).ok_or_else(|| {
+            Some(physical_four_byte_source(&*source)?.ok_or_else(|| {
                 PilError::InternalError(
                     "Paste source could not expose its physical pixel layout".into(),
                 )

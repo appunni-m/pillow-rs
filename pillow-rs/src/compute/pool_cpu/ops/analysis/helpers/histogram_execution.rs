@@ -146,7 +146,7 @@ pub(crate) struct PreparedAnalysisMask {
 
 impl PreparedAnalysisMask {
     /// Borrows the accepted `1` or `L` byte plane for the duration of a scan.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub(crate) fn raw(&self) -> Option<&[u8]> {
         match self.image.as_deref() {
             Some(DynamicImage::One(mask) | DynamicImage::ImageLuma8(mask)) => {
@@ -159,7 +159,7 @@ impl PreparedAnalysisMask {
 }
 
 /// Validates a materialized Histogram mask with the established error order.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn prepare_histogram_mask(
     source: &DynamicImage,
     mask: Option<Arc<DynamicImage>>,
@@ -176,7 +176,7 @@ pub(crate) fn prepare_entropy_mask(
     prepare_materialized_analysis_mask(source, mask, &ENTROPY_SUPPORT)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn prepare_materialized_analysis_mask(
     source: &DynamicImage,
     image: Option<Arc<DynamicImage>>,
@@ -195,7 +195,7 @@ fn prepare_materialized_analysis_mask(
     Ok(PreparedAnalysisMask { image: Some(image) })
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn validate_mask(
     support_descriptor: &'static OperationSupport,
     source_mode: Mode,

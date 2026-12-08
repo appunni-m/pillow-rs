@@ -1,12 +1,14 @@
 //! Native Luma8 to I/F scalar conversion from the archived typed kernels.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{GrayImage, ImageBuffer, Luma};
 use wide::{f32x8, u8x16, u16x16, u32x8};
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_i32(source: &GrayImage) -> Result<(Vec<u8>, u64), PilError> {
     let (pixels, output_bytes) = super::layout::checked_layout(source, 4)?;
-    let mut output = Vec::with_capacity(output_bytes);
+    let mut output = try_buffer_with_capacity(output_bytes)?;
     let mut vector_blocks = 0u64;
     for start in (0..pixels).step_by(8) {
         let active = (pixels - start).min(8);
@@ -31,9 +33,10 @@ pub(crate) fn to_i32(source: &GrayImage) -> Result<(Vec<u8>, u64), PilError> {
     Ok((output, vector_blocks))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_f32(source: &GrayImage) -> Result<(Vec<u8>, u64), PilError> {
     let (pixels, output_bytes) = super::layout::checked_layout(source, 4)?;
-    let mut output = Vec::with_capacity(output_bytes);
+    let mut output = try_buffer_with_capacity(output_bytes)?;
     let mut vector_blocks = 0u64;
     for start in (0..pixels).step_by(8) {
         let active = (pixels - start).min(8);
@@ -57,11 +60,12 @@ pub(crate) fn to_f32(source: &GrayImage) -> Result<(Vec<u8>, u64), PilError> {
     Ok((output, vector_blocks))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_i16(
     source: &GrayImage,
 ) -> Result<(ImageBuffer<Luma<u16>, Vec<u16>>, u64), PilError> {
     let (pixels, _) = super::layout::checked_layout(source, 2)?;
-    let mut samples = Vec::with_capacity(pixels);
+    let mut samples = try_buffer_with_capacity(pixels)?;
     let mut vector_blocks = 0u64;
     for start in (0..pixels).step_by(16) {
         let active = (pixels - start).min(16);

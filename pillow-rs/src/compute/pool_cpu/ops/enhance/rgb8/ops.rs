@@ -30,7 +30,7 @@ const COLOR_SATURATION_ARCHITECTURES: [ImplementationSupport; 3] =
         3,
     );
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) const COLOR_SATURATION_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::ColorSaturation,
     Mode::ImageRgb8,
@@ -94,7 +94,7 @@ pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn prepare_color_saturation<'a>(
     source: &'a RgbImage,
     facts: StrategyInputs,
@@ -109,7 +109,7 @@ pub(crate) fn prepare_color_saturation<'a>(
     Ok(Prepared::new((source, factor), selection))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_color_saturation(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     let architecture = strategy.selection().implementation.architecture;
     let (source, factor) = strategy.implementation;
@@ -141,7 +141,7 @@ const CONTRAST_INPUTS: &[crate::compute::registry::support::InputContract] = &[
     },
 ];
 
-const CONTRAST_ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 3] =
+const CONTRAST_ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 4] =
     crate::compute::pool_cpu::ops::enhance::helpers::strategy::contrast_architectures(
         crate::compute::registry::support::OperationId::Contrast,
         crate::raster::Mode::ImageRgb8,
@@ -149,7 +149,7 @@ const CONTRAST_ARCHITECTURES: [crate::compute::registry::support::Implementation
     );
 
 /// Exact-mode support for native Contrast blending.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) const CONTRAST_SUPPORT: crate::compute::registry::support::ModeSupport =
     crate::compute::registry::support::ModeSupport::cpu(
         crate::compute::registry::support::OperationId::Contrast,
@@ -167,7 +167,7 @@ pub(crate) type ContrastStrategy<'a> =
     )>;
 
 /// Select the native Contrast strategy for this exact mode.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn prepare_contrast<'a>(
     source: &'a crate::raster::RgbImage,
     facts: crate::compute::registry::support::StrategyInputs,
@@ -197,7 +197,7 @@ pub(crate) fn prepare_contrast<'a>(
 }
 
 /// Execute the strategy selected during preparation without reclassifying mode.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_contrast(
     strategy: ContrastStrategy<'_>,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
@@ -206,6 +206,11 @@ pub(crate) fn execute_contrast(
     match architecture {
         crate::compute::Architecture::Default => {
             super::default::contrast_impl::execute(source, &base, factor)
+                .map(crate::raster::DynamicImage::ImageRgb8)
+        }
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        crate::compute::Architecture::Avx512F => {
+            super::avx512f::contrast_impl::execute(source, &base, factor)
                 .map(crate::raster::DynamicImage::ImageRgb8)
         }
         crate::compute::Architecture::Sse2 => {

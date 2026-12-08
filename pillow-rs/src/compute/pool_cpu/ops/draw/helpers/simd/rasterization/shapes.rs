@@ -67,7 +67,7 @@ fn simd_write_clipped_ellipse_spans(
 /// byte SIMD span writes.  The geometry helper emits the same ordered spans
 /// as the CPU canvas; this adapter owns the destination buffer and therefore
 /// preserves repeated-span blending without entering a CPU pixel loop.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_ellipse_native(
     img: &DynamicImage,
     x0: i32,
@@ -89,7 +89,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_ellipse_
         return Ok(None);
     }
 
-    let mut writer = SimdDrawSpanWriter::new(img, layout, alpha_blend_rgb);
+    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
 
     if let Some(fill) = fill {
         let geometry_width = x1
@@ -116,7 +116,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_ellipse_
     let scalar_tail = writer.scalar_tail;
     if vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");
-        return Ok(Some(img.clone()));
+        return Ok(Some(img.try_clone_owned()?));
     }
     crate::compute::record_pipeline_operation_path("vector");
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
@@ -124,7 +124,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_ellipse_
     writer.into_image().map(Some)
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_arc_native(
     img: &DynamicImage,
     x0: i32,
@@ -146,7 +146,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_arc_nati
     if row_bytes < 16 {
         return Ok(None);
     }
-    let mut writer = SimdDrawSpanWriter::new(img, layout, alpha_blend_rgb);
+    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
     let (start, end) = normalize_angles(start as f32, end as f32);
     if start + 360.0 == end {
         if let Some(fill) = fill {
@@ -175,7 +175,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_arc_nati
     let scalar_tail = writer.scalar_tail;
     if vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");
-        return Ok(Some(img.clone()));
+        return Ok(Some(img.try_clone_owned()?));
     }
     crate::compute::record_pipeline_operation_path("vector");
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
@@ -183,7 +183,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_arc_nati
     writer.into_image().map(Some)
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_chord_native(
     img: &DynamicImage,
     x0: i32,
@@ -206,7 +206,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_chord_na
     if row_bytes < 16 {
         return Ok(None);
     }
-    let mut writer = SimdDrawSpanWriter::new(img, layout, alpha_blend_rgb);
+    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
     let (start, end) = normalize_angles(start as f32, end as f32);
     let dimensions = x1
         .checked_sub(x0)
@@ -251,7 +251,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_chord_na
     let scalar_tail = writer.scalar_tail;
     if vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");
-        return Ok(Some(img.clone()));
+        return Ok(Some(img.try_clone_owned()?));
     }
     crate::compute::record_pipeline_operation_path("vector");
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
@@ -259,7 +259,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_chord_na
     writer.into_image().map(Some)
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_pieslice_native(
     img: &DynamicImage,
     x0: i32,
@@ -282,7 +282,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_pieslice
     if row_bytes < 16 {
         return Ok(None);
     }
-    let mut writer = SimdDrawSpanWriter::new(img, layout, alpha_blend_rgb);
+    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
     let (start, end) = normalize_angles(start as f32, end as f32);
     let dimensions = x1
         .checked_sub(x0)
@@ -342,7 +342,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_pieslice
     let scalar_tail = writer.scalar_tail;
     if vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");
-        return Ok(Some(img.clone()));
+        return Ok(Some(img.try_clone_owned()?));
     }
     crate::compute::record_pipeline_operation_path("vector");
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
@@ -350,6 +350,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_pieslice
     writer.into_image().map(Some)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
 fn simd_write_rect_spans(
     writer: &mut SimdDrawSpanWriter,
     x0: i32,
@@ -358,43 +359,83 @@ fn simd_write_rect_spans(
     y1: i32,
     color: (u8, u8, u8, u8),
 ) -> Result<(), PilError> {
-    if y0 > y1 {
+    let first_row = i64::from(y0).max(0);
+    let last_row = i64::from(y1).min(i64::from(writer.image_height) - 1);
+    if first_row > last_row {
         return Ok(());
     }
-    for y in i64::from(y0)..=i64::from(y1) {
-        let y = y.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-        writer.write(x0, y, x1, color)?;
+    for row in first_row..=last_row {
+        // The range is bounded by the original i32 `y1`, so this cast is exact.
+        writer.write(x0, row as i32, x1, color)?;
     }
     Ok(())
 }
 
+struct PolygonFillIntervals {
+    spans: Vec<(i32, i32, i32)>,
+}
+
+impl PolygonFillIntervals {
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    fn try_new(
+        points: &[(i32, i32)],
+        image_width: u32,
+        image_height: u32,
+    ) -> Result<Self, PilError> {
+        let mut spans = Vec::new();
+        let mut allocation_error = None;
+        for_each_polygon_fill_span(points, image_width, image_height, |x0, x1, y| {
+            if allocation_error.is_some() {
+                return;
+            }
+            if spans.len() == spans.capacity()
+                && let Err(error) = spans.try_reserve(1)
+            {
+                allocation_error = Some(PilError::MemoryError(error.to_string()));
+                return;
+            }
+            spans.push((y, x0, x1));
+        })?;
+        if let Some(error) = allocation_error {
+            return Err(error);
+        }
+
+        spans.sort_unstable();
+        let mut merged_len = 0;
+        for read in 0..spans.len() {
+            let (y, x0, x1) = spans[read];
+            if merged_len != 0 {
+                let last = spans[merged_len - 1];
+                if last.0 == y && x0 <= last.2.saturating_add(1) {
+                    spans[merged_len - 1].2 = last.2.max(x1);
+                    continue;
+                }
+            }
+            spans[merged_len] = (y, x0, x1);
+            merged_len += 1;
+        }
+        spans.truncate(merged_len);
+        Ok(Self { spans })
+    }
+
+    // VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
+    fn row(&self, y: i32) -> impl Iterator<Item = (i32, i32)> + '_ {
+        let start = self.spans.partition_point(|(row, _, _)| *row < y);
+        let end = self.spans.partition_point(|(row, _, _)| *row <= y);
+        self.spans[start..end].iter().map(|&(_, x0, x1)| (x0, x1))
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn polygon_fill_intervals(
     points: &[(i32, i32)],
     image_width: u32,
     image_height: u32,
-) -> std::collections::BTreeMap<i32, Vec<(i32, i32)>> {
-    let mut rows = std::collections::BTreeMap::new();
-    for_each_polygon_fill_span(points, image_width, image_height, |x0, x1, y| {
-        rows.entry(y).or_insert_with(Vec::new).push((x0, x1));
-    });
-    for intervals in rows.values_mut() {
-        intervals.sort_unstable();
-        let mut merged: Vec<(i32, i32)> = Vec::with_capacity(intervals.len());
-        for (x0, x1) in std::mem::take(intervals) {
-            if let Some(last) = merged.last_mut()
-                && x0 <= last.1.saturating_add(1)
-            {
-                last.1 = last.1.max(x1);
-            } else {
-                merged.push((x0, x1));
-            }
-        }
-        *intervals = merged;
-    }
-    rows
+) -> Result<PolygonFillIntervals, PilError> {
+    PolygonFillIntervals::try_new(points, image_width, image_height)
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pass@regular-polygon-prepush-final2-192x9; benchmark=pass@regular-polygon-standard-default-neon/pil-imagedraw-imagedraw.regular-polygon.standard
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_polygon_native(
     img: &DynamicImage,
     points: &[(i32, i32)],
@@ -414,7 +455,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_polygon_
         return Ok(None);
     }
 
-    let mut writer = SimdDrawSpanWriter::new(img, layout, alpha_blend_rgb);
+    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
     let mut first_error = None;
     if let Some(fill) = fill {
         for_each_polygon_fill_span(points, image_width, image_height, |x0, x1, y| {
@@ -423,7 +464,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_polygon_
             {
                 first_error = Some(error);
             }
-        });
+        })?;
     }
 
     // Pillow masks a wide polygon outline against the filled polygon. Keep
@@ -433,7 +474,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_polygon_
     if let Some(outline) =
         outline.filter(|color| Some(*color) != fill && (width != 0 || outline_width.is_some()))
     {
-        let mask = polygon_fill_intervals(points, image_width, image_height);
+        let mask = polygon_fill_intervals(points, image_width, image_height)?;
         for index in 0..points.len() {
             let (x0, y0) = points[index];
             let (x1, y1) = points[(index + 1) % points.len()];
@@ -464,21 +505,18 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_polygon_
                         if first_error.is_some() {
                             return;
                         }
-                        if let Some(row) = mask.get(&y) {
-                            for &(mask_x0, mask_x1) in row {
-                                let clipped_x0 = span_x0.max(mask_x0);
-                                let clipped_x1 = span_x1.min(mask_x1);
-                                if clipped_x0 <= clipped_x1
-                                    && let Err(error) =
-                                        writer.write(clipped_x0, y, clipped_x1, outline)
-                                {
-                                    first_error = Some(error);
-                                    break;
-                                }
+                        for (mask_x0, mask_x1) in mask.row(y) {
+                            let clipped_x0 = span_x0.max(mask_x0);
+                            let clipped_x1 = span_x1.min(mask_x1);
+                            if clipped_x0 <= clipped_x1
+                                && let Err(error) = writer.write(clipped_x0, y, clipped_x1, outline)
+                            {
+                                first_error = Some(error);
+                                break;
                             }
                         }
                     },
-                );
+                )?;
             } else if first_error.is_none()
                 && let Err(error) = writer.write(x0, y0, x0, outline)
             {
@@ -494,7 +532,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_polygon_
     let scalar_tail = writer.scalar_tail;
     if vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");
-        return Ok(Some(img.clone()));
+        return Ok(Some(img.try_clone_owned()?));
     }
     crate::compute::record_pipeline_operation_path("vector");
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);

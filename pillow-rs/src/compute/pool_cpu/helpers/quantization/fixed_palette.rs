@@ -1,11 +1,12 @@
 //! Mapping to caller-supplied palettes.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 
 use super::RgbPixelSource;
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 /// Return the first palette entry with the smallest squared RGB distance.
 ///
 /// Keeping the scan order for ties matches Pillow's palette-index preference
@@ -26,7 +27,7 @@ fn nearest_palette_index(pixel: [u8; 3], palette: &[[u8; 3]]) -> u8 {
     u8::try_from(best_index).unwrap_or(0)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Map source RGB samples to a fixed palette with Pillow's error diffusion.
 pub(crate) fn map_pixels_to_fixed_palette(
     pixels: &[u8],
@@ -38,7 +39,7 @@ pub(crate) fn map_pixels_to_fixed_palette(
     map_native_to_fixed_palette(pixels, width, height, palette, dither)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Maps native L samples to an RGB palette without constructing an RGB raster.
 pub(crate) fn map_luma_to_fixed_palette(
     pixels: &[u8],
@@ -58,7 +59,7 @@ pub(crate) fn map_luma_to_fixed_palette(
 
 // TODO(pillow-rs#3ptb): freeze overlong direct Rust supplied-palette carriers
 // with dithering both enabled and disabled as target-only outputs.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 /// Maps any statically dispatched native RGB sample source to a fixed palette.
 pub(crate) fn map_native_to_fixed_palette<S>(
     pixels: &S,
@@ -77,8 +78,11 @@ where
             "fixed palette source is shorter than its logical image extent".to_owned(),
         ));
     }
-    let mut output = dims.alloc_buffer();
+    let mut output = dims.try_alloc_buffer()?;
     if palette.is_empty() {
+        return Ok(output);
+    }
+    if pixel_count == 0 {
         return Ok(output);
     }
     let width = width as usize;
@@ -92,7 +96,11 @@ where
 
     // Match Pillow's topalette accumulator layout: one extra column and a
     // single division by 16 when the next pixel reads its propagated error.
-    let mut errors = vec![0i32; (width + 1) * 3];
+    let error_count = width
+        .checked_add(1)
+        .and_then(|columns| columns.checked_mul(3))
+        .ok_or_else(|| PilError::MemoryError("fixed-palette error-row size overflow".into()))?;
+    let mut errors = try_filled_buffer(error_count, 0i32)?;
     for y in 0..height as usize {
         let mut carry = [0i32; 3];
         let mut delayed_five = [0i32; 3];

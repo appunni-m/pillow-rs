@@ -2,7 +2,7 @@ use crate::error::PilError;
 use crate::pipeline::TransposeMethod;
 use crate::raster::DynamicImage;
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &super::super::Input,
     method: &TransposeMethod,
@@ -17,6 +17,7 @@ pub(crate) fn execute(
     .and_then(|(out_width, out_height, pixels)| {
         super::super::Input::from_raw(out_width, out_height, pixels)
     })
-    .unwrap_or_else(|| super::super::super::helpers::pixel::transpose_samples(image, method));
+    .map(Ok)
+    .unwrap_or_else(|| super::super::super::helpers::pixel::transpose_samples(image, method))?;
     Ok(DynamicImage::ImageLab8(output))
 }

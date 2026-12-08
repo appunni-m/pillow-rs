@@ -14,12 +14,89 @@ type PaletteExecutionRoute = (
     crate::compute::ExecutionContext,
 );
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+fn transition_palette_model_and_alpha(
+    palette_data: &mut PaletteData,
+    palette: &mut Vec<u8>,
+    palette_alpha: &mut Option<Vec<u8>>,
+) -> Result<(), PilError> {
+    match palette_alpha {
+        Some(alpha) => palette_data.transition_to_rgba(palette, alpha),
+        None => {
+            let mut alpha = Vec::new();
+            palette_data.transition_to_rgba(palette, &mut alpha)?;
+            *palette_alpha = Some(alpha);
+            Ok(())
+        }
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+fn transition_optional_palette_to_rgba(
+    palette_data: &mut Option<PaletteData>,
+    palette: &mut Vec<u8>,
+    palette_alpha: &mut Option<Vec<u8>>,
+) -> Result<(), PilError> {
+    match palette_data {
+        Some(palette_data) => {
+            transition_palette_model_and_alpha(palette_data, palette, palette_alpha)
+        }
+        None => {
+            let mut fallback_data = PaletteData::Rgb;
+            transition_palette_model_and_alpha(&mut fallback_data, palette, palette_alpha)?;
+            *palette_data = Some(fallback_data);
+            Ok(())
+        }
+    }
+}
+
 impl Image {
+    /// Removes attached palette state from a newly prepared indexed output.
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    pub(crate) fn clear_indexed_output_palette(&mut self) -> Result<(), PilError> {
+        let mode = self.mode_identity()?;
+        if !matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) {
+            return Err(PilError::InternalError(
+                "indexed output palette was cleared from a non-indexed image".into(),
+            ));
+        }
+
+        match self {
+            Image::Paletted(image) if mode == Mode::ImagePalette8 => {
+                image.palette = Vec::new();
+                image.palette_alpha = Vec::new();
+                image.palette_data = PaletteData::Rgb;
+                image.palette_attached = false;
+            }
+            Image::Loaded(image) => {
+                image.palette = None;
+                image.palette_alpha = None;
+                image.palette_data = None;
+            }
+            Image::Pipeline {
+                palette,
+                palette_alpha,
+                palette_data,
+                ..
+            } => {
+                *palette = None;
+                *palette_alpha = None;
+                *palette_data = None;
+            }
+            Image::Paletted(_) | Image::Bytes { .. } => {
+                return Err(PilError::InternalError(
+                    "indexed output palette storage did not match its mode".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Stages Pillow's L/LA-to-P/PA identity change before palette decoding.
     ///
     /// The pixel carrier stays unchanged. Encoded sources remain lazy until
     /// the wrapper reaches Pillow's required load boundary.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=pending; parity=pending; benchmark=pending
     pub fn stage_palette_attachment(&mut self) -> Result<(), PilError> {
         self.stage_palette_attachment_with_route(None).map(|_| ())
     }
@@ -58,7 +135,9 @@ impl Image {
         self.stage_palette_attachment_with_route(Some((pinned_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): palette staging and its lazy fallback allocate
+    // pipeline/source Arc control blocks through infallible constructors.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn stage_palette_attachment_with_route(
         &mut self,
         route: Option<PaletteExecutionRoute>,
@@ -82,8 +161,11 @@ impl Image {
                 }
                 _ => unreachable!("source mode was validated"),
             };
-            let image = Arc::get_mut(&mut data.image)
-                .expect("loaded image was uniquely owned before palette mode staging");
+            // A weak Arc can make get_mut fail even when strong_count is one.
+            // Use the same fallible copy-on-write boundary as other raster
+            // mutations so palette staging returns MemoryError instead of
+            // panicking in that case.
+            let image = crate::image::try_make_dynamic_image_mut(&mut data.image)?;
             let source = std::mem::replace(image, placeholder);
             *image = match (source_mode, source) {
                 (Mode::ImageLuma8, DynamicImage::ImageLuma8(image)) => {
@@ -109,7 +191,7 @@ impl Image {
             palette: Some(Vec::new()),
             palette_alpha: Some(Vec::new()),
             palette_data: Some(PaletteData::Rgb),
-            compatibility_icc_profile: self.compatibility_icc_profile().map(Arc::from),
+            compatibility_icc_profile: self.compatibility_icc_profile_shared(),
             materialized: materialization_cache(),
             shape: super::super::pipeline_shape_cache(),
             mode: super::super::pipeline_mode_cache_for(Some(target_mode)),
@@ -281,7 +363,9 @@ impl Image {
         self.putpalette_with_route(data, model, rawmode, false, Some((pinned_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): indexed palette attachment wraps converted
+    // storage and lazy pipeline sources in infallible Arc control blocks.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn putpalette_with_route(
         &mut self,
         data: &[u8],
@@ -318,7 +402,7 @@ impl Image {
         let source_format = self.source_format();
         let info = self.image_info();
         let exif = self.exif_metadata();
-        let compatibility_icc_profile = self.compatibility_icc_profile().map(Arc::from);
+        let compatibility_icc_profile = self.compatibility_icc_profile_shared();
         let materialized = match route {
             Some((pinned_backend, context)) => self
                 .clone()
@@ -499,43 +583,44 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn transition_attached_palette_to_rgba(&mut self) -> Result<(), PilError> {
         match self {
             Image::Paletted(data) => {
                 data.palette_data
-                    .transition_to_rgba(&mut data.palette, &mut data.palette_alpha);
+                    .transition_to_rgba(&mut data.palette, &mut data.palette_alpha)?;
             }
             Image::Loaded(data) => {
                 let Some(palette) = data.palette.as_mut() else {
                     return Err(PilError::ValueError("image has no palette".to_owned()));
                 };
-                data.palette_data
-                    .get_or_insert(PaletteData::Rgb)
-                    .transition_to_rgba(palette, data.palette_alpha.get_or_insert_with(Vec::new));
+                transition_optional_palette_to_rgba(
+                    &mut data.palette_data,
+                    palette,
+                    &mut data.palette_alpha,
+                )?;
             }
             _ => return Err(PilError::ValueError("image has no palette".to_owned())),
         }
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn store_committed_palette_alpha(&mut self, palette_alpha: Vec<u8>) -> Result<(), PilError> {
         match self {
             Image::Paletted(data) => {
                 data.palette_data
-                    .transition_to_rgba(&mut data.palette, &mut data.palette_alpha);
+                    .transition_to_rgba(&mut data.palette, &mut data.palette_alpha)?;
                 data.palette_alpha = palette_alpha;
                 clear_pending_palette_alpha(&mut data.info);
             }
             Image::Loaded(data) if data.palette.is_some() => {
                 if let Some(palette) = data.palette.as_mut() {
-                    data.palette_data
-                        .get_or_insert(PaletteData::Rgb)
-                        .transition_to_rgba(
-                            palette,
-                            data.palette_alpha.get_or_insert_with(Vec::new),
-                        );
+                    transition_optional_palette_to_rgba(
+                        &mut data.palette_data,
+                        palette,
+                        &mut data.palette_alpha,
+                    )?;
                 }
                 data.palette_alpha = Some(palette_alpha);
                 clear_pending_palette_alpha(&mut data.info);
@@ -561,10 +646,10 @@ impl Image {
     }
 
     /// Copies palette metadata from a converted indexed image to this image.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
-    pub(crate) fn replace_palette_state_from(&mut self, source: &Image) {
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    pub(crate) fn replace_palette_state_from(&mut self, source: &Image) -> Result<(), PilError> {
         let attached = source.has_attached_palette();
-        let palette = source.extract_palette();
+        let palette = source.try_palette()?;
         let alpha = source.palette_alpha().unwrap_or_default();
         let palette_data = source
             .palette_data()
@@ -595,9 +680,64 @@ impl Image {
             }
             Image::Bytes { .. } => {}
         }
+        Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    /// Attaches palette state to a newly constructed indexed output image.
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    pub(crate) fn set_indexed_output_palette(
+        &mut self,
+        palette: Vec<u8>,
+        palette_alpha: Option<Vec<u8>>,
+        palette_data: Option<PaletteData>,
+    ) -> Result<(), PilError> {
+        let mode = self.mode_identity()?;
+        if !matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) {
+            return Err(PilError::InternalError(
+                "indexed output palette was attached to a non-indexed image".into(),
+            ));
+        }
+        let palette_alpha = palette_alpha.unwrap_or_default();
+        let palette_data = palette_data.unwrap_or_else(|| PaletteData::from_alpha(&palette_alpha));
+        match self {
+            Image::Paletted(image) => {
+                if mode != Mode::ImagePalette8 {
+                    return Err(PilError::InternalError(
+                        "PA output cannot use P-only storage".into(),
+                    ));
+                }
+                image.palette_attached = true;
+                image.palette = palette;
+                image.palette_alpha = palette_alpha;
+                image.palette_data = palette_data;
+            }
+            Image::Loaded(image) => {
+                image.palette = Some(palette);
+                image.palette_alpha = Some(palette_alpha);
+                image.palette_data = Some(palette_data);
+            }
+            Image::Pipeline {
+                palette: output_palette,
+                palette_alpha: output_alpha,
+                palette_data: output_data,
+                ..
+            } => {
+                *output_palette = Some(palette);
+                *output_alpha = Some(palette_alpha);
+                *output_data = Some(palette_data);
+            }
+            Image::Bytes { .. } => {
+                return Err(PilError::InternalError(
+                    "indexed output palette was attached to encoded bytes".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    // TODO(pillow-rs#3ptb): palette updates that split a lazy pipeline allocate
+    // a source Arc and pipeline caches through infallible constructors.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn replace_indexed_palette_with_model(
         &mut self,
         data: &[u8],
@@ -647,7 +787,7 @@ impl Image {
                     palette: Some(palette),
                     palette_alpha: Some(palette_alpha),
                     palette_data: Some(palette_data),
-                    compatibility_icc_profile: self.compatibility_icc_profile().map(Arc::from),
+                    compatibility_icc_profile: self.compatibility_icc_profile_shared(),
                     materialized: materialization_cache(),
                     shape: super::super::pipeline_shape_cache(),
                     mode: super::super::pipeline_mode_cache_for(Some(mode)),

@@ -196,6 +196,7 @@ pub(in crate::compute::pool_gpu) fn gpu_luma16_f64_pass(
 /// validating the vertical reducer. Chains and mixed operation batches stay
 /// on exact host semantic control until their intermediate contracts are
 /// separately established.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_gpu) fn gpu_luma16_resize_f64_is_exact(
     ops: &[PipelineOp],
     image: &DynamicImage,
@@ -235,8 +236,12 @@ pub(in crate::compute::pool_gpu) fn gpu_luma16_resize_f64_is_exact(
     }
 
     let (kernel, support) = filter_from_resample(*filter);
-    let horizontal = precompute_coeffs_f64(*w, source_dimensions.0, kernel, support);
-    let vertical = precompute_coeffs_f64(*h, source_dimensions.1, kernel, support);
+    let Ok(horizontal) = try_precompute_coeffs_f64(*w, source_dimensions.0, kernel, support) else {
+        return false;
+    };
+    let Ok(vertical) = try_precompute_coeffs_f64(*h, source_dimensions.1, kernel, support) else {
+        return false;
+    };
 
     let big_endian = luma16_resample_big_endian(logical_mode);
     let Some(horizontal_samples) = gpu_luma16_f64_pass(

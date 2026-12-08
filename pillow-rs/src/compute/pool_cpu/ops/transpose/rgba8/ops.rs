@@ -184,7 +184,7 @@ pub(crate) struct TransposeStrategy<'a> {
     prepared: Prepared<TransposeArchitecture<'a>>,
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_flip<'a>(
     image: &'a Input,
     ctx: &ExecutionContext,
@@ -195,7 +195,7 @@ pub(crate) fn prepare_flip<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_mirror<'a>(
     image: &'a Input,
     ctx: &ExecutionContext,
@@ -230,7 +230,7 @@ pub(crate) fn prepare_mirror<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_transpose<'a>(
     image: &'a Input,
     method: &TransposeMethod,
@@ -276,46 +276,66 @@ pub(crate) fn prepare_transpose<'a>(
 }
 
 impl FlipStrategy<'_> {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         self.prepared.selection()
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-    pub(crate) fn execute(self) -> DynamicImage {
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.prepared.implementation {
-            FlipArchitecture::Default(image) => super::default::flip_impl::execute(image),
+            FlipArchitecture::Default(image) => {
+                super::super::helpers::strategy::into_strategy_image_result(
+                    super::default::flip_impl::execute(image),
+                )
+            }
         }
     }
 }
 
 impl MirrorStrategy<'_> {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         self.prepared.selection()
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-    pub(crate) fn execute(self) -> DynamicImage {
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.prepared.implementation {
-            MirrorArchitecture::Default(image) => super::default::mirror_impl::execute(image),
+            MirrorArchitecture::Default(image) => {
+                super::super::helpers::strategy::into_strategy_image_result(
+                    super::default::mirror_impl::execute(image),
+                )
+            }
             #[cfg(all(
                 any(target_arch = "x86", target_arch = "x86_64"),
                 target_feature = "sse2"
             ))]
-            MirrorArchitecture::Sse2(image) => execute_native_mirror(image),
+            MirrorArchitecture::Sse2(image) => {
+                super::super::helpers::strategy::into_strategy_image_result(execute_native_mirror(
+                    image,
+                ))
+            }
             #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-            MirrorArchitecture::Neon(image) => execute_native_mirror(image),
+            MirrorArchitecture::Neon(image) => {
+                super::super::helpers::strategy::into_strategy_image_result(execute_native_mirror(
+                    image,
+                ))
+            }
             #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-            MirrorArchitecture::WasmSimd128(image) => execute_native_mirror(image),
+            MirrorArchitecture::WasmSimd128(image) => {
+                super::super::helpers::strategy::into_strategy_image_result(execute_native_mirror(
+                    image,
+                ))
+            }
         }
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-fn execute_native_mirror(image: &Input) -> DynamicImage {
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn execute_native_mirror(image: &Input) -> Result<DynamicImage, PilError> {
     let Some((output, vector_blocks, scalar_tail)) =
-        crate::compute::pool_cpu::ops::transpose::helpers::native_mirror::mirror_image(image, 4)
+        crate::compute::pool_cpu::ops::transpose::helpers::native_mirror::mirror_image(image, 4)?
     else {
         return super::default::mirror_impl::execute(image);
     };
@@ -326,16 +346,16 @@ fn execute_native_mirror(image: &Input) -> DynamicImage {
     });
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
     crate::compute::record_pipeline_operation_scalar_tail(scalar_tail);
-    DynamicImage::ImageRgba8(output)
+    Ok(DynamicImage::ImageRgba8(output))
 }
 
 impl TransposeStrategy<'_> {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         self.prepared.selection()
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[cfg(target_arch = "x86_64")]
     #[allow(
         unsafe_code,
@@ -355,7 +375,7 @@ impl TransposeStrategy<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[allow(
         unsafe_code,
         reason = "the prepared AVX2 strategy validates host capability and transpose inputs"

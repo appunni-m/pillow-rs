@@ -2,6 +2,7 @@
 
 use super::super::FormattedPixelValue;
 use super::pillow_table::{PillowColorCounts, pillow_color_components, pillow_color_pixel};
+use crate::error::PilError;
 use crate::raster::Mode;
 
 pub(crate) enum RgbGrayscaleColorCounts {
@@ -88,31 +89,34 @@ pub(crate) fn scalar_byte_domain_is_plausible(mode: Mode, bytes: &[u8]) -> bool 
     true
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn getcolors_scalar_byte_domain(
     mode: Mode,
     bytes: &[u8],
     maxcolors: usize,
     code_mask: u32,
     code_polynomial: u32,
-) -> ScalarColorDomainCounts {
+) -> Result<ScalarColorDomainCounts, PilError> {
     let mut histogram = [0u32; 256];
-    let mut first_seen = Vec::<u8>::with_capacity(256);
+    let mut first_seen = Vec::<u8>::new();
+    first_seen
+        .try_reserve_exact(256)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for sample in bytes.chunks_exact(4) {
         let pixel = u32::from_ne_bytes([sample[0], sample[1], sample[2], sample[3]]);
         let Some(index) = scalar_byte_domain_index(mode, pixel) else {
-            return ScalarColorDomainCounts::NotApplicable;
+            return Ok(ScalarColorDomainCounts::NotApplicable);
         };
         let count = histogram[index];
         let Some(next_count) = count.checked_add(1) else {
-            return ScalarColorDomainCounts::NotApplicable;
+            return Ok(ScalarColorDomainCounts::NotApplicable);
         };
         if count == 0 {
             if first_seen.len() == maxcolors {
-                return ScalarColorDomainCounts::TooManyColors;
+                return Ok(ScalarColorDomainCounts::TooManyColors);
             }
             let Ok(index) = u8::try_from(index) else {
-                return ScalarColorDomainCounts::NotApplicable;
+                return Ok(ScalarColorDomainCounts::NotApplicable);
             };
             first_seen.push(index);
         }
@@ -129,7 +133,7 @@ pub(crate) fn getcolors_scalar_byte_domain(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 #[inline]
 fn scalar_byte_domain_counts(
     mode: Mode,
@@ -138,11 +142,10 @@ fn scalar_byte_domain_counts(
     maxcolors: usize,
     code_mask: u32,
     code_polynomial: u32,
-) -> ScalarColorDomainCounts {
+) -> Result<ScalarColorDomainCounts, PilError> {
     // Preserve Pillow's first-insertion probe sequence without allocating its
     // maxcolors-sized direct table for this bounded scalar domain.
-    let mut counts =
-        PillowColorCounts::Sparse(std::collections::HashMap::with_capacity(first_seen.len()));
+    let mut counts = PillowColorCounts::sparse(first_seen.len())?;
     let mut distinct_colors = 0usize;
     for value in first_seen {
         let index = usize::from(value);
@@ -152,7 +155,7 @@ fn scalar_byte_domain_counts(
             f32::from(value).to_bits()
         };
         let Ok(repetitions) = usize::try_from(histogram[index]) else {
-            return ScalarColorDomainCounts::NotApplicable;
+            return Ok(ScalarColorDomainCounts::NotApplicable);
         };
         let Some(counted) = counts.count_repeated(
             &mut distinct_colors,
@@ -161,43 +164,44 @@ fn scalar_byte_domain_counts(
             maxcolors,
             code_mask,
             code_polynomial,
-        ) else {
-            return ScalarColorDomainCounts::NotApplicable;
+        )?
+        else {
+            return Ok(ScalarColorDomainCounts::NotApplicable);
         };
         if !counted {
-            return ScalarColorDomainCounts::TooManyColors;
+            return Ok(ScalarColorDomainCounts::TooManyColors);
         }
     }
 
-    ScalarColorDomainCounts::Colors(
-        counts
-            .into_slot_order(distinct_colors)
-            .into_iter()
-            .map(|(_, (pixel, count))| {
-                let value = if mode == Mode::ImageI32 {
-                    FormattedPixelValue::Integer(i32::from_ne_bytes(pixel.to_ne_bytes()))
-                } else {
-                    FormattedPixelValue::Float(f32::from_bits(pixel) as f64)
-                };
-                (count, value)
-            })
-            .collect(),
-    )
+    let slots = counts.into_slot_order(distinct_colors)?;
+    let mut colors = Vec::new();
+    colors
+        .try_reserve_exact(slots.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    for (_, (pixel, count)) in slots {
+        let value = if mode == Mode::ImageI32 {
+            FormattedPixelValue::Integer(i32::from_ne_bytes(pixel.to_ne_bytes()))
+        } else {
+            FormattedPixelValue::Float(f32::from_bits(pixel) as f64)
+        };
+        colors.push((count, value));
+    }
+    Ok(ScalarColorDomainCounts::Colors(colors))
 }
 
 pub(crate) const SCALAR_I_SPARSE_RUN_COLOR_LIMIT: usize = 4096;
 pub(crate) const SCALAR_I_REPEATED_RUN_MIN_PREFIX_SAMPLES: usize = 256;
 pub(crate) const SCALAR_I_REPEATED_RUN_MIN_DIRECT_SLOTS: usize = 65_536;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn getcolors_scalar_i_repeated_runs(
     bytes: &[u8],
     maxcolors: usize,
     code_mask: u32,
     code_polynomial: u32,
-) -> ScalarColorDomainCounts {
+) -> Result<ScalarColorDomainCounts, PilError> {
     let exact_len = bytes.len() / 4 * 4;
-    let mut counts = PillowColorCounts::Sparse(std::collections::HashMap::with_capacity(256));
+    let mut counts = PillowColorCounts::sparse(256)?;
     let mut distinct_colors = 0usize;
     let mut offset = 0usize;
 
@@ -231,9 +235,9 @@ pub(crate) fn getcolors_scalar_i_repeated_runs(
             maxcolors,
             code_mask,
             code_polynomial,
-        ) {
+        )? {
             Some(true) => {}
-            Some(false) => return ScalarColorDomainCounts::TooManyColors,
+            Some(false) => return Ok(ScalarColorDomainCounts::TooManyColors),
             None => {
                 for _ in 0..repetitions {
                     if !counts.count(
@@ -242,30 +246,30 @@ pub(crate) fn getcolors_scalar_i_repeated_runs(
                         maxcolors,
                         code_mask,
                         code_polynomial,
-                    ) {
-                        return ScalarColorDomainCounts::TooManyColors;
+                    )? {
+                        return Ok(ScalarColorDomainCounts::TooManyColors);
                     }
                 }
             }
         }
         if distinct_colors > SCALAR_I_SPARSE_RUN_COLOR_LIMIT {
-            return ScalarColorDomainCounts::NotApplicable;
+            return Ok(ScalarColorDomainCounts::NotApplicable);
         }
         offset = run_end;
     }
 
-    ScalarColorDomainCounts::Colors(
-        counts
-            .into_slot_order(distinct_colors)
-            .into_iter()
-            .map(|(_, (pixel, count))| {
-                (
-                    count,
-                    FormattedPixelValue::Integer(i32::from_ne_bytes(pixel.to_ne_bytes())),
-                )
-            })
-            .collect(),
-    )
+    let slots = counts.into_slot_order(distinct_colors)?;
+    let mut colors = Vec::new();
+    colors
+        .try_reserve_exact(slots.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    colors.extend(slots.into_iter().map(|(_, (pixel, count))| {
+        (
+            count,
+            FormattedPixelValue::Integer(i32::from_ne_bytes(pixel.to_ne_bytes())),
+        )
+    }));
+    Ok(ScalarColorDomainCounts::Colors(colors))
 }
 
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
@@ -298,25 +302,25 @@ pub(crate) fn scalar_i_prefix_has_long_run(bytes: &[u8]) -> bool {
         .all(|sample| sample == first)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn getcolors_rgb8_grayscale(
     image: &crate::raster::RgbImage,
     maxcolors: usize,
     code_mask: u32,
     code_polynomial: u32,
-) -> RgbGrayscaleColorCounts {
+) -> Result<RgbGrayscaleColorCounts, PilError> {
     let mut histogram = [0u32; 256];
     let mut distinct_colors = 0usize;
     for pixel in image.as_raw().chunks_exact(3) {
         let [red, green, blue] = [pixel[0], pixel[1], pixel[2]];
         if red != green || green != blue {
-            return RgbGrayscaleColorCounts::NotGrayscale;
+            return Ok(RgbGrayscaleColorCounts::NotGrayscale);
         }
         let count = &mut histogram[usize::from(red)];
         if *count == 0 {
             distinct_colors += 1;
             if distinct_colors > maxcolors {
-                return RgbGrayscaleColorCounts::TooManyColors;
+                return Ok(RgbGrayscaleColorCounts::TooManyColors);
             }
         }
         *count += 1;
@@ -325,7 +329,10 @@ pub(crate) fn getcolors_rgb8_grayscale(
     // At most 256 grayscale keys are occupied. Preserve Pillow's slot order
     // with its same probe recurrence, without allocating or zeroing its large
     // `maxcolors`-sized table for every scanned pixel.
-    let mut occupied = Vec::<(u32, u32, u32)>::with_capacity(distinct_colors);
+    let mut occupied = Vec::<(u32, u32, u32)>::new();
+    occupied
+        .try_reserve_exact(distinct_colors)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for (gray, count) in histogram.into_iter().enumerate() {
         if count == 0 {
             continue;
@@ -364,10 +371,14 @@ pub(crate) fn getcolors_rgb8_grayscale(
     }
 
     occupied.sort_unstable_by_key(|(slot, _, _)| *slot);
-    RgbGrayscaleColorCounts::Colors(
+    let mut colors = Vec::new();
+    colors
+        .try_reserve_exact(occupied.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    colors.extend(
         occupied
             .into_iter()
-            .map(|(_, pixel, count)| (count, pillow_color_components(pixel, 3)))
-            .collect(),
-    )
+            .map(|(_, pixel, count)| (count, pillow_color_components(pixel, 3))),
+    );
+    Ok(RgbGrayscaleColorCounts::Colors(colors))
 }

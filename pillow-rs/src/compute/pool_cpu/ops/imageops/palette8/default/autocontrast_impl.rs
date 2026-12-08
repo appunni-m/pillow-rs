@@ -4,7 +4,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage};
 
 // NO_PILLOW_SUPPORT: this transforms P indices directly and retains P identity.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(input: &GrayImage, lut: &[u8]) -> Result<DynamicImage, PilError> {
     let (width, height) = input.dimensions();
     if lut.len() != 256 {
@@ -16,10 +16,10 @@ pub(crate) fn execute(input: &GrayImage, lut: &[u8]) -> Result<DynamicImage, Pil
         crate::compute::pool_cpu::ops::imageops::helpers::histogram::lut_is_identity(lut, 1);
     if width == 0 || height == 0 || identity_lut {
         crate::compute::record_pipeline_operation_path("native-copy");
-        return Ok(DynamicImage::ImagePalette8(input.clone()));
+        return Ok(DynamicImage::ImagePalette8(input.try_clone_owned()?));
     }
     let pixel_bytes = crate::checked_dims::CheckedDims::new(width, height, 1)?.total_bytes();
-    let mut output = input.clone();
+    let mut output = input.try_clone_owned()?;
     if output.as_raw().len() < pixel_bytes {
         return Err(PilError::InternalError(
             "P Autocontrast buffer shorter than image dimensions".into(),

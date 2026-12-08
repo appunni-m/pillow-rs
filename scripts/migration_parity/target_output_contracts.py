@@ -12,7 +12,7 @@ import copy
 import hashlib
 import math
 import struct
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -72,7 +72,26 @@ DIRECT_POSTERIZE_MODES = (
     ("RGB", "rgb", 3, 22),
 )
 
+DIRECT_INVERT_AVX512F_BYTE_MODES: tuple[tuple[str, str, int], ...] = (
+    ("1", "one", 1),
+    ("L", "l", 1),
+    ("LA", "la", 2),
+    ("P", "p", 1),
+    ("PA", "pa", 2),
+    ("RGB", "rgb", 3),
+    ("RGBA", "rgba", 4),
+    ("CMYK", "cmyk", 4),
+)
+
 DIRECT_INVERT_SAMPLE_KINDS = {
+    "1": "one-packed",
+    "L": "u8",
+    "LA": "u8",
+    "P": "u8",
+    "PA": "u8",
+    "RGB": "u8",
+    "RGBA": "u8",
+    "CMYK": "u8",
     "ImageLumaA16": "u16n",
     "ImageRgb16": "u16n",
     "ImageRgba16": "u16n",
@@ -146,6 +165,33 @@ CORE_ONLY_CHANNELS = {
     "ImageRgb32F": 3,
     "ImageRgba32F": 4,
 }
+
+# Include both samples around every rounded u16 bin transition and both extrema.
+CORE_ONLY_HISTOGRAM_U16_CASES = (
+    (0, 0),
+    *(
+        edge
+        for output_bin in range(1, 256)
+        for edge in (
+            (257 * output_bin - 129, output_bin - 1),
+            (257 * output_bin - 128, output_bin),
+        )
+    ),
+    (65535, 255),
+)
+CORE_ONLY_HISTOGRAM_U16_SAMPLES = tuple(
+    sample for sample, _expected_bin in CORE_ONLY_HISTOGRAM_U16_CASES
+)
+CORE_ONLY_HISTOGRAM_U16_BINS = tuple(
+    expected_bin for _sample, expected_bin in CORE_ONLY_HISTOGRAM_U16_CASES
+)
+CORE_ONLY_HISTOGRAM_F32_SAMPLES = (
+    -math.inf, -1.0, -0.5, 0.0, 0.25, 0.4999999701976776, 0.5,
+    0.5000000596046448, 0.75, 1.0, 2.0, math.inf, math.nan,
+)
+CORE_ONLY_HISTOGRAM_F32_BINS = (
+    0, 0, 0, 0, 64, 127, 128, 128, 191, 255, 255, 255, 255,
+)
 
 # Reduce keeps target-only outputs for native sample identities that Pillow
 # cannot reduce. Pillow 13 rejects I;16 by storage type, and the five internal
@@ -706,9 +752,70 @@ def chops_invert_target_output_cases() -> list[dict[str, Any]]:
     return cases
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
-def _direct_invert_raw(source: bytes, sample_kind: str) -> bytes:
-    if sample_kind == "u16n":
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+def _direct_invert_source(
+    mode: str,
+    size: tuple[int, int],
+    variant: str,
+) -> bytes:
+    width, height = size
+    seed = sum((index + 1) * ord(char) for index, char in enumerate(mode))
+    if mode == "1":
+        row_bytes = (width + 7) // 8
+        output = bytearray(row_bytes * height)
+        for y in range(height):
+            for x in range(width):
+                pixel = y * width + x
+                value = (
+                    (pixel + seed) & 1
+                    if variant == "boundary"
+                    else seeded_noise_sample(pixel, seed) & 1
+                )
+                if value:
+                    output[y * row_bytes + x // 8] |= 1 << (7 - x % 8)
+        return bytes(output)
+
+    channels = next(
+        channels
+        for mode_name, _mode_id, channels in DIRECT_INVERT_AVX512F_BYTE_MODES
+        if mode_name == mode
+    )
+    output = bytearray(width * height * channels)
+    for pixel in range(width * height):
+        for lane in range(channels):
+            if variant == "boundary":
+                sample = (0, 1, 254, 255)[(pixel + lane + seed) & 3]
+            else:
+                sample = seeded_noise_sample(pixel, seed, lane) & 0xFF
+            output[pixel * channels + lane] = sample
+    return bytes(output)
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+def _direct_invert_raw(
+    source: bytes,
+    sample_kind: str,
+    size: tuple[int, int],
+) -> bytes:
+    if sample_kind == "one-packed":
+        width, height = size
+        row_bytes = (width + 7) // 8
+        if len(source) != row_bytes * height:
+            raise ValueError("packed One Invert input does not match its extent")
+        output = bytearray(len(source))
+        valid_tail_mask = (
+            0xFF if width % 8 == 0 else (0xFF << (8 - width % 8)) & 0xFF
+        )
+        for y in range(height):
+            row_start = y * row_bytes
+            for offset in range(row_bytes):
+                mask = valid_tail_mask if offset + 1 == row_bytes else 0xFF
+                output[row_start + offset] = (~source[row_start + offset]) & mask
+        return bytes(output)
+    if sample_kind == "u8":
+        values = np.frombuffer(source, dtype=np.uint8).copy()
+        np.subtract(np.uint8(0xFF), values, out=values)
+    elif sample_kind == "u16n":
         values = np.frombuffer(source, dtype=np.dtype("=u2")).copy()
         np.subtract(np.uint16(0xFFFF), values, out=values)
     elif sample_kind == "f32n":
@@ -719,9 +826,9 @@ def _direct_invert_raw(source: bytes, sample_kind: str) -> bytes:
     return values.tobytes()
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def _direct_invert_steps(
-    mode_id: str, size: tuple[int, int], asset_id: str
+    mode_argument: str, size: tuple[int, int], asset_id: str
 ) -> list[dict[str, Any]]:
     return [
         {
@@ -747,7 +854,7 @@ def _direct_invert_steps(
             "operation": "_migration_direct_invert",
             "receiver": {"kind": "binding", "step_id": "handle"},
             "arguments": {
-                "mode": {"kind": "literal", "value": mode_id},
+                "mode": {"kind": "literal", "value": mode_argument},
                 "size": {"kind": "literal", "value": list(size)},
                 "data": {"kind": "asset", "asset_id": asset_id},
             },
@@ -755,7 +862,7 @@ def _direct_invert_steps(
     ]
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def _direct_invert_expected_case(
     mode: str,
     mode_id: str,
@@ -765,8 +872,10 @@ def _direct_invert_expected_case(
     suffix: str,
     covers: list[str],
     asset: dict[str, str],
+    *,
+    mode_argument: str | None = None,
 ) -> dict[str, Any]:
-    output = _direct_invert_raw(source, sample_kind)
+    output = _direct_invert_raw(source, sample_kind, size)
     width, height = size
     return {
         "case_id": f"PIL.Image.Image._migration_direct_invert.expected-output.{mode_id}.{suffix}",
@@ -775,7 +884,11 @@ def _direct_invert_expected_case(
         "verification": "expected-output",
         "covers": covers,
         "assets": [asset],
-        "steps": _direct_invert_steps(mode_id, size, asset["id"]),
+        "steps": _direct_invert_steps(
+            mode_id if mode_argument is None else mode_argument,
+            size,
+            asset["id"],
+        ),
         "observations": ["inverted"],
         "target_expectation": {
             "observations": [
@@ -790,10 +903,38 @@ def _direct_invert_expected_case(
     }
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def direct_invert_target_output_cases() -> list[dict[str, Any]]:
     """Record native typed outputs for direct Rust PipelineOp::Invert."""
     cases = []
+    for mode, mode_id, _channels in DIRECT_INVERT_AVX512F_BYTE_MODES:
+        size = (1, 1)
+        source = _direct_invert_source(mode, size, "boundary")
+        encoded = base64.b64encode(source).decode("ascii")
+        asset = {
+            "id": "invert-source",
+            "kind": "inline",
+            "encoding": "base64",
+            "data": encoded,
+            "sha256": hashlib.sha256(source).hexdigest(),
+            "media_type": "application/octet-stream",
+        }
+        cases.append(
+            _direct_invert_expected_case(
+                mode,
+                mode_id,
+                source,
+                DIRECT_INVERT_SAMPLE_KINDS[mode],
+                size,
+                "native-1x1",
+                [
+                    "PIL.Image.Image._migration_direct_invert.behavior.default",
+                    f"PIL.Image.Image._migration_direct_invert.mode.{mode_id}",
+                ],
+                asset,
+                mode_argument=mode,
+            )
+        )
     for mode, mode_id, source in CORE_ONLY_RAW_MODES:
         encoded = base64.b64encode(source).decode("ascii")
         asset = {
@@ -861,10 +1002,39 @@ def direct_invert_core_only_matrix_cases(assets_root: Path) -> list[dict[str, An
     return cases
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def direct_invert_avx512f_boundary_cases(assets_root: Path) -> list[dict[str, Any]]:
-    """Cover AVX-512F full blocks, typed tails, and below-block fallback."""
+    """Cover byte and typed AVX-512F full blocks, tails, and fallback."""
     cases = []
+    for mode, mode_id, channels in DIRECT_INVERT_AVX512F_BYTE_MODES:
+        vector_pixels = (64 + channels - 1) // channels
+        layouts = (
+            ("fallback-below-block", max(1, 63 // channels), "fallback"),
+            ("full-block", vector_pixels, "full-block"),
+            ("scalar-tail", vector_pixels + 1, "scalar-tail"),
+        )
+        for suffix, width, branch in layouts:
+            size = (width, 1)
+            source = _direct_invert_source(mode, size, "boundary")
+            asset = _write_target_only_matrix_asset(
+                source, assets_root, "invert-source"
+            )
+            cases.append(
+                _direct_invert_expected_case(
+                    mode,
+                    mode_id,
+                    source,
+                    DIRECT_INVERT_SAMPLE_KINDS[mode],
+                    size,
+                    f"avx512f-{suffix}-{width}x1",
+                    [
+                        f"PIL.Image.Image._migration_direct_invert.mode.{mode_id}",
+                        f"PIL.Image.Image._migration_direct_invert.avx512f.{branch}",
+                    ],
+                    asset,
+                    mode_argument=mode,
+                )
+            )
     for mode, mode_id, _initial in CORE_ONLY_RAW_MODES:
         sample_kind = DIRECT_INVERT_SAMPLE_KINDS[mode]
         sample_bytes = 2 if sample_kind == "u16n" else 4
@@ -900,7 +1070,39 @@ def direct_invert_avx512f_boundary_cases(assets_root: Path) -> list[dict[str, An
     return cases
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+def direct_invert_avx512f_byte_material_cases(assets_root: Path) -> list[dict[str, Any]]:
+    """Record material outputs for direct byte-mode AVX-512F Invert."""
+    cases = []
+    size = (1024, 768)
+    for mode, mode_id, _channels in DIRECT_INVERT_AVX512F_BYTE_MODES:
+        source = _direct_invert_source(mode, size, "varied")
+        asset = _write_target_only_matrix_asset(
+            source,
+            assets_root,
+            "invert-source",
+        )
+        cases.append(
+            _direct_invert_expected_case(
+                mode,
+                mode_id,
+                source,
+                DIRECT_INVERT_SAMPLE_KINDS[mode],
+                size,
+                "avx512f-material.matrix-input-varied.matrix-size-1024x768",
+                [
+                    f"PIL.Image.Image._migration_direct_invert.mode.{mode_id}",
+                    "PIL.Image.Image._migration_direct_invert.avx512f.material",
+                    "PIL.Image.Image._migration_direct_invert.performance.standard",
+                ],
+                asset,
+                mode_argument=mode,
+            )
+        )
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 def direct_invert_avx512f_benchmark_workloads(
     operations: dict[tuple[str, str], dict[str, Any]],
     strategy_cases: list[dict[str, Any]],
@@ -908,14 +1110,21 @@ def direct_invert_avx512f_benchmark_workloads(
     workflow_benchmark_context: Callable[..., dict[str, Any]],
     target_only_benchmark_subjects: Callable[..., list[dict[str, str]]],
 ) -> list[dict[str, Any]]:
-    """Measure typed Invert and materialization on AVX-512F material cases."""
+    """Measure direct Invert and materialization on AVX-512F material cases."""
     surface = "PIL.Image.Image"
     operation_name = "_migration_direct_invert"
     operation = operations[(surface, operation_name)]
     requirement_id = f"{surface}.{operation_name}.performance.standard"
     cases_by_id = {case["case_id"]: case for case in strategy_cases}
     workloads = []
-    for _mode, mode_id, _raw in CORE_ONLY_RAW_MODES:
+    material_modes = [
+        (mode, mode_id)
+        for mode, mode_id, _channels in DIRECT_INVERT_AVX512F_BYTE_MODES
+    ] + [
+        (mode, mode_id)
+        for mode, mode_id, _raw in CORE_ONLY_RAW_MODES
+    ]
+    for _mode, mode_id in material_modes:
         case_id = (
             f"{surface}.{operation_name}.expected-output.{mode_id}."
             "avx512f-material.matrix-input-varied.matrix-size-1024x768"
@@ -1362,6 +1571,229 @@ def _core_only_sample_kind(mode: str) -> str:
     raise ValueError(f"missing CoreOnly sample kind for {mode}")
 
 
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+def _core_only_histogram_raw(mode: str, samples: tuple[int | float, ...]) -> bytes:
+    channels = CORE_ONLY_CHANNELS[mode]
+    sample_code = "H" if _core_only_sample_kind(mode) == "u16n" else "f"
+    pixel_format = f"={channels}{sample_code}"
+    return b"".join(
+        struct.pack(pixel_format, *([sample] * channels)) for sample in samples
+    )
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+def _core_only_histogram_from_bins(
+    mode: str,
+    channel_bins: tuple[int, ...],
+    mask: tuple[int, ...] | None = None,
+) -> list[int]:
+    if mask is not None and len(mask) != len(channel_bins):
+        raise ValueError("histogram mask and recorded bins must have equal lengths")
+    bands = [channel_bins] * CORE_ONLY_CHANNELS[mode]
+    if mode == "ImageRgb32F":
+        bands.append((255,) * len(channel_bins))
+    histogram: list[int] = []
+    for bins in bands:
+        counts = [0] * 256
+        for index, bin_index in enumerate(bins):
+            if mask is None or mask[index] != 0:
+                counts[bin_index] += 1
+        histogram.extend(counts)
+    return histogram
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+def _core_only_histogram_case(
+    mode: str,
+    mode_id: str,
+    case_suffix: str,
+    samples: tuple[int | float, ...],
+    expected_bins: tuple[int, ...],
+    mask: tuple[int, ...] | None = None,
+) -> dict[str, Any]:
+    if len(samples) != len(expected_bins):
+        raise ValueError("histogram samples and expected bins must have equal lengths")
+    raw = _core_only_histogram_raw(mode, samples)
+    source_asset_id = "raw-mode-data"
+    assets = [
+        _target_output_inline_asset(source_asset_id, raw),
+    ]
+    steps = [
+        {
+            "step_id": "image",
+            "surface": "PIL.Image",
+            "operation": "frombytes",
+            "receiver": None,
+            "arguments": {
+                "mode": {"kind": "literal", "value": mode},
+                "size": {"kind": "literal", "value": [len(samples), 1]},
+                "data": {"kind": "asset", "asset_id": source_asset_id},
+            },
+        }
+    ]
+    arguments: dict[str, Any] = {}
+    if mask is not None:
+        mask_asset_id = "histogram-mask"
+        mask_raw = bytes(mask)
+        assets.append(_target_output_inline_asset(mask_asset_id, mask_raw))
+        steps.append(
+            {
+                "step_id": "mask",
+                "surface": "PIL.Image",
+                "operation": "frombytes",
+                "receiver": None,
+                "arguments": {
+                    "mode": {"kind": "literal", "value": "L"},
+                    "size": {"kind": "literal", "value": [len(samples), 1]},
+                    "data": {"kind": "asset", "asset_id": mask_asset_id},
+                },
+            }
+        )
+        arguments["mask"] = {"kind": "binding", "step_id": "mask"}
+    steps.append(
+        {
+            "step_id": "call",
+            "surface": "PIL.Image.Image",
+            "operation": "histogram",
+            "receiver": {"kind": "binding", "step_id": "image"},
+            "arguments": arguments,
+        }
+    )
+    suffix = f".{case_suffix}" if case_suffix else ""
+    return {
+        "case_id": (
+            "PIL.Image.Image.histogram.expected-output."
+            f"{mode_id}{suffix}"
+        ),
+        "surface": "PIL.Image.Image",
+        "operation": "histogram",
+        "verification": "expected-output",
+        "covers": [f"PIL.Image.Image.histogram.mode.{mode_id}"],
+        "assets": assets,
+        "steps": steps,
+        "observations": ["call"],
+        "target_expectation": {
+            "observations": [
+                {
+                    "step_id": "call",
+                    "value": _core_only_histogram_from_bins(
+                        mode, expected_bins, mask
+                    ),
+                }
+            ]
+        },
+    }
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+def core_only_histogram_cases() -> list[dict[str, Any]]:
+    """Record CoreOnly u16/f32 bin edges and nonzero-mask outcomes."""
+
+    cases = []
+    for mode, mode_id, _raw in CORE_ONLY_RAW_MODES:
+        if _core_only_sample_kind(mode) == "u16n":
+            edge_samples = CORE_ONLY_HISTOGRAM_U16_SAMPLES
+            edge_bins = CORE_ONLY_HISTOGRAM_U16_BINS
+            masked_samples = (0, 129)
+            masked_bins = (0, 1)
+        else:
+            edge_samples = CORE_ONLY_HISTOGRAM_F32_SAMPLES
+            edge_bins = CORE_ONLY_HISTOGRAM_F32_BINS
+            masked_samples = (-0.5, 0.5)
+            masked_bins = (0, 128)
+        cases.append(
+            _core_only_histogram_case(
+                mode, mode_id, "", edge_samples, edge_bins
+            )
+        )
+        cases.append(
+            _core_only_histogram_case(
+                mode, mode_id, "masked-nonzero", masked_samples,
+                masked_bins, (0, 1),
+            )
+        )
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+def _core_only_histogram_matrix_value(
+    mode: str,
+    sample_kind: str,
+    source: bytes,
+) -> list[int]:
+    channels = CORE_ONLY_CHANNELS[mode]
+    sample_code = "H" if sample_kind == "u16n" else "f"
+    pixel_format = f"={channels}{sample_code}"
+    bands = [[] for _ in range(channels)]
+    for pixel in struct.iter_unpack(pixel_format, source):
+        for channel, sample in enumerate(pixel):
+            if sample_kind == "u16n":
+                bin_index = (int(sample) + 128) // 257
+            else:
+                normalized = max(float(sample), 0.0) if sample < 1.0 else 1.0
+                bin_index = math.floor(normalized * 255.0 + 0.5)
+            bands[channel].append(bin_index)
+    if mode == "ImageRgb32F":
+        bands.append([255] * (len(source) // struct.calcsize(pixel_format)))
+    histogram: list[int] = []
+    for bins in bands:
+        counts = [0] * 256
+        for bin_index in bins:
+            counts[bin_index] += 1
+        histogram.extend(counts)
+    return histogram
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+def core_only_histogram_matrix_cases(
+    assets_root: Path,
+    selected_mode_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """Expand CoreOnly Histogram across the shared size and input-pattern matrix."""
+
+    base_cases = {
+        case["covers"][0].rsplit(".", 1)[-1]: case
+        for case in core_only_histogram_cases()
+        if "masked-nonzero" not in case["case_id"]
+    }
+    expanded = []
+    for mode, mode_id, _raw in CORE_ONLY_RAW_MODES:
+        if selected_mode_id is not None and mode_id != selected_mode_id:
+            continue
+        sample_kind = _core_only_sample_kind(mode)
+        base_case = base_cases[mode_id]
+        for variant, width, height in _core_only_matrix_points():
+            source = _core_only_matrix_input(
+                mode, sample_kind, width, height, variant
+            )
+            case = _target_only_matrix_case(
+                base_case,
+                source,
+                width,
+                height,
+                variant,
+                assets_root,
+                case_suffix=mode_id,
+            )
+            case["target_expectation"]["observations"][0]["value"] = (
+                _core_only_histogram_matrix_value(mode, sample_kind, source)
+            )
+            expanded.append(case)
+    return expanded
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+def _target_output_inline_asset(asset_id: str, raw: bytes) -> dict[str, str]:
+    return {
+        "id": asset_id,
+        "kind": "inline",
+        "encoding": "base64",
+        "data": base64.b64encode(raw).decode("ascii"),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "media_type": "application/octet-stream",
+    }
+
+
 # VERIFY: source=reviewed@2026-11-14; parity=migration-parity-98309ff3437a4036ba57464b540e3700; benchmark=n/a
 def _core_only_getbbox_value(
     mode: str,
@@ -1613,7 +2045,7 @@ def _nearest_native_samples(
     return bytes(output)
 
 
-# VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
 def _reduce_native_samples(
     source: bytes,
     mode: str,
@@ -2172,7 +2604,7 @@ def resize_core_only_matrix_cases(
     return cases
 
 
-# VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
 def reduce_core_only_matrix_cases(
     assets_root: Path,
     selected_mode_id: str | None = None,
@@ -2888,6 +3320,149 @@ def _native_bytes_result_record(raw: bytes) -> dict[str, Any]:
         "kind": "bytes",
         "encoding": "base64",
         "data": base64.b64encode(raw).decode("ascii"),
+    }
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+def convert_to_one_i16_target_expectation(
+    samples: Sequence[int],
+    width: int,
+    height: int,
+    *,
+    dither: bool,
+) -> dict[str, Any]:
+    """Record Rust-only native-u16 to Pillow-1 output (NO_PILLOW_SUPPORT)."""
+    pixel_count = width * height
+    if width < 0 or height < 0 or len(samples) != pixel_count:
+        raise ValueError("I;16 Convert-to-One samples do not match the image extent")
+    clipped = []
+    for sample in samples:
+        if not 0 <= sample <= 65535:
+            raise ValueError("I;16 Convert-to-One samples must be unsigned 16-bit values")
+        clipped.append(min(sample, 255))
+
+    return convert_to_one_gray_target_expectation(
+        clipped,
+        width,
+        height,
+        dither=dither,
+    )
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+def convert_to_one_high_depth_target_expectation(
+    mode: str,
+    raw: bytes,
+    width: int,
+    height: int,
+    *,
+    dither: bool,
+) -> dict[str, Any]:
+    """Record typed CoreOnly high-depth Convert-to-One output (NO_PILLOW_SUPPORT)."""
+    layout = {
+        "ImageLumaA16": "=HH",
+        "ImageRgb16": "=HHH",
+        "ImageRgba16": "=HHHH",
+        "ImageRgb32F": "=fff",
+        "ImageRgba32F": "=ffff",
+    }.get(mode)
+    if layout is None:
+        raise ValueError(f"unsupported high-depth Convert-to-One mode: {mode}")
+    pixel_format = layout
+    pixel_count = width * height
+    pixel_size = struct.calcsize(pixel_format)
+    if width < 0 or height < 0 or len(raw) != pixel_count * pixel_size:
+        raise ValueError("high-depth Convert-to-One samples do not match the image extent")
+
+    gray_samples: list[int] = []
+    for pixel in struct.iter_unpack(pixel_format, raw):
+        if mode == "ImageLumaA16":
+            gray_samples.append((int(pixel[0]) + 128) // 257)
+            continue
+        if mode in {"ImageRgb16", "ImageRgba16"}:
+            rgb = tuple((int(sample) + 128) // 257 for sample in pixel[:3])
+        else:
+            rgb = tuple(_rust_f32_to_u8(float(sample)) for sample in pixel[:3])
+        gray_samples.append(
+            (19_595 * rgb[0] + 38_470 * rgb[1] + 7_471 * rgb[2]) >> 16
+        )
+    if len(gray_samples) != pixel_count:
+        raise ValueError("high-depth Convert-to-One pixel layout was invalid")
+    return convert_to_one_gray_target_expectation(
+        gray_samples,
+        width,
+        height,
+        dither=dither,
+    )
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+def _rust_f32_to_u8(sample: float) -> int:
+    """Match the native f32 multiply-then-round projection to an RGB8 lane."""
+    normalized = max(sample, 0.0) if sample < 1.0 else 1.0
+    scaled = struct.unpack("=f", struct.pack("=f", normalized * 255.0))[0]
+    return min(255, max(0, math.floor(scaled + 0.5)))
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+def convert_to_one_gray_target_expectation(
+    samples: Sequence[int],
+    width: int,
+    height: int,
+    *,
+    dither: bool,
+) -> dict[str, Any]:
+    """Pack precomputed byte-luma samples using Rust's direct One conversion."""
+    pixel_count = width * height
+    if width < 0 or height < 0 or len(samples) != pixel_count:
+        raise ValueError("Convert-to-One gray samples do not match the image extent")
+    if any(not 0 <= sample <= 255 for sample in samples):
+        raise ValueError("Convert-to-One gray samples must be bytes")
+
+    output = [0] * pixel_count
+    if not dither:
+        output = [255 if sample >= 128 else 0 for sample in samples]
+    else:
+        errors = [0] * (width + 1)
+        for y in range(height):
+            carry = 0
+            delayed_five = 0
+            delayed_one = 0
+            row_start = y * width
+            for x in range(width):
+                error = carry + errors[x + 1]
+                quotient = error // 16 if error >= 0 else -((-error) // 16)
+                value = max(0, min(255, samples[row_start + x] + quotient))
+                quantized = 255 if value > 128 else 0
+                output[row_start + x] = quantized
+                carry = value - quantized
+                original_error = carry
+                doubled = carry + carry
+                carry += doubled
+                errors[x] = carry + delayed_five
+                carry += doubled
+                delayed_five = carry + delayed_one
+                delayed_one = original_error
+                carry += doubled
+            errors[width] = delayed_five
+
+    row_bytes = (width + 7) // 8
+    packed = bytearray(row_bytes * height)
+    for y in range(height):
+        row_start = y * width
+        packed_start = y * row_bytes
+        for x in range(width):
+            if output[row_start + x]:
+                packed[packed_start + x // 8] |= 1 << (7 - x % 8)
+    raw = bytes(packed)
+    return {
+        "observations": [
+            {
+                "step_id": "call",
+                "value": _native_image_result_record("1", raw, width, height),
+            },
+            {"step_id": "materialize", "value": _native_bytes_result_record(raw)},
+        ]
     }
 
 
@@ -3663,7 +4238,7 @@ def rotate_direct_target_output_cases() -> list[dict[str, Any]]:
     return cases
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def direct_stat_target_output_cases() -> list[dict[str, Any]]:
     """Record native Stat outputs and mask contracts for every exact mode."""
 
@@ -3799,7 +4374,7 @@ def direct_stat_target_output_cases() -> list[dict[str, Any]]:
     return cases
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def _direct_stat_input(mode: str) -> tuple[tuple[int, int], bytes]:
     if mode == "1":
         return (1, 2), bytes((0, 128))
@@ -3821,7 +4396,7 @@ def _direct_stat_input(mode: str) -> tuple[tuple[int, int], bytes]:
     return (2, 1), bytes((1,)) * bytes_per_pixel + bytes((7,)) * bytes_per_pixel
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def _direct_stat_result(mode: str) -> dict[str, Any]:
     low, high = (
         (0, 255)
@@ -3834,12 +4409,12 @@ def _direct_stat_result(mode: str) -> dict[str, Any]:
     return _direct_stat_bands_result(bands, 2)
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def _direct_stat_constant_result(value: int, bands: int) -> dict[str, Any]:
     return _direct_stat_bands_result([(value, value)] * bands, 1)
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def _direct_stat_empty_result(bands: int) -> dict[str, Any]:
     return {
         "count": [0] * bands,
@@ -3854,7 +4429,7 @@ def _direct_stat_empty_result(bands: int) -> dict[str, Any]:
     }
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def _direct_stat_bands_result(
     bands: list[tuple[int, int]], sample_count: int
 ) -> dict[str, Any]:
@@ -3887,7 +4462,7 @@ def _direct_stat_bands_result(
     }
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def _direct_stat_asset(asset_id: str, raw: bytes) -> dict[str, str]:
     return {
         "id": asset_id,
@@ -3899,7 +4474,7 @@ def _direct_stat_asset(asset_id: str, raw: bytes) -> dict[str, str]:
     }
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def _direct_stat_steps(
     mode: str,
     size: tuple[int, int],
@@ -4020,7 +4595,7 @@ def _direct_stat_mask_error_cases() -> list[dict[str, Any]]:
     return cases
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def _direct_stat_unsupported_source_mask_error_cases() -> list[dict[str, Any]]:
     cases = []
     mask_id = "stat-mask-unsupported-source-l"

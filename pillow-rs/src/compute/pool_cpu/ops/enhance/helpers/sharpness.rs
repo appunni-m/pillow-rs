@@ -3,6 +3,8 @@
 use crate::raster::GenericImageView;
 
 use crate::compute::pool_cpu::helpers::bytes::hidden_lanes::default_hidden_pixel_lanes;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
+use crate::compute::pool_cpu::helpers::sample::copy::try_copy_samples;
 use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{DynamicImage, ImageBuffer, Mode, Pixel, RgbaImage};
@@ -36,7 +38,7 @@ fn check_channels<const CHANNELS: usize, const ACTIVE: usize>() -> Result<(), Pi
 }
 
 /// Applies Pillow Filter's zeroed omitted lanes, then its Sharpness Blend.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn carry_hidden_lanes<P>(
     source: &ImageBuffer<P, Vec<u8>>,
     output: &mut DynamicImage,
@@ -79,12 +81,15 @@ where
         ));
     }
     let lanes = if alpha == 1.0 || width < 3 || height < 3 {
-        source_lanes.clone()
+        source_lanes.try_clone()?
     } else {
         let lane_values = pixel_count
             .checked_mul(lane_count)
             .ok_or_else(|| PilError::DimensionError("Sharpness lane extent overflow".into()))?;
-        let mut values = Vec::with_capacity(lane_values);
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(lane_values)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
         for index in 0..pixel_count {
             let x = index % width;
             let y = index / width;
@@ -103,7 +108,7 @@ where
     replace_sharpness_lanes(output, Some(lanes))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn default_sharpness_lanes(
     mode: Mode,
     lane_count: usize,
@@ -132,7 +137,10 @@ fn default_sharpness_lanes(
     let lane_size = pixel_count
         .checked_mul(lane_count)
         .ok_or_else(|| PilError::DimensionError("Sharpness lane extent overflow".into()))?;
-    let mut values = Vec::with_capacity(lane_size);
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(lane_size)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     let mut differs_from_fallback = false;
     for index in 0..pixel_count {
         let x = index % width;
@@ -177,7 +185,7 @@ fn replace_sharpness_lanes(
 }
 
 /// Apply the archived byte filter and blend without converting the raster mode.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_u8<const CHANNELS: usize, const ACTIVE: usize>(
     source: &[u8],
     width: u32,
@@ -186,14 +194,14 @@ pub(crate) fn execute_u8<const CHANNELS: usize, const ACTIVE: usize>(
 ) -> Result<Vec<u8>, PilError> {
     check_channels::<CHANNELS, ACTIVE>()?;
     if factor == 1.0 {
-        return Ok(source.to_vec());
+        return try_copy_bytes(source);
     }
     let (expected, row_stride) = checked_shape(width, height, CHANNELS)?;
     if source.len() != expected {
         return Err(PilError::ValueError(BUFFER_ERROR.into()));
     }
     let (width, height, alpha) = (width as usize, height as usize, factor as f32);
-    let mut output = source.to_vec();
+    let mut output = try_copy_bytes(source)?;
     for y in 0..height {
         for x in 0..width {
             let index = y * row_stride + x * CHANNELS;
@@ -245,7 +253,7 @@ where
 }
 
 /// Apply the same neighborhood and blend to native unsigned 16-bit samples.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_u16<const CHANNELS: usize, const ACTIVE: usize>(
     source: &[u16],
     width: u32,
@@ -254,14 +262,14 @@ pub(crate) fn execute_u16<const CHANNELS: usize, const ACTIVE: usize>(
 ) -> Result<Vec<u16>, PilError> {
     check_channels::<CHANNELS, ACTIVE>()?;
     if factor == 1.0 {
-        return Ok(source.to_vec());
+        return try_copy_samples(source);
     }
     let (expected, row_stride) = checked_shape(width, height, CHANNELS)?;
     if source.len() != expected {
         return Err(PilError::ValueError(BUFFER_ERROR.into()));
     }
     let (width, height, alpha) = (width as usize, height as usize, factor as f32);
-    let mut output = source.to_vec();
+    let mut output = try_copy_samples(source)?;
     for y in 0..height {
         for x in 0..width {
             let index = y * row_stride + x * CHANNELS;
@@ -312,8 +320,8 @@ where
         .ok_or_else(|| PilError::ValueError(BUFFER_ERROR.into()))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 /// Apply the neighborhood blend to native f32 samples without clipping values.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_f32<const CHANNELS: usize, const ACTIVE: usize>(
     source: &[f32],
     width: u32,
@@ -322,14 +330,14 @@ pub(crate) fn execute_f32<const CHANNELS: usize, const ACTIVE: usize>(
 ) -> Result<Vec<f32>, PilError> {
     check_channels::<CHANNELS, ACTIVE>()?;
     if factor == 1.0 {
-        return Ok(source.to_vec());
+        return try_copy_samples(source);
     }
     let (expected, row_stride) = checked_shape(width, height, CHANNELS)?;
     if source.len() != expected {
         return Err(PilError::ValueError(BUFFER_ERROR.into()));
     }
     let (width, height, alpha) = (width as usize, height as usize, factor as f32);
-    let mut output = source.to_vec();
+    let mut output = try_copy_samples(source)?;
     for y in 0..height {
         for x in 0..width {
             // CoreOnly edges bypass blending so every f32 bit pattern is preserved.
@@ -388,7 +396,7 @@ pub(crate) fn execute_i32_carrier_image(
         .ok_or_else(|| PilError::ValueError(BUFFER_ERROR.into()))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn execute_i32_carrier(
     source: &[u8],
     width: u32,
@@ -400,13 +408,13 @@ fn execute_i32_carrier(
         .checked_mul(4)
         .ok_or_else(|| PilError::ValueError(BUFFER_ERROR.into()))?;
     if factor == 1.0 {
-        return Ok(source.to_vec());
+        return try_copy_bytes(source);
     }
     if source.len() != expected_bytes {
         return Err(PilError::ValueError(BUFFER_ERROR.into()));
     }
     let (width, height) = (width as usize, height as usize);
-    let mut output = source.to_vec();
+    let mut output = try_copy_bytes(source)?;
     for y in 0..height {
         for x in 0..width {
             let index = y * row_stride + x;
@@ -447,7 +455,7 @@ pub(crate) fn execute_f32_carrier_image(
         .ok_or_else(|| PilError::ValueError(BUFFER_ERROR.into()))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn execute_f32_carrier(
     source: &[u8],
     width: u32,
@@ -459,13 +467,13 @@ fn execute_f32_carrier(
         .checked_mul(4)
         .ok_or_else(|| PilError::ValueError(BUFFER_ERROR.into()))?;
     if factor == 1.0 {
-        return Ok(source.to_vec());
+        return try_copy_bytes(source);
     }
     if source.len() != expected_bytes {
         return Err(PilError::ValueError(BUFFER_ERROR.into()));
     }
     let (width, height, alpha) = (width as usize, height as usize, factor as f32);
-    let mut output = source.to_vec();
+    let mut output = try_copy_bytes(source)?;
     for y in 0..height {
         for x in 0..width {
             // CoreOnly edges bypass blending so every f32 bit pattern is preserved.

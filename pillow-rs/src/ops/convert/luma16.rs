@@ -4,7 +4,7 @@ use crate::raster::Mode;
 
 use super::mode::is_luma16_mode;
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(super) fn try_convert_to_luma16(
     image: &Image,
     source_mode: Mode,
@@ -43,7 +43,7 @@ pub(super) fn try_convert_to_luma16(
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn execute_declared_source_strategy(
     image: &Image,
     target_mode: Mode,
@@ -56,7 +56,7 @@ fn execute_declared_source_strategy(
         matrix: None,
         dither: None,
     };
-    let palette_rgb = image.palette();
+    let palette_rgb = image.try_palette()?;
     let palette_alpha = image.palette_alpha().unwrap_or_default();
     let input = crate::compute::registry::support::OperationInputs {
         image: source.as_ref(),

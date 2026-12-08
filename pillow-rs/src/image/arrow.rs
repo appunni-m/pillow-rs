@@ -152,7 +152,9 @@ fn layout_for_mode(mode: Mode) -> Result<ArrowLayout, PilError> {
     Ok(layout)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): `Arc::from(Vec<u8>)` may allocate its shared control
+// block after the expanded bytes were reserved fallibly.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 fn expanded_multiband_bytes(
     image: &DynamicImage,
     mode: Mode,
@@ -207,7 +209,9 @@ fn validate_hidden_lanes(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): Rerun LAB Arrow export parity for the direct stored
+// A/B values and physical fourth lane.
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn copy_visible_lanes(
     source: &[u8],
     expanded: &mut [u8],
@@ -220,11 +224,7 @@ fn copy_visible_lanes(
             let physical_lane = mode.byte_carrier_physical_offset(lane).ok_or_else(|| {
                 PilError::InternalError("Arrow mode has an invalid byte carrier".into())
             })?;
-            let mut sample = source[pixel * carrier_width + lane];
-            if mode == Mode::ImageLab8 && lane > 0 {
-                sample = super::lab_carrier::shift_chroma_sample(sample);
-            }
-            expanded[pixel * 4 + physical_lane] = sample;
+            expanded[pixel * 4 + physical_lane] = source[pixel * carrier_width + lane];
         }
     }
     Ok(())
@@ -571,16 +571,14 @@ fn unpack_compact_arrow_carrier(
     Ok((compact, Some(hidden)))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): Rerun LAB Arrow input parity with Pillow's direct
+// core-buffer carrier values.
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn raster_from_arrow_carrier(
     mode: Mode,
     (width, height): (u32, u32),
-    mut carrier: Vec<u8>,
+    carrier: Vec<u8>,
 ) -> Result<DynamicImage, PilError> {
-    if mode == Mode::ImageLab8 {
-        // Arrow input carries unsigned A/B; the raster carrier is centered.
-        super::lab_carrier::shift_packed_chroma(&mut carrier);
-    }
     let raster = match mode {
         Mode::One | Mode::ImageLuma8 | Mode::ImagePalette8 => {
             let image = GrayImage::from_raw(width, height, carrier).ok_or_else(|| {

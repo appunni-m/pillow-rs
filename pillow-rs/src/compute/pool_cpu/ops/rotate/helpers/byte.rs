@@ -1,6 +1,7 @@
 //! Native byte-channel Rotate math shared by exact mode owners.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::sample::copy::try_copy_samples;
 use crate::compute::pool_cpu::ops::rotate::helpers::geometry::{
     Geometry, discrete_angle, identity_contract, rotate_geometry,
 };
@@ -12,6 +13,7 @@ use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 use crate::raster::{ImageBuffer, Pixel};
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute<P, const CHANNELS: usize, const FORCE_NEAREST: bool, const ALPHA: bool>(
     image: &ImageBuffer<P, Vec<u8>>,
     request: RotateRequest,
@@ -21,7 +23,7 @@ where
 {
     let dimensions = (image.width(), image.height());
     if identity_contract(request) {
-        return Ok(image.clone());
+        return image.try_clone_owned();
     }
     if let Some(degree) = discrete_angle(request) {
         if degree == 180 || request.expand || dimensions.0 == dimensions.1 {
@@ -31,6 +33,7 @@ where
     execute_affine::<P, CHANNELS, FORCE_NEAREST, ALPHA>(image, request)
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_affine<P, const CHANNELS: usize, const FORCE_NEAREST: bool, const ALPHA: bool>(
     image: &ImageBuffer<P, Vec<u8>>,
     request: RotateRequest,
@@ -40,7 +43,7 @@ where
 {
     let geometry = rotate_geometry(image.width(), image.height(), request);
     let dimensions = CheckedDims::new(geometry.width, geometry.height, CHANNELS as u8)?;
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     let nearest = FORCE_NEAREST || request.nearest;
     let filter = if nearest {
         ResampleFilter::Nearest
@@ -57,7 +60,7 @@ where
             &mut output,
         );
     } else {
-        let mut source = image.as_raw().clone();
+        let mut source = try_copy_samples(image.as_raw())?;
         if ALPHA {
             premultiply::<CHANNELS>(&mut source);
         }
@@ -76,6 +79,7 @@ where
     crate::image_utils::typed_bytes_to_buffer::<P>(dimensions, output)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn rotate_discrete<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     image: &ImageBuffer<P, Vec<u8>>,
     degree: u32,
@@ -92,7 +96,7 @@ fn rotate_discrete<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     } else {
         CheckedDims::new(output_width, output_height, CHANNELS as u8)?
     };
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     for y in 0..output_height {
         for x in 0..output_width {
             let (source_x, source_y) = match degree {

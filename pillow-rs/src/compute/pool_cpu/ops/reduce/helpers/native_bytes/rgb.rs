@@ -5,7 +5,7 @@ use crate::error::PilError;
 
 use super::general::reduce_bytes;
 
-type SparseRgbReduction = (Vec<u8>, Vec<bool>);
+type SparseRgbReduction = (Vec<u8>, Option<Vec<bool>>);
 
 #[derive(Clone, Copy)]
 pub(super) struct RgbReduceRounding {
@@ -100,7 +100,7 @@ pub(crate) fn reduce_rgb_row_context<'a>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn try_sparse_2x2(
     source: &[u8],
     width: u32,
@@ -109,14 +109,22 @@ fn try_sparse_2x2(
     output_height: u32,
     x_factor: u32,
     y_factor: u32,
+    capture_nonzero_rows: bool,
 ) -> Result<Option<SparseRgbReduction>, PilError> {
     if x_factor != 2 || y_factor != 2 || width % 2 != 0 || height % 2 != 0 {
         return Ok(None);
     }
-    reduce_sparse_2x2(source, width, height, output_width, output_height)
+    reduce_sparse_2x2(
+        source,
+        width,
+        height,
+        output_width,
+        output_height,
+        capture_nonzero_rows,
+    )
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn reduce_sparse_2x2_if_applicable(
     source: &[u8],
     width: u32,
@@ -134,12 +142,14 @@ pub(crate) fn reduce_sparse_2x2_if_applicable(
         output_height,
         x_factor,
         y_factor,
+        false,
     )
     .map(|reduction| reduction.map(|(bytes, _)| bytes))
 }
 
-/// Keeps exact active-row facts for the thumbnail reducing-gap consumer.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+/// Keeps exact active-row facts for Thumbnail's reducing-gap consumer.
+/// Ordinary Reduce callers leave this analysis disabled.
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn reduce_rgb_with_sparse_rows(
     source: &[u8],
     width: u32,
@@ -147,6 +157,18 @@ pub(crate) fn reduce_rgb_with_sparse_rows(
     x_factor: u32,
     y_factor: u32,
 ) -> Result<Option<(Vec<u8>, Option<Vec<bool>>)>, PilError> {
+    try_reduce_rgb(source, width, height, x_factor, y_factor, true)
+}
+
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn try_reduce_rgb(
+    source: &[u8],
+    width: u32,
+    height: u32,
+    x_factor: u32,
+    y_factor: u32,
+    capture_nonzero_rows: bool,
+) -> Result<Option<SparseRgbReduction>, PilError> {
     let x_factor = x_factor.max(1);
     let y_factor = y_factor.max(1);
     let output_width = width.div_ceil(x_factor);
@@ -171,8 +193,9 @@ pub(crate) fn reduce_rgb_with_sparse_rows(
         output_height,
         x_factor,
         y_factor,
+        capture_nonzero_rows,
     )? {
-        return Ok(Some((bytes, Some(rows))));
+        return Ok(Some((bytes, rows)));
     }
     reduce_rgb_dense_or_general(
         source,
@@ -187,7 +210,7 @@ pub(crate) fn reduce_rgb_with_sparse_rows(
 }
 
 /// Reduces a native `RgbImage`; no logical mode tests or conversions are needed.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn reduce_rgb(
     source: &[u8],
     width: u32,
@@ -197,15 +220,13 @@ pub(crate) fn reduce_rgb(
 ) -> Result<Vec<u8>, PilError> {
     let x_factor = x_factor.max(1);
     let y_factor = y_factor.max(1);
-    if let Some((bytes, _)) =
-        reduce_rgb_with_sparse_rows(source, width, height, x_factor, y_factor)?
-    {
+    if let Some((bytes, _)) = try_reduce_rgb(source, width, height, x_factor, y_factor, false)? {
         return Ok(bytes);
     }
     reduce_bytes::<3, false>(source, width, height, x_factor, y_factor)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn reduce_rgb_dense_or_general(
     source: &[u8],
     width: u32,
@@ -215,7 +236,7 @@ fn reduce_rgb_dense_or_general(
     x_factor: u32,
     y_factor: u32,
 ) -> Result<Vec<u8>, PilError> {
-    let mut output = CheckedDims::new(output_width, output_height, 3)?.alloc_buffer();
+    let mut output = CheckedDims::new(output_width, output_height, 3)?.try_alloc_buffer()?;
     if output_width == 0 || output_height == 0 {
         return Ok(output);
     }
@@ -234,13 +255,14 @@ fn reduce_rgb_dense_or_general(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 fn reduce_sparse_2x2(
     source: &[u8],
     width: u32,
     height: u32,
     output_width: u32,
     output_height: u32,
+    capture_nonzero_rows: bool,
 ) -> Result<Option<SparseRgbReduction>, PilError> {
     let pixels = source.len() / 3;
     if pixels < 512 * 512 || width == 0 || height == 0 {
@@ -251,8 +273,18 @@ fn reduce_sparse_2x2(
     else {
         return Ok(None);
     };
-    let mut output = CheckedDims::new(output_width, output_height, 3)?.alloc_buffer();
-    let mut nonzero_rows = vec![false; output_height as usize];
+    let mut output = CheckedDims::new(output_width, output_height, 3)?.try_alloc_buffer()?;
+    let mut nonzero_rows = if capture_nonzero_rows {
+        let mut rows = Vec::new();
+        if rows.try_reserve_exact(output_height as usize).is_ok() {
+            rows.resize(output_height as usize, false);
+            Some(rows)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     for (block_index, sums) in block_sums {
         let output_index = block_index * 3;
         let pixel = [
@@ -262,13 +294,15 @@ fn reduce_sparse_2x2(
         ];
         output[output_index..output_index + 3].copy_from_slice(&pixel);
         if pixel != [0; 3] {
-            nonzero_rows[block_index / output_width as usize] = true;
+            if let Some(nonzero_rows) = &mut nonzero_rows {
+                nonzero_rows[block_index / output_width as usize] = true;
+            }
         }
     }
     Ok(Some((output, nonzero_rows)))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 fn sparse_block_sums(
     source: &[u8],
     width: u32,
@@ -277,7 +311,7 @@ fn sparse_block_sums(
 ) -> Option<std::collections::HashMap<usize, [u16; 3]>> {
     let mut count = 0usize;
     let mut sums = std::collections::HashMap::<usize, [u16; 3]>::new();
-    let mut accumulate = |source_index: usize, pixel: &[u8]| {
+    let mut accumulate = |source_index: usize, pixel: &[u8]| -> bool {
         if pixel[0] == 0 && pixel[1] == 0 && pixel[2] == 0 {
             return true;
         }
@@ -288,6 +322,10 @@ fn sparse_block_sums(
         let source_x = source_index % width as usize;
         let source_y = source_index / width as usize;
         let block_index = (source_y / 2) * output_width as usize + source_x / 2;
+        if sums.len() == sums.capacity() && sums.try_reserve(1).is_err() {
+            // Sparse staging is optional; the caller can still use the dense reducer.
+            return false;
+        }
         let block = sums.entry(block_index).or_insert([0; 3]);
         block[0] += u16::from(pixel[0]);
         block[1] += u16::from(pixel[1]);
@@ -315,7 +353,7 @@ fn sparse_block_sums(
     Some(sums)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn words_are_zero(bytes: &[u8]) -> bool {
     [0usize, 8, 16].into_iter().all(|offset| {
         u64::from_ne_bytes(

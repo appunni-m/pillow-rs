@@ -17,7 +17,7 @@ const ODD_INDICES: [i32; LANES] = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25
 /// # Safety
 /// `top` and `bottom` each point to at least 32 initialized `i32` samples, and
 /// AVX-512F is enabled by the caller's selected strategy.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 pub(crate) unsafe fn reduce_quartet_block(top: *const i32, bottom: *const i32) -> [i32; LANES] {
     let mut sums = [0i32; LANES];

@@ -5,7 +5,7 @@ use crate::image::Image;
 use crate::pipeline::{DitherMethod, PipelineOp};
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(super) fn convert_to_binary(
     image: &Image,
     dither: Option<DitherMethod>,
@@ -13,7 +13,7 @@ pub(super) fn convert_to_binary(
     route_override: Option<crate::compute::CpuExecutionRoute>,
 ) -> Result<Image, PilError> {
     let (source, mut operation_receipts) = image.materialized_shared_for_ops_with_receipts()?;
-    let palette = image.palette();
+    let palette = image.try_palette()?;
     let input = OperationInputs {
         image: source.as_ref(),
         palette: PaletteInput {

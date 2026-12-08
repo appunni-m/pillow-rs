@@ -100,7 +100,7 @@ impl PyImage {
         Ok(resample_filter_code(filter))
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     #[pyo3(signature = (size, resample=None, box_coords=None, reducing_gap=None))]
     fn resize(
         slf: Py<Self>,
@@ -125,7 +125,7 @@ impl PyImage {
         Ok(pyimage_from_active_route(rs, py))
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     #[pyo3(signature = (size, resample=None, box_coords=None, reducing_gap=None))]
     fn _resize_dispatch(
         slf: Py<Self>,
@@ -288,11 +288,11 @@ impl PyImage {
         Ok(PyImage { inner })
     }
 
-    /// Exercise direct Rust PipelineOp::Invert with a typed Rust mode.
+    /// Exercise direct Rust PipelineOp::Invert with a Pillow or Rust-only mode.
     ///
     /// NO_PILLOW_SUPPORT: Rust-only high-depth modes are accepted here so the
     /// target-output contract can exercise their native sample strategies.
-    // VERIFY: source=reviewed@2026-12-04; parity=pass@direct-invert-default-avx512f-fallback-20261204; benchmark=n/a
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     #[cfg(feature = "test-api")]
     fn _migration_direct_invert(
         slf: Py<Self>,
@@ -310,11 +310,10 @@ impl PyImage {
             "core-only-rgba16" => Some(pillow_rs::Mode::ImageRgba16),
             "core-only-rgb32f" => Some(pillow_rs::Mode::ImageRgb32F),
             "core-only-rgba32f" => Some(pillow_rs::Mode::ImageRgba32F),
-            _ => pillow_rs::Mode::from_rust_name(&mode),
+            _ => pillow_rs::Mode::from_pillow_name(&mode)
+                .or_else(|| pillow_rs::Mode::from_rust_name(&mode)),
         }
-        .ok_or_else(|| {
-            pyo3::exceptions::PyValueError::new_err("unsupported Rust-only raster mode")
-        })?;
+        .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("unsupported raster mode"))?;
         let size = size.extract::<(u32, u32)>()?;
         let route = route_from_context(None, py);
         let source = py
@@ -524,7 +523,7 @@ impl PyImage {
             .collect())
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     #[pyo3(signature = (band, execution_context=None))]
     fn getband(
         &self,
@@ -547,24 +546,30 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): verify malformed coefficient sequences and
+    // conversion faults through public Image.filter parity.
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[pyo3(signature = (size, scale, offset, kernel))]
     fn filter(
         slf: Py<Self>,
-        size: (u32, u32),
-        scale: Option<f64>,
-        offset: f64,
-        kernel: Option<Vec<f64>>,
+        size: &Bound<'_, PyAny>,
+        scale: &Bound<'_, PyAny>,
+        offset: &Bound<'_, PyAny>,
+        kernel: &Bound<'_, PyAny>,
         py: Python<'_>,
     ) -> PyResult<PyImage> {
+        let size = filter_size_pair_from_python(size)?;
+        let scale = scale.extract::<f64>()?;
+        let offset = offset.extract::<f64>()?;
+        let kernel = filter_kernel_from_python(kernel, size)?;
         let inner = slf.bind(py).borrow().inner.clone();
         let result = py
-            .detach(move || inner.kernel_filter(kernel, scale, offset, size))
+            .detach(move || inner.kernel_filter_with_pillow_size(kernel, scale, offset, size))
             .map_err(map_error)?;
         Ok(pyimage_from_active_route(result, py))
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn filter_name(&self, filter_type: &str, py: Python<'_>) -> PyResult<PyImage> {
         let filter_type = filter_type.to_owned();
         py.detach(|| self.inner.filter(&filter_type))

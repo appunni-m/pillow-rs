@@ -9,6 +9,7 @@ use crate::raster::{DynamicImage, ImageBuffer, Luma};
 
 type I16Image = ImageBuffer<Luma<u16>, Vec<u16>>;
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::i16b) fn execute(
     image: &DynamicImage,
     request: FilterRequest,
@@ -31,7 +32,7 @@ pub(in crate::compute::pool_cpu::ops::filter::i16b) fn execute(
             &kernel,
             scale,
             offset,
-        ),
+        )?,
         FilterRequest::Filter5x5 {
             kernel,
             scale,
@@ -43,7 +44,7 @@ pub(in crate::compute::pool_cpu::ops::filter::i16b) fn execute(
             &kernel,
             scale,
             offset,
-        ),
+        )?,
         _ => {
             return Err(PilError::InternalError(
                 "I;16B selected a non-Kernel operation".into(),

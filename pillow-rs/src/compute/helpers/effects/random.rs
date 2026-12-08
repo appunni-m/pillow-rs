@@ -1,5 +1,6 @@
 //! Process-global random sequence and effect control buffers.
 
+use crate::checked_dims::try_vec_with_capacity;
 use crate::error::PilError;
 use std::sync::{Mutex, OnceLock};
 
@@ -77,14 +78,15 @@ pub(crate) fn effect_spread_mapping(
 }
 
 /// Builds a usize relocation map for native CPU sample gathering.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn effect_spread_indices(
     width: u32,
     height: u32,
     distance: u32,
 ) -> Result<Vec<usize>, PilError> {
     let pixels = checked_pixels(width, height, "effect_spread")?;
-    let mut mapping = (0..pixels).collect::<Vec<_>>();
+    let mut mapping = try_vec_with_capacity(pixels)?;
+    mapping.extend(0..pixels);
     if distance == 0 || pixels == 0 {
         return Ok(mapping);
     }
@@ -137,14 +139,15 @@ pub(crate) fn effect_spread_advance_identity_rng(width: u32, height: u32) -> Res
 }
 
 /// Generates Pillow's L-mode Gaussian-noise samples in stream order.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn effect_noise_values(
     width: u32,
     height: u32,
     sigma: f64,
 ) -> Result<Vec<u8>, PilError> {
     let pixels = checked_pixels(width, height, "effect_noise")?;
-    let mut values = vec![0u8; pixels];
+    let mut values = try_vec_with_capacity(pixels)?;
+    values.resize(pixels, 0u8);
     let sigma = f64::from(sigma as f32);
     with_process_rng(|rng| {
         const RAND_MAX_F64: f64 = 2_147_483_647.0;

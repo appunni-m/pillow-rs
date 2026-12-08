@@ -1,10 +1,12 @@
 //! Native RGBA-to-RGBa premultiplication from the archived alpha kernel.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::RgbaImage;
 use wide::{i16x8, u8x16, u16x8, u16x16};
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage) -> Result<(RgbaImage, u64, usize), PilError> {
     let dims = CheckedDims::new_allow_empty(source.width(), source.height(), 4)?;
     if source.as_raw().len() != dims.total_bytes() {
@@ -13,7 +15,7 @@ pub(crate) fn execute(source: &RgbaImage) -> Result<(RgbaImage, u64, usize), Pil
         ));
     }
 
-    let mut output = Vec::with_capacity(dims.total_bytes());
+    let mut output = try_buffer_with_capacity(dims.total_bytes())?;
     let mut vector_blocks = 0u64;
     for block in source.as_raw().chunks(16) {
         let active = block.len();

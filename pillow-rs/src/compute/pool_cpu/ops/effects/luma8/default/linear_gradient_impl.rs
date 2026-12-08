@@ -1,5 +1,6 @@
 //! Default LinearGradient implementation for exact Pillow L mode.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::pool_cpu::ops::effects::helpers::generator::GeneratedImage;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage};
@@ -7,16 +8,18 @@ use crate::raster::{DynamicImage, GrayImage};
 const WIDTH: usize = 256;
 const HEIGHT: usize = 256;
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute() -> Result<GeneratedImage, PilError> {
-    let mut pixels = Vec::with_capacity(WIDTH * HEIGHT);
+    let mut pixels = try_buffer_with_capacity(WIDTH * HEIGHT)?;
     for y in 0..HEIGHT {
         pixels.resize((y + 1) * WIDTH, y as u8);
     }
     from_pixels(pixels, 0, 0)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_vector() -> Result<GeneratedImage, PilError> {
-    let mut pixels = Vec::with_capacity(WIDTH * HEIGHT);
+    let mut pixels = try_buffer_with_capacity(WIDTH * HEIGHT)?;
     let mut vector_blocks = 0u64;
     for y in 0..HEIGHT {
         let value = [y as u8];

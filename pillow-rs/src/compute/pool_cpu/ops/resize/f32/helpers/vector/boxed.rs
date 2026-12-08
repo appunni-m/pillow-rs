@@ -1,16 +1,15 @@
 use super::super::resize::FilterResolver;
-use super::{
-    SIMD_F64_LANES, SIMD_RESIZE_LANES, f32_samples_from_le_bytes, f32x8, f64x8,
-    invalid_vector_request,
-};
+use super::{SIMD_F64_LANES, SIMD_RESIZE_LANES, f32x8, f64x8, invalid_vector_request};
 use crate::compute::pool_cpu::ops::resize::helpers::native_nearest;
 use crate::error::PilError;
-use crate::ops::pil_resize::precompute_coeffs_f64_boxed_with_kernel;
+use crate::ops::pil_resize::{
+    try_f32_samples_from_le_bytes, try_precompute_coeffs_f64_boxed_with_kernel,
+};
 use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
 
 /// Run boxed vector resize with an architecture-selected coefficient kernel.
-// VERIFY: source=reviewed@2026-11-28; parity=pass@f32-vector-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn execute_with_filter<const PRODUCT_BLOCK_WIDTH: usize>(
     image: &RgbaImage,
     output_width: u32,
@@ -50,7 +49,7 @@ pub(super) fn execute_with_filter<const PRODUCT_BLOCK_WIDTH: usize>(
             "ImageF32 boxed vector Resize source buffer shape mismatch".into(),
         ));
     }
-    let samples = f32_samples_from_le_bytes(image.as_raw(), pixel_count);
+    let samples = try_f32_samples_from_le_bytes(image.as_raw(), pixel_count)?;
     let (output_floats, vector_blocks) = if matches!(filter, ResampleFilter::Nearest) {
         boxed_f_resize_nearest(
             &samples,
@@ -78,16 +77,18 @@ pub(super) fn execute_with_filter<const PRODUCT_BLOCK_WIDTH: usize>(
     crate::compute::record_pipeline_operation_path("vector");
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
     crate::compute::record_pipeline_operation_scalar_tail(0);
-    let output: Vec<u8> = output_floats
-        .into_iter()
-        .flat_map(f32::to_le_bytes)
-        .collect();
+    let output_len = output_count
+        .checked_mul(4)
+        .ok_or_else(invalid_vector_request)?;
+    let mut output =
+        super::super::super::super::helpers::typed_nearest::try_zeroed_samples(output_len)?;
+    write_f32_samples_le(&mut output, 0, &output_floats);
     RgbaImage::from_raw(output_width as u32, output_height as u32, output).ok_or_else(|| {
         PilError::ValueError("ImageF32 boxed vector Resize output shape mismatch".into())
     })
 }
 
-// VERIFY: source=reviewed@2026-11-28; parity=pass@f32-vector-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn boxed_f_resize_nearest(
     source: &[f32],
     source_width: usize,
@@ -103,16 +104,17 @@ fn boxed_f_resize_nearest(
         output_width as u32,
         left,
         right,
-    )
-    .ok_or_else(|| invalid_vector_request())?;
+    )?
+    .ok_or_else(invalid_vector_request)?;
     let y_indices = native_nearest::boxed_nearest_indices(
         source_height as u32,
         output_height as u32,
         top,
         bottom,
-    )
-    .ok_or_else(|| invalid_vector_request())?;
-    let mut output = vec![0.0f32; output_count];
+    )?
+    .ok_or_else(invalid_vector_request)?;
+    let mut output =
+        super::super::super::super::helpers::typed_nearest::try_zeroed_samples(output_count)?;
     let mut vector_blocks = 0u64;
     for (output_y, &source_y) in y_indices.iter().enumerate() {
         let output_row = output_y * output_width;
@@ -133,7 +135,7 @@ fn boxed_f_resize_nearest(
     Ok((output, vector_blocks))
 }
 
-// VERIFY: source=reviewed@2026-11-28; parity=pass@f32-vector-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn boxed_f_resize_filter<const PRODUCT_BLOCK_WIDTH: usize>(
     source: &[f32],
     source_width: usize,
@@ -149,14 +151,14 @@ fn boxed_f_resize_filter<const PRODUCT_BLOCK_WIDTH: usize>(
     let (left, top, right, bottom) = bounds;
     let (kernel, support) = resolve_filter(filter);
     let (intermediate, horizontal_blocks) = if need_horizontal {
-        let coeffs = precompute_coeffs_f64_boxed_with_kernel(
+        let coeffs = try_precompute_coeffs_f64_boxed_with_kernel(
             output_width as u32,
             source_width as u32,
             left,
             right,
             kernel,
             support,
-        );
+        )?;
         boxed_f_resize_horizontal::<PRODUCT_BLOCK_WIDTH>(
             source,
             source_width,
@@ -165,17 +167,20 @@ fn boxed_f_resize_filter<const PRODUCT_BLOCK_WIDTH: usize>(
             &coeffs,
         )?
     } else {
-        (source.to_vec(), 0)
+        (
+            super::super::super::super::helpers::typed_nearest::try_copy_samples(source)?,
+            0,
+        )
     };
     if need_vertical {
-        let coeffs = precompute_coeffs_f64_boxed_with_kernel(
+        let coeffs = try_precompute_coeffs_f64_boxed_with_kernel(
             output_height as u32,
             source_height as u32,
             top,
             bottom,
             kernel,
             support,
-        );
+        )?;
         let (output, vertical_blocks) =
             boxed_f_resize_vertical(&intermediate, output_width, output_height, &coeffs)?;
         Ok((output, horizontal_blocks.saturating_add(vertical_blocks)))
@@ -184,7 +189,7 @@ fn boxed_f_resize_filter<const PRODUCT_BLOCK_WIDTH: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-28; parity=pass@f32-vector-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn boxed_f_resize_horizontal<const PRODUCT_BLOCK_WIDTH: usize>(
     source: &[f32],
     source_width: usize,
@@ -192,7 +197,11 @@ fn boxed_f_resize_horizontal<const PRODUCT_BLOCK_WIDTH: usize>(
     output_width: usize,
     coeffs: &crate::ops::pil_resize::FilterCoeffsF64,
 ) -> Result<(Vec<f32>, u64), PilError> {
-    let mut intermediate = vec![0.0f32; source_height * output_width];
+    let intermediate_len = source_height
+        .checked_mul(output_width)
+        .ok_or_else(invalid_vector_request)?;
+    let mut intermediate =
+        super::super::super::super::helpers::typed_nearest::try_zeroed_samples(intermediate_len)?;
     let mut vector_blocks = 0u64;
     for source_y in 0..source_height {
         let source_row = source_y * source_width;
@@ -210,7 +219,7 @@ fn boxed_f_resize_horizontal<const PRODUCT_BLOCK_WIDTH: usize>(
     Ok((intermediate, vector_blocks))
 }
 
-// VERIFY: source=reviewed@2026-11-28; parity=pass@f32-vector-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn boxed_f_resize_horizontal_block<const PRODUCT_BLOCK_WIDTH: usize>(
     source: &[f32],
     source_row: usize,
@@ -307,7 +316,11 @@ fn boxed_f_resize_vertical(
     output_height: usize,
     coeffs: &crate::ops::pil_resize::FilterCoeffsF64,
 ) -> Result<(Vec<f32>, u64), PilError> {
-    let mut output = vec![0.0f32; output_width * output_height];
+    let output_len = output_width
+        .checked_mul(output_height)
+        .ok_or_else(invalid_vector_request)?;
+    let mut output =
+        super::super::super::super::helpers::typed_nearest::try_zeroed_samples(output_len)?;
     let mut vector_blocks = 0u64;
     for output_y in 0..output_height {
         let first_source_row = coeffs.xmin[output_y] as usize;

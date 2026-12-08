@@ -46,16 +46,24 @@ pub(crate) const fn byte_architectures(
     ]
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-// TODO(pillow-rs#3ptb): evaluate an AVX-512F LUT/gather Contrast kernel and
-// benchmark it before declaring an AVX-512F strategy.
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): complete Contrast parity and benchmark evidence for all
+// eight native exact-mode routes before marking these candidates verified.
 pub(crate) const fn contrast_architectures(
     operation: OperationId,
     mode: crate::raster::Mode,
     channels: u8,
-) -> [ImplementationSupport; 3] {
+) -> [ImplementationSupport; 4] {
     let guard = StrategyGuard::ContrastNativeBytesVectorizable { channels };
     [
+        ImplementationSupport::cpu(
+            operation,
+            mode,
+            Architecture::Avx512F,
+            cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+            &[Architecture::Avx512F],
+            StrategyGuard::ContrastAvx512F { channels },
+        ),
         ImplementationSupport::cpu(
             operation,
             mode,
@@ -86,7 +94,7 @@ pub(crate) const fn contrast_architectures(
     ]
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) const fn color_saturation_architectures(
     operation: OperationId,
     mode: crate::raster::Mode,
@@ -124,7 +132,7 @@ pub(crate) const fn color_saturation_architectures(
     ]
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) const fn color_saturation_luma_architectures(
     operation: OperationId,
     mode: crate::raster::Mode,
@@ -244,7 +252,7 @@ pub(crate) const fn sharpness_architectures(
     ]
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn select(
     support: ModeSupport,
     facts: StrategyInputs,

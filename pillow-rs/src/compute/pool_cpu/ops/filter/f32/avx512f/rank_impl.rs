@@ -19,7 +19,7 @@ const LANES: usize = super::super::ops::AVX512F_MINIMUM_WIDTH as usize;
 const MAX_SIZE: u32 = super::super::ops::MAX_RANK_WINDOW;
 const MAX_AREA: usize = (MAX_SIZE * MAX_SIZE) as usize;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &RgbaImage,
     size: u32,
@@ -36,12 +36,12 @@ pub(crate) fn execute(
         )
     {
         crate::compute::record_pipeline_operation_path("native-identity");
-        return Ok(DynamicImage::ImageF32(input.clone()));
+        return Ok(DynamicImage::ImageF32(input.try_clone_owned()?));
     }
 
     let width = input.width() as usize;
     let height = input.height() as usize;
-    let mut output = CheckedDims::new(input.width(), input.height(), 4)?.alloc_buffer();
+    let mut output = CheckedDims::new(input.width(), input.height(), 4)?.try_alloc_buffer()?;
     for y in 0..height {
         // SAFETY: preparation selected AVX-512F, and validate checks the exact F-mode layout and
         // signed gather-index bound before this target-feature function is entered.

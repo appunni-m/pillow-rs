@@ -1,26 +1,33 @@
 //! Native one-byte palette-index remapping kernels shared by L and P strategies.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage};
 use wide::u8x16;
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-pub(crate) fn scalar(source: &[u8], dest_map: &[u8]) -> Vec<u8> {
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub(crate) mod avx512f;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub(crate) mod ssse3;
+
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn scalar(source: &[u8], dest_map: &[u8]) -> Result<Vec<u8>, PilError> {
     let inverse = inverse_map(dest_map);
-    source
-        .iter()
-        .map(|&sample| inverse[usize::from(sample)])
-        .collect()
+    let mut output = try_buffer_with_capacity(source.len())?;
+    for &sample in source {
+        output.push(inverse[usize::from(sample)]);
+    }
+    Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn vector(source: &[u8], dest_map: &[u8]) -> Result<Vec<u8>, PilError> {
     let inverse = inverse_map(dest_map);
     let tables = std::array::from_fn(|table| {
         let start = table * 16;
         u8x16::new(std::array::from_fn(|lane| inverse[start + lane]))
     });
-    let mut output = Vec::with_capacity(source.len());
+    let mut output = try_buffer_with_capacity(source.len())?;
     for chunk in source.chunks(16) {
         let mut padded = [0u8; 16];
         padded[..chunk.len()].copy_from_slice(chunk);
@@ -37,7 +44,7 @@ pub(crate) fn vector(source: &[u8], dest_map: &[u8]) -> Result<Vec<u8>, PilError
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn palette_image(
     width: u32,
     height: u32,
@@ -48,7 +55,7 @@ pub(crate) fn palette_image(
     Ok(DynamicImage::ImagePalette8(image))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn inverse_map(dest_map: &[u8]) -> [u8; 256] {
     let mut inverse = [0u8; 256];
     for (new_index, &old_index) in dest_map.iter().enumerate() {
@@ -57,7 +64,7 @@ fn inverse_map(dest_map: &[u8]) -> [u8; 256] {
     inverse
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn native_lut_chunk(input: u8x16, tables: &[u8x16; 16]) -> u8x16 {
     let low = input & u8x16::splat(0x0f);
     let high: u8x16 = input >> 4u32;

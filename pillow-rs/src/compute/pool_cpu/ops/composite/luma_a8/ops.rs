@@ -92,12 +92,12 @@ pub(crate) struct Strategy<'a> {
 }
 
 impl Strategy<'_> {
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let DynamicImage::ImageLumaA8(source) = self.source.as_ref() else {
             return Err(PilError::InternalError(
@@ -137,7 +137,7 @@ impl Strategy<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     destination: &'a GrayAlphaImage,
     source: Arc<DynamicImage>,
@@ -208,7 +208,7 @@ pub(crate) fn merge(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn blend(
     source: &DynamicImage,
     other: &DynamicImage,

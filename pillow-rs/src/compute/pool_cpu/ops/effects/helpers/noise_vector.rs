@@ -1,6 +1,7 @@
 //! SIMD data plane for deterministic EffectNoise sample generation.
 
 use crate::compute::helpers::effects::with_process_rng;
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::raster::GrayImage;
 use wide::f64x8;
@@ -35,7 +36,7 @@ pub(crate) fn execute_wasm_simd128(kernel: Kernel) -> Result<GrayImage, PilError
     execute_vector(kernel)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn execute_vector(kernel: Kernel) -> Result<GrayImage, PilError> {
     let pixels = usize::try_from(kernel.width)
         .ok()
@@ -47,7 +48,7 @@ fn execute_vector(kernel: Kernel) -> Result<GrayImage, PilError> {
         .ok_or_else(|| PilError::ValueError("SIMD EffectNoise pixel count overflow".into()))?;
     let sigma = f64::from(kernel.sigma as f32);
     const RAND_MAX_F64: f64 = 2_147_483_647.0;
-    let mut output = vec![0u8; pixels];
+    let mut output = try_filled_buffer(pixels, 0u8)?;
 
     with_process_rng(|rng| {
         let mut pixel = 0usize;

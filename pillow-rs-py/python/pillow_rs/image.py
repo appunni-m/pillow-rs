@@ -72,7 +72,7 @@ def _crop_core_max_pixels(max_image_pixels):
     return None
 
 
-# VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 @_contextmanager
 def _execution_context_scope(image, execution_context=None, *, override=False):
     """Share a supplied or lazily captured Rust route across public calls.
@@ -108,6 +108,81 @@ def _image_data_bands(mode):
     if mode in ("RGB", "YCbCr", "HSV", "LAB"):
         return 3
     return 4
+
+
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+def _check_new_image_size(size):
+    """Apply the Python size checks shared by Image.new and Transform."""
+    if not isinstance(size, (list, tuple)):
+        raise ValueError("Size must be a list or tuple")
+    if len(size) != 2:
+        raise ValueError("Size must be a sequence of length 2")
+    if size[0] < 0 or size[1] < 0:
+        raise ValueError("Width and height must be >= 0")
+
+
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+def _prepare_new_image_color(mode, color):
+    """Apply Image.new color parsing and P-mode palette allocation."""
+    if isinstance(color, str):
+        from .imagecolor import getcolor
+
+        color = getcolor(color, mode)
+
+    palette = None
+    if color is not None and RustImage._new_palette_lookup_required(mode, color):
+        color_ints = tuple(color)
+        from .imagepalette import ImagePalette
+
+        palette = ImagePalette()
+        color = palette.getcolor(color_ints)
+    return color, palette
+
+
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+def _new_image_palette(mode, fill_palette):
+    """Apply Image._new's indexed palette copy after raster allocation."""
+    if mode not in ("P", "PA"):
+        return None
+    if fill_palette:
+        return fill_palette.copy()
+    from .imagepalette import ImagePalette
+
+    return ImagePalette()
+
+
+# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+def _realize_palette_at_load(target, palette, info, after_alpha_commit=None):
+    """Commit a dirty wrapper palette at its Pillow load boundary."""
+    # Pillow short-circuits ``self.palette and self.palette.dirty`` in this
+    # order; ImagePalette subclasses can make truth testing observable.
+    if palette is None or not palette or not palette.dirty:
+        return False
+
+    rawmode, data = palette.getdata()
+    target.attach_palette(data, rawmode, palette.mode)
+    palette.dirty = 0
+    palette.rawmode = None
+    has_transparency = "transparency" in info()
+    alpha_committed = rawmode in ("LA", "PA")
+    if alpha_committed:
+        target.commit_palette_alpha()
+        if after_alpha_commit is not None:
+            after_alpha_commit()
+        if has_transparency:
+            transparency = info()["transparency"]
+            if isinstance(transparency, int):
+                target.putpalettealpha(transparency, 0)
+            else:
+                target.putpalettealphas(transparency)
+            palette.mode = "RGBA"
+        elif palette.mode != rawmode:
+            palette.palette = bytearray(
+                target.getpalette_with_input(palette.mode) or []
+            )
+    elif palette.mode != rawmode:
+        palette.palette = bytearray(target.getpalette_with_input(palette.mode) or [])
+    return alpha_committed
 
 
 # VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
@@ -518,7 +593,9 @@ class Image:
         self._native_info_rebaseline = True
         self._native_info_omitted = snapshot[2]
 
-    # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    # TODO(pillow-rs#3ptb): parity-check callback-derived P/PA palette copy,
+    # empty-default, mutation, and aliasing through public Filter cases.
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def _new(self, rust_image):
         """Wrap a derived image with Pillow's shallow metadata-copy semantics."""
         if (
@@ -527,26 +604,31 @@ class Image:
         ):
             with _execution_context_scope(self):
                 return Image._new(self, rust_image)
-        if not isinstance(rust_image, RustImage):
-            # Pillow's _new reads mode and size immediately. Preserve that
-            # fault boundary for custom callbacks returning a non-core value.
-            rust_image.mode
-            rust_image.size
+        # Pillow's _new reads the returned core's mode and size before palette
+        # and info handling. Its P/PA branch reads mode again and copies the
+        # source wrapper palette instead of trusting result storage.
+        rust_image.mode
+        rust_image.size
+        output_mode = rust_image.mode
+        source_palette = self.palette if output_mode in ("P", "PA") else None
+        palette = _new_image_palette(output_mode, source_palette)
         if self._transpose_loads_info:
             self.load()
             self.info
         if isinstance(rust_image, RustImage):
             rust_image = self._bind_current_execution_context(rust_image)
         result = Image(rust_image)
+        if output_mode in ("P", "PA"):
+            result._palette_object = palette
         result._copy_info_state_from(self)
         return result
 
-    # VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def _capture_execution_context(self):
         """Capture the Rust route for composed public image callbacks."""
         return self._rust_image._capture_execution_context()
 
-    # VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def _current_execution_context(self):
         """Lazily capture one route for nested public image callbacks."""
         scope = _IMAGE_EXECUTION_CONTEXT.get()
@@ -561,7 +643,7 @@ class Image:
                 return None
         return scope[1]
 
-    # VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def _bind_current_execution_context(self, rust_image):
         """Bind a lazy Rust result to this composed call's selected route."""
         execution_context = self._current_execution_context()
@@ -608,7 +690,7 @@ class Image:
         result._transpose_loads_info = rust_image.format == "WEBP"
         return result
 
-    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     @classmethod
     def new(
         cls,
@@ -618,32 +700,18 @@ class Image:
     ) -> "Image":
         # Keep Pillow's Python validation and color preprocessing ahead of the
         # native size and fill parser.
-        if not isinstance(size, (list, tuple)):
-            raise ValueError("Size must be a list or tuple")
-        if len(size) != 2:
-            raise ValueError("Size must be a sequence of length 2")
-        if size[0] < 0 or size[1] < 0:
-            raise ValueError("Width and height must be >= 0")
+        _check_new_image_size(size)
 
-        if isinstance(color, str):
-            from .imagecolor import getcolor
-
-            color = getcolor(color, mode)
-
-        palette = None
-        if RustImage._new_palette_lookup_required(mode, color):
-            color_ints = tuple(color)
-            from .imagepalette import ImagePalette
-
-            palette = ImagePalette()
-            color = palette.getcolor(color_ints)
+        color, fill_palette = _prepare_new_image_color(mode, color)
 
         # TODO(pillow-rs#3ptb): freeze P list/tuple iteration faults, custom
-        # mode equality, palette callback order, and palette/index outputs.
+        # mode equality, palette subclass callback faults, and palette/index
+        # outputs.
 
         result = cls(RustImage.new(mode, size, color))
-        if palette is not None:
-            result._palette_object = palette
+        output_mode = result.mode
+        if output_mode in ("P", "PA"):
+            result._palette_object = _new_image_palette(output_mode, fill_palette)
         # Image.new has no source format, decoder fields, or pending metadata.
         result._native_info_known_empty = True
         return result
@@ -1277,7 +1345,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): parity-check per-band eager faults, exact output
     # modes, metadata, and selected/fallback receipts.
-    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def split(self) -> Tuple["Image", ...]:
         # Pillow loads pixel storage before splitting the bands.
         with _execution_context_scope(self):
@@ -1297,7 +1365,7 @@ class Image:
         self.load()
         return self._new(self._rust_image.copy())
 
-    # VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def filter(self, filter_type) -> "Image":
         with _execution_context_scope(self):
             return self._filter_with_execution_context(filter_type)
@@ -1307,7 +1375,7 @@ class Image:
     # methods used by wrapper callbacks are implementation dependencies and
     # are exercised through their public caller; they have no separate parity
     # lane. Public Image.transform has its own operation matrix above.
-    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def _filter_with_execution_context(self, filter_type) -> "Image":
         from . import imagefilter
 
@@ -1321,7 +1389,7 @@ class Image:
                 "filter argument should be ImageFilter.Filter instance or class"
             )
 
-        # VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+        # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         def apply_filter(rust_image):
             execution_context = self._current_execution_context()
             if isinstance(filter_type, imagefilter.Filter):
@@ -1870,12 +1938,12 @@ class Image:
         self._sync_observed_info()
         return PixelAccess(self._rust_image, execution_context)
 
-    # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     def alpha_composite(self, im, dest=(0, 0), source=(0, 0)):
         with _execution_context_scope(self):
             return self._alpha_composite_with_execution_context(im, dest, source)
 
-    # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     def _alpha_composite_with_execution_context(self, im, dest, source):
         """Composite through Pillow-compatible crop callbacks and Rust pixels."""
         # TODO(pillow-rs#3ptb): verify output mode, callback/fault order, nested
@@ -1932,7 +2000,7 @@ class Image:
                 self._current_execution_context(),
             )
 
-    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     def getdata(self, band=None):
         """Return pixel data through Pillow's ``ImagingCore`` sequence API."""
         # TODO(pillow-rs#3ptb): Run the full CPU architecture receipt matrix
@@ -2017,7 +2085,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): verify handler load/callback order, returned-object
     # identity, exception propagation, eager LUT output, and strategy receipts.
-    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def point(self, lut, mode=None):
         """Apply lookup table or function to each pixel."""
         with _execution_context_scope(self):
@@ -2092,26 +2160,33 @@ class Image:
         """Return the live Rust-owned internal-image handle."""
         return self._rust_image.getim()
 
-    # VERIFY: source=reviewed@2026-11-25; parity=pass@migration-parity-be5b7f3169b142d3abf46796c30837c4; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def getpalette(self, rawmode="RGB"):
-        """Return palette data.
+        """Return the retained palette, or None when no palette is attached.
 
-        PIL behavior: returns the exact retained flat RGB palette. WEB palette
-        has 226 colors (678 bytes), while an encoded or explicitly attached
-        palette may retain trailing black entries.
+        Preserve the exact retained bytes. WEB palette has 226 colors (678
+        bytes), while encoded and explicitly attached palettes may retain
+        trailing black entries.
         """
         # Pillow loads and realizes dirty palette metadata before reading it.
         self.load()
-        palette = self._rust_image.getpalette_with_input(rawmode)
-        if palette is None and self.mode in ("P", "PA"):
-            return []
-        return palette
+        return self._rust_image.getpalette_with_input(rawmode)
 
-    # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    def _rebase_native_info_after_palette_commit(self):
+        """Keep public metadata aligned after committing raw palette alpha."""
+        self._native_info = deepcopy(self._rust_image.compatibility_info())
+        self._native_info_omitted = self._native_info_omitted.difference(
+            {"transparency"}
+        )
+        self._native_info_rebaseline = False
+
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def _realize_dirty_palette(self):
         """Commit Python ImagePalette bytes when Pillow would load the image."""
         # TODO(pillow-rs#3ptb): verify dirty-palette Transform fill and output
-        # metadata against the frozen CPU matrix. Save invokes this through
+        # metadata against the frozen CPU matrix, including absent-versus-empty
+        # getpalette results. Save invokes this through
         # Image.load after resolving its format. Paste realizes source,
         # destination, and active mask in Pillow's order; source-core aliasing
         # and subclass convert hooks are tracked at the Paste owner. Thumbnail
@@ -2119,38 +2194,14 @@ class Image:
         # before palette commit; explicit-source RemapPalette delays load until
         # after dest_map parsing.
         palette = self.__dict__.get("_palette_object")
-        if palette is None or not palette.dirty or self.mode not in ("L", "LA", "P", "PA"):
+        if palette is None:
             return
-
-        rawmode, data = palette.getdata()
-        self._rust_image.attach_palette(data, rawmode, palette.mode)
-        palette.dirty = 0
-        palette.rawmode = None
-        has_transparency = "transparency" in self.info
-        if rawmode in ("LA", "PA"):
-            self._rust_image.commit_palette_alpha()
-            # Pillow installs the raw palette before parsing transparency, so
-            # keep its public metadata stable even if the later setter errors.
-            self._native_info = deepcopy(self._rust_image.compatibility_info())
-            self._native_info_omitted = self._native_info_omitted.difference(
-                {"transparency"}
-            )
-            self._native_info_rebaseline = False
-            if has_transparency:
-                transparency = self.info["transparency"]
-                if isinstance(transparency, int):
-                    self._rust_image.putpalettealpha(transparency, 0)
-                else:
-                    self._rust_image.putpalettealphas(transparency)
-                palette.mode = "RGBA"
-            elif palette.mode != rawmode:
-                palette.palette = bytearray(
-                    self._rust_image.getpalette_with_input(palette.mode) or []
-                )
-        elif palette.mode != rawmode:
-            palette.palette = bytearray(
-                self._rust_image.getpalette_with_input(palette.mode) or []
-            )
+        _realize_palette_at_load(
+            self._rust_image,
+            palette,
+            lambda: self.info,
+            self._rebase_native_info_after_palette_commit,
+        )
 
     # VERIFY: source=reviewed@2026-11-15; parity=pass@migration-parity-7c21795fe4c64b9fb62b5c0f747ef248; benchmark=n/a
     def getxmp(self, *, strip_namespaces=True):
@@ -2319,9 +2370,9 @@ class Image:
         - Image.frombytes(mode, size, data) → creates new image (class method)
         - im.frombytes(data) → replaces pixel data in-place (instance method)
         """
-        # TODO(pillow-rs#3ptb): verify class/instance faults, retained-view
-        # updates, retained metadata, reentrant buffer callbacks, and partial
-        # decoder writes.
+        # TODO(pillow-rs#3ptb): verify class/instance faults, P/PA palette
+        # construction order, retained-view/metadata updates, reentrant buffer
+        # callbacks, and partial decoder writes.
         from ._core import Image as RustImage
 
         # Detect class method: Image.frombytes(mode, size, data, ...)
@@ -2346,6 +2397,10 @@ class Image:
         decoder = args[0] if isinstance(self, str) and args else "raw"
         raw_args = args[1:] if isinstance(self, str) and args else ()
         result = Image(RustImage.frombytes(mode, size, pixel_data, decoder, *raw_args))
+        if mode in ("P", "PA"):
+            from .imagepalette import ImagePalette
+
+            result._palette_object = ImagePalette()
         return result
 
     @classmethod
@@ -2463,7 +2518,7 @@ class Image:
                 size, method, data, resample, fill, fillcolor
             )
 
-    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def _transform_with_execution_context(
         self,
         size: tuple[int, int],
@@ -2491,29 +2546,47 @@ class Image:
             raise ValueError("missing method data")
 
         source = self._rust_image
-        mode = source.mode
-        # The native plan allocates an exact-mode destination and captures the
-        # backend/architecture context before built-in method-data callbacks.
+        mode = self.mode
+        # Image.transform constructs its destination with Image.new, whose
+        # host size checks precede fill color and palette callbacks.
+        _check_new_image_size(size)
+        # Image.new resolves string colors for every mode and P tuple colors
+        # before native destination allocation.
+        native_fillcolor, fill_palette = _prepare_new_image_color(mode, fillcolor)
+
+        # Pillow's Image.new allocates the destination before _new copies its
+        # temporary palette; source-palette replacement follows that copy.
         plan = source._transform_prepare(
-            size, fillcolor, self._current_execution_context()
+            size, mode, native_fillcolor, self._current_execution_context()
         )
-        # TODO(pillow-rs#3ptb): verify public Image.transform output, mode,
-        # fill, and fault order; handler/getdata/MESH callback behavior;
-        # empty and subclass-controlled P palette truthiness/copy behavior;
-        # metadata changes; and selected/fallback receipts across declared
-        # mode/architecture routes.
-        # The direct low-level self.im.transform method is internal and is not
-        # this parity target.
-        palette_copy = None
-        palette_copy_attempted = False
-        if mode in ("P", "PA"):
+        output_palette = _new_image_palette(mode, fill_palette)
+        assign_output_palette = mode in ("P", "PA")
+        # Pillow reads self.mode again after Image.new has returned. Keep that
+        # second read separate from the mode captured for the new raster.
+        if self.mode in ("P", "PA"):
             palette = self.palette
             # Pillow copies P and PA palettes before transforming, including
             # palette subclasses and empty mesh data.
             if palette:
-                palette_copy_attempted = True
-                palette_copy = palette.copy()
+                output_palette = palette.copy()
+                assign_output_palette = True
+                # Pillow assigns the copied wrapper palette to the new Image;
+                # a clean copy does not attach that metadata to the core raster.
+                plan._clear_palette_for_wrapper_copy()
+        # TODO(pillow-rs#3ptb): verify wrapper-mode changes across mode reads,
+        # output/error order, fill callbacks, handler/getdata/MESH behavior;
+        # P fill/source palette precedence and constructor/copy callback order
+        # now follow Image.new/_new; verify callback results/faults, empty
+        # outputs, dirty realization, PA metadata, and selected/fallback
+        # receipts across declared mode/architecture.
+        # The direct low-level self.im.transform method is internal and is not
+        # this parity target.
         info_snapshot = self._capture_info_state()
+        palette_alpha_committed = False
+
+        def note_palette_alpha_commit():
+            nonlocal palette_alpha_committed
+            palette_alpha_committed = True
 
         method_is_mesh = method == Transform.MESH
         method_box_size = None
@@ -2535,8 +2608,16 @@ class Image:
                 )
                 current_source = self._rust_image
                 current_source._transform_validate_filter(resample)
+                # Pillow's transform helper loads its source before loading
+                # the destination whose copied palette may still be dirty.
                 self.load()
                 current_source = self._rust_image
+                _realize_palette_at_load(
+                    mesh_state,
+                    output_palette,
+                    lambda: info_snapshot[0],
+                    note_palette_alpha_commit,
+                )
                 # A callback may replace the source between records. The Rust
                 # core checks this captured source against the output mode.
                 current_source._transform_mesh_record(
@@ -2548,13 +2629,21 @@ class Image:
             current_source._transform_validate_filter(resample)
             self.load()
             current_source = self._rust_image
+            _realize_palette_at_load(
+                plan,
+                output_palette,
+                lambda: info_snapshot[0],
+                note_palette_alpha_commit,
+            )
             data_plan = current_source._transform_data(method, data, resample)
             rust_image = current_source._transform_apply(plan, data_plan)
 
         result = Image(rust_image)
         result._copy_info_state_from_snapshot(info_snapshot)
-        if palette_copy_attempted:
-            result._palette_object = palette_copy
+        if assign_output_palette:
+            result._palette_object = output_palette
+        if palette_alpha_committed:
+            result._rebase_native_info_after_palette_commit()
         return result
 
     def verify(self):
@@ -2584,27 +2673,33 @@ class Image:
         """Whether the image has transparency data."""
         return self._rust_image.has_transparency_data()
 
-    # TODO(pillow-rs#3ptb): verify attached/absent empty P/PA palette identity,
-    # dirty wrapper palette realization, and lazy header palette state.
-    # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    # TODO(pillow-rs#3ptb): preserve codec-exposed rawmode and raw palette bytes
+    # when encoded header metadata retains only normalized entries.
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     @property
     def palette(self):
         """Image palette, if any."""
-        if self.mode not in ("P", "PA"):
-            return None
         if hasattr(self, "_palette_object"):
             return self._palette_object
+        # Pillow stores the palette as an image attribute. Check the Rust
+        # raster identity only when lazily deriving a missing wrapper object;
+        # reading the public mode here would add another observable mode read
+        # during Transform's source-palette branch.
+        if self._rust_image.mode not in ("P", "PA"):
+            return None
         if not self._rust_image.has_attached_palette():
-            from .imagepalette import ImagePalette
-
-            self._palette_object = ImagePalette(self._rust_image.palette_mode() or "RGB")
-            return self._palette_object
+            return None
         from .imagepalette import ImagePalette
         mode = self._rust_image.palette_mode() or "RGB"
         palette = ImagePalette(mode)
         # Pillow keeps palette metadata available without loading pixel data.
         # Image.getpalette() is the eager, source-loading accessor.
         palette.palette = self._rust_image.getpalette_with_input(mode) or []
+        if self._rust_image._is_unloaded_encoded_source():
+            # Pillow's file-backed palette wrappers are dirty before load.
+            # Rust retains normalized entries; this lets Transform realize
+            # those entries into its output core at the same load boundary.
+            palette.dirty = 1
         self._palette_object = palette
         return palette
 

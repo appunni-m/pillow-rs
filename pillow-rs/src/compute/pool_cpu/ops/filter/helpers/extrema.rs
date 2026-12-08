@@ -88,6 +88,7 @@ pub(crate) const fn native_byte_blur_architectures(
 // TODO(pillow-rs#3ptb): freeze native-byte MaxFilter/MinFilter architecture
 // and fallback receipts across exact byte modes. Focused output parity covers
 // L, LA, RGB, and RGBA under the current CPU Architecture.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn execute_native_byte_extrema(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
@@ -148,10 +149,11 @@ pub(crate) fn execute_native_byte_extrema(
         image.width(),
         image.height(),
         output,
-    )
+    )?
     .ok_or_else(|| PilError::InternalError("byte extrema output mode shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn rank_filter_native_bytes(
     raw: &[u8],
     width: u32,
@@ -174,7 +176,7 @@ fn rank_filter_native_bytes(
         super::SMALL_UNIFORM_BYTE_MAX_PIXELS,
     ) || super::native_zero_bytes(raw, width, height, usize::from(channels))
     {
-        let mut output = vec![0; raw.len()];
+        let mut output = dimensions.try_alloc_buffer()?;
         let (blocks, scalar_tail) =
             crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes(
                 raw,
@@ -192,8 +194,8 @@ fn rank_filter_native_bytes(
     let height = height as usize;
     let channels = usize::from(channels);
     let half = (size / 2) as usize;
-    let mut horizontal = vec![0u8; dimensions.total_bytes()];
-    let mut output = vec![0u8; dimensions.total_bytes()];
+    let mut horizontal = dimensions.try_alloc_buffer()?;
+    let mut output = dimensions.try_alloc_buffer()?;
     for y in 0..height {
         let row_start = y * dimensions.row_stride();
         rank_filter_horizontal_row(

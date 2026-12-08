@@ -1,6 +1,7 @@
 //! Portable wide-vector layouts for RGBA and RGBX source pixels.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{RgbImage, RgbaImage};
 use wide::u8x16;
@@ -8,13 +9,14 @@ use wide::u8x16;
 const DROP_FOURTH_BYTE_LANES: u8x16 =
     u8x16::new([0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 0, 0, 0, 0]);
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn drop_fourth_byte(
     source: &RgbaImage,
     mode_name: &'static str,
 ) -> Result<(RgbImage, u64, usize), PilError> {
     let pixels = checked_source(source, mode_name)?;
     let output_dims = CheckedDims::new_allow_empty(source.width(), source.height(), 3)?;
-    let mut output = Vec::with_capacity(output_dims.total_bytes());
+    let mut output = try_buffer_with_capacity(output_dims.total_bytes())?;
     let mut vector_blocks = 0u64;
     for start in (0..pixels).step_by(4) {
         let active = (pixels - start).min(4);

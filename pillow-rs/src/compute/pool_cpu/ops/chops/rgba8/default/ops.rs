@@ -52,18 +52,18 @@ fn execute_binary(
     Ok(DynamicImage::ImageRgba8(output))
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_offset(image: &DynamicImage, x: i32, y: i32) -> Result<DynamicImage, PilError> {
     let DynamicImage::ImageRgba8(buffer) = image else {
         return Err(PilError::InternalError(
             "Chops mode strategy received a different raster variant".into(),
         ));
     };
-    let output = super::super::super::helpers::offset::offset_pixels(buffer, x, y);
+    let output = super::super::super::helpers::offset::offset_pixels(buffer, x, y)?;
     Ok(DynamicImage::ImageRgba8(output))
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn execute_fused(
     image: &RgbaImage,
     other: &RgbaImage,

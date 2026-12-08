@@ -2,6 +2,7 @@
 
 pub(in crate::compute::pool_cpu::ops::resize::i32) const LANES: usize = 8;
 
+use crate::error::PilError;
 use crate::ops::pil_resize::FilterCoeffsF64;
 use wide::f64x8;
 
@@ -24,13 +25,16 @@ pub(super) struct HorizontalPlan {
 }
 
 /// Resolve checked horizontal tap indices and repeated-lane NEON eligibility.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(super) fn build_horizontal(
     coefficients: &FilterCoeffsF64,
     source_width: usize,
     output_width: usize,
-) -> Option<HorizontalPlan> {
-    let mut blocks = Vec::with_capacity(output_width.div_ceil(LANES));
+) -> Result<Option<HorizontalPlan>, PilError> {
+    let mut blocks = Vec::new();
+    blocks
+        .try_reserve_exact(output_width.div_ceil(LANES))
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for output_x in (0..output_width).step_by(LANES) {
         let lane_count = (output_width - output_x).min(LANES);
         let max_taps = (0..lane_count)
@@ -38,7 +42,9 @@ pub(super) fn build_horizontal(
             .map(Vec::len)
             .max()
             .unwrap_or(0);
-        let mut taps = Vec::with_capacity(max_taps);
+        let mut taps = Vec::new();
+        taps.try_reserve_exact(max_taps)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
         let mut neon_eligible = lane_count == LANES;
         for tap_index in 0..max_taps {
             let mut source_indices = [0usize; LANES];
@@ -46,15 +52,23 @@ pub(super) fn build_horizontal(
             let mut active_lanes = 0u8;
             for lane in 0..lane_count {
                 let output_index = output_x + lane;
-                let lane_weights = coefficients.weights.get(output_index)?;
+                let Some(lane_weights) = coefficients.weights.get(output_index) else {
+                    return Ok(None);
+                };
                 let Some(&weight) = lane_weights.get(tap_index) else {
                     continue;
                 };
-                let source_x = usize::try_from(*coefficients.xmin.get(output_index)?)
-                    .ok()?
-                    .checked_add(tap_index)?;
+                let Some(&xmin) = coefficients.xmin.get(output_index) else {
+                    return Ok(None);
+                };
+                let Ok(xmin) = usize::try_from(xmin) else {
+                    return Ok(None);
+                };
+                let Some(source_x) = xmin.checked_add(tap_index) else {
+                    return Ok(None);
+                };
                 if source_x >= source_width {
-                    return None;
+                    return Ok(None);
                 }
                 source_indices[lane] = source_x;
                 weights[lane] = weight;
@@ -76,7 +90,7 @@ pub(super) fn build_horizontal(
             neon_eligible,
         });
     }
-    Some(HorizontalPlan { blocks })
+    Ok(Some(HorizontalPlan { blocks }))
 }
 
 // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending

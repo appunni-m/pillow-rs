@@ -116,7 +116,7 @@ fn rgb_to_four_byte_mode(image: &mut DynamicImage, target: Mode) -> Result<(), P
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn four_byte_to_rgb(image: &mut DynamicImage) -> Result<(), PilError> {
     let source = match image {
         DynamicImage::ImageRgba8(source) | DynamicImage::ImageRgbx8(source) => source,
@@ -221,7 +221,7 @@ fn checked_sample_count(pixel_count: usize, channels: usize) -> Result<usize, Pi
     })
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn reserved_bytes(pixel_count: usize, channels: usize) -> Result<Vec<u8>, PilError> {
     let byte_count = checked_sample_count(pixel_count, channels)?;
     let mut output = Vec::new();

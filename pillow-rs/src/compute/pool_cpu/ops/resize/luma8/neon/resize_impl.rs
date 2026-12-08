@@ -14,14 +14,14 @@ pub(crate) fn execute(
     super::super::helpers::vector::execute(input, width, height, filter)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_into_window(
     input: &GrayImage,
     width: u32,
     height: u32,
     filter: ResampleFilter,
     output: &mut [u8],
-) -> bool {
+) -> Result<bool, PilError> {
     super::super::helpers::vector::execute_into_window(input, width, height, filter, output)
 }
 

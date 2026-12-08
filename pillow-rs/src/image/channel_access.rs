@@ -231,7 +231,9 @@ fn eager_getchannel_shared_buffer_identity(
     .map(Some)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): ImageInfo and EXIF clones remain infallible while the
+// immutable ICC profile is now shared without copying.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 fn eager_getchannel_tiny_rgb_child(
     image: &Image,
     route: OperationModeRoute,
@@ -279,8 +281,7 @@ fn eager_getchannel_tiny_rgb_child(
     if let Image::Loaded(data) = &mut result {
         data.info = image.image_info();
         data.exif = image.exif_metadata();
-        data.compatibility_icc_profile =
-            image.compatibility_icc_profile().map(std::sync::Arc::from);
+        data.compatibility_icc_profile = image.compatibility_icc_profile_shared();
     }
     Ok(Some(result))
 }
@@ -300,7 +301,7 @@ fn concrete_identity_source(image: &Image, cached_at_entry: bool) -> Option<(&Dy
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn eager_route_guards_pass(
     guards: &[OperationRouteGuard],
     loaded_image: bool,
@@ -315,6 +316,9 @@ fn eager_route_guards_pass(
             !backend_resolved
                 || requested_backend.is_some_and(|backend| backends.contains(&backend))
         }
+        // Channel extraction routes do not consume Draw's injected architecture
+        // predicate, so an eager GetChannel child cannot satisfy this guard.
+        OperationRouteGuard::CpuArchitectureSelected => false,
         OperationRouteGuard::NonEmptyInput => pixel_count != 0,
         // Channel extraction never has Draw context/mask facts, so it cannot
         // take a Draw-only wrapper route.
@@ -734,7 +738,9 @@ impl Image {
         self.putalpha_data_with_route(mask, None)
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): retained mask Arc allocation is infallible before
+    // the lazy PutAlphaData node is queued.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn putalpha_data_with_route(
         &mut self,
         mask: &Image,

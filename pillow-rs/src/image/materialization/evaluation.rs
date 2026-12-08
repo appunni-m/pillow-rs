@@ -13,7 +13,7 @@ use super::{PipelinePaletteOutput, expand_palette, expand_palette_alpha};
 impl Image {
     /// Evaluates a pipeline without publishing its result into the pipeline's
     /// ordinary materialization cache.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(super) fn evaluate_pipeline(
         source: &Image,
         ops: &[PipelineOp],
@@ -54,9 +54,9 @@ impl Image {
                         prefix_ops,
                         output_mode,
                         &prepared,
-                        palette,
-                        palette_alpha,
-                        palette_data,
+                        palette.as_deref(),
+                        palette_alpha.as_deref(),
+                        palette_data.as_ref(),
                         &mut prefix_palette_output,
                         preserves_palette,
                     )
@@ -68,14 +68,14 @@ impl Image {
                 backend,
                 execution_context,
             )?;
-            let resolved_palette = palette.clone().or_else(|| source.extract_palette());
+            let resolved_palette = palette.as_deref().or_else(|| source.palette_rgb_bytes());
             let resolved_alpha = palette_alpha
-                .clone()
-                .or_else(|| source.palette_alpha())
+                .as_deref()
+                .or_else(|| source.palette_alpha_bytes())
                 .unwrap_or_default();
             let inputs = crate::compute::registry::support::PaletteInput {
-                rgb: resolved_palette.as_deref(),
-                alpha: &resolved_alpha,
+                rgb: resolved_palette,
+                alpha: resolved_alpha,
                 data: palette_data.as_ref().or_else(|| source.palette_data()),
             };
             crate::compute::execute_prepared_shared_with_palette(
@@ -96,9 +96,9 @@ impl Image {
                 ops,
                 output_mode,
                 &prepared,
-                palette,
-                palette_alpha,
-                palette_data,
+                palette.as_deref(),
+                palette_alpha.as_deref(),
+                palette_data.as_ref(),
                 &mut palette_output,
                 preserves_palette,
             )?
@@ -107,7 +107,10 @@ impl Image {
             .map(|image| (image, palette_output))
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): pipeline evaluation wraps materialized and
+    // prepared output rasters in infallible Arc control blocks; propagate
+    // allocation failure through a fallible materialization boundary.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     pub(super) fn evaluate_pipeline_uncached(
         source: &Image,
         ops: &[PipelineOp],
@@ -131,23 +134,30 @@ impl Image {
             crate::compute::prepare_execution_with_context(ops, backend, execution_context)?;
         let (source_pixels, source_palette_output) = source.materialize_uncached_with_metadata()?;
         let source_image = Arc::new(source_pixels);
-        let resolved_palette = palette.clone().or_else(|| {
-            source_palette_output
-                .as_ref()
-                .and_then(|output| output.palette.clone())
-        });
-        let resolved_palette = resolved_palette.or_else(|| source.extract_palette());
-        let resolved_alpha = palette_alpha.clone().or_else(|| {
-            source_palette_output
-                .as_ref()
-                .and_then(|output| output.palette_alpha.clone())
-        });
-        let resolved_alpha = resolved_alpha.or_else(|| source.palette_alpha());
-        let resolved_palette_data = palette_data.clone().or_else(|| {
-            source_palette_output
-                .as_ref()
-                .and_then(|output| output.palette_data.clone())
-        });
+        let resolved_palette = palette
+            .as_deref()
+            .or_else(|| {
+                source_palette_output
+                    .as_ref()
+                    .and_then(|output| output.palette.as_deref())
+            })
+            .or_else(|| source.palette_rgb_bytes());
+        let resolved_alpha = palette_alpha
+            .as_deref()
+            .or_else(|| {
+                source_palette_output
+                    .as_ref()
+                    .and_then(|output| output.palette_alpha.as_deref())
+            })
+            .or_else(|| source.palette_alpha_bytes());
+        let resolved_palette_data = palette_data
+            .as_ref()
+            .or_else(|| {
+                source_palette_output
+                    .as_ref()
+                    .and_then(|output| output.palette_data.as_ref())
+            })
+            .or_else(|| source.palette_data());
         let mut palette_output = None;
         let result = Self::evaluate_pipeline_with_image(
             source,
@@ -156,9 +166,9 @@ impl Image {
             ops,
             output_mode,
             &prepared,
-            &resolved_palette,
-            &resolved_alpha,
-            &resolved_palette_data,
+            resolved_palette,
+            resolved_alpha,
+            resolved_palette_data,
             &mut palette_output,
             preserves_palette,
         )?;
@@ -168,7 +178,7 @@ impl Image {
 
     /// Keeps the producer's exact raster identity aligned with declared
     /// pipeline metadata without reinterpreting its samples.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn validate_declared_pipeline_mode(
         result: Arc<DynamicImage>,
         declared_mode: Option<Mode>,
@@ -184,15 +194,17 @@ impl Image {
         Ok(result)
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=passed@2026-12-02; benchmark=pending
+    // TODO(pillow-rs#3ptb): indexed CPU evaluation wraps its owned result in
+    // an infallible Arc control block.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn evaluate_palette_cpu_operation(
         source: &Image,
         img: &DynamicImage,
         ops: &[PipelineOp],
         prepared: &crate::compute::PreparedExecution,
-        palette: &Option<Vec<u8>>,
-        palette_alpha: &Option<Vec<u8>>,
-        palette_data: &Option<PaletteData>,
+        palette: Option<&[u8]>,
+        palette_alpha: Option<&[u8]>,
+        palette_data: Option<&PaletteData>,
     ) -> Result<Option<Arc<DynamicImage>>, PilError> {
         if !source.has_palette_samples()
             || ops.len() != 1
@@ -222,33 +234,34 @@ impl Image {
             return Ok(None);
         }
 
-        let palette_rgb = palette.clone().or_else(|| source.extract_palette());
+        let palette_rgb = palette.or_else(|| source.palette_rgb_bytes());
         let palette_alpha = palette_alpha
-            .clone()
-            .or_else(|| source.palette_alpha())
+            .or_else(|| source.palette_alpha_bytes())
             .unwrap_or_default();
         let input = crate::compute::registry::support::OperationInputs {
             image: img,
             palette: crate::compute::registry::support::PaletteInput {
-                rgb: palette_rgb.as_deref(),
-                alpha: &palette_alpha,
-                data: palette_data.as_ref().or_else(|| source.palette_data()),
+                rgb: palette_rgb,
+                alpha: palette_alpha,
+                data: palette_data.or_else(|| source.palette_data()),
             },
         };
         let result = crate::compute::execute_prepared_cpu_arch_operation(prepared, &ops[0], input)?;
         Ok(Some(Arc::new(result)))
     }
 
-    // VERIFY: source=reviewed@2026-12-02; parity=passed@2026-12-02; benchmark=pending
+    // TODO(pillow-rs#3ptb): palette-aware pipeline branches wrap prepared
+    // outputs in infallible Arc control blocks.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn evaluate_palette_pipeline(
         source: &Image,
         img: &DynamicImage,
         ops: &[PipelineOp],
         output_mode: &Option<Mode>,
         prepared: &crate::compute::PreparedExecution,
-        palette: &Option<Vec<u8>>,
-        palette_alpha: &Option<Vec<u8>>,
-        palette_data: &Option<PaletteData>,
+        palette: Option<&[u8]>,
+        palette_alpha: Option<&[u8]>,
+        palette_data: Option<&PaletteData>,
     ) -> Result<Option<Arc<DynamicImage>>, PilError> {
         if !source.has_palette_samples() {
             return Ok(None);
@@ -277,15 +290,14 @@ impl Image {
             } else {
                 Mode::ImagePalette8
             };
-            let resolved_palette = palette.clone().or_else(|| source.extract_palette());
+            let resolved_palette = palette.or_else(|| source.palette_rgb_bytes());
             let resolved_alpha = palette_alpha
-                .clone()
-                .or_else(|| source.palette_alpha())
+                .or_else(|| source.palette_alpha_bytes())
                 .unwrap_or_default();
             let inputs = crate::compute::registry::support::PaletteInput {
-                rgb: resolved_palette.as_deref(),
-                alpha: &resolved_alpha,
-                data: palette_data.as_ref().or_else(|| source.palette_data()),
+                rgb: resolved_palette,
+                alpha: resolved_alpha,
+                data: palette_data.or_else(|| source.palette_data()),
             };
             let result = crate::compute::execute_prepared_with_palette(
                 prepared,
@@ -309,26 +321,23 @@ impl Image {
         // as all black; falling through to the raw LA bytes would
         // incorrectly expose the index as grayscale (for example, index
         // 7 would become RGB(7, 7, 7)).
-        let palette = palette.clone().or_else(|| source.extract_palette());
+        let palette = palette.or_else(|| source.palette_rgb_bytes());
         let pillow_output_mode = output_mode
             .as_ref()
             .copied()
             .filter(|mode| mode.is_pillow_mode());
         if palette_mode == Mode::ImagePaletteAlpha8 {
-            let expanded = expand_palette_alpha(
-                &img.to_luma_alpha8(),
-                palette.as_deref().unwrap_or_default(),
-            );
+            let expanded =
+                expand_palette_alpha(&img.to_luma_alpha8(), palette.unwrap_or_default())?;
             let result =
                 crate::compute::execute_prepared(prepared, ops, &expanded, pillow_output_mode)?;
             return Ok(Some(Arc::new(result)));
         }
         if let Some(palette) = palette {
             let palette_alpha = palette_alpha
-                .clone()
-                .or_else(|| source.palette_alpha())
+                .or_else(|| source.palette_alpha_bytes())
                 .unwrap_or_default();
-            let expanded = expand_palette(&img.to_luma8(), &palette, &palette_alpha);
+            let expanded = expand_palette(&img.to_luma8(), palette, palette_alpha)?;
             let result =
                 crate::compute::execute_prepared(prepared, ops, &expanded, pillow_output_mode)?;
             return Ok(Some(Arc::new(result)));
@@ -388,7 +397,7 @@ impl Image {
         Ok(logical_mode)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn evaluate_pipeline_with_image(
         source: &Image,
         img: &DynamicImage,
@@ -396,9 +405,9 @@ impl Image {
         ops: &[PipelineOp],
         output_mode: &Option<Mode>,
         prepared: &crate::compute::PreparedExecution,
-        palette: &Option<Vec<u8>>,
-        palette_alpha: &Option<Vec<u8>>,
-        palette_data: &Option<PaletteData>,
+        palette: Option<&[u8]>,
+        palette_alpha: Option<&[u8]>,
+        palette_data: Option<&PaletteData>,
         palette_output: &mut Option<PipelinePaletteOutput>,
         preserves_palette: bool,
     ) -> Result<Arc<DynamicImage>, PilError> {
@@ -430,7 +439,7 @@ impl Image {
                 palette_alpha,
                 palette_data,
                 preserves_palette,
-            );
+            )?;
             return Ok(result);
         }
         if let Some(result) = Self::evaluate_palette_pipeline(
@@ -450,29 +459,18 @@ impl Image {
                 palette_alpha,
                 palette_data,
                 preserves_palette,
-            );
+            )?;
             return Ok(result);
         }
         // RGBX carries padding rather than alpha; preserve its exact source
         // identity instead of normalizing pixels to RGBA.
         let execution_mode = Self::compatibility_execution_mode(source, img, ops, output_mode)?;
-        let resolved_palette = if palette.is_none() {
-            source.extract_palette()
-        } else {
-            None
-        };
-        let resolved_alpha = if palette_alpha.is_none() {
-            source.palette_alpha()
-        } else {
-            None
-        };
+        let resolved_palette = palette.or_else(|| source.palette_rgb_bytes());
+        let resolved_alpha = palette_alpha.or_else(|| source.palette_alpha_bytes());
         let inputs = crate::compute::registry::support::PaletteInput {
-            rgb: palette.as_deref().or(resolved_palette.as_deref()),
-            alpha: palette_alpha
-                .as_deref()
-                .or(resolved_alpha.as_deref())
-                .unwrap_or_default(),
-            data: palette_data.as_ref().or_else(|| source.palette_data()),
+            rgb: resolved_palette,
+            alpha: resolved_alpha.unwrap_or_default(),
+            data: palette_data.or_else(|| source.palette_data()),
         };
         let result = crate::compute::execute_prepared_shared_with_palette(
             prepared,
@@ -488,7 +486,7 @@ impl Image {
             palette_alpha,
             palette_data,
             preserves_palette,
-        );
+        )?;
         Ok(result)
     }
 }

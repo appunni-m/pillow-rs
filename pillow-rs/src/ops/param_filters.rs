@@ -3,6 +3,7 @@
 //! Most methods return lazy pipeline operations. Filters that need multiple
 //! passes or mode-specific CPU behavior may materialize immediately.
 
+use crate::checked_dims::try_vec_with_capacity;
 use crate::compute::{Backend, ExecutionContext};
 use crate::error::PilError;
 use crate::image::Image;
@@ -203,16 +204,23 @@ fn push_box_blur_operation(image: &Image, radius_x: f32, radius_y: f32, passes: 
 /// the list, including the append behavior when a shortened list moves the
 /// next slice beyond its end. Preserve that behavior before the constructor
 /// performs the final exact-length validation.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn color3dlut_assign_callback_values(
     table: &mut Vec<f64>,
     index: usize,
     width: usize,
     values: Vec<f64>,
-) {
+) -> Result<(), PilError> {
     let start = index.min(table.len());
     let end = index.saturating_add(width).min(table.len());
+    let removed = end - start;
+    if values.len() > removed {
+        table
+            .try_reserve_exact(values.len() - removed)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    }
     table.splice(start..end, values);
+    Ok(())
 }
 
 /// Validates and normalizes the user-facing Color3DLUT size argument.
@@ -237,7 +245,7 @@ pub fn color3dlut_check_size(values: &[f64]) -> Result<(u32, u32, u32), PilError
 }
 
 /// Validates and flattens a Color3DLUT table.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub fn color3dlut_prepare_table(
     table: Color3DLutTable,
     size: (u32, u32, u32),
@@ -249,7 +257,7 @@ pub fn color3dlut_prepare_table(
     let table = match table {
         Color3DLutTable::Flat(table) => table,
         Color3DLutTable::Nested(table) => {
-            let mut flat = Vec::with_capacity(expected_len);
+            let mut flat = try_vec_with_capacity(expected_len)?;
             for pixel in table {
                 if pixel.len() != channels as usize {
                     return Err(PilError::ValueError(format!(
@@ -326,7 +334,7 @@ pub fn prepare_color3dlut_imaging_core(
 
 /// Generates a Color3DLUT table while keeping traversal and callback result
 /// policy in the runtime-independent core.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub fn color3dlut_generate_table<E, F, M>(
     size: (u32, u32, u32),
     channels: u32,
@@ -338,11 +346,13 @@ where
     M: Fn(PilError) -> E,
 {
     validate_color3dlut_size_tuple(size).map_err(&map_error)?;
-    validate_color3dlut_channels(channels).map_err(map_error)?;
+    validate_color3dlut_channels(channels).map_err(&map_error)?;
 
     let (s1, s2, s3) = size;
     let channel_count = channels as usize;
-    let mut table = vec![0.0; color3dlut_expected_len(size, channels)];
+    let table_len = color3dlut_expected_len(size, channels);
+    let mut table = try_vec_with_capacity(table_len).map_err(&map_error)?;
+    table.resize(table_len, 0.0);
     let mut index = 0;
     for b in 0..s3 {
         for g in 0..s2 {
@@ -353,7 +363,8 @@ where
                     b as f64 / (s3 - 1) as f64,
                 ];
                 let values = callback(&args)?;
-                color3dlut_assign_callback_values(&mut table, index, channel_count, values);
+                color3dlut_assign_callback_values(&mut table, index, channel_count, values)
+                    .map_err(&map_error)?;
                 index += channel_count;
             }
         }
@@ -365,7 +376,7 @@ where
 /// validation in the runtime-independent core.
 // TODO(pillow-rs#3ptb): freeze target-only malformed PreparedColor3DLut
 // and manually queued Color3DLut pipeline cases before closing fault parity.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub fn color3dlut_transform_table<E, F, M>(
     input: &PreparedColor3DLut,
     channels_out: Option<u32>,
@@ -382,12 +393,14 @@ where
     let table = &input.table;
     let channels_out = channels_out.unwrap_or(channels_in);
     validate_color3dlut_channels(channels_out).map_err(&map_error)?;
-    validate_color3dlut_payload(size, channels_in, table.len()).map_err(map_error)?;
+    validate_color3dlut_payload(size, channels_in, table.len()).map_err(&map_error)?;
 
     let (s1, s2, s3) = size;
     let input_channels = channels_in as usize;
     let output_channels = channels_out as usize;
-    let mut output = vec![0.0; color3dlut_expected_len(size, channels_out)];
+    let output_len = color3dlut_expected_len(size, channels_out);
+    let mut output = try_vec_with_capacity(output_len).map_err(&map_error)?;
+    output.resize(output_len, 0.0);
     let mut index_in = 0usize;
     let mut index_out = 0usize;
     let mut output_layout_unchanged = true;
@@ -408,7 +421,12 @@ where
                         args[3..3 + input_channels].copy_from_slice(values);
                         callback(&args[..3 + input_channels])?
                     } else {
-                        let mut args = Vec::with_capacity(input_channels + 3);
+                        let argument_count = input_channels.checked_add(3).ok_or_else(|| {
+                            map_error(PilError::MemoryError(
+                                "Color3DLUT callback argument size overflows".into(),
+                            ))
+                        })?;
+                        let mut args = try_vec_with_capacity(argument_count).map_err(&map_error)?;
                         args.extend([
                             r as f64 / (s1 - 1) as f64,
                             g as f64 / (s2 - 1) as f64,
@@ -439,7 +457,8 @@ where
                         index_out,
                         output_channels,
                         new_values,
-                    );
+                    )
+                    .map_err(&map_error)?;
                 }
                 index_in += input_channels;
                 index_out += output_channels;

@@ -1,7 +1,7 @@
 //! Default hsv8 ImageChops strategy.
 
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::DynamicImage;
 
 use super::super::super::ops::ChopsRequest;
 
@@ -19,7 +19,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-26; parity=pass@migration-parity-9151618946984508b6673146ca4f53d0; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn execute_binary(
     image: &DynamicImage,
     other: Option<&DynamicImage>,
@@ -30,18 +30,18 @@ fn execute_binary(
             "Chops mode strategy received a different raster variant".into(),
         ));
     };
-    super::super::super::helpers::three_band::execute(buffer, Mode::ImageHsv8, other, operation)
+    super::super::super::helpers::three_band::execute(buffer, other, operation)
         .map(DynamicImage::ImageHsv8)
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn execute_offset(image: &DynamicImage, x: i32, y: i32) -> Result<DynamicImage, PilError> {
     let DynamicImage::ImageHsv8(buffer) = image else {
         return Err(PilError::InternalError(
             "Chops mode strategy received a different raster variant".into(),
         ));
     };
-    let output = super::super::super::helpers::offset::offset_pixels(buffer, x, y);
+    let output = super::super::super::helpers::offset::offset_pixels(buffer, x, y)?;
     Ok(DynamicImage::ImageHsv8(output))
 }
 

@@ -2,6 +2,7 @@
 
 use super::native;
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::{ImageBuffer, Pixel};
 use wide::u8x16;
@@ -31,7 +32,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &[u8],
     width: u32,
@@ -60,10 +61,10 @@ pub(crate) fn execute(
     }
     if alpha == 1.0 {
         crate::compute::record_pipeline_operation_path("native-copy");
-        return Ok(source.to_vec());
+        return try_copy_bytes(source);
     }
 
-    let mut output = vec![0; source.len()];
+    let mut output = dimensions.try_alloc_buffer()?;
     let (active, inactive) = active_masks(usize::from(channels), usize::from(active_channels));
     let active = u8x16::new(active);
     let inactive = u8x16::new(inactive);
@@ -131,7 +132,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn lut_tables(alpha: f32) -> [u8x16; 16] {
     std::array::from_fn(|table| {
         u8x16::new(std::array::from_fn(|lane| {

@@ -1,5 +1,6 @@
 //! Native I;16 Transform handling, including Pillow's special byte-filter ABI.
 
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::compute::pool_cpu::ops::transform::ops::TransformRequest;
 use crate::error::PilError;
 use crate::pipeline::{ResampleFilter, TransformMethod};
@@ -11,6 +12,7 @@ pub(crate) enum ByteOrder {
     Big,
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &[u16],
     source_dimensions: (u32, u32),
@@ -30,6 +32,7 @@ pub(crate) fn execute(
     Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_into(
     source: &[u16],
     source_dimensions: (u32, u32),
@@ -298,6 +301,9 @@ fn filtered_mesh_source_plane(
     let expected_len = row_width
         .checked_mul(dimensions.1 as usize)
         .ok_or_else(invalid_mesh_shape)?;
+    if source.len() != expected_len {
+        return Err(invalid_mesh_shape());
+    }
     output.clear();
     output
         .try_reserve_exact(expected_len)
@@ -417,6 +423,7 @@ fn mesh_validity_error() -> PilError {
     PilError::InternalError("I;16 MESH validity is reported by its record accumulator".into())
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_nearest(
     source: &[u16],
     source_dimensions: (u32, u32),
@@ -427,7 +434,10 @@ fn execute_nearest(
         .len()
         .checked_mul(2)
         .ok_or_else(|| PilError::ValueError("image dimensions are too large".into()))?;
-    let mut source_bytes = Vec::with_capacity(source_byte_count);
+    let mut source_bytes = Vec::new();
+    source_bytes
+        .try_reserve_exact(source_byte_count)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for sample in source {
         source_bytes.extend(sample.to_ne_bytes());
     }
@@ -435,8 +445,7 @@ fn execute_nearest(
     let fill = Some((fill_bytes[0], fill_bytes[1], 0, 0));
     let output_bytes = match request.method {
         TransformMethod::Affine => {
-            let mut projective = request.data.to_vec();
-            projective.extend([0.0, 0.0]);
+            let projective = affine_projective_data(request.data)?;
             super::projective::transform_projective_generic(
                 &source_bytes,
                 source_dimensions,
@@ -474,12 +483,10 @@ fn execute_nearest(
             request.fill_is_none,
         )?,
     };
-    Ok(output_bytes
-        .chunks_exact(2)
-        .map(|bytes| u16::from_ne_bytes([bytes[0], bytes[1]]))
-        .collect())
+    native_u16_samples(&output_bytes)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_nearest_into(
     source: &[u16],
     source_dimensions: (u32, u32),
@@ -491,7 +498,10 @@ fn execute_nearest_into(
         .len()
         .checked_mul(2)
         .ok_or_else(|| PilError::ValueError("image dimensions are too large".into()))?;
-    let mut source_bytes = Vec::with_capacity(source_byte_count);
+    let mut source_bytes = Vec::new();
+    source_bytes
+        .try_reserve_exact(source_byte_count)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for sample in source {
         source_bytes.extend(sample.to_ne_bytes());
     }
@@ -500,8 +510,7 @@ fn execute_nearest_into(
     let output_bytes = bytemuck::cast_slice_mut(output);
     match request.method {
         TransformMethod::Affine => {
-            let mut projective = request.data.to_vec();
-            projective.extend([0.0, 0.0]);
+            let projective = affine_projective_data(request.data)?;
             super::projective::transform_projective_generic_into(
                 &source_bytes,
                 source_dimensions,
@@ -544,6 +553,7 @@ fn execute_nearest_into(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_filtered(
     source: &[u16],
     source_dimensions: (u32, u32),
@@ -556,7 +566,15 @@ fn execute_filtered(
     let source_plane_len = row_width
         .checked_mul(source_dimensions.1 as usize)
         .ok_or_else(|| PilError::ValueError("image dimensions are too large".into()))?;
-    let mut source_plane = Vec::with_capacity(source_plane_len);
+    if source.len() != source_plane_len {
+        return Err(PilError::InternalError(
+            "I;16 Transform source buffer shape mismatch".into(),
+        ));
+    }
+    let mut source_plane = Vec::new();
+    source_plane
+        .try_reserve_exact(source_plane_len)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for row in source.chunks(row_width.max(1)) {
         source_plane.extend(
             row.iter()
@@ -607,12 +625,19 @@ fn execute_filtered(
             request.fill_is_none,
         )?,
     };
-    Ok(output_plane
-        .into_iter()
-        .map(|first| order.decode([first, fill[1]]))
-        .collect())
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(output_plane.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    output.extend(
+        output_plane
+            .into_iter()
+            .map(|first| order.decode([first, fill[1]])),
+    );
+    Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn execute_filtered_into(
     source: &[u16],
     source_dimensions: (u32, u32),
@@ -626,10 +651,18 @@ fn execute_filtered_into(
     let source_plane_len = row_width
         .checked_mul(source_dimensions.1 as usize)
         .ok_or_else(|| PilError::ValueError("image dimensions are too large".into()))?;
+    if source.len() != source_plane_len {
+        return Err(PilError::InternalError(
+            "I;16 Transform source buffer shape mismatch".into(),
+        ));
+    }
     let output_plane_len = (request.width as usize)
         .checked_mul(request.height as usize)
         .ok_or_else(|| PilError::ValueError("image dimensions are too large".into()))?;
-    let mut source_plane = Vec::with_capacity(source_plane_len);
+    let mut source_plane = Vec::new();
+    source_plane
+        .try_reserve_exact(source_plane_len)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for row in source.chunks(row_width.max(1)) {
         source_plane.extend(
             row.iter()
@@ -637,7 +670,7 @@ fn execute_filtered_into(
                 .take(row_width),
         );
     }
-    let mut output_plane = vec![fill[0]; output_plane_len];
+    let mut output_plane = try_filled_buffer(output_plane_len, fill[0])?;
     let fill_color = Some((fill[0], fill[1], 0, 0));
     match request.method {
         TransformMethod::Affine => super::affine::transform_affine_generic_into(
@@ -688,6 +721,28 @@ fn execute_filtered_into(
         *sample = order.decode([first, fill[1]]);
     }
     Ok(())
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+fn native_u16_samples(bytes: &[u8]) -> Result<Vec<u16>, PilError> {
+    let mut samples = Vec::new();
+    samples
+        .try_reserve_exact(bytes.len() / 2)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    for pair in bytes.chunks_exact(2) {
+        samples.push(u16::from_ne_bytes([pair[0], pair[1]]));
+    }
+    Ok(samples)
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+fn affine_projective_data(data: &[f64]) -> Result<[f64; 8], PilError> {
+    let [a, b, c, d, e, f] = data else {
+        return Err(PilError::InternalError(
+            "I;16 affine Transform coefficients changed after admission".into(),
+        ));
+    };
+    Ok([*a, *b, *c, *d, *e, *f, 0.0, 0.0])
 }
 
 impl ByteOrder {

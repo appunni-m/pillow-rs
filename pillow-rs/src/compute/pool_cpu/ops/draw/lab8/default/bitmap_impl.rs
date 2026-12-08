@@ -7,7 +7,7 @@ use crate::raster::{DynamicImage, Rgb};
 
 // TODO(pillow-rs#3ptb): verify LAB×RGBa bitmap PREBLEND output across varied
 // destination bytes, zero mask alpha, and retained hidden fourth lanes.
-// VERIFY: source=reviewed@2026-11-26; parity=pass@draw-rerun-3; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn apply(
     image: DynamicImage,
     x: i32,
@@ -42,9 +42,9 @@ pub(crate) fn apply(
             let previous_hidden =
                 hidden_lanes_for_pixel(&hidden_lanes, pixel_index, 1, [u8::MAX, 0])?;
             let pixel = Rgb([
-                blend_lab_byte(color.0, background[0], coverage, false, mask),
-                blend_lab_byte(color.1, background[1], coverage, true, mask),
-                blend_lab_byte(color.2, background[2], coverage, true, mask),
+                mask.blend_byte(color.0, background[0], coverage),
+                mask.blend_byte(color.1, background[1], coverage),
+                mask.blend_byte(color.2, background[2], coverage),
             ]);
             canvas.put_pixel(image_x, image_y, pixel);
             update_hidden_lanes(
@@ -60,24 +60,4 @@ pub(crate) fn apply(
     }
     super::super::super::helpers::hidden_lanes::restore(&mut canvas, hidden_lanes)?;
     Ok(DynamicImage::ImageLab8(canvas))
-}
-
-#[inline]
-fn blend_lab_byte(
-    ink: u8,
-    background: u8,
-    coverage: u8,
-    chroma: bool,
-    mask: &BitmapMask<'_>,
-) -> u8 {
-    if mask.is_premultiplied() && chroma {
-        mask.blend_byte(ink, background.wrapping_sub(128), coverage)
-            .wrapping_add(128)
-    } else {
-        mask.blend_byte(
-            if chroma { ink.wrapping_add(128) } else { ink },
-            background,
-            coverage,
-        )
-    }
 }

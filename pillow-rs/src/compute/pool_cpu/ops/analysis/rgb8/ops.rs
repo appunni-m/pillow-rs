@@ -73,20 +73,18 @@ pub(crate) fn execute_get_data(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &RgbImage,
     selection: StrategySelection,
 ) -> Result<ProjectionOutput, PilError> {
     let result = match selection.implementation.architecture {
         Architecture::Default => {
-            return Ok(ProjectionOutput::serial(
-                super::default::projection_impl::execute(image),
-            ));
+            return super::default::projection_impl::execute(image).map(ProjectionOutput::serial);
         }
-        Architecture::Sse2 => super::sse2::projection_impl::execute(image),
-        Architecture::Neon => super::neon::projection_impl::execute(image),
-        Architecture::WasmSimd128 => super::wasm_simd128::projection_impl::execute(image),
+        Architecture::Sse2 => super::sse2::projection_impl::execute(image)?,
+        Architecture::Neon => super::neon::projection_impl::execute(image)?,
+        Architecture::WasmSimd128 => super::wasm_simd128::projection_impl::execute(image)?,
         architecture => {
             return Err(PilError::InternalError(format!(
                 "GetProjection has no RGB8 {architecture:?} strategy"
@@ -204,6 +202,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::get_channel_support::declare_g
     Luma8,
 );
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::get_data_support::declare_get_data_support!(
     ImageRgb8, 3, Pillow, Pillow, Pillow,
 );

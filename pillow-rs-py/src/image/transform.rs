@@ -2,7 +2,7 @@ use super::PyImage;
 use super::execution::{PyExecutionContext, route_from_context, route_pending_image};
 use crate::errors::map_error;
 use crate::inputs::{
-    c_int_from_python, nonnegative_output_size_items_from_python, transform_data_from_python,
+    c_int_from_python, new_size_from_python, transform_data_from_python,
     transform_fill_after_size_from_python, transform_fill_preflight_from_python,
 };
 use pyo3::prelude::{Bound, Py, PyAny, PyResult, Python};
@@ -12,6 +12,82 @@ use pyo3::{pyclass, pymethods};
 #[pyclass(name = "_TransformPlan")]
 pub(super) struct PyTransformPlan {
     destination: Option<pillow_rs::PreparedTransformOutput>,
+}
+
+impl PyTransformPlan {
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn destination_mut(&mut self) -> PyResult<&mut pillow_rs::PreparedTransformOutput> {
+        self.destination.as_mut().ok_or_else(|| {
+            pyo3::exceptions::PyRuntimeError::new_err("Transform plan has already been consumed")
+        })
+    }
+}
+
+#[pymethods]
+impl PyTransformPlan {
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn _clear_palette_for_wrapper_copy(&mut self) -> PyResult<()> {
+        let destination = self.destination_mut()?;
+        destination
+            .clear_palette_for_wrapper_copy()
+            .map_err(map_error)
+    }
+
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn attach_palette(
+        &mut self,
+        data: &Bound<'_, PyAny>,
+        rawmode: &str,
+        palette_mode: Option<&str>,
+    ) -> PyResult<()> {
+        let data = data.extract::<Vec<u8>>()?;
+        let model = palette_mode
+            .map(super::palette::palette_model_from_python)
+            .transpose()?;
+        self.destination_mut()?
+            .apply_palette_action(pillow_rs::TransformPaletteAction::Attach {
+                data: &data,
+                rawmode,
+                model,
+            })
+            .map_err(map_error)
+    }
+
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn commit_palette_alpha(&mut self) -> PyResult<()> {
+        self.destination_mut()?
+            .apply_palette_action(pillow_rs::TransformPaletteAction::CommitAlpha)
+            .map_err(map_error)
+    }
+
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn putpalettealpha(
+        &mut self,
+        index: &Bound<'_, PyAny>,
+        alpha: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let index = index.extract::<i32>()?;
+        let alpha = alpha.extract::<i32>()?;
+        self.destination_mut()?
+            .apply_palette_action(pillow_rs::TransformPaletteAction::PutAlpha { index, alpha })
+            .map_err(map_error)
+    }
+
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn putpalettealphas(&mut self, values: &Bound<'_, PyAny>) -> PyResult<()> {
+        let values = super::palette::palette_alpha_bytes(values)?;
+        self.destination_mut()?
+            .apply_palette_action(pillow_rs::TransformPaletteAction::PutAlphas(&values))
+            .map_err(map_error)
+    }
+
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn getpalette_with_input(&self, rawmode: &str) -> PyResult<Option<Vec<u8>>> {
+        let destination = self.destination.as_ref().ok_or_else(|| {
+            pyo3::exceptions::PyRuntimeError::new_err("Transform plan has already been consumed")
+        })?;
+        destination.palette_with_input(rawmode).map_err(map_error)
+    }
 }
 
 #[pyclass(name = "_TransformDataPlan", frozen)]
@@ -24,6 +100,74 @@ pub(super) struct PyTransformDataPlan {
 #[pyclass(name = "_TransformMeshState")]
 pub(super) struct PyTransformMeshState {
     inner: Option<pillow_rs::TransformMeshAccumulator>,
+}
+
+impl PyTransformMeshState {
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn destination_mut(&mut self) -> PyResult<&mut pillow_rs::TransformMeshAccumulator> {
+        self.inner.as_mut().ok_or_else(|| {
+            pyo3::exceptions::PyRuntimeError::new_err("Transform mesh state has been consumed")
+        })
+    }
+}
+
+#[pymethods]
+impl PyTransformMeshState {
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn attach_palette(
+        &mut self,
+        data: &Bound<'_, PyAny>,
+        rawmode: &str,
+        palette_mode: Option<&str>,
+    ) -> PyResult<()> {
+        let data = data.extract::<Vec<u8>>()?;
+        let model = palette_mode
+            .map(super::palette::palette_model_from_python)
+            .transpose()?;
+        self.destination_mut()?
+            .apply_palette_action(pillow_rs::TransformPaletteAction::Attach {
+                data: &data,
+                rawmode,
+                model,
+            })
+            .map_err(map_error)
+    }
+
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn commit_palette_alpha(&mut self) -> PyResult<()> {
+        self.destination_mut()?
+            .apply_palette_action(pillow_rs::TransformPaletteAction::CommitAlpha)
+            .map_err(map_error)
+    }
+
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn putpalettealpha(
+        &mut self,
+        index: &Bound<'_, PyAny>,
+        alpha: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let index = index.extract::<i32>()?;
+        let alpha = alpha.extract::<i32>()?;
+        self.destination_mut()?
+            .apply_palette_action(pillow_rs::TransformPaletteAction::PutAlpha { index, alpha })
+            .map_err(map_error)
+    }
+
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn putpalettealphas(&mut self, values: &Bound<'_, PyAny>) -> PyResult<()> {
+        let values = super::palette::palette_alpha_bytes(values)?;
+        self.destination_mut()?
+            .apply_palette_action(pillow_rs::TransformPaletteAction::PutAlphas(&values))
+            .map_err(map_error)
+    }
+
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn getpalette_with_input(&self, rawmode: &str) -> PyResult<Option<Vec<u8>>> {
+        let destination = self.inner.as_ref().ok_or_else(|| {
+            pyo3::exceptions::PyRuntimeError::new_err("Transform mesh state has been consumed")
+        })?;
+        destination.palette_with_input(rawmode).map_err(map_error)
+    }
 }
 
 // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
@@ -105,20 +249,28 @@ fn transform_mesh_coefficients_from_python(value: &Bound<'_, PyAny>) -> PyResult
 
 #[pymethods]
 impl PyImage {
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-    #[pyo3(signature = (size, fillcolor=None, execution_context=None))]
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    #[pyo3(signature = (size, mode, fillcolor=None, execution_context=None))]
     fn _transform_prepare(
         slf: Py<Self>,
         size: &Bound<'_, PyAny>,
+        mode: &Bound<'_, PyAny>,
         fillcolor: Option<&Bound<'_, PyAny>>,
         execution_context: Option<pyo3::PyRef<'_, PyExecutionContext>>,
         py: Python<'_>,
     ) -> PyResult<PyTransformPlan> {
-        let mode = {
-            let image = slf.bind(py).borrow();
-            image.inner.mode_identity().map_err(map_error)?
-        };
-        let (width, height) = nonnegative_output_size_items_from_python(size)?;
+        let mode_name = mode.extract::<String>()?;
+        // The Python wrapper already ran Image.new's observable size checks
+        // before fill callbacks. Convert the current sequence items once at
+        // the native-constructor boundary, without repeating its comparisons.
+        let output_size = new_size_from_python(size, py)?;
+        let mode = pillow_rs::Mode::from_pillow_name(&mode_name)
+            .or_else(|| pillow_rs::Mode::from_rust_name(&mode_name))
+            .ok_or_else(|| {
+                map_error(pillow_rs::PilError::ValueError(
+                    "unrecognized image mode".into(),
+                ))
+            })?;
         let (pre_size_fill, deferred_fill) =
             transform_fill_preflight_from_python(py, fillcolor, mode)?;
         let deferred_fill = deferred_fill.as_ref().map(|fill| fill.bind(py));
@@ -131,9 +283,6 @@ impl PyImage {
                     .map_err(map_error)
             })
             .transpose()?;
-        let width = c_int_from_python(&width)?;
-        let height = c_int_from_python(&height)?;
-        let output_size = (width as u32, height as u32);
         let prepared = match pre_size_prepared {
             Some(prepared) => prepared,
             None => {

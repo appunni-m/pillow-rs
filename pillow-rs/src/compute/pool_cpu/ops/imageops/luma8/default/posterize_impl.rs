@@ -3,10 +3,10 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage};
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(input: &GrayImage, bits: u8) -> Result<DynamicImage, PilError> {
     let mask = !((1u8 << (8 - bits)) - 1);
-    let mut output = input.clone();
+    let mut output = input.try_clone_owned()?;
     let pixel_bytes =
         crate::checked_dims::CheckedDims::new_allow_empty(input.width(), input.height(), 1)?
             .total_bytes();

@@ -1,9 +1,11 @@
 //! Native RGBA-to-LA output construction for the straight-alpha mode.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{GrayAlphaImage, RgbaImage};
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage) -> Result<(GrayAlphaImage, u64, usize), PilError> {
     let source_dims = CheckedDims::new_allow_empty(source.width(), source.height(), 4)?;
     let output_dims = CheckedDims::new_allow_empty(source.width(), source.height(), 2)?;
@@ -13,7 +15,7 @@ pub(crate) fn execute(source: &RgbaImage) -> Result<(GrayAlphaImage, u64, usize)
         ));
     }
 
-    let mut output = Vec::with_capacity(output_dims.total_bytes());
+    let mut output = try_buffer_with_capacity(output_dims.total_bytes())?;
     let vector_blocks =
         crate::compute::pool_cpu::ops::color::helpers::convert::four_byte_to_luma_alpha::append(
             source.as_raw(),

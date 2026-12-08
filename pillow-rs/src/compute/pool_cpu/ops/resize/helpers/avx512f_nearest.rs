@@ -17,7 +17,7 @@ use std::arch::x86_64 as arch;
 const LANES: usize = 16;
 const SAMPLE_BYTES: usize = 4;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute(
     context: &ExecutionContext,
     selection: &StrategySelection,
@@ -43,11 +43,11 @@ pub(crate) fn execute(
 
     let source_width = usize::try_from(input.width()).map_err(|_| invalid_layout())?;
     let output_width = usize::try_from(output_size.0).map_err(|_| invalid_layout())?;
-    let x_indices = super::native_nearest::nearest_indices(input.width(), output_size.0)
+    let x_indices = super::native_nearest::nearest_indices(input.width(), output_size.0)?
         .ok_or_else(invalid_layout)?;
-    let y_indices = super::native_nearest::nearest_indices(input.height(), output_size.1)
+    let y_indices = super::native_nearest::nearest_indices(input.height(), output_size.1)?
         .ok_or_else(invalid_layout)?;
-    let mut output = output_dims.alloc_buffer();
+    let mut output = output_dims.try_alloc_buffer()?;
     let vector_width = output_width / LANES * LANES;
     let mut vector_blocks = 0u64;
     let mut scalar_tail = 0u64;
@@ -103,7 +103,7 @@ fn invalid_layout() -> PilError {
 /// # Safety
 /// The caller must provide AVX-512F, sixteen valid source indices, a readable
 /// source row containing each selected sample, and a writable 64-byte output.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn gather_store_block(source_row: *const u8, indices: *const i32, output: *mut u8) {
     // SAFETY: caller guarantees both pointer ranges; gather supports unaligned memory addresses.

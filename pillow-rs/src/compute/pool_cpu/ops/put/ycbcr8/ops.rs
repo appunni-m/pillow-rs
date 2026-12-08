@@ -3,7 +3,7 @@
 use super::super::helpers::extract_band_strategy::{declare_into, declare_strategies};
 use crate::compute::registry::support::BandIndexRule;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 declare_strategies! {
     ImageYCbCr8, BandIndexRule::RgbWithOpaqueAlpha;
     Ssse3, ssse3, any(target_arch = "x86_64", all(target_arch = "x86", target_feature = "ssse3")),

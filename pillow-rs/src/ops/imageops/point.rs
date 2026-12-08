@@ -1,5 +1,6 @@
 use super::palette_lut::{ImageOpsPaletteLutCallbacks, imageops_lut_with_palette_callbacks};
 use super::*;
+use crate::checked_dims::try_vec_with_capacity;
 use crate::compute::registry::support::OperationId;
 use crate::raster::Mode;
 
@@ -309,7 +310,7 @@ pub fn solarize(image: &Image, threshold: u8) -> Result<Image, PilError> {
 /// mode detection fails. P is a core-only native-index path. Bindings must
 /// evaluate custom comparisons before calling this function so their
 /// exceptions and mutations precede image validation, as they do in Pillow.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub fn solarize_with_input(image: &Image, input: SolarizeInput) -> Result<Image, PilError> {
     let mode = image.mode_identity()?;
     OperationId::Solarize
@@ -325,16 +326,22 @@ pub fn solarize_with_input(image: &Image, input: SolarizeInput) -> Result<Image,
                 },
             ));
         }
-        SolarizeInput::Threshold(_) => (0..=255u8).collect::<Vec<_>>(),
-        SolarizeInput::Comparisons(below) => (0..=255u8)
-            .map(|value| {
-                if below[usize::from(value)] {
+        SolarizeInput::Threshold(_) => {
+            let mut lut = try_vec_with_capacity(256)?;
+            lut.extend(0..=255u8);
+            lut
+        }
+        SolarizeInput::Comparisons(below) => {
+            let mut lut = try_vec_with_capacity(256)?;
+            for value in 0..=255u8 {
+                lut.push(if below[usize::from(value)] {
                     value
                 } else {
                     255 - value
-                }
-            })
-            .collect(),
+                });
+            }
+            lut
+        }
     };
     // High-threshold and custom-comparison cases deliberately become a
     // mode-aware Eval LUT operation rather than PipelineOp::Solarize.

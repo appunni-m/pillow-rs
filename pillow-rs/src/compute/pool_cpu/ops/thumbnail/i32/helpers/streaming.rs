@@ -5,11 +5,11 @@ use crate::compute::helpers::resampling::rounding::round_up;
 use crate::compute::pool_cpu::ops::resize::helpers::coefficients;
 use crate::compute::pool_cpu::ops::resize::i32::helpers::streaming as resize_streaming;
 use crate::error::PilError;
-use crate::ops::pil_resize::{F64MulAdd, FilterCoeffsF64, i32_samples_from_le_bytes};
+use crate::ops::pil_resize::{F64MulAdd, FilterCoeffsF64, try_i32_samples_from_le_bytes};
 use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn reduce_source_row_pair(
     source: &[i32],
     source_width: usize,
@@ -25,7 +25,7 @@ fn reduce_source_row_pair(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn reduce_i32_sample(top: &[i32], bottom: &[i32], source_x: usize) -> i32 {
     let quartet = top[source_x]
@@ -94,7 +94,7 @@ fn vertical_output_row<F: F64MulAdd>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn execute_stream<F: F64MulAdd, R>(
     source: &[i32],
     source_dimensions: (u32, u32),
@@ -117,13 +117,20 @@ where
     let ring_samples = ring_rows
         .checked_mul(destination_width)
         .ok_or_else(|| PilError::ValueError("resize_i: vertical ring is too large".into()))?;
-    let mut ring = vec![0_i32; ring_samples];
+    let mut ring = Vec::new();
+    ring.try_reserve_exact(ring_samples)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    ring.resize(ring_samples, 0_i32);
     let reduced_width = (source_dimensions.0 / 2) as usize;
-    let mut reduced_row = vec![0_i32; reduced_width];
+    let mut reduced_row = Vec::new();
+    reduced_row
+        .try_reserve_exact(reduced_width)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    reduced_row.resize(reduced_width, 0_i32);
     let output_dimensions = CheckedDims::new(destination.0, destination.1, 4)?;
     let output_stride = output_dimensions.row_stride();
-    let mut output_bytes = output_dimensions.alloc_buffer();
-    let fixed_weights = resize_streaming::contiguous_eight_tap_weights(&horizontal.weights);
+    let mut output_bytes = output_dimensions.try_alloc_buffer()?;
+    let fixed_weights = resize_streaming::contiguous_eight_tap_weights(&horizontal.weights)?;
     let source_width = source_dimensions.0 as usize;
     let ring_mask = ring_rows - 1;
     let mut next_source_row = 0;
@@ -172,7 +179,7 @@ pub(crate) fn execute<F: F64MulAdd>(
     execute_with_reducer(input, destination, filter, fma, reduce_source_row_pair)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_with_reducer<F: F64MulAdd, R>(
     input: &RgbaImage,
     destination: (u32, u32),
@@ -191,11 +198,11 @@ where
     }
     let source_dimensions =
         CheckedDims::new_allow_empty(source_dimensions.0, source_dimensions.1, 4)?;
-    let source = i32_samples_from_le_bytes(input.as_raw(), source_dimensions.total_pixels());
+    let source = try_i32_samples_from_le_bytes(input.as_raw(), source_dimensions.total_pixels())?;
     let source_dimensions = input.dimensions();
     let reduced_dimensions = (source_dimensions.0 / 2, source_dimensions.1 / 2);
     let (horizontal, vertical) =
-        coefficients::for_resize(reduced_dimensions, destination, filter, None);
+        coefficients::for_resize(reduced_dimensions, destination, filter, None)?;
     execute_stream(
         &source,
         source_dimensions,

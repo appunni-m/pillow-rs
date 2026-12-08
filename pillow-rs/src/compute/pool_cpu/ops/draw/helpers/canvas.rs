@@ -36,6 +36,11 @@ impl<'a, P: Pixel<Subpixel = u8>, const CHANNELS: usize> NativeByteCanvas<'a, P,
             alpha_blend_rgb: false,
         }
     }
+
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    pub(super) fn take_hidden_lane_update_error(&mut self) -> Option<PilError> {
+        self.hidden_lane_update_error.take()
+    }
 }
 
 impl<P: Pixel<Subpixel = u8>, const CHANNELS: usize> DrawCanvas
@@ -49,7 +54,7 @@ impl<P: Pixel<Subpixel = u8>, const CHANNELS: usize> DrawCanvas
         self.height
     }
 
-    // VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn put_rgba(&mut self, x: u32, y: u32, color: [u8; 4]) {
         let index = y as usize * self.width as usize + x as usize;
         let alpha_blend_rgb = self.alpha_blend_rgb;
@@ -80,7 +85,12 @@ impl<P: Pixel<Subpixel = u8>, const CHANNELS: usize> DrawCanvas
                 _ => unreachable!("Draw supports byte layouts with one to four channels"),
             }
         }
-        if self.hidden_lane_count == 0 || (CHANNELS == 3 && alpha_blend_rgb) {
+        // This private output will fail; avoid retrying sidecar allocation
+        // while the current primitive continues writing its logical lanes.
+        if self.hidden_lane_count == 0
+            || (CHANNELS == 3 && alpha_blend_rgb)
+            || self.hidden_lane_update_error.is_some()
+        {
             return;
         }
         let (lane_values, default, fallback): ([u8; 2], [u8; 2], fn(&P) -> [u8; 2]) = match CHANNELS
@@ -104,7 +114,7 @@ impl<P: Pixel<Subpixel = u8>, const CHANNELS: usize> DrawCanvas
             default,
             &fallback,
         ) {
-            *self.hidden_lane_update_error = Some(error);
+            self.hidden_lane_update_error.get_or_insert(error);
         }
     }
 }

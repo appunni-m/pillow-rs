@@ -3,6 +3,9 @@
 pub(crate) mod default;
 pub(crate) mod ops;
 
+#[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+pub(crate) mod avx512f;
+
 #[cfg(all(
     any(target_arch = "x86", target_arch = "x86_64"),
     target_feature = "avx2"

@@ -6,7 +6,7 @@ use crate::compute::{Architecture, Backend};
 use crate::error::PilError;
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn require_default_selection(
     selection: &StrategySelection,
     mode: Mode,
@@ -23,7 +23,7 @@ pub(crate) fn require_default_selection(
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 // Scope: byte binaries declare architecture strategies with operation guards.
 pub(crate) const fn byte_architectures(
     operation: OperationId,
@@ -40,7 +40,7 @@ pub(crate) const fn byte_architectures(
     architecture_strategies(operation, mode, guard)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) const fn invert_architectures(mode: Mode, channels: u8) -> [ImplementationSupport; 4] {
     [
         ImplementationSupport::cpu(
@@ -81,7 +81,7 @@ pub(crate) const fn invert_architectures(mode: Mode, channels: u8) -> [Implement
     ]
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) const fn avx512f_byte_invert_architecture(
     mode: Mode,
     channels: u8,
@@ -96,7 +96,7 @@ pub(crate) const fn avx512f_byte_invert_architecture(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) const fn avx512f_typed_invert_architecture(
     mode: Mode,
     bytes_per_pixel: u8,
@@ -115,7 +115,7 @@ pub(crate) const fn avx512f_typed_invert_architecture(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub(crate) fn require_avx512f_typed_invert_selection(
     selection: &StrategySelection,
@@ -143,7 +143,7 @@ pub(crate) fn require_avx512f_typed_invert_selection(
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) const fn offset_byte_architectures(
     mode: Mode,
     channels: u8,
@@ -155,7 +155,7 @@ pub(crate) const fn offset_byte_architectures(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) const fn offset_i16_architectures(mode: Mode) -> [ImplementationSupport; 3] {
     architecture_strategies(
         OperationId::ChopsOffset,
@@ -164,7 +164,7 @@ pub(crate) const fn offset_i16_architectures(mode: Mode) -> [ImplementationSuppo
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 const fn architecture_strategies(
     operation: OperationId,
     mode: Mode,
@@ -306,7 +306,7 @@ macro_rules! declare_byte_binary_architectures {
             $crate::compute::pool_cpu::ops::chops::helpers::strategy::offset_byte_architectures(
                 $mode, $channels,
             );
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
         fn architecture_for(operation: OperationId) -> &'static [ImplementationSupport] {
             match operation {
                 OperationId::ChopsOffset => &OFFSET_ARCHITECTURES,
@@ -328,7 +328,7 @@ macro_rules! declare_byte_binary_architectures {
     };
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 // Scope: logical vector routes are declared by the One mode owner only.
 macro_rules! declare_logical_architectures {
     ($mode:expr) => {

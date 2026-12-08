@@ -512,7 +512,7 @@ fn autocontrast_edge<C: ImageOpsAutocontrastCallbacks>(
 /// Mode admission follows Pillow's public wrapper property after histogram
 /// callbacks, while the host retains Python comparison and error behavior.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub fn autocontrast_result_from_lut_with_callbacks<C: ImageOpsAutocontrastResultCallbacks>(
     callbacks: &mut C,
     lut: C::Lut,
@@ -548,7 +548,7 @@ pub fn autocontrast_result_from_lut_with_callbacks<C: ImageOpsAutocontrastResult
 /// point calls. The Python facade scopes this sequence so its Convert,
 /// Histogram, and Point wrappers receive the same captured CPU route.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub fn autocontrast_with_callbacks<S, L, R>(
     source_callbacks: &mut S,
     lut_callbacks: &mut L,
@@ -644,7 +644,9 @@ pub fn autocontrast_with_mask(
 }
 
 /// Normalizes image contrast using typed options after validating an optional Pillow mask.
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): propagate allocation failure for the retained mask Arc
+// when the operation is queued.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 pub fn autocontrast_with_options_and_mask(
     image: &Image,
     options: AutocontrastOptions,

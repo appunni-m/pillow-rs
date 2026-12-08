@@ -24,7 +24,7 @@ pub(crate) fn supports(
         )
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &DynamicImage,
     width: u32,
@@ -35,25 +35,25 @@ pub(crate) fn execute(
 ) -> Result<bool, PilError> {
     let architecture = selection.implementation.architecture;
     match (architecture, image) {
-        (Architecture::Default, DynamicImage::ImageLuma8(image)) => Ok(
+        (Architecture::Default, DynamicImage::ImageLuma8(image)) => {
             super::super::luma8::default::resize_impl::execute_into_window(
                 image, width, height, filter, output,
-            ),
-        ),
+            )
+        }
         (Architecture::Sse2, DynamicImage::ImageLuma8(image)) => {
-            Ok(super::super::luma8::sse2::resize_impl::execute_into_window(
+            super::super::luma8::sse2::resize_impl::execute_into_window(
                 image, width, height, filter, output,
-            ))
+            )
         }
         (Architecture::Neon, DynamicImage::ImageLuma8(image)) => {
-            Ok(super::super::luma8::neon::resize_impl::execute_into_window(
+            super::super::luma8::neon::resize_impl::execute_into_window(
                 image, width, height, filter, output,
-            ))
+            )
         }
         (Architecture::WasmSimd128, DynamicImage::ImageLuma8(image)) => Ok(
             super::super::luma8::wasm_simd128::resize_impl::execute_into_window(
                 image, width, height, filter, output,
-            ),
+            )?,
         ),
         (Architecture::Default, DynamicImage::ImageRgbx8(image)) => {
             super::super::rgbx8::default::resize_impl::execute_into_window(

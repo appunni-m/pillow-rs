@@ -46,13 +46,14 @@ struct BoxBlurPassContext {
     fuse_three_horizontal_passes: bool,
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 #[inline(always)]
 fn blur_horizontal_passes(
     source: &[u8],
     mut work: Vec<u8>,
     mut scratch: Vec<u8>,
     context: BoxBlurPassContext,
-) -> (Vec<u8>, Vec<u8>) {
+) -> Result<(Vec<u8>, Vec<u8>), PilError> {
     let BoxBlurPassContext {
         width,
         height,
@@ -75,7 +76,7 @@ fn blur_horizontal_passes(
                 horizontal_radius,
                 horizontal_weight,
                 horizontal_fractional_weight,
-            ),
+            )?,
             2 if horizontal_radius == 1 && horizontal_fractional_weight != 0 && width >= 5 => {
                 blur_la_rows_three_passes_radius_one(
                     source,
@@ -84,7 +85,7 @@ fn blur_horizontal_passes(
                     height,
                     horizontal_weight,
                     horizontal_fractional_weight,
-                )
+                )?
             }
             2 => blur_interleaved_rows_three_passes::<2>(
                 source,
@@ -94,7 +95,7 @@ fn blur_horizontal_passes(
                 horizontal_radius,
                 horizontal_weight,
                 horizontal_fractional_weight,
-            ),
+            )?,
             3 => blur_interleaved_rows_three_passes::<3>(
                 source,
                 &mut work,
@@ -103,7 +104,7 @@ fn blur_horizontal_passes(
                 horizontal_radius,
                 horizontal_weight,
                 horizontal_fractional_weight,
-            ),
+            )?,
             4 => blur_interleaved_rows_three_passes::<4>(
                 source,
                 &mut work,
@@ -112,7 +113,7 @@ fn blur_horizontal_passes(
                 horizontal_radius,
                 horizontal_weight,
                 horizontal_fractional_weight,
-            ),
+            )?,
             _ => blur_rows_repeated(
                 &mut work,
                 &mut scratch,
@@ -139,7 +140,7 @@ fn blur_horizontal_passes(
         );
     }
 
-    (work, scratch)
+    Ok((work, scratch))
 }
 
 #[inline(always)]
@@ -169,12 +170,13 @@ fn blur_rows_repeated(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[inline(always)]
 fn blur_vertical_passes(
     mut work: Vec<u8>,
     mut scratch: Vec<u8>,
     context: BoxBlurPassContext,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, PilError> {
     let BoxBlurPassContext {
         width,
         height,
@@ -216,7 +218,14 @@ fn blur_vertical_passes(
             std::mem::swap(&mut work, &mut scratch);
         }
     } else {
-        let mut vertical_accumulator = vec![0u32; width * channels];
+        let accumulator_len = width.checked_mul(channels).ok_or_else(|| {
+            PilError::MemoryError("BoxBlur vertical accumulator length overflow".into())
+        })?;
+        let mut vertical_accumulator = Vec::new();
+        vertical_accumulator
+            .try_reserve_exact(accumulator_len)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+        vertical_accumulator.resize(accumulator_len, 0u32);
         for _ in 0..passes {
             blur_columns(
                 &work,
@@ -232,7 +241,7 @@ fn blur_vertical_passes(
             std::mem::swap(&mut work, &mut scratch);
         }
     }
-    work
+    Ok(work)
 }
 
 // ── PIL-style box blur ──
@@ -412,7 +421,7 @@ fn pil_box_blur_xy(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn pil_box_blur_xy_impl(
     raw: &[u8],
     w_u32: u32,
@@ -490,13 +499,14 @@ fn pil_box_blur_xy_impl(
         fuse_three_horizontal_passes,
     };
     let work = if fuse_three_horizontal_passes {
-        CheckedDims::new(w_u32, h_u32, channels as u8)?.alloc_buffer()
+        CheckedDims::new(w_u32, h_u32, channels as u8)?.try_alloc_buffer()?
     } else {
-        raw.to_vec()
+        crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(raw)?
     };
-    let scratch = CheckedDims::new(w_u32, h_u32, channels as u8)?.alloc_buffer();
-    let (work, scratch) = blur_horizontal_passes(raw, work, scratch, pass_context);
-    let output = blur_vertical_passes(work, scratch, pass_context);
+    let scratch_dimensions = CheckedDims::new(w_u32, h_u32, channels as u8)?;
+    let scratch = scratch_dimensions.try_alloc_buffer()?;
+    let (work, scratch) = blur_horizontal_passes(raw, work, scratch, pass_context)?;
+    let output = blur_vertical_passes(work, scratch, pass_context)?;
     Ok(Some(output))
 }
 
@@ -528,6 +538,7 @@ pub(crate) fn execute_gaussian_blur_native_bytes(
 }
 
 /// Copy an identity blur result in native byte layout and publish its path.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn copy_native_byte_blur_input(
     image: &crate::raster::DynamicImage,
     mode: crate::raster::Mode,
@@ -544,7 +555,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn copy_native_byte_blur_input(
             "native-byte blur identity input does not match its dimensions".into(),
         ));
     }
-    let mut output = dimensions.alloc_buffer();
+    let mut output = dimensions.try_alloc_buffer()?;
     let (vector_blocks, scalar_tail) =
         crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes(
             image.as_bytes(),
@@ -559,7 +570,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn copy_native_byte_blur_input(
         image.width(),
         image.height(),
         output,
-    )
+    )?
     .ok_or_else(|| PilError::InternalError("native-byte blur identity output mode mismatch".into()))
 }
 

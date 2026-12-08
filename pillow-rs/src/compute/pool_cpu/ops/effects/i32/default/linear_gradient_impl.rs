@@ -1,5 +1,6 @@
 //! Default LinearGradient implementation for native signed I samples.
 
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::compute::pool_cpu::ops::effects::helpers::generator::GeneratedImage;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbaImage};
@@ -8,8 +9,9 @@ const WIDTH: usize = 256;
 const HEIGHT: usize = 256;
 const ROW_BYTES: usize = WIDTH * 4;
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute() -> Result<GeneratedImage, PilError> {
-    let mut pixels = vec![0u8; ROW_BYTES * HEIGHT];
+    let mut pixels = try_filled_buffer(ROW_BYTES * HEIGHT, 0u8)?;
     for (y, row) in pixels.chunks_exact_mut(ROW_BYTES).enumerate() {
         let value = (y as i32).to_le_bytes();
         for sample in row.chunks_exact_mut(value.len()) {
@@ -19,8 +21,9 @@ pub(crate) fn execute() -> Result<GeneratedImage, PilError> {
     from_pixels(pixels, 0, 0)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_vector() -> Result<GeneratedImage, PilError> {
-    let mut pixels = vec![0u8; ROW_BYTES * HEIGHT];
+    let mut pixels = try_filled_buffer(ROW_BYTES * HEIGHT, 0u8)?;
     let mut vector_blocks = 0u64;
     let mut scalar_tail = 0u64;
     for (y, row) in pixels.chunks_exact_mut(ROW_BYTES).enumerate() {

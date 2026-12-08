@@ -5,6 +5,7 @@ use image_slash_star::{
     Mode as CodecMode,
 };
 
+use crate::checked_dims::{try_copy_slice, try_vec_with_capacity};
 use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{
@@ -15,7 +16,7 @@ use crate::raster::{
 ///
 /// The codec selects mode while inspecting headers; this exhaustive boundary
 /// translation keeps raster ownership and pixel semantics in Pillow.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(super) const fn raster_mode_from_codec_mode(mode: CodecMode) -> Mode {
     match mode {
         CodecMode::One => Mode::One,
@@ -73,21 +74,64 @@ pub(super) const fn pillow_spelling_from_codec_image_mode(mode: CodecImageMode) 
     }
 }
 
-fn little_endian_u16_samples(bytes: &[u8]) -> Vec<u16> {
-    bytes
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
-        .collect()
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn little_endian_u16_samples(bytes: &[u8]) -> Result<Vec<u16>, PilError> {
+    let mut samples = try_vec_with_capacity(bytes.len() / 2)?;
+    for sample in bytes.chunks_exact(2) {
+        samples.push(u16::from_le_bytes([sample[0], sample[1]]));
+    }
+    Ok(samples)
 }
 
-fn native_f32_samples(bytes: &[u8]) -> Vec<f32> {
-    bytes
-        .chunks_exact(4)
-        .map(|c| f32::from_ne_bytes([c[0], c[1], c[2], c[3]]))
-        .collect()
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn native_f32_samples(bytes: &[u8]) -> Result<Vec<f32>, PilError> {
+    let mut samples = try_vec_with_capacity(bytes.len() / 4)?;
+    for sample in bytes.chunks_exact(4) {
+        samples.push(f32::from_ne_bytes([
+            sample[0], sample[1], sample[2], sample[3],
+        ]));
+    }
+    Ok(samples)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+/// Expands decoded mode-1 rows without treating row padding as image pixels.
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn decode_mode1(content: &DecodedImage) -> Result<DynamicImage, PilError> {
+    let width = usize::try_from(content.width)
+        .map_err(|_| PilError::DimensionError("bilevel width exceeds address space".into()))?;
+    let height = usize::try_from(content.height)
+        .map_err(|_| PilError::DimensionError("bilevel height exceeds address space".into()))?;
+    let pixel_count = width
+        .checked_mul(height)
+        .ok_or_else(|| PilError::DimensionError("bilevel pixel count overflows".into()))?;
+    let row_bytes = width.div_ceil(8);
+    let packed_len = row_bytes
+        .checked_mul(height)
+        .ok_or_else(|| PilError::DimensionError("packed bilevel image size overflows".into()))?;
+    if content.pixels.len() != packed_len {
+        return Err(PilError::DimensionError(
+            "invalid packed bilevel buffer".into(),
+        ));
+    }
+    if row_bytes == 0 {
+        return GrayImage::from_raw(content.width, content.height, Vec::new())
+            .map(DynamicImage::One)
+            .ok_or_else(|| PilError::DimensionError("invalid packed bilevel buffer".to_owned()));
+    }
+
+    let mut unpacked = try_vec_with_capacity(pixel_count)?;
+    for row in content.pixels.chunks_exact(row_bytes) {
+        for x in 0..width {
+            let bit = (row[x / 8] >> (7 - (x % 8))) & 1;
+            unpacked.push(if bit == 0 { 0 } else { 255 });
+        }
+    }
+    GrayImage::from_raw(content.width, content.height, unpacked)
+        .map(DynamicImage::One)
+        .ok_or_else(|| PilError::DimensionError("invalid packed bilevel buffer".to_owned()))
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn raster_to_decoded(image: DynamicImage) -> Result<DecodedImage, PilError> {
     let width = image.width();
     let height = image.height();
@@ -146,8 +190,10 @@ pub(crate) fn raster_to_decoded(image: DynamicImage) -> Result<DecodedImage, Pil
             // premultiplied alpha, RGBX, and three-byte color spaces. Start
             // with PA × TIFF and PA × PNG, defining each format's output,
             // metadata, and fault contract in the codec. The generic LA
-            // mapping cannot preserve PA identity. Append newly found
-            // mode/format cases to the shared list. image-slash-star owns the
+            // mapping cannot preserve PA identity. I;16L/B/N also need
+            // identity/transfer-byte-order cases: the current L16 ColorType
+            // path collapses them to I;16. Append new mode/format cases to the
+            // shared list. image-slash-star owns the
             // encoder; this adapter must still translate Pillow's internal
             // carrier bytes to codec transfer bytes, including LAB's centered
             // A/B samples, without sharing Pillow's Mode type with the codec.
@@ -156,25 +202,27 @@ pub(crate) fn raster_to_decoded(image: DynamicImage) -> Result<DecodedImage, Pil
             Ok(DecodedImage::new(
                 width,
                 height,
-                image.as_bytes().to_vec(),
+                try_copy_slice(image.as_bytes())?,
                 codec_color_type(image.color()),
             ))
         }
     }
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn little_endian_u16_bytes(samples: &[u16]) -> Result<Vec<u8>, PilError> {
     let byte_len = samples
         .len()
         .checked_mul(2)
         .ok_or_else(|| PilError::DimensionError("16-bit image byte size overflows".into()))?;
-    let mut bytes = Vec::with_capacity(byte_len);
+    let mut bytes = try_vec_with_capacity(byte_len)?;
     for sample in samples {
         bytes.extend_from_slice(&sample.to_le_bytes());
     }
     Ok(bytes)
 }
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn pack_one_samples(image: &crate::raster::GrayImage) -> Result<Vec<u8>, PilError> {
     let width = image.width() as usize;
     let height = image.height() as usize;
@@ -182,7 +230,8 @@ fn pack_one_samples(image: &crate::raster::GrayImage) -> Result<Vec<u8>, PilErro
     let packed_len = row_bytes
         .checked_mul(height)
         .ok_or_else(|| PilError::DimensionError("packed bilevel image size overflows".into()))?;
-    let mut packed = vec![0; packed_len];
+    let mut packed = try_vec_with_capacity(packed_len)?;
+    packed.resize(packed_len, 0);
     if width == 0 {
         return Ok(packed);
     }
@@ -215,65 +264,110 @@ fn codec_color_type(color: ColorType) -> CodecColorType {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-pub(crate) fn decoded_pixels_to_raster(d: &DecodedImage) -> Option<DynamicImage> {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn decoded_pixels_to_raster(d: &DecodedImage) -> Result<Option<DynamicImage>, PilError> {
     if d.mode != d.color.into() || d.palette.is_some() {
-        return None;
+        return Ok(None);
     }
     let img = match d.color {
         CodecColorType::L8 => {
-            DynamicImage::ImageLuma8(GrayImage::from_raw(d.width, d.height, d.pixels.clone())?)
+            let Some(image) = GrayImage::from_raw(d.width, d.height, try_copy_slice(&d.pixels)?)
+            else {
+                return Ok(None);
+            };
+            DynamicImage::ImageLuma8(image)
         }
-        CodecColorType::La8 => DynamicImage::ImageLumaA8(GrayAlphaImage::from_raw(
-            d.width,
-            d.height,
-            d.pixels.clone(),
-        )?),
+        CodecColorType::La8 => {
+            let Some(image) =
+                GrayAlphaImage::from_raw(d.width, d.height, try_copy_slice(&d.pixels)?)
+            else {
+                return Ok(None);
+            };
+            DynamicImage::ImageLumaA8(image)
+        }
         CodecColorType::Rgb8 => {
-            DynamicImage::ImageRgb8(RgbImage::from_raw(d.width, d.height, d.pixels.clone())?)
+            let Some(image) = RgbImage::from_raw(d.width, d.height, try_copy_slice(&d.pixels)?)
+            else {
+                return Ok(None);
+            };
+            DynamicImage::ImageRgb8(image)
         }
         CodecColorType::Rgba8 => {
-            DynamicImage::ImageRgba8(RgbaImage::from_raw(d.width, d.height, d.pixels.clone())?)
+            let Some(image) = RgbaImage::from_raw(d.width, d.height, try_copy_slice(&d.pixels)?)
+            else {
+                return Ok(None);
+            };
+            DynamicImage::ImageRgba8(image)
         }
         CodecColorType::Cmyk8 => {
-            DynamicImage::ImageCmyk8(RgbaImage::from_raw(d.width, d.height, d.pixels.clone())?)
+            let Some(image) = RgbaImage::from_raw(d.width, d.height, try_copy_slice(&d.pixels)?)
+            else {
+                return Ok(None);
+            };
+            DynamicImage::ImageCmyk8(image)
         }
         CodecColorType::L16 => {
-            let u16_data = little_endian_u16_samples(&d.pixels);
-            DynamicImage::ImageI16(ImageBuffer::from_raw(d.width, d.height, u16_data)?)
+            let u16_data = little_endian_u16_samples(&d.pixels)?;
+            let Some(image) = ImageBuffer::from_raw(d.width, d.height, u16_data) else {
+                return Ok(None);
+            };
+            DynamicImage::ImageI16(image)
         }
         CodecColorType::La16 => {
-            let u16_data = little_endian_u16_samples(&d.pixels);
-            DynamicImage::ImageLumaA16(ImageBuffer::from_raw(d.width, d.height, u16_data)?)
+            let u16_data = little_endian_u16_samples(&d.pixels)?;
+            let Some(image) = ImageBuffer::from_raw(d.width, d.height, u16_data) else {
+                return Ok(None);
+            };
+            DynamicImage::ImageLumaA16(image)
         }
         CodecColorType::Rgb16 => {
-            let u16_data = little_endian_u16_samples(&d.pixels);
-            DynamicImage::ImageRgb16(ImageBuffer::from_raw(d.width, d.height, u16_data)?)
+            let u16_data = little_endian_u16_samples(&d.pixels)?;
+            let Some(image) = ImageBuffer::from_raw(d.width, d.height, u16_data) else {
+                return Ok(None);
+            };
+            DynamicImage::ImageRgb16(image)
         }
         CodecColorType::Rgba16 => {
-            let u16_data = little_endian_u16_samples(&d.pixels);
-            DynamicImage::ImageRgba16(ImageBuffer::from_raw(d.width, d.height, u16_data)?)
+            let u16_data = little_endian_u16_samples(&d.pixels)?;
+            let Some(image) = ImageBuffer::from_raw(d.width, d.height, u16_data) else {
+                return Ok(None);
+            };
+            DynamicImage::ImageRgba16(image)
         }
         CodecColorType::Rgb32F => {
-            let f32_data = native_f32_samples(&d.pixels);
-            DynamicImage::ImageRgb32F(ImageBuffer::from_raw(d.width, d.height, f32_data)?)
+            let f32_data = native_f32_samples(&d.pixels)?;
+            let Some(image) = ImageBuffer::from_raw(d.width, d.height, f32_data) else {
+                return Ok(None);
+            };
+            DynamicImage::ImageRgb32F(image)
         }
         CodecColorType::Rgba32F => {
-            let f32_data = native_f32_samples(&d.pixels);
-            DynamicImage::ImageRgba32F(ImageBuffer::from_raw(d.width, d.height, f32_data)?)
+            let f32_data = native_f32_samples(&d.pixels)?;
+            let Some(image) = ImageBuffer::from_raw(d.width, d.height, f32_data) else {
+                return Ok(None);
+            };
+            DynamicImage::ImageRgba32F(image)
         }
         CodecColorType::L32F => {
-            DynamicImage::ImageF32(RgbaImage::from_raw(d.width, d.height, d.pixels.clone())?)
+            let Some(image) = RgbaImage::from_raw(d.width, d.height, try_copy_slice(&d.pixels)?)
+            else {
+                return Ok(None);
+            };
+            DynamicImage::ImageF32(image)
         }
         CodecColorType::L32I => {
-            DynamicImage::ImageI32(RgbaImage::from_raw(d.width, d.height, d.pixels.clone())?)
+            let Some(image) = RgbaImage::from_raw(d.width, d.height, try_copy_slice(&d.pixels)?)
+            else {
+                return Ok(None);
+            };
+            DynamicImage::ImageI32(image)
         }
-        _ => return None,
+        _ => return Ok(None),
     };
-    Some(img)
+    Ok(Some(img))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn decoded_to_dynamic(
     decoded: &Decoded<DecodedImage>,
     expected_codec_mode: CodecImageMode,
@@ -290,45 +384,33 @@ pub(super) fn decoded_to_dynamic(
         CodecImageMode::P8 => crate::raster::GrayImage::from_raw(
             content.width,
             content.height,
-            content.pixels.clone(),
+            try_copy_slice(&content.pixels)?,
         )
         .map(DynamicImage::ImagePalette8)
         .ok_or_else(|| PilError::DimensionError("invalid indexed buffer".to_owned())),
-        CodecImageMode::L1 => {
-            let row_bytes = content.width.div_ceil(8) as usize;
-            let mut unpacked = Vec::with_capacity(content.width as usize * content.height as usize);
-            for row in content.pixels.chunks_exact(row_bytes) {
-                for x in 0..content.width as usize {
-                    let bit = (row[x / 8] >> (7 - (x % 8))) & 1;
-                    unpacked.push(if bit == 0 { 0 } else { 255 });
-                }
-            }
-            crate::raster::GrayImage::from_raw(content.width, content.height, unpacked)
-                .map(DynamicImage::One)
-                .ok_or_else(|| PilError::DimensionError("invalid packed bilevel buffer".to_owned()))
-        }
+        CodecImageMode::L1 => decode_mode1(content),
         CodecImageMode::Cmyk8 => crate::raster::RgbaImage::from_raw(
             content.width,
             content.height,
-            content.pixels.clone(),
+            try_copy_slice(&content.pixels)?,
         )
         .map(DynamicImage::ImageCmyk8)
         .ok_or_else(|| PilError::DimensionError("invalid four-byte buffer".to_owned())),
         CodecImageMode::F32 => crate::raster::RgbaImage::from_raw(
             content.width,
             content.height,
-            content.pixels.clone(),
+            try_copy_slice(&content.pixels)?,
         )
         .map(DynamicImage::ImageF32)
         .ok_or_else(|| PilError::DimensionError("invalid four-byte buffer".to_owned())),
         CodecImageMode::I32 => crate::raster::RgbaImage::from_raw(
             content.width,
             content.height,
-            content.pixels.clone(),
+            try_copy_slice(&content.pixels)?,
         )
         .map(DynamicImage::ImageI32)
         .ok_or_else(|| PilError::DimensionError("invalid four-byte buffer".to_owned())),
-        mode => decoded_pixels_to_raster(content)
+        mode => decoded_pixels_to_raster(content)?
             .ok_or_else(|| PilError::ValueError(format!("unsupported decoded mode {mode:?}"))),
     }?;
     // Codec transfer layouts can be less specific than Pillow identity. Keep
@@ -346,7 +428,7 @@ pub(super) fn decoded_to_dynamic(
     Ok(image)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn attach_decoded_hidden_lanes(
     image: &mut DynamicImage,
     mode: Mode,
@@ -361,7 +443,7 @@ pub(crate) fn attach_decoded_hidden_lanes(
             let lane_bytes = pixel_count
                 .checked_mul(2)
                 .ok_or_else(|| PilError::DimensionError("decoded LA lane size overflows".into()))?;
-            let mut values = Vec::with_capacity(lane_bytes);
+            let mut values = try_vec_with_capacity(lane_bytes)?;
             for pixel in buffer.pixels() {
                 values.extend_from_slice(&[pixel.0[0], pixel.0[0]]);
             }
@@ -387,7 +469,7 @@ pub(crate) fn attach_decoded_hidden_lanes(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn retag_decoded_image(image: DynamicImage, header_mode: Mode) -> Result<DynamicImage, PilError> {
     if image.mode() == header_mode {
         return Ok(image);

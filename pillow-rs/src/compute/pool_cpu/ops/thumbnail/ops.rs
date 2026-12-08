@@ -102,7 +102,7 @@ pub(crate) static SUPPORT: OperationSupport = OperationSupport::composed(
 
 /// Whether a validated RGB PutPixel prefix can use Thumbnail's serial sparse 2x2 path.
 /// Other architecture contexts execute their prepared Reduce and Resize children.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn rgb_putpixel_fusion_supported(
     image: &DynamicImage,
     writes: &[PipelineOp],
@@ -172,7 +172,7 @@ impl PreparedRgbPutPixelThumbnail<'_> {
         &self.resize_selection
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         super::rgb8::ops::execute_putpixel_thumbnail(
             self.image,
@@ -185,7 +185,7 @@ impl PreparedRgbPutPixelThumbnail<'_> {
 }
 
 /// Select the supported fusion and its exact child Resize strategy.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn prepare_rgb_putpixel_thumbnail<'a>(
     image: &'a DynamicImage,
     writes: &'a [PipelineOp],
@@ -229,7 +229,7 @@ pub(crate) fn prepare_rgb_putpixel_thumbnail<'a>(
             "prepared RGB Thumbnail changed after admission".into(),
         ));
     }
-    let reduced_facts = reduced_resize_facts(inputs, (2, 2))?.with_resize(
+    let reduced_facts = reduced_resize_facts(inputs, Mode::ImageRgb8, (2, 2))?.with_resize(
         (*w).max(1).min(inputs.image.width()),
         (*h).max(1).min(inputs.image.height()),
         *filter,
@@ -324,7 +324,7 @@ impl PreparedThumbnail<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn select_mode(
     inputs: OperationInputs<'_>,
     mode: Mode,
@@ -349,7 +349,7 @@ fn select_mode(
 }
 
 /// Prepares a mode-preserving Thumbnail operation and its nested strategies.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     inputs: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -412,7 +412,7 @@ pub(crate) fn prepare_pipeline<'a>(
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn prepare_composed_strategies<'a>(
     inputs: OperationInputs<'a>,
     mode: Mode,
@@ -437,12 +437,15 @@ fn prepare_composed_strategies<'a>(
     } else {
         None
     };
-    let mut selections = Vec::with_capacity(2);
+    let mut selections = Vec::new();
+    selections
+        .try_reserve_exact(2)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     if let Some(plan) = &reduce_plan {
         selections.push(*plan.selection());
     }
 
-    let mut resize_facts = reduced_resize_facts(inputs, request.factors)?;
+    let mut resize_facts = reduced_resize_facts(inputs, mode, request.factors)?;
     let resize_selection = if request.resize_reducing_gap.is_some() {
         resize_facts = resize_facts.with_boxed_resize(
             request.output.0,
@@ -490,9 +493,10 @@ fn prepare_composed_strategies<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn reduced_resize_facts(
     inputs: OperationInputs<'_>,
+    mode: Mode,
     factors: (u32, u32),
 ) -> Result<crate::compute::registry::support::StrategyInputs, PilError> {
     let mut facts = inputs.facts();
@@ -507,7 +511,7 @@ fn reduced_resize_facts(
     facts.byte_len = match (source_pixels, output_pixels) {
         (Some(0), _) => Some(0),
         (Some(_), Some(output_pixels)) => {
-            let bytes_per_pixel = inputs.mode().raster_storage_pixel_width();
+            let bytes_per_pixel = mode.raster_storage_pixel_width();
             Some(output_pixels.checked_mul(bytes_per_pixel).ok_or_else(|| {
                 PilError::InternalError("Thumbnail reduced byte length overflowed".into())
             })?)
@@ -538,7 +542,7 @@ fn select_child_mode(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn execute_thumbnail(plan: PreparedThumbnail<'_>) -> Result<DynamicImage, PilError> {
     if plan.width == 0 || plan.height == 0 {
         return Err(PilError::ValueError("thumbnail size must be > 0".into()));
@@ -568,7 +572,7 @@ fn execute_thumbnail(plan: PreparedThumbnail<'_>) -> Result<DynamicImage, PilErr
     };
     let work_image = match plan.reduce_plan {
         Some(reduce_plan) => reduce_plan.execute()?,
-        None => image.clone(),
+        None => image.try_clone_owned()?,
     };
     let resize_selection = plan.resize_selection.ok_or_else(|| {
         PilError::InternalError("Thumbnail is missing its prepared Resize strategy".into())

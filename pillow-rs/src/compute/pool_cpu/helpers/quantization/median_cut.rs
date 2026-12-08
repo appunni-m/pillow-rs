@@ -10,6 +10,9 @@
 //!    (matching PIL's (int)(.5 + avg / count) rounding)
 //! 5. Map each pixel to nearest palette color
 
+use crate::compute::pool_cpu::helpers::allocation::{try_buffer_with_capacity, try_filled_buffer};
+use crate::error::PilError;
+
 // ── VBox: rectangular volume in scaled RGB color space ──
 
 #[derive(Debug, Clone, Copy)]
@@ -42,11 +45,17 @@ struct BoxHeap {
 }
 
 impl BoxHeap {
-    fn new(root_count: u32) -> Self {
-        Self {
-            heap: vec![0],
-            counts: vec![root_count],
-        }
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    fn try_new(root_count: u32, max_colors: usize) -> Result<Self, PilError> {
+        let tree_capacity = max_colors
+            .checked_mul(2)
+            .and_then(|nodes| nodes.checked_sub(1))
+            .ok_or_else(|| PilError::InternalError("median-cut tree size overflow".into()))?;
+        let mut heap = try_buffer_with_capacity(max_colors + 1)?;
+        heap.push(0);
+        let mut counts = try_buffer_with_capacity(tree_capacity)?;
+        counts.push(root_count);
+        Ok(Self { heap, counts })
     }
 
     fn cmp(&self, a: usize, b: usize) -> i64 {
@@ -164,17 +173,21 @@ struct QuantHash {
 impl QuantHash {
     const MAX_ENTRIES: usize = 65536;
 
-    fn new() -> Self {
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    fn try_new() -> Result<Self, PilError> {
         let size = (Self::MAX_ENTRIES * 2).next_power_of_two(); // 131072
-        QuantHash {
-            entries: (0..size).map(|_| None).collect(),
+        let mut entries = try_buffer_with_capacity(size)?;
+        entries.resize_with(size, || None);
+        Ok(QuantHash {
+            entries,
             mask: size - 1,
             num_entries: 0,
             scale: 0,
-        }
+        })
     }
 
-    fn add_pixel(&mut self, r: u8, g: u8, b: u8) {
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible-on-rebuild; parity=pending; benchmark=pending
+    fn add_pixel(&mut self, r: u8, g: u8, b: u8) -> Result<(), PilError> {
         let sr = r >> self.scale;
         let sg = g >> self.scale;
         let sb = b >> self.scale;
@@ -196,16 +209,16 @@ impl QuantHash {
                     });
                     self.num_entries += 1;
                     if self.num_entries > Self::MAX_ENTRIES {
-                        self.rebuild();
+                        self.rebuild()?;
                     }
-                    return;
+                    return Ok(());
                 }
                 Some(e) if e.r == sr && e.g == sg && e.b == sb => {
                     e.count += 1;
                     e.r_sum += r as u64;
                     e.g_sum += g as u64;
                     e.b_sum += b as u64;
-                    return;
+                    return Ok(());
                 }
                 Some(_) => {
                     idx = (idx + 1) & self.mask;
@@ -214,18 +227,21 @@ impl QuantHash {
         }
     }
 
-    fn rebuild(&mut self) {
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    fn rebuild(&mut self) -> Result<(), PilError> {
+        let size = self.entries.len();
+        let mut entries = try_buffer_with_capacity(size)?;
+        entries.resize_with(size, || None);
+        let old = std::mem::replace(&mut self.entries, entries);
         self.scale += 1;
-        let old = std::mem::take(&mut self.entries);
-        let size = old.len();
-        self.entries = vec![None; size];
         self.num_entries = 0;
         for entry in old.into_iter().flatten() {
             self.reinsert(entry);
         }
         if self.num_entries > Self::MAX_ENTRIES {
-            self.rebuild();
+            self.rebuild()?;
         }
+        Ok(())
     }
 
     fn reinsert(&mut self, entry: HistEntry) {
@@ -264,8 +280,11 @@ impl QuantHash {
         }
     }
 
-    fn collect_entries(&self) -> Vec<HistEntry> {
-        self.entries.iter().filter_map(|e| e.clone()).collect()
+    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    fn collect_entries(&self) -> Result<Vec<HistEntry>, PilError> {
+        let mut entries = try_buffer_with_capacity(self.num_entries)?;
+        entries.extend(self.entries.iter().filter_map(Clone::clone));
+        Ok(entries)
     }
 }
 
@@ -284,60 +303,81 @@ use super::RgbPixelSource;
 ///
 /// A tuple containing one palette index per input pixel and a palette of RGB
 /// triples.
-pub(crate) fn median_cut_quantize_rgb(pixels: &[u8], n_colors: usize) -> (Vec<u8>, Vec<[u8; 3]>) {
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn median_cut_quantize_rgb(
+    pixels: &[u8],
+    n_colors: usize,
+) -> Result<(Vec<u8>, Vec<[u8; 3]>), PilError> {
     median_cut_quantize_source(pixels, n_colors)
 }
 
 /// Quantizes a mode-specific RGB sample view without creating a converted raster.
-pub(crate) fn median_cut_quantize_source<S>(source: &S, n_colors: usize) -> (Vec<u8>, Vec<[u8; 3]>)
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn median_cut_quantize_source<S>(
+    source: &S,
+    n_colors: usize,
+) -> Result<(Vec<u8>, Vec<[u8; 3]>), PilError>
 where
     S: RgbPixelSource + ?Sized,
 {
     let n = source.pixel_count();
     if n == 0 {
-        return (Vec::new(), Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
 
     let n_colors = n_colors.clamp(1, 256);
     let first = source.rgb_at(0);
     if (1..n).all(|index| source.rgb_at(index) == first) {
-        return (vec![0u8; n], vec![first]);
+        return single_color_quantization(n, first);
     }
 
-    let (entries, scale) = build_histogram(source);
+    let (entries, scale) = build_histogram(source)?;
     if entries.is_empty() {
-        return (vec![0u8; n], vec![[0u8; 3]; 1]);
+        return single_color_quantization(n, [0; 3]);
     }
     let Some(root) = initial_vbox(&entries) else {
-        return (vec![0u8; n], vec![[0u8; 3]; 1]);
+        return single_color_quantization(n, [0; 3]);
     };
 
-    let mut tree = build_median_cut_tree(root, &entries, n_colors);
-    let mut leaf_order = Vec::new();
+    let mut tree = build_median_cut_tree(root, &entries, n_colors)?;
+    let mut leaf_order = try_buffer_with_capacity(tree.len())?;
     collect_tree_leaves(&tree, 0, &mut leaf_order);
     for (palette_index, &node_index) in leaf_order.iter().enumerate() {
         tree[node_index].palette_index = Some(palette_index as u8);
     }
-    let boxes: Vec<VBox> = leaf_order.iter().map(|&idx| tree[idx].vbox).collect();
-    let palette = compute_palette(&boxes, &entries);
+    let mut boxes = try_buffer_with_capacity(leaf_order.len())?;
+    boxes.extend(leaf_order.iter().map(|&idx| tree[idx].vbox));
+    let palette = compute_palette(&boxes, &entries)?;
     if palette.is_empty() {
-        return (vec![0u8; n], vec![[0u8; 3]; 1]);
+        return single_color_quantization(n, [0; 3]);
     }
 
-    let indices = map_pixels_to_palette(source, &palette, &tree, scale);
-    (indices, palette)
+    let indices = map_pixels_to_palette(source, &palette, &tree, scale)?;
+    Ok((indices, palette))
 }
 
-fn build_histogram<S>(source: &S) -> (Vec<HistEntry>, u32)
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn single_color_quantization(
+    pixel_count: usize,
+    color: [u8; 3],
+) -> Result<(Vec<u8>, Vec<[u8; 3]>), PilError> {
+    let indices = try_filled_buffer(pixel_count, 0u8)?;
+    let mut palette = try_buffer_with_capacity(1)?;
+    palette.push(color);
+    Ok((indices, palette))
+}
+
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn build_histogram<S>(source: &S) -> Result<(Vec<HistEntry>, u32), PilError>
 where
     S: RgbPixelSource + ?Sized,
 {
-    let mut histogram = QuantHash::new();
+    let mut histogram = QuantHash::try_new()?;
     for index in 0..source.pixel_count() {
         let [r, g, b] = source.rgb_at(index);
-        histogram.add_pixel(r, g, b);
+        histogram.add_pixel(r, g, b)?;
     }
-    (histogram.collect_entries(), histogram.scale)
+    Ok((histogram.collect_entries()?, histogram.scale))
 }
 
 fn initial_vbox(entries: &[HistEntry]) -> Option<VBox> {
@@ -351,20 +391,19 @@ fn initial_vbox(entries: &[HistEntry]) -> Option<VBox> {
     Some(vbox)
 }
 
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 fn build_median_cut_tree(
     root: VBox,
     entries: &[HistEntry],
     max_colors: usize,
-) -> Vec<MedianCutNode> {
-    let mut tree = vec![MedianCutNode {
-        vbox: root,
-        left: None,
-        right: None,
-        split_axis: None,
-        split_at: 0,
-        palette_index: None,
-    }];
-    let mut heap = BoxHeap::new(root.pixel_count);
+) -> Result<Vec<MedianCutNode>, PilError> {
+    let capacity = max_colors
+        .checked_mul(2)
+        .and_then(|nodes| nodes.checked_sub(1))
+        .ok_or_else(|| PilError::InternalError("median-cut tree size overflow".into()))?;
+    let mut tree = try_buffer_with_capacity(capacity)?;
+    tree.push(new_leaf(root));
+    let mut heap = BoxHeap::try_new(root.pixel_count, max_colors)?;
     heap.add(0);
     let mut num_splits = 0usize;
 
@@ -381,7 +420,7 @@ fn build_median_cut_tree(
         );
         num_splits += 1;
     }
-    tree
+    Ok(tree)
 }
 
 fn next_splittable_leaf(heap: &mut BoxHeap, tree: &[MedianCutNode]) -> Option<usize> {
@@ -610,13 +649,14 @@ fn vbox_from_bounds(bounds: ColorBounds, pixel_count: u32) -> VBox {
 
 // ── Compute palette from box centroids using original pixel value sums ──
 
-fn compute_palette(boxes: &[VBox], entries: &[HistEntry]) -> Vec<[u8; 3]> {
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+fn compute_palette(boxes: &[VBox], entries: &[HistEntry]) -> Result<Vec<[u8; 3]>, PilError> {
     let n = boxes.len().min(256);
+    let mut palette = try_buffer_with_capacity(n.max(1))?;
     if n == 0 {
-        return vec![[0u8; 3]; 1];
+        palette.push([0; 3]);
+        return Ok(palette);
     }
-
-    let mut palette = Vec::with_capacity(n);
 
     for vbox in boxes.iter().take(n) {
         let mut sum_r = 0u64;
@@ -646,17 +686,18 @@ fn compute_palette(boxes: &[VBox], entries: &[HistEntry]) -> Vec<[u8; 3]> {
         }
     }
 
-    palette
+    Ok(palette)
 }
 
 // ── Map pixels to palette with PIL-style box-guided NN search ──
 
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 fn map_pixels_to_palette<S>(
     source: &S,
     palette: &[[u8; 3]],
     tree: &[MedianCutNode],
     scale: u32,
-) -> Vec<u8>
+) -> Result<Vec<u8>, PilError>
 where
     S: RgbPixelSource + ?Sized,
 {
@@ -664,11 +705,14 @@ where
     let n_colors = palette.len();
 
     if n_colors <= 1 || tree.is_empty() {
-        return vec![0u8; n];
+        return try_filled_buffer(n, 0u8);
     }
 
     // ── Step 2: Pre-compute pairwise distance matrix ──────────────────
-    let mut dists: Vec<u32> = vec![0u32; n_colors * n_colors];
+    let distance_count = n_colors
+        .checked_mul(n_colors)
+        .ok_or_else(|| PilError::InternalError("median-cut distance size overflow".into()))?;
+    let mut dists = try_filled_buffer(distance_count, 0u32)?;
     for i in 0..n_colors {
         let pi = &palette[i];
         let row_base = i * n_colors;
@@ -682,19 +726,23 @@ where
     }
 
     // ── Step 3: Sorted distance pointers per palette entry ──────────
-    let mut dist_sort: Vec<Vec<(u32, usize)>> = Vec::with_capacity(n_colors);
+    let mut dist_sort = try_buffer_with_capacity(n_colors)?;
     for i in 0..n_colors {
         let row_base = i * n_colors;
-        let mut entries: Vec<(u32, usize)> = (0..n_colors)
-            .filter(|&j| j != i)
-            .map(|j| (dists[row_base + j], j))
-            .collect();
-        entries.sort_by_key(|&(d, _)| d);
+        let mut entries = try_buffer_with_capacity(n_colors.saturating_sub(1))?;
+        for j in 0..n_colors {
+            if j != i {
+                entries.push((dists[row_base + j], j));
+            }
+        }
+        // The unique palette index breaks equal-distance ties in the same
+        // ascending order as the previous stable sort, without sort scratch.
+        entries.sort_unstable_by_key(|&(distance, index)| (distance, index));
         dist_sort.push(entries);
     }
 
     // ── Step 4: Map pixels using box-guided nearest-neighbor search ──
-    let mut indices = Vec::with_capacity(n);
+    let mut indices = try_buffer_with_capacity(n)?;
 
     for i in 0..n {
         let [r, g, b] = source.rgb_at(i);
@@ -752,7 +800,7 @@ where
         indices.push(best_idx);
     }
 
-    indices
+    Ok(indices)
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

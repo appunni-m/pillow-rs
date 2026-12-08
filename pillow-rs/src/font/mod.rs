@@ -4,6 +4,7 @@
 //! through the `_imagingft` adapter so this public module does not expose
 //! FreeType-core helper APIs.
 
+use crate::checked_dims::try_vec_with_capacity;
 use crate::error::PilError;
 use crate::image::Image;
 
@@ -35,7 +36,7 @@ pub use text_layout_callbacks::{
     ImageFontTextBoundsCallbacks, ImageFontTextPositionArithmetic, ImageFontTextPositionCallbacks,
     ImageFontTextPositionComparison,
 };
-pub(crate) use text_value::{FontText, FontTextRef};
+pub(crate) use text_value::{FontText, FontTextRef, try_clone_string};
 
 /// One positioned line produced by Pillow's multiline text layout.
 #[doc(hidden)]
@@ -501,7 +502,7 @@ impl FreeTypeFont {
         self.multiline_textbbox_ref(xy, FontTextRef::String(text), spacing, align, options)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn multiline_textbbox_ref(
         &self,
         xy: (i32, i32),
@@ -510,8 +511,7 @@ impl FreeTypeFont {
         align: &str,
         options: &ImageFontTextOptions,
     ) -> Result<(i32, i32, i32, i32), PilError> {
-        let lines = text.split('\n');
-        if lines.len() == 1 {
+        if !text.contains('\n') {
             let bbox = self.getbbox_text_with_options(text, options)?;
             return Ok((
                 xy.0 + bbox.0 as i32,
@@ -520,29 +520,29 @@ impl FreeTypeFont {
                 xy.1 + bbox.3 as i32,
             ));
         }
+        let lines = text.try_split('\n')?;
 
         // Pillow ImageText.Text::_split advances by the bottom of "A"'s
         // FreeType bbox, then unions each line's full bbox.
         let line_height = spacing + self.getbbox_with_options("A", options)?.3 as i32;
         let combine_basic_metrics = options.uses_default_layout() && !options.uses_color_mask();
         let combined_metrics = if combine_basic_metrics {
-            Some(
-                lines
-                    .iter()
-                    .map(|line| imagingft::getlength_and_bbox_text(self, *line))
-                    .collect::<Result<Vec<_>, _>>()?,
-            )
+            let mut metrics = try_vec_with_capacity(lines.len())?;
+            for line in &lines {
+                metrics.push(imagingft::getlength_and_bbox_text(self, *line)?);
+            }
+            Some(metrics)
         } else {
             None
         };
-        let widths = if let Some(metrics) = &combined_metrics {
-            metrics.iter().map(|(width, _)| *width).collect()
+        let mut widths = try_vec_with_capacity(lines.len())?;
+        if let Some(metrics) = &combined_metrics {
+            widths.extend(metrics.iter().map(|(width, _)| *width));
         } else {
-            lines
-                .iter()
-                .map(|line| self.getlength_text_with_options(*line, options))
-                .collect::<Result<Vec<_>, _>>()?
-        };
+            for line in &lines {
+                widths.push(self.getlength_text_with_options(*line, options)?);
+            }
+        }
         let max_width = widths.iter().copied().fold(0.0_f64, f64::max);
         let x0 = xy.0 as f64;
         let y0 = xy.1 as f64;
@@ -672,9 +672,9 @@ impl FreeTypeFont {
     }
 
     /// Return the non-negative text mask extent for a Python `bytes` text argument.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn text_bbox_bytes(&self, text: &[u8]) -> Result<(u32, u32), PilError> {
-        let text = pillow_bytes_to_text(text);
+        let text = pillow_bytes_to_text(text)?;
         self.text_bbox(&text)
     }
 
@@ -685,9 +685,9 @@ impl FreeTypeFont {
     }
 
     /// Return the Pillow-compatible grayscale text mask for byte text.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn getmask_bytes(&self, text: &[u8]) -> Result<(u32, u32, Vec<u8>), PilError> {
-        let text = pillow_bytes_to_text(text);
+        let text = pillow_bytes_to_text(text)?;
         self.getmask(&text)
     }
 
@@ -702,13 +702,13 @@ impl FreeTypeFont {
     }
 
     /// Return Pillow's public `getmask` result for byte text using optional render arguments.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn getmask_bytes_with_options(
         &self,
         text: &[u8],
         options: &ImageFontTextOptions,
     ) -> Result<(u32, u32, Vec<u8>), PilError> {
-        let text = pillow_bytes_to_text(text);
+        let text = pillow_bytes_to_text(text)?;
         self.getmask_text_with_options(FontTextRef::String(&text), options)
     }
 
@@ -827,9 +827,9 @@ impl FreeTypeFont {
     }
 
     /// Return Pillow's public text length for a Python `bytes` text argument.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn getlength_bytes(&self, text: &[u8]) -> Result<f64, PilError> {
-        let text = pillow_bytes_to_text(text);
+        let text = pillow_bytes_to_text(text)?;
         self.getlength(&text)
     }
 
@@ -844,13 +844,13 @@ impl FreeTypeFont {
     }
 
     /// Return Pillow's public text length for byte text using optional layout arguments.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     pub fn getlength_bytes_with_options(
         &self,
         text: &[u8],
         options: &ImageFontTextOptions,
     ) -> Result<f64, PilError> {
-        let text = pillow_bytes_to_text(text);
+        let text = pillow_bytes_to_text(text)?;
         self.getlength_text_with_options(FontTextRef::String(&text), options)
     }
 
@@ -919,9 +919,20 @@ impl FreeTypeFont {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-fn pillow_bytes_to_text(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| char::from(*byte)).collect()
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn pillow_bytes_to_text(bytes: &[u8]) -> Result<String, PilError> {
+    let non_ascii = bytes.iter().filter(|byte| **byte >= 0x80).count();
+    let capacity = bytes
+        .len()
+        .checked_add(non_ascii)
+        .ok_or_else(|| PilError::MemoryError("font byte text length overflows".into()))?;
+    let mut text = String::new();
+    text.try_reserve_exact(capacity)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    for &byte in bytes {
+        text.push(char::from(byte));
+    }
+    Ok(text)
 }
 
 /// Normalize a wrapped font bounding box using Pillow's `TransposedFont` rules.

@@ -47,32 +47,22 @@ const BINARY_MODES_4: &[Mode] = &[
 ];
 const BINARY_INPUTS_1: &[InputContract] = &[InputContract::ChopsBinaryModes {
     modes: BINARY_MODES_1,
-    core_only_modes: &[],
-    core_only_reason: None,
     rejection_reason: "images do not match",
 }];
 const BINARY_INPUTS_2: &[InputContract] = &[InputContract::ChopsBinaryModes {
     modes: BINARY_MODES_2,
-    core_only_modes: &[],
-    core_only_reason: None,
     rejection_reason: "images do not match",
 }];
 const BINARY_INPUTS_3: &[InputContract] = &[InputContract::ChopsBinaryModes {
     modes: BINARY_MODES_3,
-    core_only_modes: &[],
-    core_only_reason: None,
     rejection_reason: "images do not match",
 }];
 const BINARY_INPUTS_4: &[InputContract] = &[InputContract::ChopsBinaryModes {
     modes: BINARY_MODES_4,
-    core_only_modes: &[],
-    core_only_reason: None,
     rejection_reason: "images do not match",
 }];
 const LOGICAL_INPUTS: &[InputContract] = &[InputContract::ChopsBinaryModes {
     modes: &[Mode::One],
-    core_only_modes: &[],
-    core_only_reason: None,
     rejection_reason: "image has wrong mode",
 }];
 const BINARY_INPUTS: &[InputContract] = &[InputContract::ChopsBinaryModes {
@@ -92,8 +82,6 @@ const BINARY_INPUTS: &[InputContract] = &[InputContract::ChopsBinaryModes {
         Mode::ImageRgbPremultiplied8,
         Mode::ImageRgbx8,
     ],
-    core_only_modes: &[],
-    core_only_reason: None,
     rejection_reason: "images do not match",
 }];
 const NO_INPUTS: &[InputContract] = &[];
@@ -127,7 +115,7 @@ operation_support!(OFFSET_SUPPORT, ChopsOffset, NO_INPUTS);
 operation_support!(DUPLICATE_SUPPORT, ChopsDuplicate, NO_INPUTS);
 operation_support!(INVERT_SUPPORT, ChopsInvert, NO_INPUTS);
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn support_for_mode(operation: OperationId, mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::support(operation),
@@ -158,7 +146,7 @@ fn support_for_mode(operation: OperationId, mode: Mode) -> ModeSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 // Scope: mode-specific Chops contracts declare exact and fixed output identities.
 pub(super) fn mode_support_with_architectures(
     mode: Mode,
@@ -263,7 +251,7 @@ pub(super) fn mode_support_with_architectures(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn binary_inputs_for(operation: OperationId, mode: Mode) -> Option<&'static [InputContract]> {
     if !is_byte_binary(operation) {
         return None;
@@ -279,11 +267,21 @@ fn binary_inputs_for(operation: OperationId, mode: Mode) -> Option<&'static [Inp
         Mode::ImageRgba8 | Mode::ImageCmyk8 | Mode::ImageRgbPremultiplied8 | Mode::ImageRgbx8 => {
             Some(BINARY_INPUTS_4)
         }
-        _ => None,
+        Mode::ImageI32
+        | Mode::ImageF32
+        | Mode::ImageI16
+        | Mode::ImageI16L
+        | Mode::ImageI16B
+        | Mode::ImageI16N
+        | Mode::ImageLumaA16
+        | Mode::ImageRgb16
+        | Mode::ImageRgba16
+        | Mode::ImageRgb32F
+        | Mode::ImageRgba32F => None,
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn is_byte_binary(operation: OperationId) -> bool {
     matches!(
         operation,
@@ -302,7 +300,7 @@ fn is_byte_binary(operation: OperationId) -> bool {
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn internal_mode(mode: Mode) -> bool {
     matches!(
         mode,
@@ -314,7 +312,7 @@ fn internal_mode(mode: Mode) -> bool {
     )
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn rejected(mode: Mode, reason: &'static str) -> ModeSupport {
     ModeSupport::Rejected {
         mode,
@@ -333,7 +331,7 @@ pub(crate) enum ChopsRequest {
 }
 
 impl ChopsRequest {
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn operation(self) -> OperationId {
         match self {
             Self::Binary(operation) => match operation {
@@ -387,12 +385,12 @@ pub(crate) struct PreparedChopsFusion<'a> {
 }
 
 impl PreparedChopsFusion<'_> {
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<super::helpers::fusion::FusedChopsOutput, PilError> {
         let mut output =
             execute_fused_multiply_screen(self.image, &self.other, self.mode, &self.selection)?;
@@ -413,7 +411,7 @@ impl PreparedChopsFusion<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn execute_fused_multiply_screen(
     image: &DynamicImage,
     other: &DynamicImage,
@@ -425,19 +423,39 @@ fn execute_fused_multiply_screen(
         Mode::ImageLumaA8 => super::luma_a8::ops::execute_fused(image, other, selection),
         Mode::ImageRgb8 => super::rgb8::ops::execute_fused(image, other, selection),
         Mode::ImageRgba8 => super::rgba8::ops::execute_fused(image, other, selection),
-        _ => Err(PilError::InternalError(
+        Mode::One
+        | Mode::ImageLaPremultiplied8
+        | Mode::ImagePalette8
+        | Mode::ImagePaletteAlpha8
+        | Mode::ImageRgbPremultiplied8
+        | Mode::ImageRgbx8
+        | Mode::ImageCmyk8
+        | Mode::ImageYCbCr8
+        | Mode::ImageLab8
+        | Mode::ImageHsv8
+        | Mode::ImageI32
+        | Mode::ImageF32
+        | Mode::ImageI16
+        | Mode::ImageI16L
+        | Mode::ImageI16B
+        | Mode::ImageI16N
+        | Mode::ImageLumaA16
+        | Mode::ImageRgb16
+        | Mode::ImageRgba16
+        | Mode::ImageRgb32F
+        | Mode::ImageRgba32F => Err(PilError::InternalError(
             "Chops fusion received a mode without a fused strategy".into(),
         )),
     }
 }
 
 impl ChopsExecutionPlan {
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     // Scope: ChopsAdd vector eligibility and hidden-lane propagation setup.
     pub(crate) fn can_execute_in_place(&self, image: &DynamicImage) -> bool {
         if self.selection.implementation.architecture == Architecture::Default
@@ -461,7 +479,7 @@ impl ChopsExecutionPlan {
         bytes.len() % height == 0 && bytes.len() / height >= 8
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     // Scope: Chops binary out-of-place dispatch and hidden-lane propagation.
     pub(crate) fn execute(self, image: &DynamicImage) -> Result<DynamicImage, PilError> {
         let selection = &self.selection;
@@ -479,7 +497,7 @@ impl ChopsExecutionPlan {
         Ok(output)
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     // Scope: ChopsAdd in-place sidecar capture, mutation, and restoration.
     pub(crate) fn execute_in_place(self, image: &mut DynamicImage) -> Result<(), PilError> {
         let selection = &self.selection;
@@ -516,18 +534,18 @@ impl ChopsExecutionPlan {
 }
 
 impl PreparedChops<'_> {
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         self.plan.selection()
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         self.plan.execute(self.image)
     }
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -542,9 +560,10 @@ pub(crate) fn prepare_pipeline<'a>(
     ))
 }
 
-// TODO(pillow-rs#3ptb): Freeze lazy secondary-mode rejection versus decode-
-// failure ordering for binary Chops preparation and verify its exact output.
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): Define and freeze direct Rust lazy-Chops construction
+// versus first-materialization fault order. The Python adapter already loads
+// both inputs in Pillow order before invoking this prepared route.
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_plan(
     input: OperationInputs<'_>,
     op: &PipelineOp,
@@ -604,9 +623,40 @@ pub(crate) fn prepare_plan(
     })
 }
 
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+fn fused_multiply_screen_channels(mode: Mode) -> Option<u8> {
+    match mode {
+        Mode::ImageLuma8 => Some(1),
+        Mode::ImageLumaA8 => Some(2),
+        Mode::ImageRgb8 => Some(3),
+        Mode::ImageRgba8 => Some(4),
+        Mode::One
+        | Mode::ImageLaPremultiplied8
+        | Mode::ImagePalette8
+        | Mode::ImagePaletteAlpha8
+        | Mode::ImageRgbPremultiplied8
+        | Mode::ImageRgbx8
+        | Mode::ImageCmyk8
+        | Mode::ImageYCbCr8
+        | Mode::ImageLab8
+        | Mode::ImageHsv8
+        | Mode::ImageI32
+        | Mode::ImageF32
+        | Mode::ImageI16
+        | Mode::ImageI16L
+        | Mode::ImageI16B
+        | Mode::ImageI16N
+        | Mode::ImageLumaA16
+        | Mode::ImageRgb16
+        | Mode::ImageRgba16
+        | Mode::ImageRgb32F
+        | Mode::ImageRgba32F => None,
+    }
+}
+
 /// Prepares the archived fused Multiply-then-Screen formula when both steps
 /// share an operand and admit the same exact mode and architecture strategy.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_fused_multiply_screen<'a>(
     image: &'a DynamicImage,
     multiply: &PipelineOp,
@@ -629,12 +679,8 @@ pub(crate) fn prepare_fused_multiply_screen<'a>(
     }
 
     let mode = image.mode();
-    let channels = match mode {
-        Mode::ImageLuma8 => 1,
-        Mode::ImageLumaA8 => 2,
-        Mode::ImageRgb8 => 3,
-        Mode::ImageRgba8 => 4,
-        _ => return Ok(None),
+    let Some(channels) = fused_multiply_screen_channels(mode) else {
+        return Ok(None);
     };
     let Ok(dimensions) =
         crate::checked_dims::CheckedDims::new_allow_empty(image.width(), image.height(), channels)
@@ -651,8 +697,10 @@ pub(crate) fn prepare_fused_multiply_screen<'a>(
     let screen_other = screen_other.materialized_shared_for_ops()?;
     secondary_receipts.capture();
     secondary_receipts.restore();
-    if other.mode() != mode
-        || screen_other.mode() != mode
+    let other_mode = other.mode();
+    let screen_other_mode = screen_other.mode();
+    if other_mode != mode
+        || screen_other_mode != mode
         || other.dimensions() != image.dimensions()
         || screen_other.dimensions() != image.dimensions()
         || other.as_bytes().len() != dimensions.total_bytes()
@@ -661,7 +709,7 @@ pub(crate) fn prepare_fused_multiply_screen<'a>(
         return Ok(None);
     }
     let secondary = SecondaryInputFacts {
-        mode: other.mode(),
+        mode: other_mode,
         width: other.width(),
         height: other.height(),
         byte_len: Some(other.as_bytes().len()),
@@ -698,7 +746,7 @@ pub(crate) fn prepare_fused_multiply_screen<'a>(
     }))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn secondary(op: &PipelineOp) -> Option<&Arc<Image>> {
     match op {
         PipelineOp::Add { other, .. }
@@ -720,17 +768,17 @@ fn secondary(op: &PipelineOp) -> Option<&Arc<Image>> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 // Scope: Chops byte binary pipeline requests and normalized arithmetic inputs.
 fn request(op: &PipelineOp) -> Result<ChopsRequest, PilError> {
     let request = match op {
-        // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         PipelineOp::Add { scale, offset, .. } => ChopsRequest::Binary(BinaryOperation::Add {
             scale: *scale as f32,
             offset: *offset as f32,
             exact_default_parameters: *scale == 1.0 && *offset == 0.0,
         }),
-        // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         PipelineOp::Subtract { scale, offset, .. } => {
             ChopsRequest::Binary(BinaryOperation::Subtract {
                 scale: *scale as f32,
@@ -738,9 +786,9 @@ fn request(op: &PipelineOp) -> Result<ChopsRequest, PilError> {
                 exact_default_parameters: *scale == 1.0 && *offset == 0.0,
             })
         }
-        // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         PipelineOp::Multiply { .. } => ChopsRequest::Binary(BinaryOperation::Multiply),
-        // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         PipelineOp::Screen { .. } => ChopsRequest::Binary(BinaryOperation::Screen),
         PipelineOp::Darker { .. } => ChopsRequest::Binary(BinaryOperation::Darker),
         PipelineOp::Lighter { .. } => ChopsRequest::Binary(BinaryOperation::Lighter),
@@ -762,7 +810,7 @@ fn request(op: &PipelineOp) -> Result<ChopsRequest, PilError> {
     Ok(request)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 // Scope: Default-only Constant and Duplicate execute through shared typed behavior.
 pub(super) fn execute_shared(
     image: &DynamicImage,
@@ -772,15 +820,13 @@ pub(super) fn execute_shared(
         ChopsRequest::Binary(_) => Err(PilError::InternalError(
             "Chops binary request bypassed its exact-mode strategy".into(),
         )),
-        ChopsRequest::Constant(value) => Ok(super::helpers::unary::constant(
-            image.width(),
-            image.height(),
-            value,
-        )),
+        ChopsRequest::Constant(value) => {
+            super::helpers::unary::constant(image.width(), image.height(), value)
+        }
         ChopsRequest::Offset { .. } => Err(PilError::InternalError(
             "Chops Offset bypassed its exact-mode Default strategy".into(),
         )),
-        ChopsRequest::Duplicate => Ok(super::helpers::unary::duplicate(image)),
+        ChopsRequest::Duplicate => super::helpers::unary::duplicate(image),
         ChopsRequest::Invert => Err(PilError::InternalError(
             "Chops Invert bypassed its exact-mode Default strategy".into(),
         )),

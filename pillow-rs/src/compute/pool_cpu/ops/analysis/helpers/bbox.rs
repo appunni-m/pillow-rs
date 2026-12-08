@@ -234,20 +234,6 @@ pub(crate) fn rgb8(image: &RgbImage) -> BBox {
 }
 
 // VERIFY: source=reviewed@2026-12-03; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
-// LAB's public byte carrier biases neutral chroma to 128; Pillow GetBBox treats
-// those neutral chroma values as zero in its internal storage representation.
-pub(crate) fn lab8(image: &RgbImage) -> BBox {
-    let (width, height) = image.dimensions();
-    let mut bounds = Bounds::new(width, height);
-    for (index, pixel) in image.pixels().enumerate() {
-        if pixel[0] != 0 || pixel[1] != 128 || pixel[2] != 128 {
-            bounds.include_index(index);
-        }
-    }
-    bounds.finish()
-}
-
-// VERIFY: source=reviewed@2026-12-03; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
 pub(crate) fn rgba8(image: &RgbaImage, alpha_only: bool) -> BBox {
     let (width, height) = image.dimensions();
     let mut bounds = Bounds::new(width, height);

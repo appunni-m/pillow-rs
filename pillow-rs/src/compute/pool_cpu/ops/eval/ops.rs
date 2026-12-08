@@ -70,7 +70,7 @@ pub(crate) static POINT_FLOAT_SUPPORT: OperationSupport = OperationSupport::new(
     classify_float_mode,
 );
 
-// VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn classify_point_mode_output(mode: Mode) -> ModeSupport {
     match mode {
         Mode::ImageLuma8 => super::luma8::ops::POINT_ONE_SUPPORT,
@@ -143,7 +143,7 @@ pub(crate) static POINT_MODE_OUTPUT_SUPPORT: OperationSupport = OperationSupport
     classify_point_mode_output,
 );
 
-// VERIFY: source=reviewed@2026-11-29; parity=pass@cpu-full-default-current-develop-20261129-batch-03-retry-01; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pass@cpu-full-default-current-develop-20261129-batch-03-retry-01; benchmark=pending
 pub(crate) fn execute_point_mode_output(
     image: &DynamicImage,
     target: Mode,
@@ -210,7 +210,7 @@ macro_rules! declare_eval_modes {
             $($mode(super::$module::ops::Strategy<'a>),)+
         }
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
         fn classify_mode(mode: Mode) -> ModeSupport {
             match mode {
                 $(Mode::$mode => super::$module::ops::SUPPORT,)+
@@ -221,7 +221,7 @@ macro_rules! declare_eval_modes {
         }
 
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
         fn prepare_image<'a>(
             image: &'a DynamicImage,
             lut: &'a [u8],
@@ -240,14 +240,14 @@ macro_rules! declare_eval_modes {
         }
 
         impl PreparedEval<'_> {
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self {
                     $(Self::$mode(strategy) => strategy.selection(),)+
                 }
             }
 
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 let mut output = match self {
                     $(Self::$mode(strategy) => super::$module::ops::execute(strategy)?,)+
@@ -288,6 +288,7 @@ fn rejected(mode: Mode) -> ModeSupport {
 }
 
 /// Complete support contract for the mode-preserving byte-LUT operation.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) static SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::Eval, &[], classify_mode);
 
@@ -296,7 +297,7 @@ fn eval_mode_error() -> PilError {
     RejectionKind::ValueError.into_error(MODE_ERROR)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,
     lut: &'a [u8],
@@ -305,7 +306,7 @@ pub(crate) fn prepare<'a>(
     prepare_image(image, lut, ctx)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

@@ -5,7 +5,12 @@ use crate::compute::registry::support::{OperationId, StrategySelection};
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
-use super::CompositeLayout;
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum CompositeLayout {
+    Byte { channels: u8 },
+    U16 { channels: u8 },
+    F32 { channels: u8 },
+}
 
 /// Executes the selected byte-mode architecture through that exact Paste mode strategy.
 // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending

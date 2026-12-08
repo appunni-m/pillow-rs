@@ -1,9 +1,8 @@
 use super::PythonBorderCallbacks;
 use crate::{PyImage, c_int_from_python, imageops_fill_from_python, map_error};
-use pyo3::basic::CompareOp;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, Py, PyAny, PyErr, PyModule, PyRef, PyResult, Python};
-use pyo3::types::{PyAnyMethods, PyInt, PyModuleMethods, PyTuple, PyTupleMethods};
+use pyo3::types::{PyAnyMethods, PyModuleMethods, PyTuple, PyTupleMethods};
 use pyo3::{pyfunction, wrap_pyfunction};
 
 struct PythonExpandCallbacks<'py> {
@@ -135,6 +134,7 @@ impl<'py> pillow_rs::ImageOpsExpandCallbacks for PythonExpandCallbacks<'py> {
         constructor.call1((mode, data)).map_err(Into::into)
     }
 
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn value_is_tuple(&mut self, value: &Self::Value) -> Result<bool, Self::Error> {
         let is_instance = super::imageops_global_or_builtin(self.geometry.py, "isinstance")?;
         let tuple_type = super::imageops_global_or_builtin(self.geometry.py, "tuple")?;
@@ -144,15 +144,11 @@ impl<'py> pillow_rs::ImageOpsExpandCallbacks for PythonExpandCallbacks<'py> {
             .map_err(Into::into)
     }
 
-    fn value_length_equals(
-        &mut self,
-        value: &Self::Value,
-        expected: i64,
-    ) -> Result<bool, Self::Error> {
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    fn value_has_palette_color_length(&mut self, value: &Self::Value) -> Result<bool, Self::Error> {
         let length = super::imageops_global_or_builtin(self.geometry.py, "len")?.call1((value,))?;
-        length
-            .rich_compare(PyInt::new(self.geometry.py, expected), CompareOp::Eq)?
-            .is_truthy()
+        PyTuple::new(self.geometry.py, [3, 4])?
+            .contains(&length)
             .map_err(Into::into)
     }
 
@@ -214,7 +210,7 @@ impl<'py> pillow_rs::ImageOpsExpandCallbacks for PythonExpandCallbacks<'py> {
         imageops_fill_from_python(self.geometry.py, Some(value), mode).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn canvas_execution_route(
         &mut self,
     ) -> Option<(Option<pillow_rs::Backend>, pillow_rs::ExecutionContext)> {
@@ -260,7 +256,7 @@ impl<'py> pillow_rs::ImageOpsExpandCallbacks for PythonExpandCallbacks<'py> {
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn copy_transparency_info(&mut self, output: &mut Self::Output) -> Result<(), Self::Error> {
         let source_info = self.geometry.image.getattr("info")?;
         if source_info.contains("transparency")? {
@@ -271,7 +267,7 @@ impl<'py> pillow_rs::ImageOpsExpandCallbacks for PythonExpandCallbacks<'py> {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn paste(
         &mut self,
         output: &mut Self::Output,
@@ -295,7 +291,7 @@ fn expand_callback_error(error: ExpandCallbackError) -> PyErr {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[pyfunction]
 fn ops_expand_with_callbacks(
     py: Python<'_>,

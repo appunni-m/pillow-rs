@@ -41,20 +41,20 @@ macro_rules! declare_modes {
             $($mode(&'a DynamicImage, TransposeMethod, super::$module::ops::TransposeStrategy<'a>),)+
         }
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn classify_flip(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::FLIP_SUPPORT,)+ }
         }
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn classify_mirror(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::MIRROR_SUPPORT,)+ }
         }
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn classify_transpose(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::TRANSPOSE_SUPPORT,)+ }
         }
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn prepare_flip_mode<'a>(
             source: &'a DynamicImage,
             ctx: &ExecutionContext,
@@ -65,7 +65,7 @@ macro_rules! declare_modes {
             }
         }
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn prepare_mirror_mode<'a>(
             source: &'a DynamicImage,
             ctx: &ExecutionContext,
@@ -76,7 +76,7 @@ macro_rules! declare_modes {
             }
         }
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
         fn prepare_transpose_mode<'a>(
             source: &'a DynamicImage,
             method: &TransposeMethod,
@@ -90,15 +90,15 @@ macro_rules! declare_modes {
         }
 
         impl PreparedFlip<'_> {
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$mode(_, strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 let (source, mut image) = match self {
-                    $(Self::$mode(source, strategy) => (source, strategy.execute()),)+
+                    $(Self::$mode(source, strategy) => (source, strategy.execute()?),)+
                 };
                 super::helpers::pixel::remap_hidden_lanes(
                     source,
@@ -110,15 +110,15 @@ macro_rules! declare_modes {
         }
 
         impl PreparedMirror<'_> {
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$mode(_, strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 let (source, mut image) = match self {
-                    $(Self::$mode(source, strategy) => (source, strategy.execute()),)+
+                    $(Self::$mode(source, strategy) => (source, strategy.execute()?),)+
                 };
                 super::helpers::pixel::remap_hidden_lanes(
                     source,
@@ -130,12 +130,12 @@ macro_rules! declare_modes {
         }
 
         impl PreparedTranspose<'_> {
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$mode(_, _, strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             #[cfg(target_arch = "x86_64")]
             pub(crate) fn execute_rgba_avx2_into(
                 self,
@@ -143,13 +143,36 @@ macro_rules! declare_modes {
             ) -> Result<(), PilError> {
                 match self {
                     Self::ImageRgba8(_, _, strategy) => strategy.execute_avx2_into(output),
-                    _ => Err(PilError::InternalError(
+                    Self::One(_, _, _)
+                    | Self::ImageLuma8(_, _, _)
+                    | Self::ImageLumaA8(_, _, _)
+                    | Self::ImageLaPremultiplied8(_, _, _)
+                    | Self::ImagePalette8(_, _, _)
+                    | Self::ImagePaletteAlpha8(_, _, _)
+                    | Self::ImageRgb8(_, _, _)
+                    | Self::ImageRgbPremultiplied8(_, _, _)
+                    | Self::ImageRgbx8(_, _, _)
+                    | Self::ImageCmyk8(_, _, _)
+                    | Self::ImageYCbCr8(_, _, _)
+                    | Self::ImageLab8(_, _, _)
+                    | Self::ImageHsv8(_, _, _)
+                    | Self::ImageI32(_, _, _)
+                    | Self::ImageF32(_, _, _)
+                    | Self::ImageI16(_, _, _)
+                    | Self::ImageI16L(_, _, _)
+                    | Self::ImageI16B(_, _, _)
+                    | Self::ImageI16N(_, _, _)
+                    | Self::ImageLumaA16(_, _, _)
+                    | Self::ImageRgb16(_, _, _)
+                    | Self::ImageRgba16(_, _, _)
+                    | Self::ImageRgb32F(_, _, _)
+                    | Self::ImageRgba32F(_, _, _) => Err(PilError::InternalError(
                         "AVX2 transpose buffer execution requires RGBA mode".into(),
                     )),
                 }
             }
 
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 let (source, method, output) = match self {
                     $(Self::$mode(source, method, strategy) => {
@@ -204,7 +227,7 @@ pub(crate) static MIRROR_SUPPORT: OperationSupport =
 pub(crate) static TRANSPOSE_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::Transpose, &[], classify_transpose);
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_flip<'a>(
     image: &'a DynamicImage,
     ctx: &ExecutionContext,
@@ -212,7 +235,7 @@ pub(crate) fn prepare_flip<'a>(
     prepare_flip_mode(image, ctx)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_mirror<'a>(
     image: &'a DynamicImage,
     ctx: &ExecutionContext,
@@ -220,7 +243,7 @@ pub(crate) fn prepare_mirror<'a>(
     prepare_mirror_mode(image, ctx)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_transpose<'a>(
     image: &'a DynamicImage,
     method: &TransposeMethod,
@@ -235,7 +258,7 @@ pub(crate) fn prepare_transpose<'a>(
     prepare_transpose_mode(image, method, facts, ctx)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_flip_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -247,7 +270,7 @@ pub(crate) fn prepare_flip_pipeline<'a>(
     prepare_flip(input.image, ctx).map(crate::compute::registry::PreparedOperation::from_flip)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_mirror_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -259,7 +282,7 @@ pub(crate) fn prepare_mirror_pipeline<'a>(
     prepare_mirror(input.image, ctx).map(crate::compute::registry::PreparedOperation::from_mirror)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn prepare_transpose_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

@@ -69,21 +69,56 @@ fn clear_palette_info_alpha(info: &mut Option<ImageInfo>) {
     palette.alpha.clear();
 }
 
+enum PendingPaletteTransparency<'a> {
+    Index(u8),
+    Table(&'a [u8]),
+}
+
 impl Image {
     /// Returns pending Pillow `info["transparency"]` metadata for a P image.
     ///
     /// PNG's compact single-transparent-index form is reported as an integer;
     /// other alpha tables retain their byte representation.
+    // TODO(pillow-rs#3ptb): preserve this infallible public API contract while
+    // using try_pending_palette_transparency for internal Result paths.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn pending_palette_transparency(&self) -> Option<PaletteTransparency> {
+        match self.pending_palette_transparency_kind()? {
+            PendingPaletteTransparency::Index(index) => Some(PaletteTransparency::Index(index)),
+            PendingPaletteTransparency::Table(alpha) => {
+                Some(PaletteTransparency::Table(alpha.to_vec()))
+            }
+        }
+    }
+
+    /// Builds the pending alpha value with fallible storage for internal
+    /// operation paths.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    pub(crate) fn try_pending_palette_transparency(
+        &self,
+    ) -> Result<Option<PaletteTransparency>, PilError> {
+        let Some(transparency) = self.pending_palette_transparency_kind() else {
+            return Ok(None);
+        };
+        let transparency = match transparency {
+            PendingPaletteTransparency::Index(index) => PaletteTransparency::Index(index),
+            PendingPaletteTransparency::Table(alpha) => {
+                PaletteTransparency::Table(crate::image::try_copy_palette_slice(alpha)?)
+            }
+        };
+        Ok(Some(transparency))
+    }
+
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    fn pending_palette_transparency_kind(&self) -> Option<PendingPaletteTransparency<'_>> {
         if !self.has_palette_samples() {
             return None;
         }
         let alpha = self
-            .image_info()?
+            .image_info_ref()?
             .palette
             .as_ref()
-            .map(|palette| palette.alpha.as_slice())?
-            .to_vec();
+            .map(|palette| palette.alpha.as_slice())?;
         if alpha.is_empty() {
             return None;
         }
@@ -93,13 +128,15 @@ impl Image {
                 continue;
             }
             if value != 0 || transparent_index.is_some() {
-                return Some(PaletteTransparency::Table(alpha));
+                return Some(PendingPaletteTransparency::Table(alpha));
             }
             transparent_index = u8::try_from(index).ok();
         }
-        transparent_index
-            .map(PaletteTransparency::Index)
-            .or(Some(PaletteTransparency::Table(alpha)))
+        Some(
+            transparent_index
+                .map(PendingPaletteTransparency::Index)
+                .unwrap_or(PendingPaletteTransparency::Table(alpha)),
+        )
     }
 
     /// Returns the pending transparency value in the shape exposed by
@@ -251,7 +288,7 @@ impl Image {
         ]
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=n/a
     pub(crate) fn compatibility_icc_profile(&self) -> Option<&[u8]> {
         match self {
             Image::Loaded(data) => data.compatibility_icc_profile.as_deref(),
@@ -261,6 +298,21 @@ impl Image {
                 ..
             } => Some(profile.as_ref()),
             Image::Pipeline { source, .. } => source.compatibility_icc_profile(),
+            _ => None,
+        }
+    }
+
+    /// Shares the immutable compatibility profile with derived image state.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    pub(crate) fn compatibility_icc_profile_shared(&self) -> Option<Arc<[u8]>> {
+        match self {
+            Image::Loaded(data) => data.compatibility_icc_profile.clone(),
+            Image::Paletted(data) => data.compatibility_icc_profile.clone(),
+            Image::Pipeline {
+                compatibility_icc_profile: Some(profile),
+                ..
+            } => Some(Arc::clone(profile)),
+            Image::Pipeline { source, .. } => source.compatibility_icc_profile_shared(),
             _ => None,
         }
     }
@@ -311,6 +363,7 @@ impl Image {
     /// the target has no alpha band (RGB keeps the palette color, L its BT.601
     /// gray level) and drops transparency entirely for alpha targets (RGBA,
     /// LA, PA) and for byte-table transparency.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn converted_palette_transparency(&self, target_mode: Mode) -> Option<Vec<u8>> {
         if !matches!(target_mode, Mode::ImageLuma8 | Mode::ImageRgb8) {
             return None;
@@ -319,7 +372,7 @@ impl Image {
             PaletteTransparency::Index(index) => index,
             PaletteTransparency::Table(_) => return None,
         };
-        let palette = self.palette()?;
+        let palette = self.palette_rgb_bytes()?;
         let base = usize::from(index) * 3;
         let r = *palette.get(base)?;
         let g = *palette.get(base + 1)?;
@@ -387,7 +440,7 @@ impl Image {
     /// # Errors
     ///
     /// Returns an error if a lazy/deferred indexed image cannot be materialized.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn apply_transparency(&mut self) -> Result<(), PilError> {
         self.apply_transparency_with_route(None)
     }
@@ -403,7 +456,9 @@ impl Image {
         self.apply_transparency_with_route(Some((pinned_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): palette-alpha growth and metadata/palette clones
+    // still use infallible allocation paths; the ICC profile is Arc-shared.
+    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
     fn apply_transparency_with_route(
         &mut self,
         route: Option<MetadataExecutionRoute>,
@@ -420,7 +475,7 @@ impl Image {
         // the pending info value. Do not synthesize the WEB palette here: a
         // missing palette is not a valid public transparency state, and making
         // one would silently invent colors during a metadata operation.
-        let Some(palette) = self.palette() else {
+        let Some(palette) = self.try_palette()? else {
             return Ok(());
         };
         if matches!(
@@ -486,7 +541,7 @@ impl Image {
             let mut info = self.image_info();
             clear_palette_info_alpha(&mut info);
             let exif = self.exif_metadata();
-            let compatibility_icc_profile = self.compatibility_icc_profile().map(Arc::from);
+            let compatibility_icc_profile = self.compatibility_icc_profile_shared();
             *self = Image::Paletted(PalettedData {
                 indices: DynamicImage::ImagePalette8(indices),
                 palette_attached: true,
@@ -765,7 +820,7 @@ impl Image {
 
     /// Returns a known exact raster identity without materializing pixels.
     ///
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(crate) fn known_mode_identity(&self) -> Option<Mode> {
         match self {
             Image::Loaded(data) => Some(data.image.mode()),
@@ -797,7 +852,7 @@ impl Image {
     /// pipeline can provide the identity. Host-facing Pillow spellings remain
     /// available through [`Image::mode`].
     ///
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn mode_identity(&self) -> Result<Mode, PilError> {
         if let Some(mode) = self.known_mode_identity() {
             return Ok(mode);
@@ -850,7 +905,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when lazy data must be materialized to determine
     /// the mode and that materialization fails.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn mode(&self) -> Result<String, PilError> {
         let mode = self.mode_identity()?;
         Ok(super::mode_boundary::pillow_mode_name(mode)
@@ -865,7 +920,7 @@ impl Image {
     /// operation cannot fail; keeping this path infallible also makes it clear
     /// that mode selection does not trigger a second decode. The materialized
     /// [`DynamicImage`] variant is the mode authority, including for pipelines.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=n/a
     pub(crate) fn mode_from_materialized(image: &DynamicImage) -> Mode {
         image.mode()
     }

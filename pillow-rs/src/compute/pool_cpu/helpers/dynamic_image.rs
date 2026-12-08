@@ -1,16 +1,19 @@
 //! Exact-mode image construction shared by CPU operation families.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
+use crate::error::PilError;
 use crate::raster::{
     DynamicImage, GrayAlphaImage, GrayImage, ImageBuffer, Luma, LumaA, Mode, Rgb, RgbImage, Rgba,
     RgbaImage,
 };
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn from_raw_bytes(
     mode: Mode,
     width: u32,
     height: u32,
     bytes: Vec<u8>,
-) -> Option<DynamicImage> {
+) -> Result<Option<DynamicImage>, PilError> {
     macro_rules! bytes_image {
         ($variant:ident, $image:ty) => {
             <$image>::from_raw(width, height, bytes).map(DynamicImage::$variant)
@@ -18,12 +21,14 @@ pub(crate) fn from_raw_bytes(
     }
     macro_rules! samples_image {
         ($variant:ident, $pixel:ty, $sample:ty) => {{
-            let samples = native_samples::<$sample>(&bytes)?;
+            let Some(samples) = native_samples::<$sample>(&bytes)? else {
+                return Ok(None);
+            };
             ImageBuffer::<$pixel, Vec<$sample>>::from_raw(width, height, samples)
                 .map(DynamicImage::$variant)
         }};
     }
-    match mode {
+    Ok(match mode {
         Mode::One => bytes_image!(One, GrayImage),
         Mode::ImageLuma8 => bytes_image!(ImageLuma8, GrayImage),
         Mode::ImagePalette8 => bytes_image!(ImagePalette8, GrayImage),
@@ -49,14 +54,20 @@ pub(crate) fn from_raw_bytes(
         Mode::ImageRgba16 => samples_image!(ImageRgba16, Rgba<u16>, u16),
         Mode::ImageRgb32F => samples_image!(ImageRgb32F, Rgb<f32>, f32),
         Mode::ImageRgba32F => samples_image!(ImageRgba32F, Rgba<f32>, f32),
-    }
+    })
 }
 
-fn native_samples<T: NativeSample>(bytes: &[u8]) -> Option<Vec<T>> {
-    if !bytes.len().is_multiple_of(T::WIDTH) {
-        return None;
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn native_samples<T: NativeSample>(bytes: &[u8]) -> Result<Option<Vec<T>>, PilError> {
+    if T::WIDTH == 0 || !bytes.len().is_multiple_of(T::WIDTH) {
+        return Ok(None);
     }
-    Some(bytes.chunks_exact(T::WIDTH).map(T::from_ne_bytes).collect())
+    let sample_count = bytes.len() / T::WIDTH;
+    let mut samples = try_buffer_with_capacity(sample_count)?;
+    for sample in bytes.chunks_exact(T::WIDTH) {
+        samples.push(T::from_ne_bytes(sample));
+    }
+    Ok(Some(samples))
 }
 
 trait NativeSample: Copy {

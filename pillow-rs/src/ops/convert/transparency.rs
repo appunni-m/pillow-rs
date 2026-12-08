@@ -1,6 +1,7 @@
 use crate::error::PilError;
 use crate::image::{
     Image, ImageInfoValue, ImagingCoreTransparencyKey, PaletteColorComponent, PaletteData,
+    try_clone_palette_component, try_copy_palette_slice,
 };
 use crate::raster::Mode;
 
@@ -9,42 +10,56 @@ use super::input::{
     ConvertTransparencyPreflight, ConvertTransparencyValue, ConvertWarning,
 };
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-pub(super) fn transparency_value_from_info(value: ImageInfoValue) -> ConvertTransparencyValue {
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+pub(super) fn transparency_value_from_info(
+    value: ImageInfoValue,
+) -> Result<ConvertTransparencyValue, PilError> {
     match value {
-        ImageInfoValue::Integer(value) => {
-            ConvertTransparencyValue::Scalar(PaletteColorComponent::Integer(value))
-        }
-        ImageInfoValue::Bytes(value) => ConvertTransparencyValue::Bytes(value),
-        ImageInfoValue::IntegerTuple(values) => ConvertTransparencyValue::Tuple(
-            values
-                .into_iter()
-                .map(PaletteColorComponent::Integer)
-                .collect(),
-        ),
-        ImageInfoValue::Float(value) => {
-            ConvertTransparencyValue::Scalar(PaletteColorComponent::Float(value))
-        }
-        ImageInfoValue::IntegerList(values) => ConvertTransparencyValue::Sequence(
-            values
-                .into_iter()
-                .map(PaletteColorComponent::Integer)
-                .collect(),
-        ),
-        ImageInfoValue::FloatList(values) => ConvertTransparencyValue::Sequence(
-            values
-                .into_iter()
-                .map(PaletteColorComponent::Float)
-                .collect(),
-        ),
-        ImageInfoValue::String(_) => ConvertTransparencyValue::Other("str".into()),
-        ImageInfoValue::Object(_) => ConvertTransparencyValue::Other("dict".into()),
+        ImageInfoValue::Integer(value) => Ok(ConvertTransparencyValue::Scalar(
+            PaletteColorComponent::Integer(value),
+        )),
+        ImageInfoValue::Bytes(value) => Ok(ConvertTransparencyValue::Bytes(value)),
+        ImageInfoValue::IntegerTuple(values) => Ok(ConvertTransparencyValue::Tuple(try_map_iter(
+            values.into_iter(),
+            PaletteColorComponent::Integer,
+        )?)),
+        ImageInfoValue::Float(value) => Ok(ConvertTransparencyValue::Scalar(
+            PaletteColorComponent::Float(value),
+        )),
+        ImageInfoValue::IntegerList(values) => Ok(ConvertTransparencyValue::Sequence(
+            try_map_iter(values.into_iter(), PaletteColorComponent::Integer)?,
+        )),
+        ImageInfoValue::FloatList(values) => Ok(ConvertTransparencyValue::Sequence(try_map_iter(
+            values.into_iter(),
+            PaletteColorComponent::Float,
+        )?)),
+        ImageInfoValue::String(_) => Ok(ConvertTransparencyValue::Other(try_string("str")?)),
+        ImageInfoValue::Object(_) => Ok(ConvertTransparencyValue::Other(try_string("dict")?)),
     }
+}
+
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+fn try_map_iter<I, T, U>(values: I, mut map: impl FnMut(T) -> U) -> Result<Vec<U>, PilError>
+where
+    I: ExactSizeIterator<Item = T>,
+{
+    let mut mapped = crate::image::try_palette_buffer(values.len())?;
+    mapped.extend(values.map(&mut map));
+    Ok(mapped)
+}
+
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+fn try_string(value: &str) -> Result<String, PilError> {
+    let mut copy = String::new();
+    copy.try_reserve_exact(value.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    copy.push_str(value);
+    Ok(copy)
 }
 
 impl Image {
     /// Preflights native transparency retained in core metadata for Rust callers.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_convert_transparency_from_metadata(
         &self,
@@ -53,11 +68,11 @@ impl Image {
         let Some(value) = self.pending_transparency_info() else {
             return Ok(ConvertTransparencyPreflight::Preserve);
         };
-        self.prepare_convert_transparency(target_mode, transparency_value_from_info(value), None)
+        self.prepare_convert_transparency(target_mode, transparency_value_from_info(value)?, None)
     }
 
     /// Resolves wrapper transparency into a typed Convert preflight before execution.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub fn prepare_convert_transparency(
         &self,
         target_mode: Mode,
@@ -131,7 +146,7 @@ impl Image {
     }
 
     /// Converts a scalar Pillow pixel key into the RGB value used by Convert.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn rgb_from_scalar_transparency(
         &self,
         source_mode: Mode,
@@ -149,8 +164,11 @@ impl Image {
             Mode::ImageRgb8 => packed_rgb(value),
             Mode::ImagePalette8 => {
                 let index = usize::from(clip_byte(value));
-                let palette = self.palette().unwrap_or_default();
-                palette_rgb_at(&palette, PaletteLayout::Rgb, index)
+                palette_rgb_at(
+                    self.palette_rgb_bytes().unwrap_or_default(),
+                    PaletteLayout::Rgb,
+                    index,
+                )
             }
             _ => return Ok(None),
         };
@@ -159,20 +177,20 @@ impl Image {
 
     /// Resolves a native palette tuple through the source P palette and maps
     /// the selected entry to the RGB key used by Convert.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn rgb_from_palette_tuple(
         &self,
         values: &[PaletteColorComponent],
         background_index: Option<u32>,
     ) -> Result<Option<[u8; 3]>, PilError> {
-        let alpha = self.palette_alpha().unwrap_or_default();
-        let palette_data = self
-            .palette_data()
-            .cloned()
-            .unwrap_or_else(|| PaletteData::from_alpha(&alpha));
-        let layout = PaletteLayout::from_data(&palette_data);
-        let mode_palette =
-            palette_in_layout(&self.palette().unwrap_or_default(), &alpha, &palette_data);
+        let palette = self.palette_input();
+        let alpha = palette.alpha;
+        let layout = PaletteLayout::from_palette(palette.data, alpha);
+        let mode_palette = palette_in_layout(
+            self.palette_rgb_bytes().unwrap_or_default(),
+            alpha,
+            palette.data,
+        )?;
         let normalized = normalize_palette_color(values, layout)?;
         if let Some(index) = palette_color_index(&mode_palette, layout, &normalized) {
             return Ok(Some(palette_rgb_at(&mode_palette, layout, index)));
@@ -185,14 +203,14 @@ impl Image {
         };
         let reserved = palette_reserved_indices(background_index, None);
         let mut updated = mode_palette;
-        pad_palette_for_reserved_slots(&mut updated, layout, &reserved);
-        updated = update_palette_bytes(updated, layout, index, &color_bytes);
+        pad_palette_for_reserved_slots(&mut updated, layout, &reserved)?;
+        updated = update_palette_bytes(updated, layout, index, &color_bytes)?;
         Ok(Some(palette_rgb_at(&updated, layout, index)))
     }
 
     /// Selects a source palette index, using image pixels only when the palette
     /// has no appendable slot.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn allocate_source_palette_index(
         &self,
         palette: &[u8],
@@ -202,20 +220,23 @@ impl Image {
         let channels = layout.channels();
         let entries = palette.len() / channels;
         let reserved = palette_reserved_indices(background_index, None);
-        if let Some(index) = Image::palette_allocation_index_from_histogram(entries, &reserved, &[])
+        if let Some(index) =
+            Image::palette_allocation_index_from_histogram(entries, reserved.as_slice(), &[])
         {
             return Ok(Some(index));
         }
-        let histogram = palette_histogram(self.tobytes()?);
+        let histogram = palette_histogram(self.tobytes()?)?;
         Ok(Image::palette_allocation_index_from_histogram(
-            entries, &reserved, &histogram,
+            entries,
+            reserved.as_slice(),
+            &histogram,
         ))
     }
 }
 
 impl Image {
     /// Finishes the output-side transparency transition after the selected Convert strategy.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     pub(super) fn finish_convert_transparency(
         &self,
         mut image: Image,
@@ -265,9 +286,10 @@ impl Image {
                 )),
                 Mode::ImageRgb8 => Ok(convert_output(
                     image,
-                    ConvertTransparencyInfoDelta::Set(ImageInfoValue::IntegerTuple(
-                        rgb.into_iter().map(i64::from).collect(),
-                    )),
+                    ConvertTransparencyInfoDelta::Set(ImageInfoValue::IntegerTuple(try_map_iter(
+                        rgb.into_iter(),
+                        i64::from,
+                    )?)),
                     None,
                 )),
                 Mode::ImagePalette8 => {
@@ -300,6 +322,7 @@ impl Image {
                             ConvertTransparencyInfoDelta::Remove,
                             None,
                         )),
+                        Err(error @ PilError::MemoryError(_)) => Err(error),
                         Err(_) if adaptive_palette => Ok(convert_output(
                             image,
                             ConvertTransparencyInfoDelta::Remove,
@@ -324,7 +347,7 @@ impl Image {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(super) fn is_convert_transparent_alpha_route(source: Mode, target: Mode) -> bool {
     crate::compute::pool_cpu::ops::color::ops::CONVERT_TRANSPARENT_SUPPORT
         .scope_for_target(source, target)
@@ -332,7 +355,7 @@ pub(super) fn is_convert_transparent_alpha_route(source: Mode, target: Mode) -> 
 }
 
 /// Selects the host value parser from the same staged source/target routes.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(super) fn convert_transparency_input_kind(
     source: Mode,
     target: Mode,
@@ -353,7 +376,7 @@ pub(super) fn convert_transparency_input_kind(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn transparent_alpha_preflight(
     value: ConvertTransparencyValue,
 ) -> Result<ConvertTransparencyPreflight, PilError> {
@@ -420,7 +443,7 @@ fn bytes_transparency_key(values: &[u8]) -> Result<[i32; 3], PilError> {
     ])
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn rgb_transparency_key([red, green, blue]: [i32; 3]) -> ImagingCoreTransparencyKey {
     ImagingCoreTransparencyKey::Rgb(red, green, blue)
 }
@@ -575,12 +598,20 @@ fn component_to_c_int(value: &PaletteColorComponent) -> Result<i32, PilError> {
 // Pillow 13 normalizes tuple lengths only for RGB and RGBA palettes. CMYK
 // passes the tuple to `bytes(color)`, so its byte length may differ from the
 // four-byte palette stride; keep that behavior in the native Rust route too.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn normalize_palette_color(
     values: &[PaletteColorComponent],
     layout: PaletteLayout,
 ) -> Result<Vec<PaletteColorComponent>, PilError> {
-    let mut color = values.to_vec();
+    let add_opaque_alpha = layout == PaletteLayout::Rgba && values.len() == 3;
+    let capacity = values
+        .len()
+        .checked_add(usize::from(add_opaque_alpha))
+        .ok_or_else(|| PilError::MemoryError("palette color size overflowed".into()))?;
+    let mut color = crate::image::try_palette_buffer(capacity)?;
+    for value in values {
+        color.push(try_clone_palette_component(value)?);
+    }
     if layout == PaletteLayout::Rgb && color.len() == 4 {
         if !component_equals_byte(&color[3], 255) {
             return Err(PilError::ValueError(
@@ -588,19 +619,27 @@ fn normalize_palette_color(
             ));
         }
         color.truncate(3);
-    } else if layout == PaletteLayout::Rgba && color.len() == 3 {
+    } else if add_opaque_alpha {
         color.push(PaletteColorComponent::Integer(255));
     }
     Ok(color)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn palette_in_layout(rgb: &[u8], alpha: &[u8], data: &PaletteData) -> Vec<u8> {
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+fn palette_in_layout(
+    rgb: &[u8],
+    alpha: &[u8],
+    data: Option<&PaletteData>,
+) -> Result<Vec<u8>, PilError> {
     match data {
-        PaletteData::Rgb => rgb.to_vec(),
-        PaletteData::Cmyk(entries) => entries.clone(),
-        PaletteData::Rgba => {
-            let mut palette = Vec::with_capacity(rgb.len() / 3 * 4);
+        Some(PaletteData::Cmyk(entries)) => try_copy_palette_slice(entries),
+        Some(PaletteData::Rgb) => try_copy_palette_slice(rgb),
+        None if alpha.is_empty() => try_copy_palette_slice(rgb),
+        Some(PaletteData::Rgba) | None => {
+            let capacity = (rgb.len() / 3)
+                .checked_mul(4)
+                .ok_or_else(|| PilError::MemoryError("palette size overflowed".into()))?;
+            let mut palette = crate::image::try_palette_buffer(capacity)?;
             for (index, color) in rgb.chunks(3).enumerate() {
                 if color.len() != 3 {
                     break;
@@ -608,7 +647,7 @@ fn palette_in_layout(rgb: &[u8], alpha: &[u8], data: &PaletteData) -> Vec<u8> {
                 palette.extend_from_slice(color);
                 palette.push(alpha.get(index).copied().unwrap_or(255));
             }
-            palette
+            Ok(palette)
         }
     }
 }
@@ -646,11 +685,11 @@ fn component_equals_byte(component: &PaletteColorComponent, value: u8) -> bool {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn palette_color_bytes(color: &[PaletteColorComponent]) -> Result<Vec<u8>, PilError> {
-    color
-        .iter()
-        .map(|component| match component {
+    let mut bytes = crate::image::try_palette_buffer(color.len())?;
+    for component in color {
+        let byte = match component {
             PaletteColorComponent::Integer(value) if (0..=255).contains(value) => Ok(*value as u8),
             PaletteColorComponent::WideInteger { .. } => Err(PilError::ValueError(
                 "bytes must be in range(0, 256)".into(),
@@ -661,8 +700,10 @@ fn palette_color_bytes(color: &[PaletteColorComponent]) -> Result<Vec<u8>, PilEr
             PaletteColorComponent::Float(_) => Err(PilError::TypeError(
                 "'float' object cannot be interpreted as an integer".into(),
             )),
-        })
-        .collect()
+        }?;
+        bytes.push(byte);
+    }
+    Ok(bytes)
 }
 
 // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
@@ -680,6 +721,15 @@ impl PaletteLayout {
             PaletteData::Rgb => Self::Rgb,
             PaletteData::Rgba => Self::Rgba,
             PaletteData::Cmyk(_) => Self::Cmyk,
+        }
+    }
+
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    fn from_palette(data: Option<&PaletteData>, alpha: &[u8]) -> Self {
+        match data {
+            Some(data) => Self::from_data(data),
+            None if alpha.is_empty() => Self::Rgb,
+            None => Self::Rgba,
         }
     }
 
@@ -704,32 +754,57 @@ fn map_palette_transparency_error(error: PilError) -> PilError {
 
 // Pillow replaces the selected mode-width slice with `bytes(color)` verbatim.
 // A different CMYK tuple length can shift later bytes when replacing a slot.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn update_palette_bytes(
     mut palette: Vec<u8>,
     layout: PaletteLayout,
     index: usize,
     color: &[u8],
-) -> Vec<u8> {
+) -> Result<Vec<u8>, PilError> {
     let offset = index.saturating_mul(layout.channels());
     if offset < palette.len() {
         let end = offset.saturating_add(layout.channels()).min(palette.len());
+        let removed = end - offset;
+        palette
+            .try_reserve_exact(color.len().saturating_sub(removed))
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
         palette.splice(offset..end, color.iter().copied());
     } else {
+        let target_length = offset
+            .checked_add(color.len())
+            .ok_or_else(|| PilError::MemoryError("palette size overflowed".into()))?;
+        palette
+            .try_reserve_exact(target_length.saturating_sub(palette.len()))
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
         palette.resize(offset, 0);
         palette.extend_from_slice(color);
     }
-    palette
+    Ok(palette)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn pad_palette_for_reserved_slots(palette: &mut Vec<u8>, layout: PaletteLayout, reserved: &[u32]) {
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+fn pad_palette_for_reserved_slots(
+    palette: &mut Vec<u8>,
+    layout: PaletteLayout,
+    reserved: &PaletteReservedIndices,
+) -> Result<(), PilError> {
     let channels = layout.channels();
     let mut entries = palette.len() / channels;
-    while entries < 256 && u32::try_from(entries).is_ok_and(|index| reserved.contains(&index)) {
+    let initial_entries = entries;
+    while entries < 256 && u32::try_from(entries).is_ok_and(|index| reserved.contains(index)) {
         entries += 1;
-        palette.resize(entries * channels, 0);
     }
+    if entries != initial_entries {
+        let target_length = entries
+            .checked_mul(channels)
+            .ok_or_else(|| PilError::MemoryError("palette size overflowed".into()))?
+            .max(palette.len());
+        palette
+            .try_reserve_exact(target_length.saturating_sub(palette.len()))
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+        palette.resize(target_length, 0);
+    }
+    Ok(())
 }
 
 // VERIFY: source=reviewed@2026-12-02; parity=passed@2026-12-02; benchmark=pending
@@ -771,33 +846,55 @@ fn palette_index(value: &PaletteColorComponent) -> Option<u32> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+#[derive(Clone, Copy)]
+struct PaletteReservedIndices {
+    indices: [u32; 2],
+    length: usize,
+}
+
+impl PaletteReservedIndices {
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    fn as_slice(&self) -> &[u32] {
+        &self.indices[..self.length]
+    }
+
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    fn contains(&self, index: u32) -> bool {
+        self.as_slice().contains(&index)
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn palette_reserved_indices(
     background_index: Option<u32>,
     transparency_index: Option<u32>,
-) -> Vec<u32> {
-    [background_index, transparency_index]
-        .into_iter()
-        .flatten()
-        .collect()
+) -> PaletteReservedIndices {
+    let mut indices = [0; 2];
+    let mut length = 0;
+    for index in [background_index, transparency_index].into_iter().flatten() {
+        indices[length] = index;
+        length += 1;
+    }
+    PaletteReservedIndices { indices, length }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn palette_histogram(samples: Vec<u8>) -> Vec<u64> {
-    let mut histogram = vec![0_u64; 256];
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+fn palette_histogram(samples: Vec<u8>) -> Result<Vec<u64>, PilError> {
+    let mut histogram = crate::image::try_palette_buffer(256)?;
+    histogram.resize(256, 0_u64);
     for sample in samples {
         histogram[usize::from(sample)] += 1;
     }
-    histogram
+    Ok(histogram)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn put_palette_transparency_color(
     image: &mut Image,
     rgb: [u8; 3],
-    reserved: &[u32],
+    reserved: &PaletteReservedIndices,
 ) -> Result<Option<u8>, PilError> {
-    let mut palette = image.palette().unwrap_or_default();
+    let mut palette = try_copy_palette_slice(image.palette_rgb_bytes().unwrap_or_default())?;
     if let Some(index) = palette
         .chunks(3)
         .position(|entry| entry == rgb)
@@ -806,25 +903,23 @@ fn put_palette_transparency_color(
         return Ok(Some(index));
     }
     let entries = palette.len() / 3;
-    let index = match Image::palette_allocation_index_from_histogram(entries, reserved, &[]) {
-        Some(index) => Some(index),
-        None => {
-            let histogram = palette_histogram(image.tobytes()?);
-            Image::palette_allocation_index_from_histogram(entries, reserved, &histogram)
-        }
-    };
+    let index =
+        match Image::palette_allocation_index_from_histogram(entries, reserved.as_slice(), &[]) {
+            Some(index) => Some(index),
+            None => {
+                let histogram = palette_histogram(image.tobytes()?)?;
+                Image::palette_allocation_index_from_histogram(
+                    entries,
+                    reserved.as_slice(),
+                    &histogram,
+                )
+            }
+        };
     let Some(index) = index.and_then(|index| u8::try_from(index).ok()) else {
         return Ok(None);
     };
-    pad_palette_for_reserved_slots(&mut palette, PaletteLayout::Rgb, reserved);
-    let offset = usize::from(index) * 3;
-    if offset < palette.len() {
-        let end = (offset + 3).min(palette.len());
-        palette.splice(offset..end, rgb);
-    } else {
-        palette.resize(offset, 0);
-        palette.extend_from_slice(&rgb);
-    }
+    pad_palette_for_reserved_slots(&mut palette, PaletteLayout::Rgb, reserved)?;
+    palette = update_palette_bytes(palette, PaletteLayout::Rgb, usize::from(index), &rgb)?;
     image.replace_indexed_palette(&palette, "RGB")?;
     Ok(Some(index))
 }

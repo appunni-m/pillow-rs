@@ -294,12 +294,8 @@ where
     fn copy_palette(&mut self, mode: &Self::Value) -> Result<Self::Palette, Self::Error>;
     /// Test Python's `isinstance(fill, tuple)` branch.
     fn value_is_tuple(&mut self, value: &Self::Value) -> Result<bool, Self::Error>;
-    /// Evaluate one source-ordered `len(fill) == expected` branch.
-    fn value_length_equals(
-        &mut self,
-        value: &Self::Value,
-        expected: i64,
-    ) -> Result<bool, Self::Error>;
+    /// Evaluate `len(fill) in (3, 4)` once with the host's callback semantics.
+    fn value_has_palette_color_length(&mut self, value: &Self::Value) -> Result<bool, Self::Error>;
     /// Resolve a tuple fill with the copied palette's public `getcolor` method
     /// and source image context, which protects reserved indices and full palettes.
     fn palette_get_color(
@@ -329,7 +325,7 @@ where
         mode: crate::raster::Mode,
         value: &Self::Value,
     ) -> Result<crate::ops::imageops::ImageOpsColor, Self::Error>;
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     /// Capture the route that the eagerly materialized output canvas must use.
     fn canvas_execution_route(
         &mut self,
@@ -399,12 +395,35 @@ pub trait ImageOpsPadCallbacks {
         resized: &Self::Image,
         size: &Self::Value,
     ) -> Result<bool, Self::Error>;
-    /// Call the current public `Image.new(image.mode, size, color)` expression.
+    /// Create a canvas using the callback's original image mode.
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     fn new_canvas(
         &mut self,
         size: &Self::Value,
         color: &Self::Value,
     ) -> Result<Self::Image, Self::Error>;
+    /// Create a canvas using the mode of the contained image.
+    ///
+    /// The default preserves existing callback implementations. Host adapters
+    /// that expose the contained image's mode should override this method.
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    fn new_canvas_for_resized(
+        &mut self,
+        _resized: &Self::Image,
+        size: &Self::Value,
+        color: &Self::Value,
+    ) -> Result<Self::Image, Self::Error> {
+        self.new_canvas(size, color)
+    }
+    /// Whether `new_canvas_for_resized` already applies Pillow's palette and
+    /// transparency behavior for `_new_with_fill`.
+    ///
+    /// The default preserves existing callback implementations, whose palette
+    /// is copied by the fallback after canvas creation.
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    fn new_canvas_for_resized_handles_palette_and_transparency(&self) -> bool {
+        false
+    }
     /// Read `resized.palette` and apply its truth test.
     fn resized_palette_is_truthy(&mut self, resized: &Self::Image) -> Result<bool, Self::Error>;
     /// Call the public `resized.getpalette()` method.
@@ -552,7 +571,7 @@ pub trait ImageOpsAspectRouteCallbacks:
     ) -> Result<bool, <Self as ImageOpsAspectCallbacks>::Error>;
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(super) fn expand_geometry_values_with_callbacks<C: ImageOpsExpandGeometryCallbacks>(
     callbacks: &mut C,
     border: &C::Value,

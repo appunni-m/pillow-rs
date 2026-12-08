@@ -1,11 +1,13 @@
 //! Existing eight-lane perspective and quadrilateral nearest sampling.
 
 use super::vector_samples;
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use wide::f64x8;
 
 const LANES: usize = 8;
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute<const CHANNELS: usize>(
     source: &[u8],
     source_dimensions: (u32, u32),
@@ -27,9 +29,9 @@ pub(crate) fn execute<const CHANNELS: usize>(
         ));
     }
     if output_dimensions.0 == 0 || output_dimensions.1 == 0 {
-        return Ok(vec![0; output_len]);
+        return try_filled_buffer(output_len, 0);
     }
-    let mut output = vec![0; output_len];
+    let mut output = try_filled_buffer(output_len, 0)?;
     execute_into::<CHANNELS>(
         source,
         source_dimensions,

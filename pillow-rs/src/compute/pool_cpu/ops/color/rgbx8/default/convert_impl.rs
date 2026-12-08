@@ -4,6 +4,20 @@ use crate::error::PilError;
 use crate::pipeline::DitherMethod;
 use crate::raster::{DynamicImage, GrayAlphaImage, LumaA, Mode, Rgb, RgbImage, Rgba, RgbaImage};
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn execute_binary(
+    source: &RgbaImage,
+    dither: Option<&crate::pipeline::DitherMethod>,
+) -> Result<DynamicImage, PilError> {
+    crate::compute::pool_cpu::ops::color::helpers::convert::binary::rgb_samples_to_binary(
+        source.width(),
+        source.height(),
+        source.pixels().map(|pixel| [pixel[0], pixel[1], pixel[2]]),
+        dither,
+    )
+}
+
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-target-allocations; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(
@@ -34,29 +48,29 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
                     .map(|pixel| crate::color::rgb_to_luma_u8(pixel[0], pixel[1], pixel[2])),
             )
         }
-        Mode::ImageLumaA8 => Ok(DynamicImage::ImageLumaA8(opaque_luma_alpha(source))),
+        Mode::ImageLumaA8 => opaque_luma_alpha(source).map(DynamicImage::ImageLumaA8),
         // NO_PILLOW_SUPPORT: Pillow's Convert table rejects RGBX to La.
         // Compute RGB-derived luma and opaque alpha directly from RGBX lanes.
-        Mode::ImageLaPremultiplied8 => Ok(DynamicImage::ImageLaPremultiplied8(opaque_luma_alpha(
-            source,
-        ))),
+        Mode::ImageLaPremultiplied8 => {
+            opaque_luma_alpha(source).map(DynamicImage::ImageLaPremultiplied8)
+        }
         // Pillow discards RGBX's X byte and emits opaque RGB padding.
         Mode::ImageRgb8 => {
-            let mut output = RgbImage::new(width, height);
+            let mut output = RgbImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 *destination = Rgb([pixel[0], pixel[1], pixel[2]]);
             }
             Ok(DynamicImage::ImageRgb8(output))
         }
-        Mode::ImageRgba8 => Ok(DynamicImage::ImageRgba8(opaque_rgba(source))),
+        Mode::ImageRgba8 => opaque_rgba(source).map(DynamicImage::ImageRgba8),
         // NO_PILLOW_SUPPORT: Pillow's Convert table rejects RGBX to RGBa.
         // An opaque RGB sample needs no premultiplication arithmetic; discard
         // X and write the final carrier directly from native RGBX lanes.
         Mode::ImageRgbPremultiplied8 => {
-            Ok(DynamicImage::ImageRgbPremultiplied8(opaque_rgba(source)))
+            opaque_rgba(source).map(DynamicImage::ImageRgbPremultiplied8)
         }
         Mode::ImageCmyk8 => {
-            let mut output = RgbaImage::new(width, height);
+            let mut output = RgbaImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 *destination = Rgba([
                     u8::MAX.wrapping_sub(pixel[0]),
@@ -67,35 +81,35 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
             }
             Ok(DynamicImage::ImageCmyk8(output))
         }
-        Mode::ImageYCbCr8 => Ok(DynamicImage::ImageYCbCr8(
-            crate::color::rgb_bytes_to_ycbcr::<4>(source.as_raw(), width, height),
-        )),
-        Mode::ImageHsv8 => Ok(DynamicImage::ImageHsv8(
-            crate::color::rgb_bytes_to_hsv::<4>(source.as_raw(), width, height),
-        )),
-        Mode::ImageI32 => Ok(DynamicImage::ImageI32(scalar_i32(source))),
-        Mode::ImageF32 => Ok(DynamicImage::ImageF32(scalar_f32(source))),
+        Mode::ImageYCbCr8 => crate::color::rgb_bytes_to_ycbcr::<4>(source.as_raw(), width, height)
+            .map(DynamicImage::ImageYCbCr8),
+        Mode::ImageHsv8 => crate::color::rgb_bytes_to_hsv::<4>(source.as_raw(), width, height)
+            .map(DynamicImage::ImageHsv8),
+        Mode::ImageI32 => scalar_i32(source).map(DynamicImage::ImageI32),
+        Mode::ImageF32 => scalar_f32(source).map(DynamicImage::ImageF32),
         _ => Err(PilError::ValueError("image has wrong mode".into())),
     }
 }
 
-fn opaque_luma_alpha(source: &RgbaImage) -> GrayAlphaImage {
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn opaque_luma_alpha(source: &RgbaImage) -> Result<GrayAlphaImage, PilError> {
     let (width, height) = source.dimensions();
-    let mut output = GrayAlphaImage::new(width, height);
+    let mut output = GrayAlphaImage::try_new(width, height)?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
         let luma = crate::color::rgb_to_luma_u8(pixel[0], pixel[1], pixel[2]);
         *destination = LumaA([luma, u8::MAX]);
     }
-    output
+    Ok(output)
 }
 
-fn opaque_rgba(source: &RgbaImage) -> RgbaImage {
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn opaque_rgba(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     let (width, height) = source.dimensions();
-    let mut output = RgbaImage::new(width, height);
+    let mut output = RgbaImage::try_new(width, height)?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
         *destination = Rgba([pixel[0], pixel[1], pixel[2], u8::MAX]);
     }
-    output
+    Ok(output)
 }
 
 pub(crate) fn execute_palette_target(
@@ -121,8 +135,9 @@ pub(crate) fn execute_palette_target(
     )
 }
 
-fn scalar_i32(source: &RgbaImage) -> RgbaImage {
-    let mut output = RgbaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn scalar_i32(source: &RgbaImage) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
         *destination = Rgba(
             crate::compute::pool_cpu::ops::color::helpers::convert::pixel::scalar_i32_rgb(
@@ -130,11 +145,12 @@ fn scalar_i32(source: &RgbaImage) -> RgbaImage {
             ),
         );
     }
-    output
+    Ok(output)
 }
 
-fn scalar_f32(source: &RgbaImage) -> RgbaImage {
-    let mut output = RgbaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn scalar_f32(source: &RgbaImage) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
         *destination = Rgba(
             crate::compute::pool_cpu::ops::color::helpers::convert::pixel::scalar_f32_rgb(
@@ -142,5 +158,5 @@ fn scalar_f32(source: &RgbaImage) -> RgbaImage {
             ),
         );
     }
-    output
+    Ok(output)
 }

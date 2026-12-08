@@ -1,6 +1,6 @@
 //! Wrapper-owned operation routes and their inspectable predicates.
 
-use crate::compute::Backend;
+use crate::compute::{Architecture, Backend};
 use crate::raster::Mode;
 
 use super::{ModeSupport, OperationId, OutputModeRule, RejectionKind, SupportScope};
@@ -80,6 +80,8 @@ pub enum OperationRouteGuard {
     LoadedImage,
     /// The resolved requested backend must be one of these values.
     RequestedBackendIn(&'static [Backend]),
+    /// A non-Default CPU architecture is present in the injected execution context.
+    CpuArchitectureSelected,
     /// The public input has non-zero width and height.
     NonEmptyInput,
     /// A Draw bitmap request matches one declared raster/context/mask triple.
@@ -101,6 +103,8 @@ pub enum OperationRouteGuard {
 pub struct OperationRouteInputs {
     /// Backend explicitly requested by the caller, if any.
     pub requested_backend: Option<Backend>,
+    /// CPU architecture already selected at the wrapper's execution boundary.
+    pub architecture: Option<Architecture>,
     /// Input width.
     pub width: u32,
     /// Input height.
@@ -125,7 +129,7 @@ pub struct OperationRouteInputs {
 
 impl OperationRouteGuard {
     /// Evaluates this wrapper predicate against facts resolved by its caller.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     #[must_use]
     pub fn matches(self, input_mode: Mode, inputs: OperationRouteInputs) -> bool {
         match self {
@@ -136,6 +140,9 @@ impl OperationRouteGuard {
             Self::RequestedBackendIn(backends) => inputs
                 .requested_backend
                 .is_some_and(|backend| backends.contains(&backend)),
+            Self::CpuArchitectureSelected => inputs
+                .architecture
+                .is_some_and(|architecture| architecture != Architecture::Default),
             Self::NonEmptyInput => inputs.width != 0 && inputs.height != 0,
             Self::DrawBitmapRouteIn(routes) => inputs
                 .draw_context_mode

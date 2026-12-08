@@ -13,6 +13,7 @@ pub(crate) const fn fill(color: Option<(u8, u8, u8, u8)>) -> [u8; 4] {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn pad(image: &RgbaImage, frame: PadFrame) -> Result<RgbaImage, PilError> {
     samples::pad(image, frame, fill(frame.color))
 }

@@ -7,8 +7,9 @@ use crate::compute::pool_cpu::ops::geometry::helpers::{
 use crate::error::PilError;
 use crate::raster::Rgb32FImage;
 
-pub(crate) fn pad(image: &Rgb32FImage, frame: PadFrame) -> Result<Rgb32FImage, PilError> {
-    let fill = match frame.native_color {
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn fill(frame: PadFrame) -> [f32; 4] {
+    match frame.native_color {
         Some(input) => [
             input.float_component(0, 0.0) as f32,
             input.float_component(1, 0.0) as f32,
@@ -24,6 +25,10 @@ pub(crate) fn pad(image: &Rgb32FImage, frame: PadFrame) -> Result<Rgb32FImage, P
             ],
             None => [0.0; 4],
         },
-    };
-    samples::pad(image, frame, fill)
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+pub(crate) fn pad(image: &Rgb32FImage, frame: PadFrame) -> Result<Rgb32FImage, PilError> {
+    samples::pad(image, frame, fill(frame))
 }

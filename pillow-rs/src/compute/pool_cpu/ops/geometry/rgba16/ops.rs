@@ -5,29 +5,45 @@ use crate::compute::pool_cpu::ops::geometry::helpers::pad_dimensions::PadFrame;
 use crate::compute::registry::support::{
     ModeSupport, OperationId, OutputModeRule, StrategySelection,
 };
+use crate::compute::{Architecture, registry::support::ImplementationSupport};
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
 // NO_PILLOW_SUPPORT: Pad preserves this internal high-depth mode and u16 samples.
+// TODO(pillow-rs#3ptb): add target-only Pad outputs for u16 clamping and opaque alpha fill.
+const ARCHITECTURES: [ImplementationSupport; 1] =
+    [super::super::helpers::pad_strategies::avx512f_architecture(
+        Mode::ImageRgba16,
+        4,
+        2,
+    )];
+
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     OperationId::Pad,
     Mode::ImageRgba16,
     OutputModeRule::Preserve,
-    super::super::ops::NATIVE_U16_FILL_INPUTS,
-    &[],
+    super::super::ops::CORE_ONLY_U16_FILL_INPUTS,
+    &ARCHITECTURES,
     "native high-depth Pad extends the Pillow operation contract",
 );
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn pad(
-    image: &DynamicImage,
+    image: &crate::raster::ImageBuffer<crate::raster::Rgba<u16>, Vec<u16>>,
     frame: PadFrame,
     selection: &StrategySelection,
-) -> Result<DynamicImage, PilError> {
-    let DynamicImage::ImageRgba16(image) = image else {
-        return Err(PilError::InternalError(
-            "Pad mode dispatch received a different raster".into(),
-        ));
-    };
-    super::super::helpers::pad_strategies::require_default_selection(selection, Mode::ImageRgba16)?;
-    pad_impl::pad(image, frame).map(DynamicImage::ImageRgba16)
+) -> Result<(DynamicImage, u64, u64), PilError> {
+    match super::super::helpers::pad_strategies::selected_architecture(
+        selection,
+        Mode::ImageRgba16,
+    )? {
+        Architecture::Default => {
+            pad_impl::pad(image, frame).map(|output| (DynamicImage::ImageRgba16(output), 0, 0))
+        }
+        Architecture::Avx512F => super::avx512f::pad_impl::pad(image, frame, selection)
+            .map(|(output, blocks, tail)| (DynamicImage::ImageRgba16(output), blocks, tail)),
+        architecture => Err(PilError::InternalError(format!(
+            "unexpected {architecture:?} architecture selected for ImageRgba16 Pad"
+        ))),
+    }
 }

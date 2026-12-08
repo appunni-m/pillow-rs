@@ -12,11 +12,11 @@ pub(crate) fn prepare(image: &Input, alpha: u8) -> Kernel<'_> {
     AlphaInput { image, alpha }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     // Preserve indices independently of the wrapper's retained palette.
     Ok(DynamicImage::ImagePaletteAlpha8(
-        helpers::replace_luma_alpha(input.image, input.alpha),
+        helpers::replace_luma_alpha(input.image, input.alpha)?,
     ))
 }

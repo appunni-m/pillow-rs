@@ -1,10 +1,12 @@
 //! Native LA byte-layout conversion from the archived portable vector kernel.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::GrayAlphaImage;
 use wide::u8x16;
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn convert(
     source: &GrayAlphaImage,
     target_channels: usize,
@@ -25,7 +27,7 @@ pub(crate) fn convert(
         .checked_mul(target_channels)
         .ok_or_else(|| PilError::DimensionError("LA Convert output size overflowed".into()))?;
     let pixels_per_vector = 16 / 2usize.max(target_channels);
-    let mut output = Vec::with_capacity(output_bytes);
+    let mut output = try_buffer_with_capacity(output_bytes)?;
     let mut vector_blocks = 0u64;
     for start_pixel in (0..dims.total_pixels()).step_by(pixels_per_vector) {
         let active = (dims.total_pixels() - start_pixel).min(pixels_per_vector);

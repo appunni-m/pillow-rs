@@ -8,7 +8,9 @@ use crate::compute::pool_cpu::ops::resize::helpers::strategy::require_architectu
 use crate::compute::registry::support::{OperationId, StrategyGuard, StrategySelection};
 use crate::compute::{Architecture, Backend, ExecutionContext};
 use crate::error::PilError;
-use crate::ops::pil_resize::{FilterCoeffsF64, PortableSeparateMulAdd, f32_samples_from_le_bytes};
+use crate::ops::pil_resize::{
+    FilterCoeffsF64, PortableSeparateMulAdd, try_f32_samples_from_le_bytes,
+};
 use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
 
@@ -21,7 +23,7 @@ const LANES: usize = 8;
 const GATHER_LANES: usize = 16;
 
 // TODO: verify direct AVX-512F execution on capable hardware; QEMU TCG here omits AVX-512F.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     context: &ExecutionContext,
     input: &RgbaImage,
@@ -53,7 +55,7 @@ pub(crate) fn execute(
             "ImageF32 AVX-512F Resize received invalid source storage".into(),
         ));
     }
-    let samples = f32_samples_from_le_bytes(input.as_raw(), source_dims.total_pixels());
+    let samples = try_f32_samples_from_le_bytes(input.as_raw(), source_dims.total_pixels())?;
     if samples.len() != source_dims.total_pixels() {
         return Err(PilError::InternalError(
             "ImageF32 AVX-512F Resize sample count mismatch".into(),
@@ -77,16 +79,16 @@ pub(crate) fn execute(
     encode(width, height, &output, output_dims)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn resize_horizontal_first(
     samples: &[f32],
     source_size: (u32, u32),
     destination_size: (u32, u32),
     filter: ResampleFilter,
 ) -> Result<Option<(Vec<f32>, u64, u64)>, PilError> {
-    let (kernel, support) = super::super::x86_64::filters::filter_from_resample(filter);
+    let (kernel, support) = super::super::helpers::x86_filters::filter_from_resample(filter);
     let (horizontal, vertical) =
-        coefficients::for_resize_with_kernel(source_size, destination_size, kernel, support, None);
+        coefficients::for_resize_with_kernel(source_size, destination_size, kernel, support, None)?;
     let (need_horizontal, need_vertical) =
         coefficients::resample_pass_requirements(source_size, destination_size, None);
     let mut blocks = 0;
@@ -107,7 +109,7 @@ fn resize_horizontal_first(
         tail += pass_tail;
         intermediate
     } else {
-        samples.to_vec()
+        try_copy_samples(samples)?
     };
     if !need_vertical {
         return Ok(Some((intermediate, blocks, tail)));
@@ -125,7 +127,7 @@ fn resize_horizontal_first(
         )?
     } else {
         let output_dims = CheckedDims::new_allow_empty(destination_size.0, destination_size.1, 1)?;
-        let mut output = vec![0.0; output_dims.total_pixels()];
+        let mut output = try_zeroed_samples(output_dims.total_pixels())?;
         super::super::helpers::filtered::vertical_pass::<false, _>(
             &intermediate,
             &mut output,
@@ -133,7 +135,7 @@ fn resize_horizontal_first(
             destination_size.1 as usize,
             &vertical,
             &PortableSeparateMulAdd,
-        );
+        )?;
         (output, 0, output_dims.total_pixels() as u64)
     };
     blocks += pass_blocks;
@@ -141,7 +143,7 @@ fn resize_horizontal_first(
     Ok(Some((output, blocks, tail)))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn horizontal_pass(
     source: &[f32],
     source_width: u32,
@@ -166,7 +168,7 @@ fn horizontal_pass(
     }
     let output_dims =
         CheckedDims::new_allow_empty(destination_width as u32, source_height as u32, 1)?;
-    let mut output = vec![0.0; output_dims.total_pixels()];
+    let mut output = try_zeroed_samples(output_dims.total_pixels())?;
     let mut blocks = 0u64;
     for y in 0..source_height {
         let source_row = &source[y * source_width..(y + 1) * source_width];
@@ -183,7 +185,7 @@ fn horizontal_pass(
     Ok((output, blocks, 0))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn vertical_pass(
     source: &[f32],
     width: u32,
@@ -201,7 +203,7 @@ fn vertical_pass(
         ));
     }
     let output_dims = CheckedDims::new_allow_empty(width as u32, destination_height, 1)?;
-    let mut output = vec![0.0; output_dims.total_pixels()];
+    let mut output = try_zeroed_samples(output_dims.total_pixels())?;
     let mut blocks = 0u64;
     for y in 0..destination_height as usize {
         let output_row = &mut output[y * width..(y + 1) * width];
@@ -217,10 +219,30 @@ fn vertical_pass(
     Ok((output, blocks, 0))
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+fn try_zeroed_samples(length: usize) -> Result<Vec<f32>, PilError> {
+    let mut samples = Vec::new();
+    samples
+        .try_reserve_exact(length)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    samples.resize(length, 0.0);
+    Ok(samples)
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+fn try_copy_samples(source: &[f32]) -> Result<Vec<f32>, PilError> {
+    let mut samples = Vec::new();
+    samples
+        .try_reserve_exact(source.len())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    samples.extend_from_slice(source);
+    Ok(samples)
+}
+
 /// # Safety
 /// AVX-512F must be enabled, each active coefficient range must be validated,
 /// and the source row must contain every gathered sample.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn horizontal_block(
     source_row: *const f32,
@@ -274,7 +296,7 @@ unsafe fn horizontal_block(
 /// # Safety
 /// AVX-512F must be enabled, coefficient ranges must be validated, and the
 /// source must contain every active row and column sample.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn vertical_block(
     source: &[f32],
@@ -311,7 +333,7 @@ unsafe fn vertical_block(
     output
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn validate_coefficients(
     coefficients: &FilterCoeffsF64,
     source_extent: u32,
@@ -347,12 +369,12 @@ fn validate_coefficients(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn coefficients_allow_fma(coefficients: &FilterCoeffsF64) -> bool {
     crate::ops::pil_resize::f_resize_coefficients_allow_finite_fma(coefficients)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn constant_sample_shortcut(samples: &[f32]) -> bool {
     samples.first().is_some_and(|first| {
         first.is_finite()
@@ -363,8 +385,7 @@ fn constant_sample_shortcut(samples: &[f32]) -> bool {
     })
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn fallback(
     input: &RgbaImage,
     width: u32,
@@ -380,11 +401,11 @@ fn fallback(
         filter,
         bounds,
         &PortableSeparateMulAdd,
-        super::super::x86_64::filters::filter_from_resample,
+        super::super::helpers::x86_filters::filter_from_resample,
     )
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn encode(
     width: u32,
     height: u32,
@@ -396,10 +417,10 @@ fn encode(
             "AVX-512F Resize output sample count mismatch".into(),
         ));
     }
-    let bytes = samples
-        .iter()
-        .flat_map(|sample| sample.to_le_bytes())
-        .collect();
+    let mut bytes = dimensions.try_alloc_buffer()?;
+    for (destination, sample) in bytes.chunks_exact_mut(4).zip(samples) {
+        destination.copy_from_slice(&sample.to_le_bytes());
+    }
     RgbaImage::from_raw(width, height, bytes)
         .ok_or_else(|| PilError::ValueError("AVX-512F Resize output shape mismatch".into()))
 }

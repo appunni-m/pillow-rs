@@ -3,8 +3,8 @@
 use crate::compute::{
     Architecture,
     registry::support::{
-        InputContract, ModeSupport, OperationId, OperationInputs, OutputModeRule, PaletteInput,
-        StrategySelection,
+        ImplementationSupport, InputContract, ModeSupport, OperationId, OutputModeRule,
+        PaletteInput, StrategyGuard, StrategySelection,
     },
 };
 use crate::error::PilError;
@@ -33,10 +33,11 @@ const TARGETS: &[Mode] = &[
     Mode::ImageI32,
     Mode::ImageF32,
 ];
-// TODO(pillow-rs#3ptb): verify every PA target's samples, palette metadata,
-// auxiliary lanes, and error behavior against the explicit Convert matrix.
+// TODO(pillow-rs#3ptb): verify no-palette identity versus non-identity errors,
+// every PA target's samples/metadata/auxiliary lanes, and One cases where
+// varied per-pixel alpha is ignored by the palette-color threshold.
 const INPUTS: &[InputContract] = &[
-    InputContract::PaletteMetadata,
+    InputContract::RequiredPaletteMetadata,
     InputContract::ConvertTarget {
         targets: TARGETS,
         core_only_targets: &[],
@@ -45,32 +46,44 @@ const INPUTS: &[InputContract] = &[
     },
 ];
 
+const ARCHITECTURES: [ImplementationSupport; 1] = [ImplementationSupport::cpu(
+    OperationId::Convert,
+    Mode::ImagePaletteAlpha8,
+    Architecture::Avx512F,
+    cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+    &[Architecture::Avx512F],
+    StrategyGuard::ConvertBinaryAvx512F {
+        source_bytes_per_pixel: 2,
+    },
+)];
+
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Convert,
     Mode::ImagePaletteAlpha8,
     OutputModeRule::ByTargetModeWithPalette,
     INPUTS,
-    &[],
+    &ARCHITECTURES,
 );
 
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
-    inputs: OperationInputs<'_>,
+    source: &GrayAlphaImage,
+    palette: PaletteInput<'_>,
     _dither: Option<&DitherMethod>,
     selection: StrategySelection,
 ) -> Result<DynamicImage, PilError> {
-    // Pillow thresholds palette entries directly and ignores PA pixel alpha.
-    let DynamicImage::ImagePaletteAlpha8(source) = inputs.image else {
-        return Err(PilError::InternalError(
-            "Convert selected PA binary strategy for a different source mode".into(),
-        ));
-    };
-    super::super::helpers::convert::binary::palette_indices_to_binary(
-        source.width(),
-        source.height(),
-        source.pixels().map(|pixel| pixel[0]),
-        inputs.palette,
-        selection,
-    )
+    match selection.implementation.architecture {
+        Architecture::Default => super::default::convert_impl::execute_binary(source, palette),
+        #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+        Architecture::Avx512F
+            if _dither.is_some_and(|method| matches!(method, DitherMethod::None)) =>
+        {
+            super::avx512f::convert_impl::execute_binary(source, palette, selection)
+        }
+        _ => Err(PilError::InternalError(
+            "Convert selected an undeclared binary architecture".into(),
+        )),
+    }
 }
 
 pub(crate) fn execute(

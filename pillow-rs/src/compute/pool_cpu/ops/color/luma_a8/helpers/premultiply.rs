@@ -1,11 +1,13 @@
 //! Native LA premultiplication from the archived portable-vector alpha kernel.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::pool_cpu::ops::color::helpers::convert::wide::{div255_u16x16, pack_u16x16};
 use crate::error::PilError;
 use crate::raster::GrayAlphaImage;
 use wide::{u8x16, u16x16};
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn convert(source: &GrayAlphaImage) -> Result<(GrayAlphaImage, u64), PilError> {
     let dims = CheckedDims::new_allow_empty(source.width(), source.height(), 2)?;
     if source.as_raw().len() != dims.total_bytes() {
@@ -13,7 +15,7 @@ pub(crate) fn convert(source: &GrayAlphaImage) -> Result<(GrayAlphaImage, u64), 
             "LA Convert source storage did not match its dimensions".into(),
         ));
     }
-    let mut output = Vec::with_capacity(dims.total_bytes());
+    let mut output = try_buffer_with_capacity(dims.total_bytes())?;
     let mut vector_blocks = 0u64;
     let alpha_indices = u8x16::new(std::array::from_fn(|lane| ((lane / 2) * 2 + 1) as u8));
     let alpha_mask = u8x16::new(std::array::from_fn(

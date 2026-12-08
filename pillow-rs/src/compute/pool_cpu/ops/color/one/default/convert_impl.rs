@@ -3,6 +3,14 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage, Mode};
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn execute_binary(
+    source: &GrayImage,
+    _dither: Option<&crate::pipeline::DitherMethod>,
+) -> Result<DynamicImage, PilError> {
+    source.try_clone_owned().map(DynamicImage::One)
+}
+
 pub(crate) fn execute(source: &GrayImage, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(

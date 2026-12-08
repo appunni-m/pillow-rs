@@ -65,7 +65,7 @@ pub(crate) fn finish(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 fn remap_lanes(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -81,7 +81,7 @@ fn remap_lanes(
     let top = usize::try_from(top)
         .map_err(|_| PilError::DimensionError("Resize lane crop y overflow".into()))?;
     if output_width == 0 {
-        if !output.remap_hidden_pixel_lanes_from(source, |_| usize::MAX) {
+        if !output.remap_hidden_pixel_lanes_from(source, |_| usize::MAX)? {
             return Err(invalid_lane_output());
         }
         return Ok(());
@@ -99,7 +99,7 @@ fn remap_lanes(
             .checked_mul(source_width)
             .and_then(|row| row.checked_add(source_x))
             .unwrap_or(usize::MAX)
-    }) {
+    })? {
         return Err(invalid_lane_output());
     }
     Ok(())

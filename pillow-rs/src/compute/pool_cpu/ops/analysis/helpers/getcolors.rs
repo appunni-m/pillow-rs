@@ -1,5 +1,6 @@
 //! Native-sample color counting shared by exact-mode GetColors owners.
 
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::image::FormattedPixelValue;
 use crate::image::color_count::{
@@ -15,7 +16,7 @@ use std::collections::HashMap;
 
 pub(crate) type GetColorsOutput = Option<Vec<(u32, FormattedPixelValue)>>;
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Counts exact L, One, and P samples in ascending byte order.
 pub(crate) fn luma8(maxcolors: u32, image: &GrayImage) -> Result<GetColorsOutput, PilError> {
     let mut histogram = [0u32; 256];
@@ -31,18 +32,19 @@ pub(crate) fn luma8(maxcolors: u32, image: &GrayImage) -> Result<GetColorsOutput
         }
         *count += 1;
     }
-    Ok(Some(
+    let mut colors = try_buffer_with_capacity(distinct)?;
+    colors.extend(
         histogram
             .into_iter()
             .enumerate()
             .filter_map(|(value, count)| {
                 (count > 0).then_some((count, FormattedPixelValue::Scalar(value as u8)))
-            })
-            .collect(),
-    ))
+            }),
+    );
+    Ok(Some(colors))
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Counts native byte channels using Pillow's hash slot and probe ordering.
 pub(crate) fn byte_bands<P>(
     maxcolors: u32,
@@ -56,13 +58,13 @@ where
     byte_bands_with_table(maxcolors, image, code_mask, code_polynomial, pixel_count)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Keeps Pillow's RGB grayscale shortcut on its exact RGB8 owner.
 pub(crate) fn rgb8(maxcolors: u32, image: &RgbImage) -> Result<GetColorsOutput, PilError> {
     let (code_mask, code_polynomial) = color_table_parameters(maxcolors)?;
     let pixel_count = image_pixel_count(image);
     if maxcolors > 1023 && pixel_count >= 64 * 1024 {
-        match getcolors_rgb8_grayscale(image, maxcolors as usize, code_mask, code_polynomial) {
+        match getcolors_rgb8_grayscale(image, maxcolors as usize, code_mask, code_polynomial)? {
             RgbGrayscaleColorCounts::NotGrayscale => {}
             RgbGrayscaleColorCounts::TooManyColors => return Ok(None),
             RgbGrayscaleColorCounts::Colors(colors) => return Ok(Some(colors)),
@@ -92,7 +94,7 @@ where
         .unwrap_or(0)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn byte_bands_with_table<P>(
     maxcolors: u32,
     image: &ImageBuffer<P, Vec<u8>>,
@@ -111,7 +113,7 @@ where
     } else {
         0
     };
-    let mut counts = PillowColorCounts::new(code_mask, initial_capacity, pixel_count);
+    let mut counts = PillowColorCounts::new(code_mask, initial_capacity, pixel_count)?;
     let mut distinct = 0usize;
     for pixel in image.pixels() {
         if !counts.count(
@@ -120,17 +122,18 @@ where
             max_distinct,
             code_mask,
             code_polynomial,
-        ) {
+        )? {
             return Ok(None);
         }
     }
-    Ok(Some(
-        counts
-            .into_slot_order(distinct)
+    let slots = counts.into_slot_order(distinct)?;
+    let mut colors = try_buffer_with_capacity(slots.len())?;
+    colors.extend(
+        slots
             .into_iter()
-            .map(|(_, (pixel, count))| (count, pillow_color_components(pixel, bands)))
-            .collect(),
-    ))
+            .map(|(_, (pixel, count))| (count, pillow_color_components(pixel, bands))),
+    );
+    Ok(Some(colors))
 }
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
@@ -147,7 +150,7 @@ pub(crate) fn scalar_f32(maxcolors: u32, image: &RgbaImage) -> Result<GetColorsO
     scalar(maxcolors, Mode::ImageF32, bytes)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn scalar(maxcolors: u32, mode: Mode, bytes: &[u8]) -> Result<GetColorsOutput, PilError> {
     let (code_mask, code_polynomial) = color_table_parameters(maxcolors)?;
     let max_distinct = maxcolors as usize;
@@ -165,7 +168,7 @@ fn scalar(maxcolors: u32, mode: Mode, bytes: &[u8]) -> Result<GetColorsOutput, P
         code_polynomial,
         pixel_count,
         has_repeated_prefix,
-    ) {
+    )? {
         ScalarColorDomainCounts::NotApplicable => {}
         ScalarColorDomainCounts::TooManyColors => return Ok(None),
         ScalarColorDomainCounts::Colors(colors) => return Ok(Some(colors)),
@@ -175,7 +178,7 @@ fn scalar(maxcolors: u32, mode: Mode, bytes: &[u8]) -> Result<GetColorsOutput, P
     } else {
         0
     };
-    let mut counts = PillowColorCounts::new(code_mask, initial_capacity, pixel_count);
+    let mut counts = PillowColorCounts::new(code_mask, initial_capacity, pixel_count)?;
     let mut distinct = 0usize;
     let counted = if has_repeated_prefix {
         count_repeated_scalar_samples(
@@ -195,14 +198,14 @@ fn scalar(maxcolors: u32, mode: Mode, bytes: &[u8]) -> Result<GetColorsOutput, P
             code_mask,
             code_polynomial,
         )
-    };
+    }?;
     if !counted {
         return Ok(None);
     }
-    Ok(Some(format_scalar_color_counts(counts, distinct, mode)))
+    Ok(Some(format_scalar_color_counts(counts, distinct, mode)?))
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn scalar_color_domain_counts(
     mode: Mode,
     bytes: &[u8],
@@ -211,7 +214,7 @@ fn scalar_color_domain_counts(
     code_polynomial: u32,
     pixel_count: usize,
     has_repeated_prefix: bool,
-) -> ScalarColorDomainCounts {
+) -> Result<ScalarColorDomainCounts, PilError> {
     let direct_table_slots = pillow_color_direct_table_slots(code_mask, pixel_count);
     if mode == Mode::ImageI32
         && pixel_count >= 4096
@@ -219,21 +222,21 @@ fn scalar_color_domain_counts(
         && direct_table_slots.is_some_and(|slots| slots > SCALAR_I_REPEATED_RUN_MIN_DIRECT_SLOTS)
         && scalar_byte_domain_is_plausible(Mode::ImageI32, bytes)
     {
-        match getcolors_scalar_i_repeated_runs(bytes, max_distinct, code_mask, code_polynomial) {
+        match getcolors_scalar_i_repeated_runs(bytes, max_distinct, code_mask, code_polynomial)? {
             ScalarColorDomainCounts::NotApplicable => {}
-            result => return result,
+            result => return Ok(result),
         }
     }
     if pixel_count >= 4096 && !has_repeated_prefix && scalar_byte_domain_is_plausible(mode, bytes) {
-        match getcolors_scalar_byte_domain(mode, bytes, max_distinct, code_mask, code_polynomial) {
+        match getcolors_scalar_byte_domain(mode, bytes, max_distinct, code_mask, code_polynomial)? {
             ScalarColorDomainCounts::NotApplicable => {}
-            result => return result,
+            result => return Ok(result),
         }
     }
-    ScalarColorDomainCounts::NotApplicable
+    Ok(ScalarColorDomainCounts::NotApplicable)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 #[inline(always)]
 fn count_repeated_scalar_samples(
     counts: &mut PillowColorCounts,
@@ -242,7 +245,7 @@ fn count_repeated_scalar_samples(
     max_distinct: usize,
     code_mask: u32,
     code_polynomial: u32,
-) -> bool {
+) -> Result<bool, PilError> {
     let mut samples = bytes.chunks_exact(4).peekable();
     while let Some(sample) = samples.next() {
         let pixel = u32::from_ne_bytes([sample[0], sample[1], sample[2], sample[3]]);
@@ -255,8 +258,8 @@ fn count_repeated_scalar_samples(
             repetitions += 1;
         }
         if repetitions == 1 {
-            if !counts.count(distinct, pixel, max_distinct, code_mask, code_polynomial) {
-                return false;
+            if !counts.count(distinct, pixel, max_distinct, code_mask, code_polynomial)? {
+                return Ok(false);
             }
             continue;
         }
@@ -267,39 +270,38 @@ fn count_repeated_scalar_samples(
             max_distinct,
             code_mask,
             code_polynomial,
-        ) {
+        )? {
             Some(true) => {}
-            Some(false) => return false,
+            Some(false) => return Ok(false),
             None => {
                 for _ in 0..repetitions {
-                    if !counts.count(distinct, pixel, max_distinct, code_mask, code_polynomial) {
-                        return false;
+                    if !counts.count(distinct, pixel, max_distinct, code_mask, code_polynomial)? {
+                        return Ok(false);
                     }
                 }
             }
         }
     }
-    true
+    Ok(true)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn format_scalar_color_counts(
     counts: PillowColorCounts,
     distinct: usize,
     mode: Mode,
-) -> Vec<(u32, FormattedPixelValue)> {
-    counts
-        .into_slot_order(distinct)
-        .into_iter()
-        .map(|(_, (pixel, count))| {
-            let value = if mode == Mode::ImageI32 {
-                FormattedPixelValue::Integer(i32::from_ne_bytes(pixel.to_ne_bytes()))
-            } else {
-                FormattedPixelValue::Float(f32::from_bits(pixel) as f64)
-            };
-            (count, value)
-        })
-        .collect()
+) -> Result<Vec<(u32, FormattedPixelValue)>, PilError> {
+    let slots = counts.into_slot_order(distinct)?;
+    let mut colors = try_buffer_with_capacity(slots.len())?;
+    colors.extend(slots.into_iter().map(|(_, (pixel, count))| {
+        let value = if mode == Mode::ImageI32 {
+            FormattedPixelValue::Integer(i32::from_ne_bytes(pixel.to_ne_bytes()))
+        } else {
+            FormattedPixelValue::Float(f32::from_bits(pixel) as f64)
+        };
+        (count, value)
+    }));
+    Ok(colors)
 }
 
 // NO_PILLOW_SUPPORT: native high-depth colors retain their sample width.
@@ -311,7 +313,7 @@ struct NativeColorKey {
 
 // TODO(pillow-rs#3ptb): add a recorded Rust-only result for an empty CoreOnly
 // image with maxcolors at and above Pillow's table-size ceiling.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn u16_bands<P>(
     maxcolors: u32,
     image: &ImageBuffer<P, Vec<u16>>,
@@ -322,11 +324,13 @@ where
     // CoreOnly modes use fallible native storage and do not inherit Pillow's
     // ImagingGetColors hash-table size ceiling.
     native_bands(maxcolors, image, u32::from, |samples| {
-        FormattedPixelValue::U16Components(samples.to_vec())
+        Ok(FormattedPixelValue::U16Components(try_copy_components(
+            samples,
+        )?))
     })
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn f32_bands<P>(
     maxcolors: u32,
     image: &ImageBuffer<P, Vec<f32>>,
@@ -337,11 +341,13 @@ where
     // CoreOnly modes use fallible native storage and do not inherit Pillow's
     // ImagingGetColors hash-table size ceiling.
     native_bands(maxcolors, image, f32::to_bits, |samples| {
-        FormattedPixelValue::FloatComponents(samples.to_vec())
+        Ok(FormattedPixelValue::FloatComponents(try_copy_components(
+            samples,
+        )?))
     })
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn native_bands<S, P, Key, Format>(
     maxcolors: u32,
     image: &ImageBuffer<P, Vec<S>>,
@@ -352,7 +358,7 @@ where
     S: Copy,
     P: Pixel<Subpixel = S>,
     Key: Fn(S) -> u32,
-    Format: Fn(&[S]) -> FormattedPixelValue,
+    Format: Fn(&[S]) -> Result<FormattedPixelValue, PilError>,
 {
     let limit = maxcolors as usize;
     let initial_capacity = limit.min(image_pixel_count(image)).min(4096);
@@ -389,12 +395,16 @@ where
             .map_err(|_| PilError::MemoryError(String::new()))?;
         let index = colors.len();
         indexes.insert(key, index);
-        colors.push((format(samples), 1));
+        colors.push((format(samples)?, 1));
     }
-    Ok(Some(
-        colors
-            .into_iter()
-            .map(|(color, count)| (count, color))
-            .collect(),
-    ))
+    let mut output = try_buffer_with_capacity(colors.len())?;
+    output.extend(colors.into_iter().map(|(color, count)| (count, color)));
+    Ok(Some(output))
+}
+
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+fn try_copy_components<T: Copy>(components: &[T]) -> Result<Vec<T>, PilError> {
+    let mut output = try_buffer_with_capacity(components.len())?;
+    output.extend_from_slice(components);
+    Ok(output)
 }

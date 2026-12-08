@@ -4,7 +4,7 @@ use crate::compute::pool_cpu::ops::analysis::helpers::logical_storage;
 use crate::error::PilError;
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn get_data(image: &Luma16Image) -> Result<Vec<u8>, PilError> {
     helpers::narrow_luma16_samples(
         image.as_raw(),
@@ -32,11 +32,12 @@ pub(crate) fn write_band(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn integer_samples(image: &Luma16Image) -> Result<Vec<i32>, PilError> {
-    Ok(logical_storage::logical_samples(image, Mode::ImageI16B)?
-        .iter()
-        .copied()
-        .map(i32::from)
-        .collect())
+    helpers::try_collect_exact(
+        logical_storage::logical_samples(image, Mode::ImageI16B)?
+            .iter()
+            .copied()
+            .map(i32::from),
+    )
 }

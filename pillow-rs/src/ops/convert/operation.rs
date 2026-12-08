@@ -29,7 +29,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when the mode, matrix, dither option, or source
     /// image data is invalid.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub fn convert(
         &self,
         mode: Mode,
@@ -42,7 +42,7 @@ impl Image {
     }
 
     /// Converts using a CPU context injected by a composed caller.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub(crate) fn convert_with_execution_context(
         &self,
         mode: Mode,
@@ -54,7 +54,7 @@ impl Image {
     }
 
     /// Converts using the requested backend and architecture selected by a composed caller.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub(crate) fn convert_with_execution_route(
         &self,
         mode: Mode,
@@ -65,7 +65,7 @@ impl Image {
         self.convert_inner(mode, matrix, dither, None, Some(route))
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     fn convert_inner(
         &self,
         mode: Mode,
@@ -131,7 +131,7 @@ impl Image {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn with_execution_context(
     image: Image,
     context: Option<crate::compute::ExecutionContext>,
@@ -142,7 +142,7 @@ fn with_execution_context(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn with_convert_route(
     image: Image,
     context: Option<crate::compute::ExecutionContext>,
@@ -156,7 +156,7 @@ fn with_convert_route(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn push_pipeline_convert(image: &Image, mode: Mode) -> Image {
     Image::push_op(
         image,
@@ -168,7 +168,7 @@ fn push_pipeline_convert(image: &Image, mode: Mode) -> Image {
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(super) fn prepared_convert_validates_dither(source: Mode, target: Mode) -> bool {
     // The prior One→L route widened to L, whose same-mode conversion returned
     // before parsing dither. Preserve that validation behavior on the direct
@@ -206,7 +206,7 @@ pub(super) fn prepared_convert_validates_dither(source: Mode, target: Mode) -> b
     true
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn validate_convert_request(
     source_mode: Mode,
     target_mode: Mode,
@@ -241,7 +241,7 @@ fn validate_convert_request(
 
 /// Validates ImagingCore's existing-destination Convert route without reading
 /// or transforming pixel data.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn validate_imaging_core_convert_into(
     source_mode: Mode,
     target_mode: Mode,
@@ -284,7 +284,7 @@ pub(crate) fn validate_imaging_core_convert_into(
     )))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=passed@2026-12-02; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn try_convert_prestandard(
     image: &Image,
     source_mode: Mode,
@@ -309,33 +309,77 @@ fn try_convert_prestandard(
         return Ok(Some(converted));
     }
     if target_mode == Mode::ImageLab8 {
-        if matches!(source_mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) {
-            return Ok(Some(with_convert_route(
-                Image::push_op(
-                    image,
-                    PipelineOp::Convert {
-                        mode: Mode::ImageLab8,
-                        matrix: None,
-                        dither: None,
-                    },
-                ),
-                context,
-                route,
-            )));
-        }
-        // Pillow's LAB path first normalizes non-RGB-family input to RGBA,
-        // then applies its sRGB→LAB transform and attaches the generated
-        // output identity profile. Keep both stages explicit in the lazy
-        // pipeline so the typed LAB strategy and metadata stay together.
-        // NO_PILLOW_SUPPORT: this native normalization also accepts the
-        // Rust-only premultiplied-LA source identity.
-        let normalized = if matches!(
-            source_mode,
-            Mode::ImageRgb8 | Mode::ImageRgba8 | Mode::ImageRgbx8
-        ) {
-            image.clone()
-        } else {
-            match route {
+        let support = &crate::compute::pool_cpu::ops::color::ops::CONVERT_SUPPORT;
+        let Some(composition) = support.target_composition_for(source_mode, target_mode) else {
+            if support.scope_for_target(source_mode, target_mode).is_some() {
+                return Err(PilError::InternalError(
+                    "LAB conversion support omitted its declared wrapper composition".into(),
+                ));
+            }
+            return Ok(None);
+        };
+        return super::dispatch::execute_target_composition(
+            image,
+            dither,
+            composition,
+            context,
+            route,
+        )
+        .map(Some);
+    }
+    // Preserve the existing eager wrapper for native I;16 destinations.
+    // Other declared targets continue to the single prepared Convert
+    // operation, where the exact source-mode strategy writes the final mode.
+    super::luma16::try_convert_to_luma16(image, source_mode, target_mode, context, route)
+}
+
+/// Executes the LAB path declared by Convert's exact source/target contract.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(super) fn execute_convert_lab_composition(
+    image: &Image,
+    composition: crate::compute::registry::support::OperationTargetComposition,
+    context: Option<crate::compute::ExecutionContext>,
+    route: Option<CpuExecutionRoute>,
+) -> Result<Image, PilError> {
+    use crate::compute::registry::support::{
+        OperationId, OperationModeTransition, OperationTransitionSource,
+    };
+
+    let result = match composition.transitions {
+        [
+            OperationModeTransition {
+                operation: OperationId::Convert,
+                source: OperationTransitionSource::Input,
+                target: Mode::ImageLab8,
+            },
+        ] => Image::push_op(
+            image,
+            PipelineOp::Convert {
+                mode: Mode::ImageLab8,
+                matrix: None,
+                dither: None,
+            },
+        ),
+        [
+            OperationModeTransition {
+                operation: OperationId::ConvertLab,
+                source: OperationTransitionSource::Input,
+                target: Mode::ImageLab8,
+            },
+        ] => push_convert_lab(image),
+        [
+            OperationModeTransition {
+                operation: OperationId::Convert,
+                source: OperationTransitionSource::Input,
+                target: Mode::ImageRgba8,
+            },
+            OperationModeTransition {
+                operation: OperationId::ConvertLab,
+                source: OperationTransitionSource::Previous,
+                target: Mode::ImageLab8,
+            },
+        ] => {
+            let normalized = match route {
                 Some(route) => {
                     image.convert_with_execution_route(Mode::ImageRgba8, None, None, route)?
                 }
@@ -345,27 +389,29 @@ fn try_convert_prestandard(
                     None,
                     context.unwrap_or_else(|| image.cpu_arch_execution_route_advisory().1),
                 )?,
-            }
-        };
-        let profile = crate::lab::identity_profile().into();
-        return Ok(Some(with_convert_route(
-            Image::push_op(
-                &normalized,
-                PipelineOp::ConvertLab {
-                    icc_profile: profile,
-                },
-            ),
-            context,
-            route,
-        )));
-    }
-    // Preserve the existing eager wrapper for native I;16 destinations.
-    // LAB and other declared targets continue to the single prepared Convert
-    // operation, where the exact source-mode strategy writes the final mode.
-    super::luma16::try_convert_to_luma16(image, source_mode, target_mode, context, route)
+            };
+            push_convert_lab(&normalized)
+        }
+        _ => {
+            return Err(PilError::InternalError(
+                "Convert LAB composition has invalid child transitions".into(),
+            ));
+        }
+    };
+    Ok(with_convert_route(result, context, route))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+fn push_convert_lab(image: &Image) -> Image {
+    Image::push_op(
+        image,
+        PipelineOp::ConvertLab {
+            icc_profile: crate::lab::identity_profile().into(),
+        },
+    )
+}
+
+// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
 fn execute_matrix_conversion(
     image: &Image,
     target_mode: Mode,
@@ -386,7 +432,7 @@ fn execute_matrix_conversion(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
 fn execute_matrix_conversion_from_source(
     image: &Image,
     materialized: &DynamicImage,
@@ -402,10 +448,7 @@ fn execute_matrix_conversion_from_source(
         target_mode,
         Mode::ImageLuma8 | Mode::ImageRgb8 | Mode::ImageLab8
     ) {
-        return Err(PilError::ValueError(format!(
-            "Matrix must be 4 or 12 elements, got {}",
-            matrix.len()
-        )));
+        return Err(PilError::ValueError("illegal conversion".into()));
     }
     let operation = PipelineOp::Convert {
         mode: target_mode,

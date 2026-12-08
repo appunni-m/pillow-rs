@@ -13,6 +13,10 @@ pub enum OperationTargetCompositionKind {
     ConvertPremultiplied,
     /// Convert to palette indices, then attach generated palette metadata.
     ConvertPalette,
+    /// Run Convert's adaptive-palette option through exact-mode Quantize.
+    ConvertAdaptiveQuantize,
+    /// Convert to Pillow LAB through its declared native or RGBA-normalized path.
+    ConvertLab,
 }
 
 /// Identifies the source used by an ordered target-composition step.
@@ -52,6 +56,6 @@ pub struct OperationTargetComposition {
     pub output: OutputModeRule,
     /// Existing result or wrapper/child rejection for this exact pair.
     pub outcome: OperationRouteOutcome,
-    /// Prepared direct-operation admission available to the same source mode.
+    /// Prepared mode admission used by this route's source-mode strategy.
     pub prepared_support: ModeSupport,
 }

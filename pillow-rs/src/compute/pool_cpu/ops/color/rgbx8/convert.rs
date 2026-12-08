@@ -1,7 +1,9 @@
 //! RGBX source-mode support and architecture selection for Convert.
 
-crate::compute::pool_cpu::ops::color::helpers::convert::binary::declare_mode_strategy!(
-    crate::raster::Mode::ImageRgbx8
+crate::compute::pool_cpu::ops::color::helpers::convert::binary::declare_mode_strategy_avx512f!(
+    crate::raster::RgbaImage,
+    super::default::convert_impl::execute_binary,
+    super::avx512f::convert_impl::execute_binary
 );
 
 use crate::compute::{
@@ -50,9 +52,19 @@ macro_rules! architecture_catalog {
     };
 }
 
-static ARCHITECTURES: [ImplementationSupport; 36] = architecture_catalog!(
+static ARCHITECTURES: [ImplementationSupport; 37] = architecture_catalog!(
     ImageRgbx8,
     singles [
+    ImplementationSupport::cpu(
+        OperationId::Convert,
+        Mode::ImageRgbx8,
+        Architecture::Avx512F,
+        cfg!(any(target_arch = "x86_64", target_arch = "x86")),
+        &[Architecture::Avx512F],
+        StrategyGuard::ConvertBinaryAvx512F {
+            source_bytes_per_pixel: 4,
+        },
+    ),
     ImplementationSupport::cpu(
         OperationId::Convert,
         Mode::ImageRgbx8,

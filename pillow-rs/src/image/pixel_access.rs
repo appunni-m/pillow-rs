@@ -5,7 +5,7 @@ use crate::error::PilError;
 use crate::raster::Mode;
 
 use super::data_access::is_l16_identity;
-use super::{Arc, FormattedPixelValue, Image, PaletteData, PaletteModel, PipelineOp};
+use super::{FormattedPixelValue, Image, PaletteData, PaletteModel, PipelineOp};
 use palette::write_palette_entry;
 
 /// Host-neutral value extracted for a public `Image.putpixel` call.
@@ -32,6 +32,7 @@ mod palette_components;
 mod putpixel;
 
 pub use palette_components::PaletteColorComponent;
+pub(crate) use palette_components::try_clone_palette_components;
 
 impl Image {
     // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
@@ -216,7 +217,9 @@ impl Image {
     /// Returns [`PilError::IndexError`] when coordinates are outside the image,
     /// or another [`PilError`] when image size lookup requires decoding and that
     /// fails.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): Rerun LAB PutPixel parity with direct stored A/B
+    // values and matching tobytes output.
+    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     pub fn putpixel(&mut self, x: u32, y: u32, r: u8, g: u8, b: u8, a: u8) -> Result<(), PilError> {
         let (w, h) = self.size()?;
         if x >= w || y >= h {
@@ -239,15 +242,7 @@ impl Image {
                 ((index, index, index, 255), true, palette)
             }
         } else {
-            let color = if self.mode_identity()? == Mode::ImageLab8 {
-                // Pillow's LAB `putpixel` accepts logical a/b samples, while
-                // its raster byte representation stores each lane with the
-                // signed chroma bias removed.
-                (r, g.wrapping_sub(128), b.wrapping_sub(128), a)
-            } else {
-                (r, g, b, a)
-            };
-            (color, false, None)
+            ((r, g, b, a), false, None)
         };
         let mut new_self = Image::push_op(
             self,
@@ -322,7 +317,7 @@ impl Image {
             .collect()
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn resolve_palette_color_with_reserved(
         &self,
         color: [u8; 3],
@@ -333,7 +328,7 @@ impl Image {
         // ImageDraw.bitmap). Treat the missing palette as an empty table so
         // tuple-color writes allocate the same first entry instead of raising
         // a binding-visible PaletteError.
-        let mut palette = self.extract_palette().unwrap_or_default();
+        let mut palette = self.try_palette()?.unwrap_or_default();
         if let Some(index) = palette
             .chunks_exact(3)
             .position(|entry| entry == color.as_slice())
@@ -344,7 +339,7 @@ impl Image {
         let entries = palette.len() / 3;
         let index = self.palette_allocation_index(entries, reserved, true)?;
 
-        write_palette_entry(&mut palette, 3, index, &color);
+        write_palette_entry(&mut palette, 3, index, &color)?;
         Ok((index as u8, Some(palette)))
     }
 
@@ -458,7 +453,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=pending; parity=pending; benchmark=pending
     fn putpixel_sample_at_with_route(
         &mut self,
         mode: Mode,
@@ -483,7 +478,7 @@ impl Image {
             return Err(PilError::InternalError(reason.into()));
         };
         crate::compute::pool_cpu::ops::put::ops::execute_put_pixel_value_at(
-            Arc::make_mut(&mut data.image),
+            crate::image::try_make_dynamic_image_mut(&mut data.image)?,
             pixel_index,
             input,
             selection,

@@ -10,25 +10,26 @@ use crate::raster::{DynamicImage, Mode};
 /// Per-entry alpha table Pillow applies when converting a palette image to an
 /// alpha band: a single transparent index becomes 0 with everything else 255,
 /// a PNG `tRNS` table is used verbatim.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-pub(super) fn palette_alpha_for_convert(img: &Image) -> Option<Vec<u8>> {
-    if let Some(transparency) = img.pending_palette_transparency() {
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+pub(super) fn palette_alpha_for_convert(img: &Image) -> Result<Option<Vec<u8>>, PilError> {
+    if let Some(transparency) = img.try_pending_palette_transparency()? {
         return match transparency {
             crate::image::PaletteTransparency::Index(index) => {
-                let mut table = vec![255u8; 256];
+                let mut table = crate::image::try_palette_buffer(256)?;
+                table.resize(256, 255);
                 table[usize::from(index)] = 0;
-                Some(table)
+                Ok(Some(table))
             }
-            crate::image::PaletteTransparency::Table(alpha) => Some(alpha),
+            crate::image::PaletteTransparency::Table(alpha) => Ok(Some(alpha)),
         };
     }
     // `putpalette(..., rawmode="RGBA")` stores attached alpha on the
     // committed palette rather than in pending `info["transparency"]`.
     // Pillow's P->PA conversion consumes both representations.
-    img.palette_alpha().filter(|alpha| !alpha.is_empty())
+    Ok(img.try_palette_alpha()?.filter(|alpha| !alpha.is_empty()))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(super) fn convert_prepared_palette(
     image: &Image,
     source_mode: Mode,
@@ -60,13 +61,13 @@ pub(super) fn convert_prepared_palette(
         prepared_dither = super::input::parse_dither(dither)?;
     }
     let source_palette = if matches!(source_mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) {
-        image.palette()
+        image.try_palette()?
     } else {
         None
     };
     let palette_alpha = match source_mode {
-        Mode::ImagePalette8 => palette_alpha_for_convert(image).unwrap_or_default(),
-        Mode::ImagePaletteAlpha8 => image.palette_alpha().unwrap_or_default(),
+        Mode::ImagePalette8 => palette_alpha_for_convert(image)?.unwrap_or_default(),
+        Mode::ImagePaletteAlpha8 => image.try_palette_alpha()?.unwrap_or_default(),
         _ => Vec::new(),
     };
     let input = OperationInputs {
@@ -131,7 +132,9 @@ pub(super) fn convert_prepared_palette(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): palette conversion wraps raster results and lazy P
+// sources in infallible Arc control blocks.
+// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
 fn wrap_prepared_palette(
     image: &Image,
     target: Mode,
@@ -166,13 +169,13 @@ fn wrap_prepared_palette(
                 return Ok(Image::Loaded(LoadedData {
                     image: Arc::new(raster),
                     known_zero_fill: false,
-                    palette: image.palette(),
+                    palette: image.try_palette()?,
                     palette_data: image.palette_data().cloned(),
                     palette_alpha: image.palette_alpha(),
                     source_format,
                     info,
                     exif,
-                    compatibility_icc_profile: image.compatibility_icc_profile().map(Arc::from),
+                    compatibility_icc_profile: image.compatibility_icc_profile_shared(),
                 }));
             }
             let palette = palette.ok_or_else(|| {
@@ -200,7 +203,7 @@ fn wrap_prepared_palette(
                 palette: Some(palette),
                 palette_alpha,
                 palette_data,
-                compatibility_icc_profile: image.compatibility_icc_profile().map(Arc::from),
+                compatibility_icc_profile: image.compatibility_icc_profile_shared(),
                 materialized: crate::image::materialization_cache(),
                 shape: crate::image::pipeline_shape_cache(),
                 mode: crate::image::pipeline_mode_cache_for(Some(Mode::ImagePalette8)),
@@ -226,10 +229,11 @@ fn wrap_prepared_palette(
                 palette,
                 palette_data,
                 palette_alpha,
-                source_format,
+                // Pillow Image._new creates a derived Image with format=None.
+                source_format: None,
                 info,
                 exif,
-                compatibility_icc_profile: image.compatibility_icc_profile().map(Arc::from),
+                compatibility_icc_profile: image.compatibility_icc_profile_shared(),
             }))
         }
         _ => Err(PilError::InternalError(

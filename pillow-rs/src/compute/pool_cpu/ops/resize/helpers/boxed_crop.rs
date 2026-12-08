@@ -94,23 +94,27 @@ pub(crate) fn uses_default_shortcut(
     crop.full_source || !(straight_alpha_mode && !matches!(filter, ResampleFilter::Nearest))
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_default(
     image: &DynamicImage,
     destination_size: (u32, u32),
     filter: ResampleFilter,
     bounds: (f64, f64, f64, f64),
-) -> Option<DynamicImage> {
-    let crop = exact_crop((image.width(), image.height()), destination_size, bounds)?;
+) -> Result<Option<DynamicImage>, PilError> {
+    let Some(crop) = exact_crop((image.width(), image.height()), destination_size, bounds) else {
+        return Ok(None);
+    };
     if crop.full_source {
-        return Some(image.clone());
+        return image.try_clone_owned().map(Some);
     }
     // Pillow's recursive alpha path still filters straight LA/RGBA crops so
     // premultiplication and unpremultiplication retain their rounding order.
     if !matches!(filter, ResampleFilter::Nearest)
         && matches!(image.mode(), Mode::ImageLumaA8 | Mode::ImageRgba8)
     {
-        return None;
+        return Ok(None);
     }
-    Some(image.crop_imm(crop.left, crop.top, destination_size.0, destination_size.1))
+    image
+        .try_crop_imm(crop.left, crop.top, destination_size.0, destination_size.1)
+        .map(Some)
 }

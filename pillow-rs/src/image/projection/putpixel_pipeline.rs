@@ -2,6 +2,7 @@
 //! architecture strategies. GPU terminal admission remains backend-specific.
 
 use super::{Arc, DynamicImage, Image, Mode, PilError, PipelineOp, PipelineOps, ProjectionAxes};
+use crate::checked_dims::try_vec_with_capacity;
 use crate::compute::registry::support::StrategySelection;
 
 type ProjectionResult = (Vec<u32>, Vec<u32>, u64, u64);
@@ -116,6 +117,7 @@ impl Image {
         )
     }
 
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     fn projection_with_putpixel_ops_using(
         width: u32,
         height: u32,
@@ -127,7 +129,7 @@ impl Image {
         project: impl FnOnce() -> Result<ProjectionResult, PilError>,
     ) -> Result<(Vec<u32>, Vec<u32>, u64, u64), PilError> {
         let (w, h) = (width as usize, height as usize);
-        let mut pending_writes = Vec::with_capacity(ops.len());
+        let mut pending_writes = try_vec_with_capacity(ops.len())?;
         for (order, op) in ops.iter().enumerate() {
             let PipelineOp::PutPixel { x, y, color, .. } = op else {
                 return Err(PilError::InternalError(format!(
@@ -141,7 +143,7 @@ impl Image {
             pending_writes.push((index, order, [color.0, color.1, color.2, color.3]));
         }
         pending_writes.sort_unstable_by_key(|(index, order, _)| (*index, *order));
-        let mut writes: Vec<(usize, [u8; 4])> = Vec::with_capacity(pending_writes.len());
+        let mut writes: Vec<(usize, [u8; 4])> = try_vec_with_capacity(pending_writes.len())?;
         for (index, _, color) in pending_writes {
             if let Some((previous_index, previous_color)) = writes.last_mut()
                 && *previous_index == index
@@ -157,7 +159,11 @@ impl Image {
         // Architecture-selected callers leave this false so the selected
         // vector scanner still performs the measured projection work.
         let (mut h_proj, mut v_proj, vector_blocks, scalar_tail) = if source_is_known_zero {
-            (vec![0; w], vec![0; h], 0, 0)
+            let mut horizontal = try_vec_with_capacity(w)?;
+            horizontal.resize(w, 0);
+            let mut vertical = try_vec_with_capacity(h)?;
+            vertical.resize(h, 0);
+            (horizontal, vertical, 0, 0)
         } else {
             project()?
         };
@@ -178,6 +184,14 @@ impl Image {
                     h_proj[x] = 1;
                     v_proj[y] = 1;
                 } else {
+                    if cleared_columns.capacity() < writes.len() {
+                        cleared_columns
+                            .try_reserve_exact(writes.len())
+                            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+                        cleared_rows
+                            .try_reserve_exact(writes.len())
+                            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+                    }
                     cleared_columns.push(x);
                     cleared_rows.push(y);
                 }
@@ -350,7 +364,7 @@ impl Image {
         .map(Some)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
     #[inline(always)]
     fn execute_cmyk_arch_putpixel_projection(
         execution: &PreparedPutPixelProjection<'_>,

@@ -1,5 +1,6 @@
 //! Portable 128-bit kernels used by the declared CPU architecture strategies.
 
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::raster::{RgbImage, RgbaImage};
 use wide::u8x16;
 
@@ -12,8 +13,10 @@ pub(crate) struct VectorProjection {
 }
 
 /// Preserve the archived grouped CMYK SIMD scan and its scalar edge handling.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-pub(crate) fn cmyk_projection(image: &RgbaImage) -> VectorProjection {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn cmyk_projection(
+    image: &RgbaImage,
+) -> Result<VectorProjection, crate::error::PilError> {
     let row_bytes = image.width() as usize * 4;
     let block_bytes = if row_bytes >= 64 {
         64
@@ -41,12 +44,12 @@ pub(crate) fn cmyk_projection(image: &RgbaImage) -> VectorProjection {
         }
         vector_blocks = vector_blocks.saturating_add((block.len() / 16) as u64);
         combined != zero
-    });
-    VectorProjection {
+    })?;
+    Ok(VectorProjection {
         axes,
         vector_blocks,
         scalar_tail: scalar_blocks.saturating_add(scalar_tail),
-    }
+    })
 }
 
 // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
@@ -76,17 +79,17 @@ fn rgb_block_has_nonzero(block: &[u8], zero: u8x16) -> (bool, u64) {
 /// Preserve the archived RGB 48-byte block scan and scalar remainder.
 // TODO(pillow-rs#3ptb): verify RGB GetProjection selected receipts after
 // counting only scalar tail pixels the vector strategy actually scans.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-pub(crate) fn rgb_projection(image: &RgbImage) -> VectorProjection {
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn rgb_projection(image: &RgbImage) -> Result<VectorProjection, crate::error::PilError> {
     let (width, height) = (image.width() as usize, image.height() as usize);
-    let mut horizontal = vec![0; width];
-    let mut vertical = vec![0; height];
+    let mut horizontal = try_filled_buffer(width, 0u32)?;
+    let mut vertical = try_filled_buffer(height, 0u32)?;
     if width == 0 || height == 0 {
-        return VectorProjection {
+        return Ok(VectorProjection {
             axes: (horizontal, vertical),
             vector_blocks: 0,
             scalar_tail: 0,
-        };
+        });
     }
     let mut vector_blocks = 0u64;
     let mut scalar_tail = 0u64;
@@ -166,9 +169,9 @@ pub(crate) fn rgb_projection(image: &RgbImage) -> VectorProjection {
         vertical[y] = u32::from(row_nonzero);
     }
 
-    VectorProjection {
+    Ok(VectorProjection {
         axes: (horizontal, vertical),
         vector_blocks,
         scalar_tail,
-    }
+    })
 }

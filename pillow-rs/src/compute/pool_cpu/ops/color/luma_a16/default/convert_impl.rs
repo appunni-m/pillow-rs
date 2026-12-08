@@ -7,6 +7,17 @@ use crate::raster::{DynamicImage, ImageBuffer, LumaA, Mode, Rgba, RgbaImage};
 
 type Source = ImageBuffer<LumaA<u16>, Vec<u16>>;
 
+// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+pub(crate) fn execute_binary(
+    source: &Source,
+    dither: Option<&DitherMethod>,
+) -> Result<DynamicImage, PilError> {
+    crate::compute::pool_cpu::ops::color::helpers::convert::high_depth::execute_binary(
+        source, dither,
+    )
+}
+
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-target-allocations; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &Source, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(
@@ -19,7 +30,7 @@ pub(crate) fn execute(source: &Source, target: Mode) -> Result<DynamicImage, Pil
         );
     }
     if target == Mode::ImageRgbx8 {
-        return Ok(DynamicImage::ImageRgbx8(rgbx(source)));
+        return rgbx(source).map(DynamicImage::ImageRgbx8);
     }
     if crate::compute::pool_cpu::ops::color::helpers::convert::luma16::is_luma16_target(target) {
         return crate::compute::pool_cpu::ops::color::helpers::convert::high_depth::execute_i16(
@@ -40,13 +51,14 @@ pub(crate) fn execute(source: &Source, target: Mode) -> Result<DynamicImage, Pil
     crate::compute::pool_cpu::ops::color::helpers::convert::high_depth::execute(source, target)
 }
 
-fn rgbx(source: &Source) -> RgbaImage {
-    let mut output = RgbaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn rgbx(source: &Source) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
         let LumaA([luma, alpha]) = pixel.luma_alpha8();
         *destination = Rgba([luma, luma, luma, alpha]);
     }
-    output
+    Ok(output)
 }
 
 pub(crate) fn execute_palette_target(

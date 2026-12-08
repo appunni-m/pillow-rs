@@ -1,10 +1,13 @@
 //! Pillow's native fixed-point AlphaComposite pixel arithmetic.
 
 use crate::checked_dims::CheckedDims;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{GrayAlphaImage, Pixel};
 
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply<const CHANNELS: usize>(
     source: &[u8],
     destination: &[u8],
@@ -21,7 +24,7 @@ pub(crate) fn apply<const CHANNELS: usize>(
         )));
     }
 
-    let mut output = destination.to_vec();
+    let mut output = try_copy_bytes(destination)?;
     for (source_pixel, destination_pixel) in source
         .chunks_exact(CHANNELS)
         .zip(output.chunks_exact_mut(CHANNELS))
@@ -37,7 +40,7 @@ pub(crate) fn apply<const CHANNELS: usize>(
 /// Its typed Rust carrier stores only luma and alpha, so the two intermediate
 /// color lanes must follow the same compositing arithmetic as the visible
 /// luma channel.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn preserve_luma_alpha_lanes(
     source: &GrayAlphaImage,
     destination: &GrayAlphaImage,
@@ -53,7 +56,7 @@ pub(crate) fn preserve_luma_alpha_lanes(
     let capacity = pixel_count
         .checked_mul(2)
         .ok_or_else(|| PilError::DimensionError("AlphaComposite lane extent overflow".into()))?;
-    let mut lanes = Vec::with_capacity(capacity);
+    let mut lanes = try_buffer_with_capacity(capacity)?;
     let mut output_lanes_match_luma = true;
     for (index, ((source_pixel, destination_pixel), output_pixel)) in source
         .pixels()
@@ -96,6 +99,7 @@ pub(crate) fn preserve_luma_alpha_lanes(
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn validate_luma_alpha_lane_shapes(
     source: &GrayAlphaImage,
     destination: &GrayAlphaImage,
@@ -132,6 +136,7 @@ fn validate_luma_alpha_lane_shapes(
     Ok(pixel_count)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn input_lanes_match_luma(
     source: &GrayAlphaImage,
     destination: &GrayAlphaImage,
@@ -153,6 +158,7 @@ fn input_lanes_match_luma(
     Ok(true)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn pixel_lanes_match_luma(
     lanes: Option<&HiddenPixelLanes>,
     index: usize,
@@ -167,6 +173,7 @@ fn pixel_lanes_match_luma(
     Ok(values[0] == luma && values[1] == luma)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn luma_alpha_lanes_for_pixel(
     lanes: Option<&HiddenPixelLanes>,
     index: usize,
@@ -182,7 +189,7 @@ fn luma_alpha_lanes_for_pixel(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn alpha_composite_pixel<const CHANNELS: usize>(source: &[u8], destination: &mut [u8]) {
     let source_alpha = u32::from(source[CHANNELS - 1]);
     if source_alpha == 0 {
@@ -203,6 +210,7 @@ pub(crate) fn alpha_composite_pixel<const CHANNELS: usize>(source: &[u8], destin
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn shift_for_div255(value: u32) -> u32 {
     ((value >> 8) + value) >> 8
 }

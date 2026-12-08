@@ -1,6 +1,7 @@
 //! Narrow fixed-point HSV8 Resize kernels retained from the serial path.
 
 use crate::checked_dims::CheckedDims;
+use crate::error::PilError;
 use crate::ops::pil_resize::FilterCoeffs;
 
 use crate::compute::pool_cpu::ops::resize::helpers::byte_samples;
@@ -9,22 +10,28 @@ use crate::compute::pool_cpu::ops::resize::helpers::coefficients::{
     horizontal_first,
 };
 
-// VERIFY: source=reviewed@2026-11-15; parity=pass@migration-parity-2bfa926483a74aacabb70f25db18f807; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &[u8],
     source_size: (u32, u32),
     destination_size: (u32, u32),
     horizontal: &FilterCoeffs,
     vertical: &FilterCoeffs,
-) -> Option<Vec<u8>> {
+) -> Result<Option<Vec<u8>>, PilError> {
     if !horizontal_first(source_size, destination_size) {
-        return None;
+        return Ok(None);
     }
     let (source_width, source_height) = (source_size.0 as usize, source_size.1 as usize);
     let (output_width, output_height) = (destination_size.0 as usize, destination_size.1 as usize);
-    let source_dims = CheckedDims::new(source_size.0, source_size.1, 3).ok()?;
-    let intermediate_dims = CheckedDims::new(destination_size.0, source_size.1, 3).ok()?;
-    let output_dims = CheckedDims::new(destination_size.0, destination_size.1, 3).ok()?;
+    let Ok(source_dims) = CheckedDims::new(source_size.0, source_size.1, 3) else {
+        return Ok(None);
+    };
+    let Ok(intermediate_dims) = CheckedDims::new(destination_size.0, source_size.1, 3) else {
+        return Ok(None);
+    };
+    let Ok(output_dims) = CheckedDims::new(destination_size.0, destination_size.1, 3) else {
+        return Ok(None);
+    };
     if source_width == 0
         || source_height == 0
         || output_width == 0
@@ -37,14 +44,22 @@ pub(crate) fn execute(
         || !byte_coefficients_fit_i32(vertical)
         || source.len() != source_dims.total_bytes()
     {
-        return None;
+        return Ok(None);
     }
-    let source_stride = source_width.checked_mul(3)?;
-    let intermediate_stride = output_width.checked_mul(3)?;
-    let mut intermediate = intermediate_dims.alloc_buffer();
+    let Some(source_stride) = source_width.checked_mul(3) else {
+        return Ok(None);
+    };
+    let Some(intermediate_stride) = output_width.checked_mul(3) else {
+        return Ok(None);
+    };
+    let mut intermediate = intermediate_dims.try_alloc_buffer()?;
     for source_y in 0..source_height {
-        let source_start = source_y.checked_mul(source_stride)?;
-        let output_start = source_y.checked_mul(intermediate_stride)?;
+        let Some(source_start) = source_y.checked_mul(source_stride) else {
+            return Ok(None);
+        };
+        let Some(output_start) = source_y.checked_mul(intermediate_stride) else {
+            return Ok(None);
+        };
         horizontal_row(
             &source[source_start..source_start + source_stride],
             horizontal,
@@ -52,14 +67,14 @@ pub(crate) fn execute(
             &mut intermediate[output_start..output_start + intermediate_stride],
         );
     }
-    let mut output = output_dims.alloc_buffer();
+    let mut output = output_dims.try_alloc_buffer()?;
     if byte_samples::should_transpose_vertical(source_height as u32, output_width as u32) {
         let transposed = byte_samples::transpose_samples::<3>(
             &intermediate,
             source_height as u32,
             output_width as u32,
             intermediate_dims,
-        );
+        )?;
         vertical_transposed(
             &transposed,
             source_height,
@@ -78,7 +93,7 @@ pub(crate) fn execute(
             &mut output,
         );
     }
-    Some(output)
+    Ok(Some(output))
 }
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending

@@ -3,6 +3,19 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage, Mode};
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn execute_binary(
+    source: &GrayImage,
+    dither: Option<&crate::pipeline::DitherMethod>,
+) -> Result<DynamicImage, PilError> {
+    crate::compute::pool_cpu::ops::color::helpers::convert::binary::gray_stream_to_binary(
+        source.width(),
+        source.height(),
+        source.as_raw().iter().copied(),
+        dither,
+    )
+}
+
 pub(crate) fn execute(source: &GrayImage, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(

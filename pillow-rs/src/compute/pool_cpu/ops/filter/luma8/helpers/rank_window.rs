@@ -1,5 +1,6 @@
 //! Portable-wide byte order statistics for native L windows larger than 3x3.
 
+use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::raster::GrayImage;
 use wide::u8x16;
@@ -108,6 +109,7 @@ fn filter_row(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::luma8) fn execute(
     input: &GrayImage,
     size: u32,
@@ -121,12 +123,15 @@ pub(in crate::compute::pool_cpu::ops::filter::luma8) fn execute(
             "L rank received an unsupported window".into(),
         ));
     }
-    let width = input.width() as usize;
-    let height = input.height() as usize;
-    let Some(expected) = width.checked_mul(height) else {
-        return Err(PilError::InternalError("L rank dimensions overflow".into()));
-    };
-    if width == 0 || height == 0 || expected != input.as_raw().len() {
+    if input.width() == 0 || input.height() == 0 {
+        return Err(PilError::InternalError(
+            "L rank received invalid native dimensions".into(),
+        ));
+    }
+    let dimensions = CheckedDims::new(input.width(), input.height(), 1)?;
+    let width = dimensions.width as usize;
+    let height = dimensions.height as usize;
+    if dimensions.total_bytes() != input.as_raw().len() {
         return Err(PilError::InternalError(
             "L rank received invalid native dimensions".into(),
         ));
@@ -139,7 +144,7 @@ pub(in crate::compute::pool_cpu::ops::filter::luma8) fn execute(
         1,
         crate::compute::pool_cpu::ops::filter::helpers::SMALL_UNIFORM_BYTE_MAX_PIXELS,
     ) {
-        let mut output = vec![0u8; expected];
+        let mut output = dimensions.try_alloc_buffer()?;
         let (copy_blocks, scalar_tail) =
             crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes(
                 input.as_raw(),
@@ -155,7 +160,7 @@ pub(in crate::compute::pool_cpu::ops::filter::luma8) fn execute(
     }
 
     let size = size as usize;
-    let mut output = vec![0u8; expected];
+    let mut output = dimensions.try_alloc_buffer()?;
     for y in 0..height {
         let row_start = y * width;
         let row_end = row_start + width;

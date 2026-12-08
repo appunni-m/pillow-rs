@@ -5,7 +5,7 @@ use crate::compute::{Architecture, Backend, ExecutionContext};
 use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn require_default_architecture(
     context: &ExecutionContext,
     selection: &StrategySelection,
@@ -33,7 +33,7 @@ pub(crate) fn require_default_architecture(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn require_architecture(
     context: &ExecutionContext,
     selection: &StrategySelection,

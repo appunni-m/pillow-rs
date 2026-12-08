@@ -1,55 +1,58 @@
 //! Shared coefficient preparation for native typed Resize strategies.
 
 use super::typed_nearest::BoxBounds;
+use crate::error::PilError;
 use crate::ops::pil_resize::{
-    FilterCoeffs, FilterCoeffsF64, filter_from_resample, precompute_coeffs_f64,
-    precompute_coeffs_f64_boxed_with_kernel,
+    FilterCoeffs, FilterCoeffsF64, filter_from_resample, try_precompute_coeffs_f64,
+    try_precompute_coeffs_f64_boxed_with_kernel,
 };
 use crate::pipeline::ResampleFilter;
 use std::sync::Arc;
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn for_resize(
     source: (u32, u32),
     destination: (u32, u32),
     filter: ResampleFilter,
     bounds: BoxBounds,
-) -> (Arc<FilterCoeffsF64>, Arc<FilterCoeffsF64>) {
+) -> Result<(Arc<FilterCoeffsF64>, Arc<FilterCoeffsF64>), PilError> {
     let (kernel, support) = filter_from_resample(filter);
     for_resize_with_kernel(source, destination, kernel, support, bounds)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=arc-control-block-todo; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): use a fallible Arc control-block constructor if stable
+// Rust provides one; `Arc::new` currently has no stable MemoryError route.
 pub(crate) fn for_resize_with_kernel(
     source: (u32, u32),
     destination: (u32, u32),
     kernel: fn(f64) -> f64,
     support: f64,
     bounds: BoxBounds,
-) -> (Arc<FilterCoeffsF64>, Arc<FilterCoeffsF64>) {
+) -> Result<(Arc<FilterCoeffsF64>, Arc<FilterCoeffsF64>), PilError> {
     match bounds {
-        Some((left, top, right, bottom)) => (
-            Arc::new(precompute_coeffs_f64_boxed_with_kernel(
+        Some((left, top, right, bottom)) => Ok((
+            Arc::new(try_precompute_coeffs_f64_boxed_with_kernel(
                 destination.0,
                 source.0,
                 left,
                 right,
                 kernel,
                 support,
-            )),
-            Arc::new(precompute_coeffs_f64_boxed_with_kernel(
+            )?),
+            Arc::new(try_precompute_coeffs_f64_boxed_with_kernel(
                 destination.1,
                 source.1,
                 top,
                 bottom,
                 kernel,
                 support,
-            )),
-        ),
-        None => (
-            precompute_coeffs_f64(destination.0, source.0, kernel, support),
-            precompute_coeffs_f64(destination.1, source.1, kernel, support),
-        ),
+            )?),
+        )),
+        None => Ok((
+            try_precompute_coeffs_f64(destination.0, source.0, kernel, support)?,
+            try_precompute_coeffs_f64(destination.1, source.1, kernel, support)?,
+        )),
     }
 }
 

@@ -162,7 +162,7 @@ pub(crate) fn exact_rgb_tuple_from_python(value: &Bound<'_, PyAny>) -> Option<[u
     Some(rgb)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn new_color_input_from_python(
     mode: pillow_rs::Mode,
     color: Option<&Bound<'_, PyAny>>,
@@ -229,7 +229,7 @@ pub(crate) fn new_color_input_from_python(
     new_color_tuple_input(mode, tuple)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 #[allow(
     clippy::too_many_arguments,
     reason = "keeps the mode-classified constructor payload at one boundary"
@@ -247,7 +247,7 @@ fn new_color_input(
     pillow_rs::NewColorInput::from_parts(string, single, rgb, rgba, la, integer, float, provided)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 fn new_color_type_error(mode: pillow_rs::Mode) -> PyErr {
     if mode.band_count() == 1 {
         PyTypeError::new_err("color must be int or single-element tuple")
@@ -256,12 +256,12 @@ fn new_color_type_error(mode: pillow_rs::Mode) -> PyErr {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 fn new_color_integer(value: &Bound<'_, PyAny>) -> PyResult<i64> {
     value.extract::<i64>()
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 #[allow(
     clippy::cast_possible_truncation,
     reason = "the value is clamped to the u8 range before conversion"
@@ -270,14 +270,13 @@ fn new_color_byte(value: i64) -> u8 {
     value.clamp(0, i64::from(u8::MAX)) as u8
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): Freeze scalar LAB fill output and fault cases against
+// Pillow's packed `getink` bytes, including omitted-lane visibility.
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn new_color_integer_input(mode: pillow_rs::Mode, value: i64) -> pillow_rs::NewColorInput {
     if matches!(
         mode,
-        pillow_rs::Mode::ImagePalette8
-            | pillow_rs::Mode::ImageLuma8
-            | pillow_rs::Mode::ImageLab8
-            | pillow_rs::Mode::One
+        pillow_rs::Mode::ImagePalette8 | pillow_rs::Mode::ImageLuma8 | pillow_rs::Mode::One
     ) {
         return new_color_input(
             None,
@@ -316,7 +315,7 @@ fn new_color_integer_input(mode: pillow_rs::Mode, value: i64) -> pillow_rs::NewC
     )
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 fn new_color_tuple_input(
     mode: pillow_rs::Mode,
     values: &Bound<'_, PyTuple>,

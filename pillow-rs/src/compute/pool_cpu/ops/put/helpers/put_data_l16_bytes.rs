@@ -6,6 +6,8 @@ use crate::compute::helpers::put_data::clip_u8;
 ///
 /// Each input row updates only its first `width` raw storage bytes. Unwritten
 /// bytes keep their existing value; this matters for partial `putdata` calls.
+/// Pillow counts physical bytes but bounds them by `width * height` before
+/// calling its row-wise image8 copy, so no row consumes more than `width`.
 /// A direct Rust caller may provide an entry count larger than the physical
 /// byte slice; absent values are zero-filled to keep writes within storage.
 /// The Python image8 adapter derives its count from the physical bytes object.
@@ -17,7 +19,7 @@ use crate::compute::helpers::put_data::clip_u8;
 // Rust defines the non-finite and out-of-range cases through clip_u8.
 // TODO(pillow-rs#3ptb): freeze those deterministic Rust-only edge values in
 // the CPU parity extension lane; they have no defined Pillow oracle result.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn write_byte_prefix<const BIG_ENDIAN: bool>(
     samples: &mut [u16],
     width: u32,
@@ -62,6 +64,7 @@ pub(crate) fn write_byte_prefix<const BIG_ENDIAN: bool>(
 }
 
 #[inline(always)]
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn write_sample_lane<const BIG_ENDIAN: bool>(
     samples: &mut [u16],
     sample_index: usize,

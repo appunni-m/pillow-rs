@@ -10,7 +10,7 @@ use crate::compute::{
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
-static ARCHITECTURES: [ImplementationSupport; 3] =
+static ARCHITECTURES: [ImplementationSupport; 4] =
     crate::compute::pool_cpu::ops::geometry::helpers::pad_strategies::byte_vector_architectures(
         Mode::ImagePaletteAlpha8,
         2,
@@ -20,20 +20,16 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Pad,
     Mode::ImagePaletteAlpha8,
     OutputModeRule::Preserve,
-    super::super::ops::MODE_ENCODED_FILL_INPUTS,
+    super::super::ops::PALETTE_FILL_INPUTS,
     &ARCHITECTURES,
 );
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn pad(
-    image: &DynamicImage,
+    image: &crate::raster::GrayAlphaImage,
     frame: PadFrame,
     selection: &StrategySelection,
 ) -> Result<(DynamicImage, u64, u64), PilError> {
-    let DynamicImage::ImagePaletteAlpha8(image) = image else {
-        return Err(PilError::InternalError(
-            "Pad mode dispatch received a different raster".into(),
-        ));
-    };
     let architecture = super::super::helpers::pad_strategies::selected_architecture(
         selection,
         Mode::ImagePaletteAlpha8,
@@ -41,6 +37,8 @@ pub(crate) fn pad(
     match architecture {
         Architecture::Default => super::default::pad_impl::pad(image, frame)
             .map(|output| (DynamicImage::ImagePaletteAlpha8(output), 0, 0)),
+        Architecture::Avx512F => super::avx512f::pad_impl::pad(image, frame, selection)
+            .map(|(output, blocks, tail)| (DynamicImage::ImagePaletteAlpha8(output), blocks, tail)),
         Architecture::Sse2 => super::sse2::pad_impl::pad(image, frame)
             .map(|(output, blocks, tail)| (DynamicImage::ImagePaletteAlpha8(output), blocks, tail)),
         Architecture::Neon => super::neon::pad_impl::pad(image, frame)

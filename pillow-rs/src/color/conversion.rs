@@ -1,4 +1,5 @@
 use super::grayscale::cmyk_muldiv255_byte;
+use crate::error::PilError;
 use crate::raster::RgbImage;
 
 // TODO(pillow-rs#3ptb): if parallel scheduling is retained, move it into the
@@ -6,9 +7,12 @@ use crate::raster::RgbImage;
 
 /// Maps an RGB buffer to Pillow's default CMYK inverse: C=255-R, M=255-G,
 /// Y=255-B, K=0.
-pub fn rgb_to_cmyk_inverse(rgb: &crate::raster::RgbImage) -> crate::raster::RgbaImage {
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub fn rgb_to_cmyk_inverse(
+    rgb: &crate::raster::RgbImage,
+) -> Result<crate::raster::RgbaImage, PilError> {
     let (w, h) = rgb.dimensions();
-    let mut out = crate::raster::RgbaImage::new(w, h);
+    let mut out = crate::raster::RgbaImage::try_new(w, h)?;
     for (op, ip) in out.pixels_mut().zip(rgb.pixels()) {
         *op = crate::raster::Rgba([
             255u8.wrapping_sub(ip[0]),
@@ -17,7 +21,7 @@ pub fn rgb_to_cmyk_inverse(rgb: &crate::raster::RgbImage) -> crate::raster::Rgba
             0u8,
         ]);
     }
-    out
+    Ok(out)
 }
 /// Applies Pillow's `MULDIV255` integer scaling helper.
 ///
@@ -27,8 +31,8 @@ pub fn muldiv255(a: u32, b: u32) -> u32 {
     let t = a * b + 128;
     ((t >> 8) + t) >> 8
 }
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 #[inline(always)]
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
 pub(crate) fn cmyk_pixel_to_rgb([cyan, magenta, yellow, black]: [u8; 4]) -> [u8; 3] {
     let ink = u8::MAX - black;
     // muldiv255(channel, ink) is in 0..=ink for byte channels, so the
@@ -55,7 +59,8 @@ pub(crate) fn cmyk_pixel_to_rgb([cyan, magenta, yellow, black]: [u8; 4]) -> [u8;
 ///   t = v * (1.0 - fs * (1.0 - f))
 ///   Then round all to nearest integer, CLIP8
 /// ```
-pub(crate) fn hsv_buffer_to_rgb(input: &RgbImage) -> RgbImage {
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn hsv_buffer_to_rgb(input: &RgbImage) -> Result<RgbImage, PilError> {
     hsv_pixels_to_rgb(
         input.width(),
         input.height(),
@@ -66,19 +71,30 @@ pub(crate) fn hsv_buffer_to_rgb(input: &RgbImage) -> RgbImage {
     )
 }
 
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible-output-static-table; parity=pending; benchmark=pending
 pub(crate) fn hsv_pixels_to_rgb(
     width: u32,
     height: u32,
-    pixels: impl Iterator<Item = [u8; 3]>,
-) -> RgbImage {
-    let mut output = Vec::with_capacity(pixels.size_hint().0.saturating_mul(3));
+    pixels: impl ExactSizeIterator<Item = [u8; 3]>,
+) -> Result<RgbImage, PilError> {
+    let dimensions = crate::checked_dims::CheckedDims::new_allow_empty(width, height, 3)?;
+    if pixels.len() != dimensions.total_pixels() {
+        return Err(PilError::InternalError(
+            "HSV-to-RGB source does not match its dimensions".into(),
+        ));
+    }
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(dimensions.total_bytes())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for [hue, saturation, value] in pixels {
         output.extend_from_slice(&hsv_pixel_to_rgb(hue, saturation, value));
     }
     RgbImage::from_raw(width, height, output)
-        .expect("HSV-to-RGB output preserves the source dimensions")
+        .ok_or_else(|| PilError::InternalError("HSV-to-RGB output shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-08; allocation=static-table; parity=pending; benchmark=pending
 pub(crate) fn hsv_pixel_to_rgb(hue: u8, saturation: u8, value: u8) -> [u8; 3] {
     let factor = hsv_factors()[usize::from(hue) * 256 + usize::from(saturation)];
     let value = f32::from(value);
@@ -89,33 +105,43 @@ pub(crate) fn hsv_pixel_to_rgb(hue: u8, saturation: u8, value: u8) -> [u8; 3] {
     ]
 }
 
-fn hsv_factors() -> &'static [[f32; 3]] {
-    use std::sync::OnceLock;
+const HSV_FACTOR_COUNT: usize = 256 * 256;
 
-    static FACTORS: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
-    FACTORS.get_or_init(|| {
-        let mut table = Vec::with_capacity(256 * 256);
-        for hue in 0..=255u8 {
-            let h = hue as f32 * 6.0 / 255.0;
-            let j = h.floor() as i32;
-            let f = h - h.floor();
-            for saturation in 0..=255u8 {
-                let fs = saturation as f32 / 255.0;
-                let p = 1.0 - fs;
-                let q = 1.0 - fs * f;
-                let t = 1.0 - fs * (1.0 - f);
-                table.push(match j % 6 {
-                    0 => [1.0, t, p],
-                    1 => [q, 1.0, p],
-                    2 => [p, 1.0, t],
-                    3 => [p, q, 1.0],
-                    4 => [t, p, 1.0],
-                    _ => [1.0, p, q],
-                });
-            }
+// VERIFY: source=reviewed@2026-12-08; allocation=static; parity=pending; benchmark=pending
+const fn build_hsv_factors() -> [[f32; 3]; HSV_FACTOR_COUNT] {
+    let mut table = [[0.0; 3]; HSV_FACTOR_COUNT];
+    let mut hue = 0usize;
+    while hue < 256 {
+        let h = hue as f32 * 6.0 / 255.0;
+        // h is nonnegative, so truncating the sector matches floor exactly.
+        let sector = h as i32;
+        let fraction = h - sector as f32;
+        let mut saturation = 0usize;
+        while saturation < 256 {
+            let saturation_value = saturation as f32 / 255.0;
+            let p = 1.0 - saturation_value;
+            let q = 1.0 - saturation_value * fraction;
+            let t = 1.0 - saturation_value * (1.0 - fraction);
+            table[hue * 256 + saturation] = match sector % 6 {
+                0 => [1.0, t, p],
+                1 => [q, 1.0, p],
+                2 => [p, 1.0, t],
+                3 => [p, q, 1.0],
+                4 => [t, p, 1.0],
+                _ => [1.0, p, q],
+            };
+            saturation += 1;
         }
-        table
-    })
+        hue += 1;
+    }
+    table
+}
+
+static HSV_FACTORS: [[f32; 3]; HSV_FACTOR_COUNT] = build_hsv_factors();
+
+// VERIFY: source=reviewed@2026-12-08; allocation=static; parity=pending; benchmark=pending
+pub(crate) fn hsv_factors() -> &'static [[f32; 3]] {
+    &HSV_FACTORS
 }
 
 /// Converts RGB to HSV using Pillow's `rgb2hsv` precision behavior.
@@ -128,16 +154,18 @@ fn hsv_factors() -> &'static [[f32; 3]] {
 /// The result is stored back to f32, and the final `(int)(h * 255.0)` truncates.
 /// This function matches PIL pixel-for-pixel by mimicking the exact precision
 /// flow: f32 divisions → f64 promotions for constant arithmetic → f32 storage.
-pub(crate) fn rgb_buffer_to_hsv(rgb: &RgbImage) -> crate::raster::RgbImage {
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn rgb_buffer_to_hsv(rgb: &RgbImage) -> Result<crate::raster::RgbImage, PilError> {
     rgb_bytes_to_hsv::<3>(rgb.as_raw(), rgb.width(), rgb.height())
 }
 
 /// Applies Pillow's RGB-to-HSV arithmetic to interleaved RGB(A) source bytes.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn rgb_bytes_to_hsv<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
     height: u32,
-) -> crate::raster::RgbImage {
+) -> Result<crate::raster::RgbImage, PilError> {
     rgb_pixels_to_hsv(
         width,
         height,
@@ -148,19 +176,30 @@ pub(crate) fn rgb_bytes_to_hsv<const CHANNELS: usize>(
 }
 
 /// Applies Pillow's RGB-to-HSV arithmetic directly to computed RGB samples.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb_pixels_to_hsv(
     width: u32,
     height: u32,
-    pixels: impl Iterator<Item = [u8; 3]>,
-) -> crate::raster::RgbImage {
-    let mut output = Vec::with_capacity(pixels.size_hint().0.saturating_mul(3));
+    pixels: impl ExactSizeIterator<Item = [u8; 3]>,
+) -> Result<crate::raster::RgbImage, PilError> {
+    let dimensions = crate::checked_dims::CheckedDims::new_allow_empty(width, height, 3)?;
+    if pixels.len() != dimensions.total_pixels() {
+        return Err(PilError::InternalError(
+            "RGB-to-HSV source does not match its dimensions".into(),
+        ));
+    }
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(dimensions.total_bytes())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for [red, green, blue] in pixels {
         output.extend_from_slice(&rgb_pixel_to_hsv(red, green, blue));
     }
     crate::raster::RgbImage::from_raw(width, height, output)
-        .expect("RGB-to-HSV output preserves the source dimensions")
+        .ok_or_else(|| PilError::InternalError("RGB-to-HSV output shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn rgb_pixel_to_hsv(r: u8, g: u8, b: u8) -> [u8; 3] {
     let maxc = r.max(g.max(b));
     let minc = r.min(g.min(b));
@@ -205,16 +244,18 @@ pub(crate) fn rgb_pixel_to_hsv(r: u8, g: u8, b: u8) -> [u8; 3] {
 /// Uses precomputed tables matching PIL's ConvertYCbCr.c with SCALE=6.
 /// Table formula: `table[i] = (int)(i * coeff * 64 + 0.5)`.
 /// Applies Pillow's fixed-point RGB-to-YCbCr conversion to native RGB8 bytes.
-pub(crate) fn rgb_buffer_to_ycbcr(rgb: &RgbImage) -> crate::raster::RgbImage {
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn rgb_buffer_to_ycbcr(rgb: &RgbImage) -> Result<crate::raster::RgbImage, PilError> {
     rgb_bytes_to_ycbcr::<3>(rgb.as_raw(), rgb.width(), rgb.height())
 }
 
 /// Applies Pillow's RGB-to-YCbCr arithmetic to interleaved RGB(A) source bytes.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb_bytes_to_ycbcr<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
     height: u32,
-) -> crate::raster::RgbImage {
+) -> Result<crate::raster::RgbImage, PilError> {
     rgb_pixels_to_ycbcr(
         width,
         height,
@@ -225,21 +266,32 @@ pub(crate) fn rgb_bytes_to_ycbcr<const CHANNELS: usize>(
 }
 
 /// Applies Pillow's RGB-to-YCbCr arithmetic directly to computed RGB samples.
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb_pixels_to_ycbcr(
     width: u32,
     height: u32,
-    pixels: impl Iterator<Item = [u8; 3]>,
-) -> crate::raster::RgbImage {
+    pixels: impl ExactSizeIterator<Item = [u8; 3]>,
+) -> Result<crate::raster::RgbImage, PilError> {
+    let dimensions = crate::checked_dims::CheckedDims::new_allow_empty(width, height, 3)?;
+    if pixels.len() != dimensions.total_pixels() {
+        return Err(PilError::InternalError(
+            "RGB-to-YCbCr source does not match its dimensions".into(),
+        ));
+    }
     let tables = ycbcr_tables();
-    let mut output = Vec::with_capacity(pixels.size_hint().0.saturating_mul(3));
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(dimensions.total_bytes())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for rgb in pixels {
         output.extend_from_slice(&rgb_pixel_to_ycbcr_with_tables(rgb, tables));
     }
     crate::raster::RgbImage::from_raw(width, height, output)
-        .expect("RGB-to-YCbCr output preserves the source dimensions")
+        .ok_or_else(|| PilError::InternalError("RGB-to-YCbCr output shape mismatch".into()))
 }
 
-fn rgb_pixel_to_ycbcr_with_tables(
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn rgb_pixel_to_ycbcr_with_tables(
     [red, green, blue]: [u8; 3],
     tables: &[[i32; 256]; 8],
 ) -> [u8; 3] {
@@ -260,7 +312,8 @@ fn rgb_pixel_to_ycbcr_with_tables(
     [y, cb, cr]
 }
 
-fn ycbcr_tables() -> &'static [[i32; 256]; 8] {
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn ycbcr_tables() -> &'static [[i32; 256]; 8] {
     use std::sync::OnceLock;
 
     fn make_table(coeff: f64) -> [i32; 256] {
@@ -286,7 +339,7 @@ fn ycbcr_tables() -> &'static [[i32; 256]; 8] {
     })
 }
 
-const YCBCR_TO_RGB_R_CR: [i32; 256] = [
+pub(crate) const YCBCR_TO_RGB_R_CR: [i32; 256] = [
     -11484, -11394, -11305, -11215, -11125, -11036, -10946, -10856, -10766, -10677, -10587, -10497,
     -10407, -10318, -10228, -10138, -10049, -9959, -9869, -9779, -9690, -9600, -9510, -9420, -9331,
     -9241, -9151, -9062, -8972, -8882, -8792, -8703, -8613, -8523, -8433, -8344, -8254, -8164,
@@ -306,7 +359,7 @@ const YCBCR_TO_RGB_R_CR: [i32; 256] = [
     9152, 9242, 9332, 9421, 9511, 9601, 9691, 9780, 9870, 9960, 10050, 10139, 10229, 10319, 10408,
     10498, 10588, 10678, 10767, 10857, 10947, 11037, 11126, 11216, 11306, 11395,
 ];
-const YCBCR_TO_RGB_G_CB: [i32; 256] = [
+pub(crate) const YCBCR_TO_RGB_G_CB: [i32; 256] = [
     2819, 2797, 2775, 2753, 2731, 2709, 2687, 2665, 2643, 2621, 2599, 2577, 2555, 2533, 2511, 2489,
     2467, 2445, 2423, 2401, 2379, 2357, 2335, 2313, 2291, 2269, 2247, 2225, 2202, 2180, 2158, 2136,
     2114, 2092, 2070, 2048, 2026, 2004, 1982, 1960, 1938, 1916, 1894, 1872, 1850, 1828, 1806, 1784,
@@ -325,7 +378,7 @@ const YCBCR_TO_RGB_G_CB: [i32; 256] = [
     -2334, -2356, -2378, -2400, -2422, -2444, -2466, -2488, -2510, -2532, -2554, -2576, -2598,
     -2620, -2642, -2664, -2686, -2708, -2730, -2752, -2774, -2796,
 ];
-const YCBCR_TO_RGB_G_CR: [i32; 256] = [
+pub(crate) const YCBCR_TO_RGB_G_CR: [i32; 256] = [
     5850, 5805, 5759, 5713, 5667, 5622, 5576, 5530, 5485, 5439, 5393, 5347, 5302, 5256, 5210, 5165,
     5119, 5073, 5028, 4982, 4936, 4890, 4845, 4799, 4753, 4708, 4662, 4616, 4570, 4525, 4479, 4433,
     4388, 4342, 4296, 4251, 4205, 4159, 4113, 4068, 4022, 3976, 3931, 3885, 3839, 3794, 3748, 3702,
@@ -345,7 +398,7 @@ const YCBCR_TO_RGB_G_CR: [i32; 256] = [
     -5118, -5164, -5209, -5255, -5301, -5346, -5392, -5438, -5484, -5529, -5575, -5621, -5666,
     -5712, -5758, -5804,
 ];
-const YCBCR_TO_RGB_B_CB: [i32; 256] = [
+pub(crate) const YCBCR_TO_RGB_B_CB: [i32; 256] = [
     -14515, -14402, -14288, -14175, -14062, -13948, -13835, -13721, -13608, -13495, -13381, -13268,
     -13154, -13041, -12928, -12814, -12701, -12587, -12474, -12360, -12247, -12134, -12020, -11907,
     -11793, -11680, -11567, -11453, -11340, -11226, -11113, -11000, -10886, -10773, -10659, -10546,
@@ -378,7 +431,8 @@ const YCBCR_TO_RGB_B_CB: [i32; 256] = [
 ///   B = Y + (B_Cb[Cb] >> 6)
 /// ```
 /// Tables extracted directly from PIL's _imaging C extension.
-pub(crate) fn ycbcr_buffer_to_rgb(source: &RgbImage) -> RgbImage {
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn ycbcr_buffer_to_rgb(source: &RgbImage) -> Result<RgbImage, PilError> {
     ycbcr_pixels_to_rgb(
         source.width(),
         source.height(),
@@ -389,19 +443,30 @@ pub(crate) fn ycbcr_buffer_to_rgb(source: &RgbImage) -> RgbImage {
     )
 }
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn ycbcr_pixels_to_rgb(
     width: u32,
     height: u32,
-    pixels: impl Iterator<Item = [u8; 3]>,
-) -> RgbImage {
-    let mut output = Vec::with_capacity(pixels.size_hint().0.saturating_mul(3));
+    pixels: impl ExactSizeIterator<Item = [u8; 3]>,
+) -> Result<RgbImage, PilError> {
+    let dimensions = crate::checked_dims::CheckedDims::new_allow_empty(width, height, 3)?;
+    if pixels.len() != dimensions.total_pixels() {
+        return Err(PilError::InternalError(
+            "YCbCr-to-RGB source does not match its dimensions".into(),
+        ));
+    }
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(dimensions.total_bytes())
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
     for [luma, cb, cr] in pixels {
         output.extend_from_slice(&ycbcr_pixel_to_rgb(luma, cb, cr));
     }
     RgbImage::from_raw(width, height, output)
-        .expect("YCbCr-to-RGB output preserves the source dimensions")
+        .ok_or_else(|| PilError::InternalError("YCbCr-to-RGB output shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn ycbcr_pixel_to_rgb(luma: u8, cb: u8, cr: u8) -> [u8; 3] {
     let y = i32::from(luma);
     let cb = usize::from(cb);

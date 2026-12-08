@@ -2,12 +2,12 @@ use crate::compute::pool_cpu::ops::enhance::helpers::native;
 use crate::error::PilError;
 use crate::raster::RgbaImage;
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, factor: f64) -> Result<RgbaImage, PilError> {
     if factor == 1.0 {
-        return Ok(source.clone());
+        return source.try_clone_owned();
     }
-    let bytes = native::scale_i32_carrier(source.as_raw(), factor);
+    let bytes = native::scale_i32_carrier(source.as_raw(), factor)?;
     RgbaImage::from_raw(source.width(), source.height(), bytes)
         .ok_or_else(|| PilError::InternalError("Brightness output dimensions were invalid".into()))
 }

@@ -6,6 +6,7 @@ use crate::compute::pool_cpu::ops::geometry::helpers::{
 use crate::error::PilError;
 use crate::raster::GrayAlphaImage;
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn pad(
     image: &GrayAlphaImage,
     frame: PadFrame,

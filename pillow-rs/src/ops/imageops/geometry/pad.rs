@@ -11,6 +11,7 @@ use crate::ops::imageops::{
 };
 use crate::ops::resize::{ResampleInput, parse_resample};
 use crate::pipeline::{NativeColorInput, PipelineOp};
+use crate::raster::Mode;
 
 /// Contain geometry evaluated before Image.resize parses the filter.
 #[doc(hidden)]
@@ -91,7 +92,7 @@ pub struct PadFillPreflight {
     mode: crate::raster::Mode,
     color: Option<(u8, u8, u8, u8)>,
     native_color: Option<NativeColorInput>,
-    output_palette: Option<(Vec<u8>, Option<Vec<u8>>)>,
+    output_palette: Option<(Vec<u8>, Option<Vec<u8>>, Option<crate::image::PaletteData>)>,
     color_was_none: bool,
 }
 
@@ -105,9 +106,45 @@ pub fn pad_fill_preflight(
     prepare_pad_fill(image, preflight, color)
 }
 
+/// Builds the lazy contained image used if palette allocation needs its histogram.
+// Pillow's public PA allocator scans the combined index/alpha histogram. If it
+// finds an unused alpha-bin position above 255, it raises ValueError; keep that
+// output/fault contract rather than narrowing the search to index bins.
+// TODO(pillow-rs#3ptb): add PA full-palette parity for unused alpha-bin slots.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+pub(crate) fn pad_palette_histogram_image(
+    image: &Image,
+    preflight: PadPreflight,
+) -> Result<Option<Image>, PilError> {
+    let mode = image.mode_identity()?;
+    if !preflight.needs_padding() || !matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8)
+    {
+        return Ok(None);
+    }
+
+    let (width, height) = preflight.contained_size();
+    if contain_returns_empty_image((width, height)) {
+        return Image::new_empty_with_mode(width, height, mode).map(Some);
+    }
+    if image.size()? == (width, height) {
+        return Ok(Some(image.clone()));
+    }
+
+    let filter =
+        crate::compute::pool_cpu::ops::resize::ops::effective_filter(mode, preflight.filter);
+    Ok(Some(Image::push_op(
+        image,
+        PipelineOp::Resize {
+            w: width,
+            h: height,
+            filter,
+        },
+    )))
+}
+
 /// Runs the custom-protocol Pad fallback while keeping its decisions in core.
 #[doc(hidden)]
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub fn pad_fallback_with_callbacks<C: ImageOpsPadCallbacks>(
     callbacks: &mut C,
     size: &C::Value,
@@ -120,8 +157,10 @@ pub fn pad_fallback_with_callbacks<C: ImageOpsPadCallbacks>(
         return Ok(resized);
     }
 
-    let mut output = callbacks.new_canvas(size, color)?;
-    if callbacks.resized_palette_is_truthy(&resized)? {
+    let mut output = callbacks.new_canvas_for_resized(&resized, size, color)?;
+    if !callbacks.new_canvas_for_resized_handles_palette_and_transparency()
+        && callbacks.resized_palette_is_truthy(&resized)?
+    {
         let palette = callbacks.resized_palette(&resized)?;
         if !callbacks.palette_is_none(&palette)? {
             callbacks.put_palette(&mut output, &palette)?;
@@ -138,6 +177,7 @@ pub fn pad_fallback_with_callbacks<C: ImageOpsPadCallbacks>(
     Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 fn prepare_pad_fill(
     image: &Image,
     preflight: PadPreflight,
@@ -155,18 +195,37 @@ fn prepare_pad_fill(
     }
     let fill_rule = pad_fill_rule(mode)?;
     let native_color = match fill_rule {
-        PadFillRule::NativeU16 | PadFillRule::NativeF32 => native_geometry_color_input(&color),
+        PadFillRule::NativeU16 | PadFillRule::CoreOnlyU16 | PadFillRule::NativeF32 => {
+            native_geometry_color_input(&color)
+        }
         PadFillRule::ModeEncodedBytes | PadFillRule::PaletteIndexOrColor => None,
     };
     let palette = resolve_pad_palette_fill(fill_rule, &color)?;
     let (resolved_color, palette_output) = match palette {
-        Some((index, palette, alpha)) => {
-            (Some((index, index, index, u8::MAX)), Some((palette, alpha)))
-        }
+        Some((index, palette, alpha, data)) => (
+            Some(super::color::palette_index_fill_color(index, mode)),
+            Some((palette, Some(alpha), Some(data))),
+        ),
         None => (resolve_imageops_color(color.clone(), mode)?, None),
     };
-    let output_palette = if mode == crate::raster::Mode::ImagePalette8 {
-        Some(palette_output.unwrap_or((Vec::new(), Some(Vec::new()))))
+    let output_palette = if matches!(
+        mode,
+        crate::raster::Mode::ImagePalette8 | crate::raster::Mode::ImagePaletteAlpha8
+    ) {
+        let output = match palette_output {
+            Some(output) => output,
+            None if image.has_attached_palette() => (
+                image.try_palette()?.unwrap_or_default(),
+                image.palette_alpha(),
+                image.palette_data().cloned(),
+            ),
+            None => (
+                Vec::new(),
+                Some(Vec::new()),
+                Some(crate::image::PaletteData::Rgb),
+            ),
+        };
+        Some(output)
     } else {
         palette_output
     };
@@ -404,7 +463,7 @@ fn pad_contained_result(
     )))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn pad_with_resolved_preflight(
     image: &Image,
     preflight: PadPreflight,
@@ -427,8 +486,9 @@ fn pad_with_resolved_preflight(
         height: h,
         ..
     } = planned_geometry;
-    // TODO(pillow-rs#3ptb): verify callback-driven source pixel/palette writes
-    // and `getdata` identity in CPU parity.
+    // TODO(pillow-rs#3ptb): verify copied palette mode/data, contained-image
+    // histogram allocation, wrapper transparency metadata, callback-driven
+    // writes, and `getdata` identity against frozen public parity cases.
     let contained_size = planned_geometry.containment_dimensions.unwrap_or((
         planned_geometry.source_width,
         planned_geometry.source_height,
@@ -449,22 +509,22 @@ fn pad_with_resolved_preflight(
     }
 
     let color = fill.color;
+    let output_palette = fill.output_palette;
     // Image.new validates the fill before ImageOps.pad indexes centering.
     let (centering, position) = resolve_pad_centering_position(preflight, centering)?;
     if contains_empty && (w == 0 || h == 0) {
-        return Ok((
-            Image::new_empty_with_mode(w, h, fill.mode)?,
-            contained_size == (w, h),
-        ));
+        let mut result = Image::new_empty_with_mode(w, h, fill.mode)?;
+        attach_pad_output_palette(&mut result, output_palette)?;
+        return Ok((result, contained_size == (w, h)));
     }
     if position.is_none() && filter_was_none && fill.color_was_none && centering == (0.5, 0.5) {
-        return pad(source, w, h, None, color, centering).map(|mut result| {
-            if contains_empty {
-                result = inherit_pad_execution_route(result, image);
-            }
-            result.suppress_pipeline_source_info();
-            (result, false)
-        });
+        let mut result = pad(source, w, h, None, color, centering)?;
+        if contains_empty {
+            result = inherit_pad_execution_route(result, image);
+        }
+        result.suppress_pipeline_source_info();
+        attach_pad_output_palette(&mut result, output_palette)?;
+        return Ok((result, false));
     }
     let op = if let Some(position) = position {
         PipelineOp::PadPositioned {
@@ -499,10 +559,19 @@ fn pad_with_resolved_preflight(
         output = inherit_pad_execution_route(output, image);
     }
     output.suppress_pipeline_source_info();
-    if let Some((palette, alpha)) = fill.output_palette {
-        output.set_pipeline_output_palette(Some(palette), alpha, source.palette_data().cloned());
-    }
+    attach_pad_output_palette(&mut output, output_palette)?;
     Ok((output, false))
+}
+
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+fn attach_pad_output_palette(
+    output: &mut Image,
+    palette: Option<(Vec<u8>, Option<Vec<u8>>, Option<crate::image::PaletteData>)>,
+) -> Result<(), PilError> {
+    if let Some((palette, alpha, data)) = palette {
+        output.set_indexed_output_palette(palette, alpha, data)?;
+    }
+    Ok(())
 }
 
 // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending

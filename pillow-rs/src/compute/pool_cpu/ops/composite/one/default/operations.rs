@@ -4,7 +4,7 @@ use crate::error::PilError;
 use crate::raster::DynamicImage;
 use std::sync::Arc;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn merge(
     source: &DynamicImage,
     remaining: &[Arc<DynamicImage>],
@@ -14,5 +14,5 @@ pub(crate) fn merge(
             "identity Merge received extra bands".into(),
         ));
     }
-    Ok(source.clone())
+    source.try_clone_owned()
 }

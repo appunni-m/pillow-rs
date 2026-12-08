@@ -7,12 +7,17 @@ use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut, Index, IndexMut, Range};
 
+use crate::error::PilError;
+
 use super::color::{FromColor, Luma, LumaA, Rgb, Rgba};
 
 use super::traits::{GenericImage, GenericImageView, Pixel, Primitive};
 
 #[path = "buffer/mutable.rs"]
 mod mutable;
+
+mod hidden_lanes;
+pub(crate) use self::hidden_lanes::HiddenPixelLanes;
 
 mod iterators;
 pub use self::iterators::{
@@ -52,241 +57,13 @@ impl<P: Pixel, Container: Hash> Hash for ImageBuffer<P, Container> {
     }
 }
 
-/// Physical bytes omitted by a mode's logical typed carrier.
-///
-/// Mode-specific raster code supplies the lane count and physical interpretation.
-/// This value stores pixels only; it does not identify an image mode.
-#[derive(Debug, Hash, PartialEq, Eq, Clone)]
-pub(crate) struct HiddenPixelLanes {
-    lane_count: usize,
-    pixel_count: usize,
-    values: HiddenLaneValues,
-}
-
-#[derive(Debug, Hash, PartialEq, Eq, Clone)]
-enum HiddenLaneValues {
-    Constant([u8; 2]),
-    PerPixel(Vec<u8>),
-}
-
-impl HiddenPixelLanes {
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-    // Scope: Chops byte binaries map retained lanes by matching clipped rows;
-    // Transform may attach a zero-pixel extent for an empty result.
-    pub(crate) fn constant(lane_count: usize, pixel_count: usize, values: [u8; 2]) -> Option<Self> {
-        (1..=2).contains(&lane_count).then_some(Self {
-            lane_count,
-            pixel_count,
-            values: HiddenLaneValues::Constant(values),
-        })
-    }
-
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    pub(crate) fn per_pixel(
-        lane_count: usize,
-        pixel_count: usize,
-        values: Vec<u8>,
-    ) -> Option<Self> {
-        if !(1..=2).contains(&lane_count)
-            || pixel_count.checked_mul(lane_count) != Some(values.len())
-        {
-            return None;
-        }
-        Some(Self {
-            lane_count,
-            pixel_count,
-            values: HiddenLaneValues::PerPixel(values),
-        })
-    }
-
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    pub(crate) const fn lane_count(&self) -> usize {
-        self.lane_count
-    }
-
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-    pub(crate) const fn pixel_count(&self) -> usize {
-        self.pixel_count
-    }
-
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    pub(crate) fn is_constant(&self) -> bool {
-        matches!(&self.values, HiddenLaneValues::Constant(_))
-    }
-
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    pub(crate) fn for_pixel(&self, index: usize) -> Option<&[u8]> {
-        if index >= self.pixel_count {
-            return None;
-        }
-        match &self.values {
-            HiddenLaneValues::Constant(values) => Some(&values[..self.lane_count]),
-            HiddenLaneValues::PerPixel(values) => {
-                let start = index.checked_mul(self.lane_count)?;
-                values.get(start..start.checked_add(self.lane_count)?)
-            }
-        }
-    }
-
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    pub(crate) fn set_pixel(&mut self, index: usize, values: [u8; 2]) -> Option<()> {
-        if index >= self.pixel_count {
-            return None;
-        }
-        let lane_count = self.lane_count;
-        let pixel_count = self.pixel_count;
-        let start = index.checked_mul(lane_count)?;
-        let end = start.checked_add(lane_count)?;
-        let replacement = match &mut self.values {
-            HiddenLaneValues::Constant(current) => {
-                if current[..lane_count] == values[..lane_count] {
-                    return Some(());
-                }
-                let size = pixel_count.checked_mul(lane_count)?;
-                let mut per_pixel = Vec::with_capacity(size);
-                for _ in 0..pixel_count {
-                    per_pixel.extend_from_slice(&current[..lane_count]);
-                }
-                per_pixel
-                    .get_mut(start..end)?
-                    .copy_from_slice(&values[..lane_count]);
-                Some(HiddenLaneValues::PerPixel(per_pixel))
-            }
-            HiddenLaneValues::PerPixel(per_pixel) => {
-                per_pixel
-                    .get_mut(start..end)?
-                    .copy_from_slice(&values[..lane_count]);
-                None
-            }
-        };
-        if let Some(replacement) = replacement {
-            self.values = replacement;
-        }
-        Some(())
-    }
-
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    pub(crate) fn map_values<F>(&self, mut map: F) -> Self
-    where
-        F: FnMut(u8) -> u8,
-    {
-        let values = match &self.values {
-            HiddenLaneValues::Constant(current) => {
-                let mut mapped = *current;
-                for value in mapped.iter_mut().take(self.lane_count) {
-                    *value = map(*value);
-                }
-                HiddenLaneValues::Constant(mapped)
-            }
-            HiddenLaneValues::PerPixel(current) => {
-                HiddenLaneValues::PerPixel(current.iter().copied().map(map).collect())
-            }
-        };
-        Self {
-            lane_count: self.lane_count,
-            pixel_count: self.pixel_count,
-            values,
-        }
-    }
-
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    pub(crate) fn map_values_in_place<F>(&mut self, mut map: F)
-    where
-        F: FnMut(u8) -> u8,
-    {
-        match &mut self.values {
-            HiddenLaneValues::Constant(values) => {
-                for value in values.iter_mut().take(self.lane_count) {
-                    *value = map(*value);
-                }
-            }
-            HiddenLaneValues::PerPixel(values) => {
-                for value in values {
-                    *value = map(*value);
-                }
-            }
-        }
-    }
-
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    /// Applies a byte operation to matching physical lanes while clipping to
-    /// the output extent used by Pillow's two-image Chops operations.
-    pub(crate) fn zip_map_clipped<F>(
-        &self,
-        other: &Self,
-        left_dimensions: (usize, usize),
-        right_dimensions: (usize, usize),
-        output_dimensions: (usize, usize),
-        mut map: F,
-    ) -> Option<Self>
-    where
-        F: FnMut(u8, u8) -> u8,
-    {
-        if self.lane_count != other.lane_count
-            || self.pixel_count != left_dimensions.0.checked_mul(left_dimensions.1)?
-            || other.pixel_count != right_dimensions.0.checked_mul(right_dimensions.1)?
-            || output_dimensions.0 > left_dimensions.0
-            || output_dimensions.0 > right_dimensions.0
-            || output_dimensions.1 > left_dimensions.1
-            || output_dimensions.1 > right_dimensions.1
-        {
-            return None;
-        }
-        let pixel_count = output_dimensions.0.checked_mul(output_dimensions.1)?;
-        if let (HiddenLaneValues::Constant(left), HiddenLaneValues::Constant(right)) =
-            (&self.values, &other.values)
-        {
-            let mut values = [0; 2];
-            for lane in 0..self.lane_count {
-                values[lane] = map(left[lane], right[lane]);
-            }
-            return Self::constant(self.lane_count, pixel_count, values);
-        }
-
-        let value_count = pixel_count.checked_mul(self.lane_count)?;
-        let mut values = Vec::with_capacity(value_count);
-        for y in 0..output_dimensions.1 {
-            let left_row = y.checked_mul(left_dimensions.0)?;
-            let right_row = y.checked_mul(right_dimensions.0)?;
-            for x in 0..output_dimensions.0 {
-                let left = self.for_pixel(left_row.checked_add(x)?)?;
-                let right = other.for_pixel(right_row.checked_add(x)?)?;
-                for lane in 0..self.lane_count {
-                    values.push(map(left[lane], right[lane]));
-                }
-            }
-        }
-        Self::per_pixel(self.lane_count, pixel_count, values)
-    }
-
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    pub(crate) fn remap<F>(&self, pixel_count: usize, mut source_index: F) -> Option<Self>
-    where
-        F: FnMut(usize) -> usize,
-    {
-        match &self.values {
-            HiddenLaneValues::Constant(values) => {
-                Self::constant(self.lane_count, pixel_count, *values)
-            }
-            HiddenLaneValues::PerPixel(_) => {
-                let size = pixel_count.checked_mul(self.lane_count)?;
-                let mut values = Vec::with_capacity(size);
-                for index in 0..pixel_count {
-                    values.extend_from_slice(self.for_pixel(source_index(index))?);
-                }
-                Self::per_pixel(self.lane_count, pixel_count, values)
-            }
-        }
-    }
-}
-
 // Generic implementation, shared along all image buffers
 impl<P, Container> ImageBuffer<P, Container>
 where
     P: Pixel,
     Container: Deref<Target = [P::Subpixel]>,
 {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     /// Constructs a buffer from a generic container.
     ///
     /// Returns `None` if the container is not big enough.
@@ -304,6 +81,19 @@ where
         }
     }
 
+    /// Converts pixels into a new typed buffer while reporting allocation errors.
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    pub(crate) fn try_convert<ToType>(
+        &self,
+    ) -> Result<ImageBuffer<ToType, Vec<ToType::Subpixel>>, PilError>
+    where
+        ToType: Pixel + FromColor<P>,
+    {
+        let mut output = ImageBuffer::try_new(self.width, self.height)?;
+        convert_pixels(self, &mut output);
+        Ok(output)
+    }
+
     /// Returns the underlying raw buffer
     pub fn into_raw(self) -> Container {
         self.data
@@ -318,6 +108,12 @@ where
     /// Returns physical lanes omitted by this buffer's logical pixel carrier.
     pub(crate) fn hidden_pixel_lanes(&self) -> Option<&HiddenPixelLanes> {
         self.hidden_pixel_lanes.as_ref()
+    }
+
+    // VERIFY: source=reviewed@2026-12-07; allocation=none; parity=pending; benchmark=pending
+    /// Returns mutable physical lanes for a uniquely borrowed raster buffer.
+    pub(crate) fn hidden_pixel_lanes_mut(&mut self) -> Option<&mut HiddenPixelLanes> {
+        self.hidden_pixel_lanes.as_mut()
     }
 
     // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
@@ -345,27 +141,32 @@ where
         true
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
     /// Carries physical lanes from a source buffer through a pixel-index map.
     pub(crate) fn remap_hidden_pixel_lanes_from<F>(
         &mut self,
         source: &Self,
         source_index: F,
-    ) -> Option<()>
+    ) -> Result<bool, crate::error::PilError>
     where
         F: FnMut(usize) -> usize,
     {
         let Some(lanes) = source.hidden_pixel_lanes() else {
             self.hidden_pixel_lanes = None;
-            return Some(());
+            return Ok(true);
         };
-        let pixel_count = (self.width as usize).checked_mul(self.height as usize)?;
+        let Some(pixel_count) = (self.width as usize).checked_mul(self.height as usize) else {
+            return Ok(false);
+        };
         if pixel_count == 0 {
             self.hidden_pixel_lanes = None;
-            return Some(());
+            return Ok(true);
         }
-        self.hidden_pixel_lanes = Some(lanes.remap(pixel_count, source_index)?);
-        Some(())
+        let Some(lanes) = lanes.remap(pixel_count, source_index)? else {
+            return Ok(false);
+        };
+        self.hidden_pixel_lanes = Some(lanes);
+        Ok(true)
     }
 
     /// The width and height of this image.
@@ -641,6 +442,27 @@ impl<P: Pixel> ImageBuffer<P, Vec<P::Subpixel>> {
         HiddenPixelLanes::constant(lane_count, pixel_count, [0; 2])
     }
 
+    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    /// Allocates a zeroed image buffer while reporting reservation failures.
+    pub(crate) fn try_new(width: u32, height: u32) -> Result<Self, PilError> {
+        let Some(size) = Self::image_buffer_len(width, height) else {
+            return Err(PilError::MemoryError(
+                "image buffer length overflows usize".into(),
+            ));
+        };
+        let mut data = Vec::new();
+        data.try_reserve_exact(size)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+        data.resize(size, P::Subpixel::DEFAULT_MIN_VALUE);
+        Ok(ImageBuffer {
+            data,
+            width,
+            height,
+            _phantom: PhantomData,
+            hidden_pixel_lanes: Self::zero_hidden_pixel_lanes(width, height),
+        })
+    }
+
     // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     /// Creates a new image buffer based on a `Vec<P::Subpixel>`.
     ///
@@ -723,26 +545,33 @@ impl<P: Pixel> ImageBuffer<P, Vec<P::Subpixel>> {
         true
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-    /// Constructs a new `ImageBuffer` by copying a pixel.
+    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    /// Constructs a new `ImageBuffer` by copying a pixel and reports allocation
+    /// or buffer-length failures to the caller.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PilError::MemoryError`] when the image extent overflows or the
+    /// backing vector cannot be reserved.
     ///
     /// # Panics
     ///
-    /// Panics when the resulting image is larger than the maximum size of a vector.
-    pub fn from_pixel(width: u32, height: u32, pixel: P) -> ImageBuffer<P, Vec<P::Subpixel>> {
-        let Some(size) = Self::image_buffer_len(width, height) else {
-            panic!("Buffer length in `ImageBuffer::new` overflows usize");
-        };
+    /// Panics if the pixel type reports zero channels.
+    pub fn try_from_pixel(
+        width: u32,
+        height: u32,
+        pixel: P,
+    ) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, PilError> {
+        let size = Self::image_buffer_len(width, height)
+            .ok_or_else(|| PilError::MemoryError("image buffer length overflows usize".into()))?;
         let channels = usize::from(P::CHANNEL_COUNT);
-        // The former pixels_mut() iterator rejected a zero-sized pixel even
-        // for empty images. Keep that malformed Pixel contract rejected.
+        // Preserve the malformed Pixel contract rejected by the infallible
+        // constructor, including for empty images.
         assert!(channels != 0, "chunk size must be non-zero");
-        let mut data = Vec::with_capacity(size);
+        let mut data = Vec::new();
+        data.try_reserve_exact(size)
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
         if size != 0 {
-            // Seed through the same typed assignment as pixels_mut(), rather
-            // than assuming channels() exposes exactly CHANNEL_COUNT values.
-            // Only this first pixel needs initialization before assignment;
-            // every subsequent sample is copied from initialized storage.
             data.resize(channels, P::Subpixel::DEFAULT_MIN_VALUE);
             *P::from_slice_mut(&mut data) = pixel;
             while data.len() < size {
@@ -750,13 +579,28 @@ impl<P: Pixel> ImageBuffer<P, Vec<P::Subpixel>> {
                 data.extend_from_within(..additional);
             }
         }
-        ImageBuffer {
+        Ok(ImageBuffer {
             data,
             width,
             height,
             _phantom: PhantomData,
             hidden_pixel_lanes: None,
+        })
+    }
+
+    // VERIFY: source=reviewed@2026-12-07; allocation=infallible-wrapper; parity=pending; benchmark=pending
+    /// Constructs a new `ImageBuffer` by copying a pixel.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the resulting image is larger than the maximum size of a
+    /// vector or its allocation fails. Use [`ImageBuffer::try_from_pixel`] to
+    /// handle allocation errors.
+    pub fn from_pixel(width: u32, height: u32, pixel: P) -> ImageBuffer<P, Vec<P::Subpixel>> {
+        if Self::image_buffer_len(width, height).is_none() {
+            panic!("Buffer length in `ImageBuffer::new` overflows usize");
         }
+        Self::try_from_pixel(width, height, pixel).unwrap_or_else(|error| panic!("{error}"))
     }
 
     // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
@@ -888,6 +732,33 @@ where
     }
 }
 
+impl<P> ImageBuffer<P, Vec<P::Subpixel>>
+where
+    P: Pixel,
+    P::Subpixel: Copy,
+{
+    /// Clones owned samples and hidden physical lanes with fallible allocation.
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    pub(crate) fn try_clone_owned(&self) -> Result<Self, PilError> {
+        let mut data = Vec::new();
+        data.try_reserve_exact(self.data.len())
+            .map_err(|error| PilError::MemoryError(error.to_string()))?;
+        data.extend_from_slice(&self.data);
+        let hidden_pixel_lanes = self
+            .hidden_pixel_lanes
+            .as_ref()
+            .map(HiddenPixelLanes::try_clone)
+            .transpose()?;
+        Ok(Self {
+            width: self.width,
+            height: self.height,
+            _phantom: PhantomData,
+            data,
+            hidden_pixel_lanes,
+        })
+    }
+}
+
 // GenericImageView
 impl<P, Container> GenericImageView for ImageBuffer<P, Container>
 where
@@ -949,19 +820,31 @@ pub trait ConvertBuffer<T> {
     fn convert(&self) -> T;
 }
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+fn convert_pixels<FromType, ToType, Container>(
+    source: &ImageBuffer<FromType, Container>,
+    output: &mut ImageBuffer<ToType, Vec<ToType::Subpixel>>,
+) where
+    FromType: Pixel,
+    Container: Deref<Target = [FromType::Subpixel]>,
+    ToType: Pixel + FromColor<FromType>,
+{
+    for (destination, source_pixel) in output.pixels_mut().zip(source.pixels()) {
+        destination.copy_from_color(source_pixel);
+    }
+}
+
 impl<Container, FromType: Pixel, ToType: Pixel>
     ConvertBuffer<ImageBuffer<ToType, Vec<ToType::Subpixel>>> for ImageBuffer<FromType, Container>
 where
     Container: Deref<Target = [FromType::Subpixel]>,
     ToType: FromColor<FromType>,
 {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
     fn convert(&self) -> ImageBuffer<ToType, Vec<ToType::Subpixel>> {
         let mut buffer: ImageBuffer<ToType, Vec<ToType::Subpixel>> =
             ImageBuffer::new(self.width, self.height);
-        for (to, from) in buffer.pixels_mut().zip(self.pixels()) {
-            to.copy_from_color(from);
-        }
+        convert_pixels(self, &mut buffer);
         buffer
     }
 }

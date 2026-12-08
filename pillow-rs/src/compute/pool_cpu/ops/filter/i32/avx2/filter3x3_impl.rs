@@ -1,10 +1,11 @@
 //! AVX2/FMA I-mode strategy for 3x3 convolution.
 
+use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::compute::pool_cpu::ops::filter::ops::FilterRequest;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbaImage};
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &DynamicImage,
     request: FilterRequest,
@@ -25,7 +26,7 @@ pub(crate) fn execute(
         ));
     };
     let normalized = std::array::from_fn(|index| kernel[index] / scale);
-    let mut output = source.as_raw().to_vec();
+    let mut output = try_copy_bytes(source.as_raw())?;
     let (vector_blocks, scalar_tail) = super::filter3x3_kernel::filter_3x3_i32_rows(
         source.as_raw(),
         &mut output,

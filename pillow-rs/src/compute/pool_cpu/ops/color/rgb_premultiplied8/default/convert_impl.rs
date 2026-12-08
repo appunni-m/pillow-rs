@@ -4,6 +4,28 @@ use crate::error::PilError;
 use crate::pipeline::DitherMethod;
 use crate::raster::{DynamicImage, GrayAlphaImage, LumaA, Mode, Rgb, RgbImage, Rgba, RgbaImage};
 
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn execute_binary(
+    source: &RgbaImage,
+    dither: Option<&DitherMethod>,
+) -> Result<DynamicImage, PilError> {
+    let mut output = crate::raster::GrayImage::try_new(source.width(), source.height())?;
+    if matches!(dither, Some(DitherMethod::None)) {
+        for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
+            let [red, green, blue] = straight_rgb(pixel);
+            let luma = 299 * i32::from(red) + 587 * i32::from(green) + 114 * i32::from(blue);
+            destination[0] = if luma >= 128_000 { u8::MAX } else { 0 };
+        }
+    } else {
+        crate::compute::pool_cpu::ops::color::helpers::convert::binary::diffuse_rgb_samples(
+            source.pixels().map(straight_rgb),
+            &mut output,
+        )?;
+    }
+    Ok(DynamicImage::One(output))
+}
+
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible-target-allocations; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(
@@ -39,7 +61,7 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
             )
         }
         Mode::ImageLumaA8 => {
-            let mut output = GrayAlphaImage::new(width, height);
+            let mut output = GrayAlphaImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 let [red, green, blue] = straight_rgb(pixel);
                 let luma = crate::color::rgb_to_luma_u8(red, green, blue);
@@ -48,7 +70,7 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
             Ok(DynamicImage::ImageLumaA8(output))
         }
         Mode::ImageLaPremultiplied8 => {
-            let mut output = GrayAlphaImage::new(width, height);
+            let mut output = GrayAlphaImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 let red = unpremultiply(pixel[0], pixel[3]);
                 let green = unpremultiply(pixel[1], pixel[3]);
@@ -62,7 +84,7 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
         }
         // Pillow unpremultiplies color and emits opaque RGB padding when alpha is dropped.
         Mode::ImageRgb8 => {
-            let mut output = RgbImage::new(width, height);
+            let mut output = RgbImage::try_new(width, height)?;
             for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
                 *destination = Rgb([
                     unpremultiply(pixel[0], pixel[3]),
@@ -72,25 +94,23 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
             }
             Ok(DynamicImage::ImageRgb8(output))
         }
-        Mode::ImageRgba8 => Ok(DynamicImage::ImageRgba8(unpremultiply_rgba(source, false))),
-        Mode::ImageRgbx8 => Ok(DynamicImage::ImageRgbx8(unpremultiply_rgba(source, true))),
-        Mode::ImageCmyk8 => Ok(DynamicImage::ImageCmyk8(rgb_to_cmyk(source))),
-        Mode::ImageYCbCr8 => Ok(DynamicImage::ImageYCbCr8(
-            crate::color::rgb_pixels_to_ycbcr(
-                width,
-                height,
-                source.pixels().map(straight_rgb),
-            ),
-        )),
-        Mode::ImageHsv8 => Ok(DynamicImage::ImageHsv8(
-            crate::color::rgb_pixels_to_hsv(
-                width,
-                height,
-                source.pixels().map(straight_rgb),
-            ),
-        )),
-        Mode::ImageI32 => Ok(DynamicImage::ImageI32(scalar_i32(source))),
-        Mode::ImageF32 => Ok(DynamicImage::ImageF32(scalar_f32(source))),
+        Mode::ImageRgba8 => unpremultiply_rgba(source, false).map(DynamicImage::ImageRgba8),
+        Mode::ImageRgbx8 => unpremultiply_rgba(source, true).map(DynamicImage::ImageRgbx8),
+        Mode::ImageCmyk8 => rgb_to_cmyk(source).map(DynamicImage::ImageCmyk8),
+        Mode::ImageYCbCr8 => crate::color::rgb_pixels_to_ycbcr(
+            width,
+            height,
+            source.pixels().map(straight_rgb),
+        )
+        .map(DynamicImage::ImageYCbCr8),
+        Mode::ImageHsv8 => crate::color::rgb_pixels_to_hsv(
+            width,
+            height,
+            source.pixels().map(straight_rgb),
+        )
+        .map(DynamicImage::ImageHsv8),
+        Mode::ImageI32 => scalar_i32(source).map(DynamicImage::ImageI32),
+        Mode::ImageF32 => scalar_f32(source).map(DynamicImage::ImageF32),
         _ => Err(PilError::ValueError("image has wrong mode".into())),
     }
 }
@@ -120,8 +140,9 @@ pub(crate) fn execute_palette_target(
     )
 }
 
-fn unpremultiply_rgba(source: &RgbaImage, opaque_alpha: bool) -> RgbaImage {
-    let mut output = RgbaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn unpremultiply_rgba(source: &RgbaImage, opaque_alpha: bool) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
         *destination = Rgba([
             unpremultiply(pixel[0], pixel[3]),
@@ -130,11 +151,12 @@ fn unpremultiply_rgba(source: &RgbaImage, opaque_alpha: bool) -> RgbaImage {
             if opaque_alpha { u8::MAX } else { pixel[3] },
         ]);
     }
-    output
+    Ok(output)
 }
 
-fn rgb_to_cmyk(source: &RgbaImage) -> RgbaImage {
-    let mut output = RgbaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn rgb_to_cmyk(source: &RgbaImage) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
         let [red, green, blue] = straight_rgb(pixel);
         *destination = Rgba([
@@ -144,11 +166,12 @@ fn rgb_to_cmyk(source: &RgbaImage) -> RgbaImage {
             0,
         ]);
     }
-    output
+    Ok(output)
 }
 
-fn scalar_i32(source: &RgbaImage) -> RgbaImage {
-    let mut output = RgbaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn scalar_i32(source: &RgbaImage) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
         let [red, green, blue] = straight_rgb(pixel);
         *destination = Rgba(
@@ -157,11 +180,12 @@ fn scalar_i32(source: &RgbaImage) -> RgbaImage {
             ),
         );
     }
-    output
+    Ok(output)
 }
 
-fn scalar_f32(source: &RgbaImage) -> RgbaImage {
-    let mut output = RgbaImage::new(source.width(), source.height());
+// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+fn scalar_f32(source: &RgbaImage) -> Result<RgbaImage, PilError> {
+    let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
         let [red, green, blue] = straight_rgb(pixel);
         *destination = Rgba(
@@ -170,14 +194,16 @@ fn scalar_f32(source: &RgbaImage) -> RgbaImage {
             ),
         );
     }
-    output
+    Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[inline]
 fn unpremultiply(value: u8, alpha: u8) -> u8 {
     crate::compute::pool_cpu::ops::color::helpers::convert::pixel::unpremultiply_byte(value, alpha)
 }
 
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 #[inline]
 fn straight_rgb(pixel: &Rgba<u8>) -> [u8; 3] {
     [

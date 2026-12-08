@@ -19,7 +19,7 @@ pub(crate) fn put_alpha_bytes_guard(
     checked_native_bytes_guard(input, channels)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn extract_band_bytes_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     let layout = checked_native_bytes_guard(input, channels);
     if matches!(layout, GuardAssessment::Ineligible) {
@@ -97,7 +97,7 @@ pub(crate) fn effect_mandelbrot_vector_guard(input: StrategyInputs) -> GuardAsse
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn expand_vector_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     if !(1..=4).contains(&channels) {
         return GuardAssessment::Ineligible;
@@ -167,7 +167,7 @@ pub(crate) fn alpha_mask_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn rgba_transpose_avx2_guard(input: StrategyInputs) -> GuardAssessment {
     match input.request {
         RequestFacts::Transpose {
@@ -190,7 +190,7 @@ pub(crate) fn rgba_transpose_avx2_guard(input: StrategyInputs) -> GuardAssessmen
     layout
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn rgba_transpose_x86_64_tiled_guard(
     input: StrategyInputs,
     tile_min_dimension: u32,
@@ -220,7 +220,7 @@ pub(crate) fn rgba_transpose_x86_64_tiled_guard(
     layout
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
 pub(crate) fn native_transpose_bytes_guard(
     input: StrategyInputs,
     channels: u8,
@@ -237,7 +237,7 @@ pub(crate) fn native_transpose_bytes_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn transpose_avx512f_native32_guard(
     input: StrategyInputs,
     minimum_dimension: u32,
@@ -263,7 +263,7 @@ pub(crate) fn transpose_avx512f_native32_guard(
     native_transpose_storage_guard(input, 4, false)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 /// Transpose uses the logical raster prefix and ignores trailing backing
 /// samples. Empty rasters are admitted only when their storage is empty, as in
 /// the archived adapter.
@@ -332,7 +332,7 @@ pub(crate) fn color3dlut_guard(input: StrategyInputs, source_channels: u8) -> Gu
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn reduce_native_byte_vector_guard(
     input: StrategyInputs,
     channels: u8,
@@ -375,7 +375,7 @@ pub(crate) fn reduce_native_byte_vector_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn reduce_avx512_byte_2x2_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     let factors = match input.request {
         RequestFacts::Unspecified => return GuardAssessment::Deferred,
@@ -402,7 +402,7 @@ pub(crate) fn reduce_avx512_byte_2x2_guard(input: StrategyInputs, channels: u8) 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn native_byte_prefix_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     let expected = (input.width as usize)
         .checked_mul(input.height as usize)
@@ -415,7 +415,7 @@ pub(crate) fn native_byte_prefix_guard(input: StrategyInputs, channels: u8) -> G
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) fn native_byte_avx512_invert_guard(
     input: StrategyInputs,
     channels: u8,
@@ -477,7 +477,7 @@ pub(crate) fn native_mirror_rows_guard(input: StrategyInputs, channels: u8) -> G
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn native_pointwise_bytes_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     exact_native_rows_guard(input, channels)
 }
@@ -532,7 +532,7 @@ pub(crate) fn native_pointwise_bytes_including_empty_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn exact_native_rows_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
     if input.width == 0 || input.height == 0 || !(1..=4).contains(&channels) {
         return GuardAssessment::Ineligible;

@@ -35,6 +35,7 @@ pub(crate) struct ClippedAxis {
     pub(crate) length: usize,
 }
 
+// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 pub(crate) fn clipped_axis(
     offset: i64,
     source_extent: usize,
@@ -67,6 +68,7 @@ pub(crate) fn clipped_axis(
 
 /// Returns the append-only path bounds when the content occupies the full
 /// canvas width and has vertical borders only.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn full_width_vertical_rows(
     source: (u32, u32),
     frame: PadFrame,
@@ -93,6 +95,7 @@ pub(crate) fn full_width_vertical_rows(
 }
 
 /// Builds Pillow-compatible contain dimensions and centering for Pad.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn build(
     source: (u32, u32),
     target: (u32, u32),
@@ -137,6 +140,7 @@ pub(crate) fn build(
 }
 
 /// Returns the full-width content window used by native Pad resize kernels.
+// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn resize_window(
     canvas: CheckedDims,
     content: CheckedDims,
