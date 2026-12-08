@@ -51,10 +51,10 @@ pillow-rs-freetype/freetype/
 tests/fixtures/outputs/
 pillow-rs/tests/fixtures/imagingft_matrix.json
 pillow-rs/tests/fixtures/outputs/imagingft/
-# Rebuilt from the fixed manifest by the parity input generator.
-/pillow-rs/tests/fixtures/inputs/parity/*.json
-/pillow-rs/tests/fixtures/inputs/parity/*.json.gz
-/pillow-rs/tests/fixtures/assets/generated/*.bin
+# Rebuilt from the fixed manifest by the parity input generator. Keep generated
+# inputs and assets out of commits regardless of their serialized format.
+/pillow-rs/tests/fixtures/inputs/parity/
+/pillow-rs/tests/fixtures/assets/generated/
 .kata.local.toml
 
 # Raw experiment receipts and benchmark snapshots are generated outputs. The
