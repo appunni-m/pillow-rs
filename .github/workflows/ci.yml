@@ -220,6 +220,17 @@ jobs:
           rustup default "$RUST_TOOLCHAIN"
           rustc --version
 
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        if: matrix.task == 'fmt-clippy'
+        with:
+          python-version: "3.12.10"
+      - name: install quality-gate Python dependencies
+        if: matrix.task == 'fmt-clippy'
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --requirement requirements-ci.txt --requirement requirements-parity-store.txt
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+
       - name: consolidated repository quality gates
         if: matrix.task == 'fmt-clippy'
         run: make quality
