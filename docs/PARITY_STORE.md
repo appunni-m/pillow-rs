@@ -703,6 +703,16 @@ architecture before it runs. Unsupported instruction sets may select a
 documented fallback, so a passing fallback does not establish native kernel
 coverage for that instruction set.
 
+Independent native strategy probes run on both hosts even when the shared
+database is unavailable. They verify the selected F32 Resize strategy and its
+fallback reasons. These probes do not replace the database-backed corpus.
+
+Additional x86-64 jobs compile the SSE3, SSSE3, AVX, AVX2 and FMA build
+profiles used by compile-time strategy gates. These jobs check the runner's
+CPU flags before executing the resulting binaries. AVX-512F uses runtime
+dispatch in the ordinary build. Native AVX-512F coverage requires a runner
+that actually advertises that feature.
+
 Configure the repository Actions secret `PARITY_STORE_DSN` for the shared
 PostgreSQL instance, with network access from both runner operating systems.
 The snapshot must include its pinned seed blobs or have a configured source

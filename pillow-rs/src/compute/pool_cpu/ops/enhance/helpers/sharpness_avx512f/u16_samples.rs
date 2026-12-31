@@ -187,9 +187,8 @@ fn blend_edges<const CHANNELS: usize, const ACTIVE: usize>(
             for channel in 0..ACTIVE {
                 let sample = pixel + channel;
                 let original = f32::from(input[sample]);
-                output[sample] = alpha
-                    .mul_add(original - original, original)
-                    .clamp(0.0, f32::from(u16::MAX)) as u16;
+                output[sample] =
+                    alpha.mul_add(0.0, original).clamp(0.0, f32::from(u16::MAX)) as u16;
             }
         }
     }

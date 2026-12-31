@@ -55,6 +55,12 @@ jobs:
       PARITY_STORE_DSN: ${{ secrets.PARITY_STORE_DSN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: require the shared parity database
+        run: |
+          if [ -z "$PARITY_STORE_DSN" ]; then
+            echo "::error::Configure the PARITY_STORE_DSN Actions secret with a reachable PostgreSQL database."
+            exit 1
+          fi
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12.10"
@@ -72,7 +78,6 @@ jobs:
           make PYTHON=.venv/bin/python build-parity
       - name: verify or import the immutable input snapshot
         run: |
-          test -n "$PARITY_STORE_DSN"
           .venv/bin/python -m scripts.initialize_parity_db
           .venv/bin/python -m scripts.copy_parity_seed_assets_postgres
           .venv/bin/python -m scripts.import_parity_inputs_postgres
@@ -86,7 +91,9 @@ jobs:
           from scripts.check_migration_parity_snapshot import verify_postgres_snapshot
           from scripts.parity_store.connection import database_dsn
           from scripts.parity_store.compact_postgres import CompactPostgresStore
-          from scripts.run_cpu_parity_shard import cpu_count, SELECTOR_GROUPS, SHARD_SIZE
+          from scripts.run_cpu_parity_shard import (
+              cpu_count, SELECTOR_GROUPS, SHARD_SIZE, X86_BUILD_FEATURES,
+          )
 
           digest, _ = verify_postgres_snapshot()
           store = CompactPostgresStore.connect(database_dsn())
@@ -98,17 +105,61 @@ jobs:
               raise SystemExit("empty CPU parity corpus")
           matrix = {"include": [
               {"runner": runner, "host": host, "shard": shard, "group": group,
-               "digest": digest, "count": count}
+               "digest": digest, "count": count,
+               "rustflags": ("-C target-feature=+" + ",+".join(X86_BUILD_FEATURES[group])
+                             if group in X86_BUILD_FEATURES else "")}
               for runner, host in (("macos-15", "arm64"), ("ubuntu-24.04", "x86_64"))
               for shard in range((count + SHARD_SIZE - 1) // SHARD_SIZE)
               for group in SELECTOR_GROUPS if group != "all"
+              if group not in X86_BUILD_FEATURES or host == "x86_64"
           ]}
           if len(matrix["include"]) > 256:
               raise SystemExit("CPU parity matrix exceeds GitHub's 256-job limit")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print("matrix=" + json.dumps(matrix, separators=(",", ":")), file=output)
           PY
+  cpu-native-strategies:
+    name: Native CPU strategies (${{ matrix.host }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            host: arm64
+          - runner: ubuntu-24.04
+            host: x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12.10"
+      - name: install locked Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+      - name: build the native parity API
+        env:
+          VIRTUAL_ENV: ${{ github.workspace }}/.venv
+          PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --requirement requirements-ci.txt --requirement requirements-parity-store.txt
+          make PYTHON=.venv/bin/python build-parity-cpu-architecture
+      - name: verify native strategy selection
+        env:
+          EXPECTED_HOST: ${{ matrix.host }}
+        run: |
+          .venv/bin/python - <<'PY'
+          import os, platform
+          from scripts.run_cpu_parity_shard import SELECTORS, probe_native_strategy
 
+          host = {"aarch64": "arm64", "AMD64": "x86_64"}.get(platform.machine(), platform.machine())
+          if host != os.environ["EXPECTED_HOST"]:
+              raise SystemExit(f"Expected {os.environ['EXPECTED_HOST']}, got {host}")
+          probe_native_strategy(host, SELECTORS)
+          PY
 
   cpu-parity:
     name: CPU parity (${{ matrix.host }} / ${{ matrix.group }} / shard ${{ matrix.shard }})
@@ -136,9 +187,11 @@ jobs:
         env:
           VIRTUAL_ENV: ${{ github.workspace }}/.venv
           PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
+          RUSTFLAGS: ${{ matrix.rustflags }}
         run: |
           python -m venv .venv
           .venv/bin/python -m pip install --requirement requirements-ci.txt --requirement requirements-parity-store.txt
+          .venv/bin/python -c 'from scripts.run_cpu_parity_shard import require_x86_build_features; require_x86_build_features("${{ matrix.group }}")'
           make PYTHON=.venv/bin/python build-parity-cpu-architecture
       - name: run native CPU selectors
         run: |
@@ -325,6 +378,8 @@ jobs:
     name: Documentation and inputs
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      PARITY_STORE_DSN: ${{ secrets.PARITY_STORE_DSN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -340,9 +395,20 @@ jobs:
           PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install --requirement requirements-ci.txt
+          .venv/bin/python -m pip install --requirement requirements-ci.txt --requirement requirements-parity-store.txt
           make PYTHON=.venv/bin/python build-parity
-      - run: make PYTHON=.venv/bin/python docs-check
+      - name: check documentation and database-backed crosswalk
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          if [ -n "$PARITY_STORE_DSN" ]; then
+            make PYTHON=.venv/bin/python docs-check
+          else
+            echo "::notice::Database-backed crosswalk deferred until PARITY_STORE_DSN is configured."
+            make PYTHON=.venv/bin/python docs-lint repo-map-check implementation-structure-inventory workflows-check
+          fi
+      - name: check documentation without the database on fork pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: make PYTHON=.venv/bin/python docs-lint repo-map-check implementation-structure-inventory workflows-check
       - run: make PYTHON=.venv/bin/python release-tools-test
       - run: make PYTHON=.venv/bin/python workflows-check
 

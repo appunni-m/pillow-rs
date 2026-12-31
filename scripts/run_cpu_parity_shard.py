@@ -25,7 +25,39 @@ SELECTOR_GROUPS = {
     "baseline": ("default", "aarch64", "x86_64", "x86", "neon"),
     "x86-low": ("sse2", "sse3", "ssse3", "avx"),
     "x86-high": ("avx2", "avx_fma", "avx2_fma", "avx512f"),
+    "build-sse3": ("sse3",),
+    "build-ssse3": ("ssse3",),
+    "build-avx": ("avx",),
+    "build-avx2": ("avx2",),
+    "build-avx-fma": ("avx_fma",),
+    "build-avx2-fma": ("avx2_fma",),
 }
+X86_BUILD_FEATURES = {
+    "build-sse3": ("sse3",),
+    "build-ssse3": ("ssse3",),
+    "build-avx": ("avx",),
+    "build-avx2": ("avx2",),
+    "build-avx-fma": ("avx", "fma"),
+    "build-avx2-fma": ("avx2", "fma"),
+}
+
+
+def require_x86_build_features(group: str) -> None:
+    """Reject an unsafe globally enabled x86 build on an incompatible host."""
+    required = X86_BUILD_FEATURES.get(group, ())
+    if not required:
+        return
+    if platform.system() != "Linux" or platform.machine() != "x86_64":
+        raise RuntimeError("x86 build profiles require a native Linux x86-64 runner")
+    flags = set()
+    for line in Path("/proc/cpuinfo").read_text().splitlines():
+        if line.startswith("flags"):
+            flags.update(line.split(":", 1)[1].split())
+            break
+    missing = {feature for feature in required if
+               ("pni" if feature == "sse3" else feature) not in flags}
+    if missing:
+        raise RuntimeError(f"runner lacks required CPU features: {sorted(missing)}")
 
 
 def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
@@ -116,6 +148,7 @@ def main() -> int:
     parser.add_argument("--host", choices=("arm64", "x86_64"))
     parser.add_argument("--group", choices=tuple(SELECTOR_GROUPS))
     args = parser.parse_args()
+    require_x86_build_features(args.group or "")
     digest = bytes.fromhex(args.digest)
     if len(digest) != 32:
         parser.error("digest must be a SHA-256 hex string")

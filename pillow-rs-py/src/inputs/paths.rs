@@ -53,11 +53,11 @@ pub(crate) fn host_path_from_fspath(value: &Bound<'_, PyAny>) -> PyResult<HostPa
 
 // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
 fn host_path_from_fspath_value(path_value: Bound<'_, PyAny>) -> PyResult<HostPath> {
-    if let Ok(bytes) = path_value.cast::<PyBytes>() {
+    if let Ok(_bytes) = path_value.cast::<PyBytes>() {
         #[cfg(unix)]
         {
             use std::os::unix::ffi::OsStrExt;
-            let path = std::ffi::OsStr::from_bytes(bytes.as_bytes()).into();
+            let path = std::ffi::OsStr::from_bytes(_bytes.as_bytes()).into();
             let value = path_value.unbind();
             return Ok(HostPath {
                 path,
@@ -81,7 +81,7 @@ fn host_path_from_fspath_value(path_value: Bound<'_, PyAny>) -> PyResult<HostPat
         }
         #[cfg(all(not(unix), not(windows)))]
         {
-            let path = String::from_utf8(bytes.as_bytes().to_vec())
+            let path = String::from_utf8(_bytes.as_bytes().to_vec())
                 .map_err(|error| PyValueError::new_err(error.to_string()))?;
             return Ok(HostPath {
                 path: PathBuf::from(path),

@@ -331,6 +331,9 @@ impl<'a> ContrastLaneContext for super::lab8::ops::ContrastStrategy<'a> {
 
 macro_rules! declare_contrast_modes {
     ($($mode:ident => $module:ident),+ $(,)?) => {
+        // LAB owns its prepared contrast base and child selections. Keep the
+        // strategy inline to avoid a heap allocation on every contrast call.
+        #[allow(clippy::large_enum_variant)]
         enum PreparedContrastMode<'a> {
             $($mode(super::$module::ops::ContrastStrategy<'a>),)+
         }
