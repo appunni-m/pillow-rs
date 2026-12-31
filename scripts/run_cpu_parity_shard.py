@@ -42,6 +42,16 @@ X86_BUILD_FEATURES = {
 }
 
 
+def linux_cpu_flags() -> set[str]:
+    """Read the native Linux CPU capabilities without probing an ISA binary."""
+    if platform.system() != "Linux":
+        return set()
+    for line in Path("/proc/cpuinfo").read_text().splitlines():
+        if line.startswith("flags"):
+            return set(line.split(":", 1)[1].split())
+    return set()
+
+
 def require_x86_build_features(group: str) -> None:
     """Reject an unsafe globally enabled x86 build on an incompatible host."""
     required = X86_BUILD_FEATURES.get(group, ())
@@ -49,11 +59,7 @@ def require_x86_build_features(group: str) -> None:
         return
     if platform.system() != "Linux" or platform.machine() != "x86_64":
         raise RuntimeError("x86 build profiles require a native Linux x86-64 runner")
-    flags = set()
-    for line in Path("/proc/cpuinfo").read_text().splitlines():
-        if line.startswith("flags"):
-            flags.update(line.split(":", 1)[1].split())
-            break
+    flags = linux_cpu_flags()
     missing = {feature for feature in required if
                ("pni" if feature == "sse3" else feature) not in flags}
     if missing:
@@ -68,6 +74,12 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     from pillow_rs import _core
 
     baseline = "aarch64" if host == "arm64" else "x86_64"
+    flags = linux_cpu_flags() if host == "x86_64" else set()
+    native = {"neon"} if host == "arm64" else set()
+    if {"avx", "fma"}.issubset(flags):
+        native.add("avx_fma")
+    if "avx512f" in flags:
+        native.add("avx512f")
     previous = _core.set_pipeline_telemetry(True)
     try:
         for selector in selectors:
@@ -87,6 +99,8 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             reasons = operation.get("strategy_fallbacks") or []
             if selector in {"default", baseline} and selected != baseline:
                 raise RuntimeError(f"{selector} did not select native {baseline}")
+            if selector in native and selected != selector:
+                raise RuntimeError(f"{selector} did not select its available native strategy")
             if selector not in {"default", selected} and not reasons:
                 raise RuntimeError(f"{selector} omitted its fallback reason")
             print(f"host={host} selector={selector} resize_f32={selected} "
