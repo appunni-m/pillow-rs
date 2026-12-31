@@ -16,6 +16,6 @@ pub(crate) fn dimensions(input: &Kernel<'_>) -> (u32, u32) {
 }
 
 // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
-pub(crate) fn execute(input: Kernel<'_>) -> (Vec<u8>, u64, u64) {
+pub(crate) fn execute(input: Kernel<'_>) -> Result<(Vec<u8>, u64, u64), crate::error::PilError> {
     cmyk::execute(input.samples)
 }

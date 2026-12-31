@@ -49,7 +49,7 @@ pub(crate) fn execute(plan: Strategy<'_>) -> Result<DynamicImage, PilError> {
         }
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         crate::compute::Architecture::Avx512F => {
-            super::avx512f::transform_impl::execute(source, request, &selection)
+            super::avx512f::transform_impl::execute(source, request, plan.selection())
         }
         architecture => Err(PilError::InternalError(format!(
             "unexpected {architecture:?} architecture selected for Transform ImageLab8"

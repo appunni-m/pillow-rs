@@ -46,7 +46,7 @@ pub(crate) fn execute(plan: Strategy<'_>) -> Result<DynamicImage, PilError> {
         Architecture::Default => super::default::transform_impl::execute(source, request),
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         Architecture::Avx512F => {
-            super::avx512f::transform_impl::execute(source, request, &selection)
+            super::avx512f::transform_impl::execute(source, request, plan.selection())
         }
         Architecture::Avx2 => super::avx2::transform_impl::execute(source, request),
         Architecture::Avx => super::avx::transform_impl::execute(source, request),

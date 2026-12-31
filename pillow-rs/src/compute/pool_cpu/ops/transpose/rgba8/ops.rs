@@ -387,7 +387,7 @@ impl TransposeStrategy<'_> {
             }
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
             TransposeArchitecture::Avx512F(image, method) => {
-                super::avx512f::execute(image, &method, &selection)
+                super::avx512f::execute(image, &method, self.prepared.selection())
             }
             #[cfg(target_arch = "x86_64")]
             TransposeArchitecture::X86_64(image, method) => {
