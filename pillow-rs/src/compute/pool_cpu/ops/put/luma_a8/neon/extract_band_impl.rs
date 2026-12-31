@@ -8,11 +8,13 @@ use crate::raster::DynamicImage;
 pub(crate) type Kernel<'a> = vector::NeonBand<'a, crate::raster::LumaA<u8>>;
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare(input: scalar::Kernel<'_>) -> Kernel<'_> {
     vector::prepare_neon(input)
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     vector::neon::<crate::raster::LumaA<u8>, 2>(input)
 }

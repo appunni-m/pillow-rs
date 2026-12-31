@@ -4,7 +4,7 @@ use crate::compute::pool_cpu::ops::filter::helpers::pillow_kernel_row_3;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 use crate::compute::pool_cpu::ops::filter::helpers::pillow_kernel_row_5;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::i32) fn filter_i32_3x3_scalar(
     raw: &[u8],
     width: usize,
@@ -31,7 +31,7 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) fn filter_i32_3x3_scalar(
     if value >= 0.0 { value as i32 } else { 0 }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub(in crate::compute::pool_cpu::ops::filter::i32) fn filter_i32_5x5_scalar(
     raw: &[u8],

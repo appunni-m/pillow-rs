@@ -45,7 +45,7 @@ struct BoxHeap {
 }
 
 impl BoxHeap {
-    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
     fn try_new(root_count: u32, max_colors: usize) -> Result<Self, PilError> {
         let tree_capacity = max_colors
             .checked_mul(2)
@@ -62,10 +62,15 @@ impl BoxHeap {
         i64::from(self.counts[a]) - i64::from(self.counts[b])
     }
 
+    // `try_new` reserves one count slot per maximum tree node.
+    // VERIFY: source=reviewed@2026-12-12; allocation=pre-reserved; parity=pending; benchmark=pending
     fn note_count(&mut self, count: u32) {
         self.counts.push(count);
     }
 
+    // The live leaf count is bounded by `max_colors`; `try_new` reserves the
+    // extra heap slot used by this 1-indexed representation.
+    // VERIFY: source=reviewed@2026-12-12; allocation=pre-reserved; parity=pending; benchmark=pending
     fn add(&mut self, val: usize) {
         self.heap.push(0);
         let mut k = self.heap.len() - 1;
@@ -173,7 +178,7 @@ struct QuantHash {
 impl QuantHash {
     const MAX_ENTRIES: usize = 65536;
 
-    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
     fn try_new() -> Result<Self, PilError> {
         let size = (Self::MAX_ENTRIES * 2).next_power_of_two(); // 131072
         let mut entries = try_buffer_with_capacity(size)?;
@@ -186,7 +191,7 @@ impl QuantHash {
         })
     }
 
-    // VERIFY: source=reviewed@2026-12-08; allocation=fallible-on-rebuild; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; allocation=fallible-on-rebuild; parity=pending; benchmark=pending
     fn add_pixel(&mut self, r: u8, g: u8, b: u8) -> Result<(), PilError> {
         let sr = r >> self.scale;
         let sg = g >> self.scale;
@@ -227,7 +232,7 @@ impl QuantHash {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
     fn rebuild(&mut self) -> Result<(), PilError> {
         let size = self.entries.len();
         let mut entries = try_buffer_with_capacity(size)?;
@@ -280,7 +285,7 @@ impl QuantHash {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
     fn collect_entries(&self) -> Result<Vec<HistEntry>, PilError> {
         let mut entries = try_buffer_with_capacity(self.num_entries)?;
         entries.extend(self.entries.iter().filter_map(Clone::clone));
@@ -312,7 +317,7 @@ pub(crate) fn median_cut_quantize_rgb(
 }
 
 /// Quantizes a mode-specific RGB sample view without creating a converted raster.
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn median_cut_quantize_source<S>(
     source: &S,
     n_colors: usize,
@@ -356,7 +361,7 @@ where
     Ok((indices, palette))
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
 fn single_color_quantization(
     pixel_count: usize,
     color: [u8; 3],
@@ -367,7 +372,7 @@ fn single_color_quantization(
     Ok((indices, palette))
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn build_histogram<S>(source: &S) -> Result<(Vec<HistEntry>, u32), PilError>
 where
     S: RgbPixelSource + ?Sized,
@@ -391,7 +396,7 @@ fn initial_vbox(entries: &[HistEntry]) -> Option<VBox> {
     Some(vbox)
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn build_median_cut_tree(
     root: VBox,
     entries: &[HistEntry],
@@ -401,6 +406,7 @@ fn build_median_cut_tree(
         .checked_mul(2)
         .and_then(|nodes| nodes.checked_sub(1))
         .ok_or_else(|| PilError::InternalError("median-cut tree size overflow".into()))?;
+    // `add_split_nodes` can create at most 2 * max_colors - 1 nodes.
     let mut tree = try_buffer_with_capacity(capacity)?;
     tree.push(new_leaf(root));
     let mut heap = BoxHeap::try_new(root.pixel_count, max_colors)?;
@@ -432,6 +438,8 @@ fn next_splittable_leaf(heap: &mut BoxHeap, tree: &[MedianCutNode]) -> Option<us
     }
 }
 
+// `build_median_cut_tree` reserves the full node bound before splitting.
+// VERIFY: source=reviewed@2026-12-12; allocation=pre-reserved; parity=pending; benchmark=pending
 fn add_split_nodes(
     tree: &mut Vec<MedianCutNode>,
     heap: &mut BoxHeap,
@@ -466,6 +474,8 @@ fn new_leaf(vbox: VBox) -> MedianCutNode {
     }
 }
 
+// The caller reserves one slot per node; leaf count cannot exceed tree length.
+// VERIFY: source=reviewed@2026-12-12; allocation=pre-reserved; parity=pending; benchmark=pending
 fn collect_tree_leaves(tree: &[MedianCutNode], idx: usize, leaves: &mut Vec<usize>) {
     match (tree[idx].left, tree[idx].right) {
         (Some(left), Some(right)) => {

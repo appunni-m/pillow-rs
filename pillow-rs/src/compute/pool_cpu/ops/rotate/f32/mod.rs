@@ -1,5 +1,6 @@
 pub(crate) mod avx;
 pub(crate) mod avx2;
+pub(crate) mod avx512f;
 pub(crate) mod default;
 pub(crate) mod neon;
 pub(crate) mod ops;

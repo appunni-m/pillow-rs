@@ -1,6 +1,6 @@
 //! AVX-512F lane expansion for exact native-byte ColorSaturation strategies.
 
-#![allow(unsafe_code)] // The injected strategy selects this kernel; this entry also checks runtime support.
+#![allow(unsafe_code)] // The injected strategy selects this kernel; the entry checks cached host support.
 
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
@@ -11,15 +11,16 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 pub(crate) fn execute<P, const CHANNELS: u8, const BASE: u8>(
     source: &ImageBuffer<P, Vec<u8>>,
     factor: f64,
+    selection: &crate::compute::registry::support::StrategySelection,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError>
 where
     P: Pixel<Subpixel = u8>,
 {
-    if !std::is_x86_feature_detected!("avx512f") {
+    if !selection.selects_available_architecture(crate::compute::Architecture::Avx512F) {
         return Err(PilError::InternalError(
             "ColorSaturation AVX-512F strategy is unavailable on this CPU".into(),
         ));
@@ -84,7 +85,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn apply_block(input: *const u8, bases: *const i32, output: *mut u8, factor: f32) {
     // SAFETY: the selected strategy validates all three sixteen-lane memory ranges.

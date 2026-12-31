@@ -24,7 +24,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn pad(
     image: &crate::raster::GrayImage,
     frame: PadFrame,
@@ -49,7 +49,7 @@ pub(crate) fn pad(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn try_vertical_append(
     image: &crate::raster::GrayImage,
     frame: PadFrame,
@@ -84,7 +84,7 @@ pub(crate) fn try_vertical_append(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn try_direct_resize_into_canvas(
     image: &crate::raster::GrayImage,
     frame: PadFrame,

@@ -1,14 +1,62 @@
 use super::DrawLayout;
+use crate::compute::Architecture;
 use crate::pipeline::PipelineOp;
 use crate::raster::DynamicImage;
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-fn has_vectorized_byte_rows(image: &DynamicImage, channels: usize) -> bool {
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+pub(super) fn has_vectorized_byte_rows(
+    image: &DynamicImage,
+    channels: usize,
+    architecture: Architecture,
+) -> bool {
+    let minimum_bytes = if architecture == Architecture::Avx512F {
+        64
+    } else {
+        16
+    };
     image.height() != 0
         && image
             .width()
             .checked_mul(channels as u32)
-            .is_some_and(|row_bytes| row_bytes >= 16)
+            .is_some_and(|row_bytes| row_bytes >= minimum_bytes)
+}
+
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+pub(super) fn uses_rgb_alpha_blend(op: &PipelineOp) -> bool {
+    matches!(
+        op,
+        PipelineOp::DrawLine {
+            alpha_blend_rgb: true,
+            ..
+        } | PipelineOp::DrawPoint {
+            alpha_blend_rgb: true,
+            ..
+        } | PipelineOp::DrawRectangle {
+            alpha_blend_rgb: true,
+            ..
+        } | PipelineOp::DrawPolygon {
+            alpha_blend_rgb: true,
+            ..
+        } | PipelineOp::DrawRoundedRect {
+            alpha_blend_rgb: true,
+            ..
+        } | PipelineOp::DrawEllipse {
+            alpha_blend_rgb: true,
+            ..
+        } | PipelineOp::DrawCircle {
+            alpha_blend_rgb: true,
+            ..
+        } | PipelineOp::DrawArc {
+            alpha_blend_rgb: true,
+            ..
+        } | PipelineOp::DrawChord {
+            alpha_blend_rgb: true,
+            ..
+        } | PipelineOp::DrawPieslice {
+            alpha_blend_rgb: true,
+            ..
+        }
+    )
 }
 
 // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
@@ -60,15 +108,16 @@ pub(super) fn has_visible_draw_point(width: u32, height: u32, points: &[(i32, i3
     })
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 pub(super) fn supports_for_image(
     image: &DynamicImage,
     op: &PipelineOp,
     layout: DrawLayout,
+    architecture: Architecture,
 ) -> bool {
     let width = image.width();
     let height = image.height();
-    let vector_rows = has_vectorized_byte_rows(image, layout.channels);
+    let vector_rows = has_vectorized_byte_rows(image, layout.channels, architecture);
     match op {
         PipelineOp::DrawLine { x0, y0, x1, y1, .. } => {
             vector_rows && line_bounds_intersect(width, height, *x0, *y0, *x1, *y1)

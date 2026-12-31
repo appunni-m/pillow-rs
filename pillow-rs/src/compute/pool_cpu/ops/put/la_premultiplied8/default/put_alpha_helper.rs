@@ -7,7 +7,7 @@ use crate::error::PilError;
 use crate::raster::{GrayAlphaImage, Mode};
 
 /// Replaces alpha across the logical image extent, ignoring any backing suffix.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn replace_alpha(
     source: &GrayAlphaImage,
     alpha: u8,
@@ -16,7 +16,7 @@ pub(crate) fn replace_alpha(
     replace_alpha_samples(source, std::iter::repeat(alpha).take(pixel_count))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn replace_alpha_mask(
     source: &GrayAlphaImage,
     mask: MaskStrategy<'_>,
@@ -27,7 +27,7 @@ pub(crate) fn replace_alpha_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn replace_alpha_mask_samples<const ONE: bool>(
     source: &GrayAlphaImage,
     alpha_samples: &[u8],
@@ -43,7 +43,7 @@ fn replace_alpha_mask_samples<const ONE: bool>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn replace_alpha_samples(
     source: &GrayAlphaImage,
     mut alpha_samples: impl ExactSizeIterator<Item = u8>,
@@ -81,7 +81,7 @@ fn replace_alpha_samples(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn logical_pixel_count(source: &GrayAlphaImage) -> Result<usize, PilError> {
     (source.width() as usize)
         .checked_mul(source.height() as usize)

@@ -53,18 +53,36 @@ const INPUTS: &[InputContract] = &[InputContract::ConvertTarget {
     rejection_reason: "image has wrong mode",
 }];
 
-static ARCHITECTURES: [ImplementationSupport; 1] = [ImplementationSupport::cpu(
-    OperationId::Convert,
-    Mode::ImageRgba32F,
-    Architecture::Avx512F,
-    cfg!(any(target_arch = "x86_64", target_arch = "x86")),
-    &[Architecture::Avx512F],
-    StrategyGuard::ConvertBinaryAvx512F {
-        source_bytes_per_pixel: 16,
-    },
-)];
+// TODO(pillow-rs#3ptb): freeze RGBA32F-to-RGBA16 edge and NaN/inf parity; keep
+// the AVX-512F candidate only if complete-call timing beats Default.
+// VERIFY: source=reviewed@2026-12-15; matrix=source-reconciled; parity=pending; benchmark=pending
+static ARCHITECTURES: [ImplementationSupport; 2] = [
+    ImplementationSupport::cpu(
+        OperationId::Convert,
+        Mode::ImageRgba32F,
+        Architecture::Avx512F,
+        cfg!(any(target_arch = "x86_64", target_arch = "x86")),
+        &[Architecture::Avx512F],
+        StrategyGuard::ConvertTargetPixelsAvx512F {
+            target_mode: Mode::ImageRgba16,
+            source_bytes_per_pixel: 16,
+            minimum_pixels: 16,
+        },
+    ),
+    ImplementationSupport::cpu(
+        OperationId::Convert,
+        Mode::ImageRgba32F,
+        Architecture::Avx512F,
+        cfg!(any(target_arch = "x86_64", target_arch = "x86")),
+        &[Architecture::Avx512F],
+        StrategyGuard::ConvertBinaryAvx512F {
+            source_bytes_per_pixel: 16,
+        },
+    ),
+];
 
 // NO_PILLOW_SUPPORT: RGBA32F and direct cross-high-depth conversions are core-only.
+// VERIFY: source=reviewed@2026-12-15; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     OperationId::Convert,
     Mode::ImageRgba32F,
@@ -74,6 +92,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     "native conversion support for an internal raster mode",
 );
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &Source,
     target: Mode,
@@ -81,12 +100,17 @@ pub(crate) fn execute(
 ) -> Result<DynamicImage, PilError> {
     match selection.implementation.architecture {
         Architecture::Default => super::default::convert_impl::execute(source, target),
+        #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+        Architecture::Avx512F => {
+            super::avx512f::convert_impl::execute_rgba16(source, target, selection)
+        }
         _ => Err(PilError::InternalError(
             "Convert selected an undeclared RGBA32F architecture".into(),
         )),
     }
 }
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &Source,
     target: Mode,

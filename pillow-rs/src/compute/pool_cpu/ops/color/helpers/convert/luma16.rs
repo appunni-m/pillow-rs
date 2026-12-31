@@ -105,7 +105,7 @@ const fn flatten_architecture_support(
     ]
 }
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; matrix=source-reconciled; parity=pending; benchmark=pending
 const fn append_avx512f_support(
     support: [ImplementationSupport; 24],
     mode: Mode,
@@ -142,7 +142,7 @@ const fn append_avx512f_support(
     expanded
 }
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) const fn architecture_support(mode: Mode) -> [ImplementationSupport; 37] {
     append_avx512f_support(
         flatten_architecture_support(
@@ -160,7 +160,7 @@ pub(crate) const fn architecture_support(mode: Mode) -> [ImplementationSupport; 
 }
 
 /// Converts a native u16 raster; I;16N changes decode byte order, not sample range.
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute_mode(source: &Samples, target: Mode) -> Result<DynamicImage, PilError> {
     if is_luma16_target(target) {
         return execute_i16_target(source, target);
@@ -168,6 +168,7 @@ pub(crate) fn execute_mode(source: &Samples, target: Mode) -> Result<DynamicImag
     execute(source, target)
 }
 
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn from_luma8_samples<I>(
     width: u32,
     height: u32,
@@ -180,7 +181,7 @@ where
     from_u16_samples(width, height, target, samples.map(u16::from))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn from_u16_samples<I>(
     width: u32,
     height: u32,
@@ -212,7 +213,7 @@ where
     from_u16_buffer(width, height, target, values)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn from_u16_buffer(
     width: u32,
     height: u32,
@@ -241,7 +242,7 @@ pub(crate) fn from_u16_buffer(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &Samples,
     target: Mode,
@@ -289,7 +290,11 @@ pub(crate) fn execute_palette_target(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): The SSE2, NEON and Wasm Convert adapters share
+// `execute_native_vector`, whose `wide` operations use compile-time target
+// features. Verify the selected instruction set on each build profile and
+// isolate the kernels if a forced architecture can execute a wider ISA.
+// VERIFY: source=reviewed@2026-12-10; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute_native_vector(
     source: &Samples,
     target: Mode,
@@ -298,7 +303,7 @@ pub(crate) fn execute_native_vector(
 }
 
 // Widening I;16 samples to I/F preserves the complete unsigned 16-bit value.
-// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; matrix=source-reconciled; allocation=fallible; parity=pending; benchmark=pending
 fn execute(source: &Samples, target: Mode) -> Result<DynamicImage, PilError> {
     match target {
         Mode::ImageLuma8 => to_luma(source).map(DynamicImage::ImageLuma8),
@@ -317,7 +322,7 @@ fn execute(source: &Samples, target: Mode) -> Result<DynamicImage, PilError> {
 
 // Distinct I;16 targets reproduce Pillow's modebase-L fallback in one native
 // pass: clip to the L range, then widen into the requested u16 carrier.
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn execute_i16_target(source: &Samples, target: Mode) -> Result<DynamicImage, PilError> {
     // Prepared Convert returns same-mode identity before this helper.
     let mut values = try_buffer_with_capacity(source.as_raw().len())?;
@@ -341,7 +346,7 @@ fn execute_i16_target(source: &Samples, target: Mode) -> Result<DynamicImage, Pi
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) const fn is_luma16_target(target: Mode) -> bool {
     matches!(
         target,
@@ -349,7 +354,7 @@ pub(crate) const fn is_luma16_target(target: Mode) -> bool {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn execute_vector(source: &Samples, target: Mode) -> Result<DynamicImage, PilError> {
     let target_channels = vector_target_channels(target)?;
     let source_dims = CheckedDims::new_allow_empty(source.width(), source.height(), 1)?;
@@ -379,7 +384,7 @@ fn execute_vector(source: &Samples, target: Mode) -> Result<DynamicImage, PilErr
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn vector_target_channels(target: Mode) -> Result<u8, PilError> {
     match target {
         Mode::ImageLuma8 => Ok(1),
@@ -394,7 +399,7 @@ fn vector_target_channels(target: Mode) -> Result<u8, PilError> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn append_target_samples(target: Mode, samples: u16x8, active: usize, output: &mut Vec<u8>) {
     if target == Mode::ImageI32 {
         for value in samples.to_array().into_iter().take(active) {
@@ -412,7 +417,7 @@ fn append_target_samples(target: Mode, samples: u16x8, active: usize, output: &m
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn append_float_samples(samples: u16x8, active: usize, output: &mut Vec<u8>) {
     let samples = u32x8::from(samples);
     let mut bits = u32x8::splat(0);
@@ -426,14 +431,14 @@ fn append_float_samples(samples: u16x8, active: usize, output: &mut Vec<u8>) {
     append_f32_bytes(bits.to_array().map(f32::from_bits), active, output);
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn append_f32_bytes(values: [f32; 8], active: usize, output: &mut Vec<u8>) {
     for value in values.into_iter().take(active) {
         output.extend_from_slice(&value.to_le_bytes());
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn append_clipped_samples(target: Mode, samples: [u8; 8], active: usize, output: &mut Vec<u8>) {
     for sample in samples.into_iter().take(active) {
         match target {
@@ -448,7 +453,7 @@ fn append_clipped_samples(target: Mode, samples: [u8; 8], active: usize, output:
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn finish_vector(
     source: &Samples,
     target: Mode,
@@ -494,7 +499,7 @@ fn finish_vector(
     image.ok_or_else(|| PilError::InternalError("I;16 Convert output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn to_luma(source: &Samples) -> Result<GrayImage, PilError> {
     let mut output = GrayImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -503,7 +508,7 @@ fn to_luma(source: &Samples) -> Result<GrayImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn to_luma_alpha(source: &Samples) -> Result<GrayAlphaImage, PilError> {
     let mut output = GrayAlphaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -512,7 +517,7 @@ fn to_luma_alpha(source: &Samples) -> Result<GrayAlphaImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn to_rgb(source: &Samples) -> Result<RgbImage, PilError> {
     let mut output = RgbImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -522,7 +527,7 @@ fn to_rgb(source: &Samples) -> Result<RgbImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn to_rgba(source: &Samples) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -532,7 +537,7 @@ fn to_rgba(source: &Samples) -> Result<RgbaImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn to_rgbx(source: &Samples) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -542,7 +547,7 @@ fn to_rgbx(source: &Samples) -> Result<RgbaImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn to_cmyk(source: &Samples) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -551,7 +556,7 @@ fn to_cmyk(source: &Samples) -> Result<RgbaImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn to_ycbcr(source: &Samples) -> Result<RgbImage, PilError> {
     let mut output = RgbImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -560,7 +565,7 @@ fn to_ycbcr(source: &Samples) -> Result<RgbImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn to_hsv(source: &Samples) -> Result<RgbImage, PilError> {
     let mut output = RgbImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -569,7 +574,7 @@ fn to_hsv(source: &Samples) -> Result<RgbImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn to_i32(source: &Samples) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -578,7 +583,7 @@ fn to_i32(source: &Samples) -> Result<RgbaImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn to_f32(source: &Samples) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {

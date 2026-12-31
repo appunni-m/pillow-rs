@@ -882,7 +882,7 @@ enum ReduceSequence {
     Items(Vec<i64>),
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn reduce_sequence_items(
     value: &Bound<'_, PyAny>,
     expected_length: usize,
@@ -918,7 +918,7 @@ fn reduce_sequence_items(
     Ok(ReduceSequence::Items(items))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn reduce_factor_from_python(
     value: &Bound<'_, PyAny>,
 ) -> PyResult<pillow_rs::ReduceFactor> {
@@ -933,7 +933,7 @@ pub(crate) fn reduce_factor_from_python(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn reduce_box_from_python(value: &Bound<'_, PyAny>) -> PyResult<pillow_rs::ReduceBox> {
     match reduce_sequence_items(value, 4, 2)? {
         ReduceSequence::WrongLength { length } => {

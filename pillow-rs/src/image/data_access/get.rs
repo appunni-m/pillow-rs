@@ -2,6 +2,7 @@ use super::{
     DynamicImage, FormattedImageData, Image, PilError, PipelineOp, ScalarImageSamples,
     validated_band_index,
 };
+use crate::checked_dims::{try_copy_slice, try_vec_with_capacity};
 use crate::compute::registry::support::StrategySelection;
 use crate::compute::{Backend, PipelineOperationTelemetryCapture};
 use crate::raster::Mode;
@@ -367,7 +368,7 @@ impl Image {
     // TODO(pillow-rs#3ptb): verify loaded and lazy GetDataBand routes for CPU
     // Default, every non-Default architecture, GPU, and fallbacks. Assert exact
     // outputs, ordered source receipts, selected implementation, and context.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     fn write_getdata_band_into(
         &self,
         mode: Mode,
@@ -413,7 +414,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     fn selected_getdata_route(
         &self,
         execution_route: Option<GetDataExecutionRoute>,
@@ -433,7 +434,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     fn try_getdata_band_cpu_arch_sink(
         &self,
         mode: Mode,
@@ -485,7 +486,7 @@ impl Image {
         Ok(handled.is_some())
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     fn try_getdata_band_backend(
         &self,
         mode: Mode,
@@ -524,7 +525,7 @@ impl Image {
         Ok(false)
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     fn try_getdata_band_terminal_route(
         &self,
         mode: Mode,
@@ -549,12 +550,10 @@ impl Image {
         // can fuse it with pending image work and report its actual route. GPU
         // uses remain on the host path for P/LAB; their CPU architecture routes
         // are admitted only by the exact-mode ExtractBand declaration.
-        let extracted = Image::push_op(self, PipelineOp::ExtractBand { index: band });
-        let extracted = if backend == crate::compute::Backend::Gpu {
-            extracted.use_backend(backend)
-        } else {
-            extracted.with_backend_and_execution_context(Some(backend), context)
-        };
+        // Keep the injected CPU Architecture available if the GPU route falls
+        // back after this child pipeline has been pinned to the GPU.
+        let extracted = Image::push_op(self, PipelineOp::ExtractBand { index: band })
+            .with_backend_and_execution_context(Some(backend), context);
         let image = extracted.materialized_shared()?;
         operation_receipts.capture();
         operation_receipts.restore();
@@ -568,7 +567,7 @@ impl Image {
         Ok(true)
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     fn write_getdata_band_cpu(
         &self,
         band: usize,
@@ -655,7 +654,7 @@ impl Image {
         self.getdata_formatted_with_routes(band, execution_route, None)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; allocation=fallible-propagated; parity=pending; benchmark=pending
     fn getdata_formatted_with_routes(
         &self,
         band: Option<i32>,
@@ -743,10 +742,10 @@ impl Image {
             return Ok(FormattedImageData::Scalars(raw));
         }
 
-        Ok(FormattedImageData::Components(
-            raw.chunks_exact(band_count)
-                .map(|pixel| pixel.to_vec())
-                .collect(),
-        ))
+        let mut components = try_vec_with_capacity(raw.len() / band_count)?;
+        for pixel in raw.chunks_exact(band_count) {
+            components.push(try_copy_slice(pixel)?);
+        }
+        Ok(FormattedImageData::Components(components))
     }
 }

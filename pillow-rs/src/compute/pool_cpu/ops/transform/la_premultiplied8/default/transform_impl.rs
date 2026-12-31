@@ -12,4 +12,4 @@ byte_mode_default!(
     "transform ImageLaPremultiplied8 output buffer shape mismatch"
 );
 
-byte_mode_mesh_record!(ImageLaPremultiplied8, 2, false, "ImageLaPremultiplied8");
+byte_mode_mesh_record!(crate::raster::GrayAlphaImage, 2, false);

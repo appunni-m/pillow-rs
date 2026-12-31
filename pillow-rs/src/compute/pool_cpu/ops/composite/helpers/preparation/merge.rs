@@ -61,7 +61,7 @@ impl PreparedMerge<'_> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         super::super::super::ops::execute_merge_mode(
             self.mode,

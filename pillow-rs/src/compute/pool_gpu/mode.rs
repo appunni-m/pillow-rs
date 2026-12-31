@@ -213,13 +213,13 @@ pub(super) fn gpu_contrast_mean(img: &DynamicImage) -> Option<u8> {
 /// operations, and a later Contrast still require the ordinary host-control
 /// path because their current-image semantics are not represented by one
 /// static uniform.
-// TODO(pillow-rs#brg0): thread the pipeline's injected CPU ExecutionContext
-// into this host prefix; use its Architecture when available and CPU Default
-// only when no CPU context was supplied.
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// TODO(pillow-rs#brg0): compare the post-PutPixel Contrast midpoint and record
+// the injected CPU architecture selected by this host prefix.
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(super) fn gpu_contrast_mean_after_exact_prefix(
     img: &DynamicImage,
     ops: &[PipelineOp],
+    cpu_context: Option<crate::compute::ExecutionContext>,
 ) -> Option<u8> {
     let first_contrast = ops
         .iter()
@@ -252,10 +252,7 @@ pub(super) fn gpu_contrast_mean_after_exact_prefix(
     else {
         return None;
     };
-    let context = crate::compute::ExecutionContext::new(
-        crate::compute::Backend::Cpu,
-        crate::compute::Architecture::Default,
-    );
+    let context = crate::compute::ExecutionContext::for_cpu_fallback(cpu_context);
     let prefixed = crate::compute::pool_cpu::ops::put::ops::execute_put_pixel(
         img,
         crate::compute::pool_cpu::ops::put::ops::PixelWrite {

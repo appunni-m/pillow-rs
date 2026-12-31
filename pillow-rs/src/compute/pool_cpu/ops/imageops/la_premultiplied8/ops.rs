@@ -1,14 +1,15 @@
 pub(crate) type Input = crate::raster::GrayAlphaImage;
-use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_mode;
+use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_byte_avx512_mode;
 
 // NO_PILLOW_SUPPORT: Pillow ImageOps.invert rejects `La`; this Rust strategy
 // inverts both native luma and premultiplied-alpha bytes.
-declare_invert_mode!(
+declare_invert_byte_avx512_mode!(
     ImageLaPremultiplied8,
     Input,
-    super::default::invert_impl::execute,
     2,
-    Some("Invert extends Pillow with native La inversion"),
+    2,
+    true,
+    "Invert extends Pillow with native La inversion",
 );
 
 use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_quantize_native_mode;

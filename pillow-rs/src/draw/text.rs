@@ -144,6 +144,7 @@ pub fn draw_uses_direct_text_route<C: DrawTextRouteCallbacks>(
 
 impl Draw {
     /// Convert the resolved ink to the native value accepted by a font mask.
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
     #[doc(hidden)]
     pub fn text_fill_from_ink(&self, ink: i64) -> Result<DrawTextFillValue, PilError> {
         if self.effective_mode()? != Mode::ImageF32 {
@@ -161,6 +162,7 @@ impl Draw {
     ///
     /// Single-band and I;16 modes retain their scalar ink values. Multiband
     /// byte modes use the same little-endian channel order as RGBA font masks.
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
     pub fn text_ink_with_input(&mut self, input: DrawColorInput) -> Result<i64, PilError> {
         let fill = self.resolve_text_color_with_input(input)?;
         Ok(match self.effective_mode()? {
@@ -174,6 +176,7 @@ impl Draw {
 
     /// Resolve a Pillow ImageDraw ink to the signed 32-bit value accepted by
     /// its drawing primitives.
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
     #[doc(hidden)]
     pub fn draw_ink_with_input(&mut self, input: DrawColorInput) -> Result<i32, PilError> {
         i32::try_from(self.text_ink_with_input(input)?).map_err(|_| {
@@ -183,6 +186,7 @@ impl Draw {
 
     /// Decode Pillow's already-packed drawing ink into this crate's channel
     /// carrier without interpreting it again as a user color.
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
     #[doc(hidden)]
     pub fn color_from_draw_ink(&self, ink: i32) -> Result<(u8, u8, u8, u8), PilError> {
         let [red, green, blue, alpha] = ink.to_le_bytes();
@@ -233,7 +237,7 @@ impl Draw {
     /// Paste a custom font's RGBA glyph colors with the parent Draw strategy's
     /// already selected backend and architecture.
     #[doc(hidden)]
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn paste_text_color_mask_with_context(
         &mut self,
         position: (i32, i32),
@@ -252,7 +256,7 @@ impl Draw {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn validate_text_color_mask(
         color: &crate::image::Image,
         coverage: &crate::image::Image,
@@ -266,7 +270,7 @@ impl Draw {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn execute_text_color_mask_with_context(
         &mut self,
         position: (i32, i32),
@@ -280,6 +284,7 @@ impl Draw {
             position,
             coverage,
             requested_backend,
+            self.pinned_backend,
             context,
         )?;
         if let Some(output) = output {
@@ -376,6 +381,7 @@ impl Draw {
         }
     }
 
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
     fn pack_text_ink(fill: (u8, u8, u8, u8)) -> i64 {
         i64::from(i32::from_le_bytes([fill.0, fill.1, fill.2, fill.3]))
     }
@@ -511,7 +517,7 @@ impl Draw {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn multiline_text_with_options_ref(
         &mut self,
         x: f64,
@@ -537,7 +543,7 @@ impl Draw {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn multiline_text_with_options_ref_with_context(
         &mut self,
         x: f64,
@@ -681,7 +687,7 @@ impl Draw {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn text_with_options_inner(
         &mut self,
         x: i32,
@@ -705,7 +711,7 @@ impl Draw {
         )
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn text_with_options_inner_with_context(
         &mut self,
         x: i32,

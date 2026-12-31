@@ -36,6 +36,7 @@ const INPUTS: &[InputContract] = &[InputContract::ConvertTarget {
     rejection_reason: "image has wrong mode",
 }];
 
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Convert,
     Mode::ImageI32,
@@ -52,7 +53,7 @@ pub(crate) const CONVERT_TRANSPARENT_SUPPORT: ModeSupport = ModeSupport::cpu(
     &[],
 );
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbaImage,
     target: Mode,
@@ -66,7 +67,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute_transparent(
     source: &RgbaImage,
     target: Mode,
@@ -83,6 +84,7 @@ pub(crate) fn execute_transparent(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbaImage,
     target: Mode,

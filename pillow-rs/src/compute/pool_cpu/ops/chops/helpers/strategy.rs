@@ -23,7 +23,7 @@ pub(crate) fn require_default_selection(
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 // Scope: byte binaries declare architecture strategies with operation guards.
 pub(crate) const fn byte_architectures(
     operation: OperationId,
@@ -40,7 +40,7 @@ pub(crate) const fn byte_architectures(
     architecture_strategies(operation, mode, guard)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) const fn invert_architectures(mode: Mode, channels: u8) -> [ImplementationSupport; 4] {
     [
         ImplementationSupport::cpu(
@@ -81,7 +81,7 @@ pub(crate) const fn invert_architectures(mode: Mode, channels: u8) -> [Implement
     ]
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) const fn avx512f_byte_invert_architecture(
     mode: Mode,
     channels: u8,
@@ -96,7 +96,7 @@ pub(crate) const fn avx512f_byte_invert_architecture(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) const fn avx512f_typed_invert_architecture(
     mode: Mode,
     bytes_per_pixel: u8,
@@ -115,7 +115,7 @@ pub(crate) const fn avx512f_typed_invert_architecture(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub(crate) fn require_avx512f_typed_invert_selection(
     selection: &StrategySelection,
@@ -130,6 +130,7 @@ pub(crate) fn require_avx512f_typed_invert_selection(
         && implementation.operation == OperationId::ChopsInvert
         && implementation.mode == mode
         && implementation.architecture == Architecture::Avx512F
+        && selection.selects_available_architecture(Architecture::Avx512F)
         && selection.guard
             == (StrategyGuard::NativeTypedAvx512Invert {
                 bytes_per_pixel,
@@ -143,28 +144,115 @@ pub(crate) fn require_avx512f_typed_invert_selection(
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) const fn offset_byte_architectures(
     mode: Mode,
     channels: u8,
-) -> [ImplementationSupport; 3] {
-    architecture_strategies(
-        OperationId::ChopsOffset,
+) -> [ImplementationSupport; 4] {
+    offset_architectures(
         mode,
         StrategyGuard::ChopsOffsetNativeBytes { channels },
+        StrategyGuard::ChopsOffsetAvx512FBytes { channels },
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-pub(crate) const fn offset_i16_architectures(mode: Mode) -> [ImplementationSupport; 3] {
-    architecture_strategies(
-        OperationId::ChopsOffset,
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+pub(crate) const fn offset_i16_architectures(mode: Mode) -> [ImplementationSupport; 4] {
+    offset_architectures(
         mode,
         StrategyGuard::ChopsOffsetNativeI16,
+        StrategyGuard::ChopsOffsetAvx512FI16,
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+pub(crate) const fn avx512f_offset_bytes_architecture(
+    mode: Mode,
+    bytes_per_pixel: u8,
+) -> ImplementationSupport {
+    ImplementationSupport::cpu(
+        OperationId::ChopsOffset,
+        mode,
+        Architecture::Avx512F,
+        cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+        &[Architecture::Avx512F],
+        StrategyGuard::ChopsOffsetAvx512FBytes {
+            channels: bytes_per_pixel,
+        },
+    )
+}
+
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+const fn offset_architectures(
+    mode: Mode,
+    vector_guard: StrategyGuard,
+    avx512f_guard: StrategyGuard,
+) -> [ImplementationSupport; 4] {
+    [
+        ImplementationSupport::cpu(
+            OperationId::ChopsOffset,
+            mode,
+            Architecture::Avx512F,
+            cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+            &[Architecture::Avx512F],
+            avx512f_guard,
+        ),
+        ImplementationSupport::cpu(
+            OperationId::ChopsOffset,
+            mode,
+            Architecture::Sse2,
+            cfg!(all(
+                any(target_arch = "x86", target_arch = "x86_64"),
+                target_feature = "sse2"
+            )),
+            &[Architecture::Sse2],
+            vector_guard,
+        ),
+        ImplementationSupport::cpu(
+            OperationId::ChopsOffset,
+            mode,
+            Architecture::Neon,
+            cfg!(all(target_arch = "aarch64", target_feature = "neon")),
+            &[Architecture::Neon],
+            vector_guard,
+        ),
+        ImplementationSupport::cpu(
+            OperationId::ChopsOffset,
+            mode,
+            Architecture::WasmSimd128,
+            cfg!(all(target_arch = "wasm32", target_feature = "simd128")),
+            &[Architecture::WasmSimd128],
+            vector_guard,
+        ),
+    ]
+}
+
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub(crate) fn require_avx512f_offset_selection(
+    selection: &StrategySelection,
+    mode: Mode,
+    guard: StrategyGuard,
+) -> Result<(), PilError> {
+    let implementation = selection.implementation;
+    if selection.requested_backend == Backend::Cpu
+        && selection.requested_architecture == Architecture::Avx512F
+        && implementation.backend == Backend::Cpu
+        && implementation.operation == OperationId::ChopsOffset
+        && implementation.mode == mode
+        && implementation.architecture == Architecture::Avx512F
+        && selection.selects_available_architecture(Architecture::Avx512F)
+        && selection.guard == guard
+        && crate::compute::ExecutionContext::host_supports_architecture(Architecture::Avx512F)
+    {
+        return Ok(());
+    }
+    Err(PilError::InternalError(
+        "Chops Offset AVX-512F strategy selection did not match its mode".into(),
+    ))
+}
+
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 const fn architecture_strategies(
     operation: OperationId,
     mode: Mode,
@@ -203,7 +291,7 @@ const fn architecture_strategies(
 
 macro_rules! declare_byte_offset_architectures {
     ($mode:expr, $channels:expr) => {
-        static OFFSET_ARCHITECTURES: [ImplementationSupport; 3] =
+        static OFFSET_ARCHITECTURES: [ImplementationSupport; 4] =
             $crate::compute::pool_cpu::ops::chops::helpers::strategy::offset_byte_architectures(
                 $mode, $channels,
             );
@@ -212,7 +300,7 @@ macro_rules! declare_byte_offset_architectures {
 
 macro_rules! declare_i16_offset_architectures {
     ($mode:expr) => {
-        static OFFSET_ARCHITECTURES: [ImplementationSupport; 3] =
+        static OFFSET_ARCHITECTURES: [ImplementationSupport; 4] =
             $crate::compute::pool_cpu::ops::chops::helpers::strategy::offset_i16_architectures(
                 $mode,
             );
@@ -302,7 +390,7 @@ macro_rules! declare_byte_binary_architectures {
                 $mode,
                 $channels,
             );
-        static OFFSET_ARCHITECTURES: [ImplementationSupport; 3] =
+        static OFFSET_ARCHITECTURES: [ImplementationSupport; 4] =
             $crate::compute::pool_cpu::ops::chops::helpers::strategy::offset_byte_architectures(
                 $mode, $channels,
             );

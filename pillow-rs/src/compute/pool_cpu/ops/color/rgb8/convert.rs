@@ -57,7 +57,7 @@ const INPUTS: &[InputContract] = &[InputContract::ConvertTarget {
     rejection_reason: "image has wrong mode",
 }];
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 static ARCHITECTURES: [ImplementationSupport; 51] = [
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -538,7 +538,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
 /// `selection` must come from [`SUPPORT`] for this RGB8 source and non-One
 /// target, with capabilities checked by the same execution context. Target-One
 /// requests dispatch through `execute_binary`.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[allow(
     unsafe_code,
     reason = "architecture dispatch relies on the validated Convert strategy selection"
@@ -637,7 +637,7 @@ pub(crate) unsafe fn execute(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbImage,
     target: Mode,

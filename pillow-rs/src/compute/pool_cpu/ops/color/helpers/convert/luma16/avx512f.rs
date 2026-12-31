@@ -1,4 +1,6 @@
 //! AVX-512F projections from exact native u16 Convert source modes.
+// TODO(pillow-rs#3ptb): verify every I;16 endian source/target pair's output,
+// fault order, selection receipt, native execution, and full-call latency.
 
 #![allow(unsafe_code)]
 
@@ -20,7 +22,7 @@ use core::arch::x86_64 as arch;
 const PIXELS_PER_BLOCK: usize = 16;
 
 /// Converts native u16 samples into an exact AVX-512F target carrier.
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &super::Samples,
     target: Mode,
@@ -87,7 +89,7 @@ pub(crate) fn execute(
 }
 
 /// Converts native u16 samples into a palette target and attaches its metadata.
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &super::Samples,
     target: Mode,
@@ -120,7 +122,7 @@ pub(crate) fn execute_palette_target(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 fn validate_selection(
     target: Mode,
     selection: &StrategySelection,
@@ -136,6 +138,7 @@ fn validate_selection(
         || selection.implementation.mode != source_mode
         || selection.implementation.backend != Backend::Cpu
         || selection.implementation.architecture != Architecture::Avx512F
+        || !selection.selects_available_architecture(Architecture::Avx512F)
         || selection.guard
             != (StrategyGuard::ConvertI16Avx512F {
                 target_mode: target,

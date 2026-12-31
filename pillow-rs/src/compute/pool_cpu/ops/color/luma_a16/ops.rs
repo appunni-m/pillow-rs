@@ -65,6 +65,7 @@ static ARCHITECTURES: [ImplementationSupport; 1] = [ImplementationSupport::cpu(
 )];
 
 // NO_PILLOW_SUPPORT: LA16 and direct cross-high-depth conversions are core-only.
+// VERIFY: source=reviewed@2026-12-15; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     OperationId::Convert,
     Mode::ImageLumaA16,
@@ -74,6 +75,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     "native conversion support for an internal raster mode",
 );
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &Source,
     target: Mode,
@@ -87,6 +89,7 @@ pub(crate) fn execute(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &Source,
     target: Mode,

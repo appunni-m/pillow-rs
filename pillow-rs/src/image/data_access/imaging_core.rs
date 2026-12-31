@@ -504,7 +504,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn imaging_core_putband_with_route(
         &mut self,
         source: &Image,
@@ -613,7 +613,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn imaging_core_fillband_with_route(
         &mut self,
         band: i32,

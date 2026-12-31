@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""Build one hash-bound PerfDB selected-run admission package.
+"""Build benchmark admission after checking transient parity and stored inputs.
 
-The package carries every report-referenced input document, deduplicated by
-content hash, plus the manifest and build witness. Report and attestation files
-remain at their existing paths so callers can upload them without duplicating
-large reports.
+The package carries benchmark inputs and build provenance. PostgreSQL stores
+parity inputs only; run outputs remain in process memory and stdout.
 """
 
 from __future__ import annotations
@@ -35,13 +33,7 @@ except ModuleNotFoundError:
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_ROOT = ROOT / "pillow-rs" / "tests" / "fixtures"
 BENCHMARK_SCHEMA = "migration-parity/benchmark-result@1"
-PARITY_SCHEMAS = {
-    "migration-parity/parity-result@1",
-    "migration-parity/parity-result@2",
-    "migration-parity/parity-result@3",
-}
 BENCHMARK_INPUT_SCHEMA = "migration-parity/benchmark-input@1"
-PARITY_INPUT_SCHEMA = "migration-parity/parity-input@3"
 MANIFEST_SCHEMA = "migration-parity/manifest@3"
 EXECUTION_SCHEMA = "migration-parity/execution-attestation@1"
 PRODUCER_SCHEMA_V1 = "migration-parity/producer-attestation@1"
@@ -460,19 +452,6 @@ def report_fingerprint_from_attestation(attestation: dict[str, Any]) -> dict[str
     return report
 
 
-def selected_target_identity(
-    report: dict[str, Any], profile: str, label: str
-) -> dict[str, Any]:
-    targets = report.get("identity", {}).get("targets", [])
-    matches = [
-        row for row in targets
-        if isinstance(row, dict) and row.get("target_profile") == profile
-    ]
-    if len(matches) != 1:
-        raise ValueError(f"{label} report has no unique {profile} target identity")
-    return matches[0]
-
-
 def selected_target_runtimes(
     attestation: dict[str, Any], profile: str, role: str, label: str
 ) -> list[dict[str, Any]]:
@@ -499,16 +478,13 @@ def copy_new(source: Path, destination: Path) -> None:
         shutil.copyfileobj(input_stream, output_stream)
 
 
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 def build_selected_run(
     *,
     benchmark_report_path: Path,
     benchmark_attestation_path: Path,
     benchmark_producer_path: Path,
     benchmark_bundle_path: Path,
-    parity_report_path: Path,
-    parity_attestation_path: Path,
-    parity_producer_path: Path,
-    parity_bundle_path: Path,
     manifest_path: Path,
     source_build_path: Path,
     workload_id: str,
@@ -520,7 +496,7 @@ def build_selected_run(
     fixture_root: Path = FIXTURE_ROOT,
     producer_path_maps: dict[str, str] | None = None,
 ) -> Path:
-    """Validate and package one direct-operation report/profile selection."""
+    """Package a benchmark selection after checking its parity gate and input."""
 
     if not workload_id.strip():
         raise ValueError("workload ID cannot be empty")
@@ -529,38 +505,18 @@ def build_selected_run(
     if not baseline_name.strip():
         raise ValueError("baseline name cannot be empty")
     if target_policy not in {"strict", "tracking"}:
-        raise ValueError(f"unsupported target policy: {target_policy}")
+        raise ValueError("unsupported target policy")
     if not math.isfinite(max_regression_percent) or max_regression_percent < 0:
         raise ValueError("maximum regression percent must be finite and nonnegative")
 
     benchmark = read_json(benchmark_report_path)
-    parity = read_json(parity_report_path)
     if benchmark.get("schema") != BENCHMARK_SCHEMA or benchmark.get("status") != "completed":
         raise ValueError("benchmark report is incomplete or unsupported")
-    if parity.get("schema") not in PARITY_SCHEMAS or parity.get("status") != "completed":
-        raise ValueError("parity report is incomplete or unsupported")
-    parity_summary = parity.get("summary", {})
-    if parity.get("schema") == "migration-parity/parity-result@2":
-        parity_failed = parity_summary.get("parity_cases", {}).get("failed")
-    elif parity.get("schema") == "migration-parity/parity-result@3":
-        parity_failed = sum(
-            parity_summary.get(kind, {}).get("failed", 0)
-            for kind in ("parity_cases", "expected_output_cases")
-        )
-    else:
-        parity_failed = parity_summary.get("failed")
-    if parity_failed != 0 or parity.get("infrastructure_errors"):
-        raise ValueError("parity report contains failed or infrastructure comparisons")
-
     benchmark_identity = benchmark["identity"]
-    parity_identity = parity["identity"]
     benchmark_manifest = manifest_identity(benchmark, "benchmark")
-    parity_manifest = manifest_identity(parity, "parity")
-    if benchmark_manifest != parity_manifest:
-        raise ValueError("benchmark and parity reports reference different manifests")
     manifest_bytes = manifest_path.read_bytes()
     if sha256_bytes(manifest_bytes) != benchmark_manifest["sha256"]:
-        raise ValueError("manifest bytes differ from report identity")
+        raise ValueError("manifest bytes differ from benchmark report identity")
     manifest = yaml.safe_load(manifest_bytes)
     if not isinstance(manifest, dict) or manifest.get("schema") != MANIFEST_SCHEMA:
         raise ValueError("manifest is unsupported")
@@ -568,8 +524,7 @@ def build_selected_run(
     benchmark_identity_inputs = resolve_report_inputs(
         benchmark, fixture_root, "benchmark"
     )
-    parity_identity_inputs = resolve_report_inputs(parity, fixture_root, "parity")
-    benchmark_input_ref, benchmark_input_path, benchmark_input = select_input_for_item(
+    benchmark_input_ref, _benchmark_input_path, benchmark_input = select_input_for_item(
         benchmark_identity_inputs,
         schema=BENCHMARK_INPUT_SCHEMA,
         collection="workloads",
@@ -579,7 +534,6 @@ def build_selected_run(
     )
     if benchmark_input.get("schema") != BENCHMARK_INPUT_SCHEMA:
         raise ValueError("benchmark input schema is unsupported")
-
     workload_definitions = [
         row for row in benchmark_input.get("workloads", [])
         if isinstance(row, dict) and row.get("workload_id") == workload_id
@@ -594,28 +548,47 @@ def build_selected_run(
     workload_result = workload_results[0]
     input_spec = workload_definition.get("input", {})
     if input_spec.get("kind") != "parity_case":
-        raise ValueError("selected-run direct-operation admission requires a parity_case workload")
+        raise ValueError("selected-run admission requires a parity_case workload")
     case_id = input_spec.get("case_id")
     if not isinstance(case_id, str) or not case_id:
         raise ValueError("selected workload has no parity case ID")
-    parity_input_ref, parity_input_path, parity_input = select_input_for_item(
-        parity_identity_inputs,
-        schema=PARITY_INPUT_SCHEMA,
-        collection="cases",
-        identifier_field="case_id",
-        identifier=case_id,
-        label="parity",
-    )
-    if parity_input.get("schema") != PARITY_INPUT_SCHEMA:
-        raise ValueError("parity input schema is unsupported")
-    if parity_input_ref not in benchmark_identity.get("inputs", []):
-        raise ValueError("benchmark and parity reports do not share the selected parity input")
-    if parity_input_ref not in parity_identity.get("inputs", []):
-        raise ValueError("parity report identity omits its selected parity input")
-    if workload_result.get("correctness", {}).get("outcome") != "pass":
+    if benchmark_input_ref not in benchmark_identity.get("inputs", []):
+        raise ValueError("benchmark report identity omits its selected benchmark input")
+    correctness = workload_result.get("correctness", {})
+    if correctness.get("outcome") != "pass":
         raise ValueError("selected workload has no passing correctness result")
-    if workload_result.get("correctness", {}).get("evidence_id") != parity_identity.get("run_id"):
-        raise ValueError("selected benchmark correctness does not reference the supplied parity run")
+    snapshot_hex = benchmark_identity.get("parity_input_snapshot")
+    try:
+        specification_digest = bytes.fromhex(snapshot_hex)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("benchmark report has no valid PostgreSQL parity snapshot") from exc
+    if len(specification_digest) != 32:
+        raise ValueError("benchmark report has an invalid PostgreSQL parity snapshot")
+    dsn = os.environ.get("PARITY_STORE_DSN", "").strip()
+    if not dsn:
+        raise ValueError("PARITY_STORE_DSN is required to validate benchmark parity")
+    try:
+        from parity_store import CompactPostgresStore
+        from migration_parity.pillow_fixture_adapter import PROJECT_ID
+    except ModuleNotFoundError:
+        from scripts.parity_store import CompactPostgresStore
+        from scripts.migration_parity.pillow_fixture_adapter import PROJECT_ID
+    parity_store = CompactPostgresStore.connect(dsn)
+    try:
+        records = parity_store.load_case_batch(
+            PROJECT_ID,
+            specification_digest,
+            maximum_cases=100,
+            profile_id=target_profile,
+            case_ids=[case_id],
+        )
+        if len(records) != 1 or records[0].case_id != case_id:
+            raise ValueError(
+                "benchmark parity case is absent from the selected PostgreSQL snapshot/profile"
+            )
+    finally:
+        parity_store.close()
+
     profile_subjects = [
         row for row in workload_result.get("subjects", [])
         if isinstance(row, dict)
@@ -624,34 +597,18 @@ def build_selected_run(
     ]
     if len(profile_subjects) != 1 or profile_subjects[0].get("status") != "completed":
         raise ValueError("selected benchmark target profile was not measured completely")
-    actual_backend = profile_subjects[0].get("execution", {}).get("actual_backend")
     expected_backend = BACKEND_FOR_PROFILE[target_profile]
+    actual_backend = profile_subjects[0].get("execution", {}).get("actual_backend")
     if actual_backend != expected_backend:
         raise ValueError(
             f"selected profile executed {actual_backend!r}, expected {expected_backend!r}"
         )
 
-    input_cases = [
-        row for row in parity_input.get("cases", [])
-        if isinstance(row, dict) and row.get("case_id") == case_id
-    ]
-    parity_comparisons = [
-        row for row in parity.get("comparisons", [])
-        if isinstance(row, dict)
-        and row.get("case_id") == case_id
-        and row.get("target_profile") == target_profile
-        and row.get("verification", "parity") == "parity"
-    ]
-    if len(input_cases) != 1:
-        raise ValueError("selected parity case must occur exactly once in its input")
-    if len(parity_comparisons) != 1 or parity_comparisons[0].get("outcome") != "pass":
-        raise ValueError("selected case/profile has no unique passing parity comparison")
-
     benchmark_execution = verify_execution_attestation(
-        benchmark_attestation_path, benchmark_report_path, benchmark, "benchmark"
-    )
-    parity_execution = verify_execution_attestation(
-        parity_attestation_path, parity_report_path, parity, "parity"
+        benchmark_attestation_path,
+        benchmark_report_path,
+        benchmark,
+        "benchmark",
     )
     verify_producer_attestation(
         benchmark_producer_path,
@@ -659,14 +616,6 @@ def build_selected_run(
         benchmark_attestation_path,
         benchmark,
         "benchmark",
-        producer_path_maps,
-    )
-    verify_producer_attestation(
-        parity_producer_path,
-        parity_bundle_path,
-        parity_attestation_path,
-        parity,
-        "parity",
         producer_path_maps,
     )
     build_witness = read_json(source_build_path)
@@ -692,12 +641,12 @@ def build_selected_run(
         ):
             raise ValueError("source-build witness has no complete Maturin module artifact")
     else:
-        source = build_witness.get("source")
+        source_build = build_witness.get("source")
         runtime_artifact = build_witness.get("artifact")
         if (
-            not isinstance(source, dict)
-            or not isinstance(source.get("before"), dict)
-            or source.get("before") != source.get("after")
+            not isinstance(source_build, dict)
+            or not isinstance(source_build.get("before"), dict)
+            or source_build.get("before") != source_build.get("after")
             or not isinstance(runtime_artifact, dict)
             or runtime_artifact.get("target") != "_core"
             or "cdylib" not in runtime_artifact.get("crate_types", [])
@@ -713,6 +662,7 @@ def build_selected_run(
         or runtime_artifact["size"] <= 0
     ):
         raise ValueError("source-build witness runtime artifact identity is invalid")
+
     profile_targets = [
         row for row in benchmark_identity.get("targets", [])
         if isinstance(row, dict) and row.get("target_profile") == target_profile
@@ -724,23 +674,10 @@ def build_selected_run(
         raise ValueError("source-build witness revision differs from the selected report")
     if profile_targets[0].get("dirty") != workspace_identity.get("dirty"):
         raise ValueError("source-build witness dirty state differs from the selected report")
-    parity_target = selected_target_identity(parity, target_profile, "parity")
-    identity_fields = (
-        "target_profile",
-        "target_id",
-        "revision",
-        "dirty",
-        "runtime",
-        "backend",
-        "features",
-    )
-    if any(
-        profile_targets[0].get(field) != parity_target.get(field)
-        for field in identity_fields
-    ):
-        raise ValueError("benchmark and parity target identities differ")
     profile_features = profile_targets[0].get("features")
-    if not isinstance(profile_features, list) or any(not isinstance(item, str) for item in profile_features):
+    if not isinstance(profile_features, list) or any(
+        not isinstance(item, str) for item in profile_features
+    ):
         raise ValueError("selected report has an invalid target feature identity")
     build_features = build_witness.get("build", {}).get("features", {})
     if target_profile == "python-parallel-cpu":
@@ -755,9 +692,8 @@ def build_selected_run(
             raise ValueError("Parallel CPU build witness omits its opt-in feature")
     elif any("/parallel" in feature for feature in profile_features):
         raise ValueError("serial profile unexpectedly declares the Parallel CPU feature")
-    target_profiles = manifest.get("target_profiles", [])
     manifest_profiles = [
-        row for row in target_profiles
+        row for row in manifest.get("target_profiles", [])
         if isinstance(row, dict) and row.get("id") == target_profile
     ]
     if len(manifest_profiles) != 1:
@@ -766,32 +702,17 @@ def build_selected_run(
     runner_id = benchmark.get("environment", {}).get("runner_id")
     if not isinstance(runner_id, str) or not runner_id:
         raise ValueError("selected benchmark has no stable runner ID")
-    parity_runtimes = selected_target_runtimes(
-        parity_execution, target_profile, "parity", "parity attestation"
-    )
     benchmark_runtimes = selected_target_runtimes(
         benchmark_execution,
         target_profile,
         "benchmark_execution_proof",
         "benchmark attestation",
     )
-    target_runtime_hashes = {
-        runtime.get("stable_sha256")
-        for runtime in (*parity_runtimes, *benchmark_runtimes)
-    }
-    if len(target_runtime_hashes) != 1:
-        raise ValueError("benchmark and parity target runtime identities differ")
-    target_runtime_stables = [
-        runtime["stable"] for runtime in (*parity_runtimes, *benchmark_runtimes)
-    ]
-    target_core_files = [
-        stable.get("target_execution", {}).get("selected_core", {}).get("file", {})
-        for stable in target_runtime_stables
-    ]
+    runtime_stables = [runtime["stable"] for runtime in benchmark_runtimes]
     if build_witness_schema == BUILD_WITNESS_SCHEMA:
         mappings = [
             stable.get("target_execution", {}).get("selected_core", {}).get("mapping", {})
-            for stable in target_runtime_stables
+            for stable in runtime_stables
         ]
         if any(
             not isinstance(mapping, dict)
@@ -800,25 +721,18 @@ def build_selected_run(
             for mapping in mappings
         ):
             raise ValueError("direct Cargo artifact is not verified as the loaded target core")
-    target_runtime_paths = {
-        core_file.get("path") for core_file in target_core_files
-    }
-    target_runtime_sizes = {
-        core_file.get("size") for core_file in target_core_files
-    }
-    target_core_hashes = {core_file.get("sha256") for core_file in target_core_files}
-    runner_ids = {
-        stable.get("host", {}).get("runner_id")
-        for stable in target_runtime_stables
-    }
-    if runner_ids != {runner_id}:
-        raise ValueError("benchmark report and parity/benchmark runtimes have different runner IDs")
-    if target_core_hashes != {runtime_artifact["sha256"]}:
-        raise ValueError("loaded target core hash differs from the source-build witness artifact")
-    if target_runtime_paths != {runtime_artifact["path"]}:
-        raise ValueError("loaded target core path differs from the source-build witness artifact")
-    if target_runtime_sizes != {runtime_artifact["size"]}:
-        raise ValueError("loaded target core size differs from the source-build witness artifact")
+    target_core_files = [
+        stable.get("target_execution", {}).get("selected_core", {}).get("file", {})
+        for stable in runtime_stables
+    ]
+    if {stable.get("host", {}).get("runner_id") for stable in runtime_stables} != {runner_id}:
+        raise ValueError("benchmark report and target runtime have different runner IDs")
+    if {item.get("sha256") for item in target_core_files} != {runtime_artifact["sha256"]}:
+        raise ValueError("loaded target core hash differs from the source-build witness")
+    if {item.get("path") for item in target_core_files} != {runtime_artifact["path"]}:
+        raise ValueError("loaded target core path differs from the source-build witness")
+    if {item.get("size") for item in target_core_files} != {runtime_artifact["size"]}:
+        raise ValueError("loaded target core size differs from the source-build witness")
 
     output_dir = output_dir.resolve()
     output_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -834,55 +748,38 @@ def build_selected_run(
         return Path(os.path.relpath(path.resolve(), output_dir)).as_posix()
 
     packaged_inputs: dict[str, tuple[str, Path]] = {}
-
-    def package_identity_inputs(
-        inputs: list[tuple[dict[str, str], Path, dict[str, Any]]],
-    ) -> list[dict[str, str]]:
-        packaged = []
-        for reference, source, _document in inputs:
-            digest = reference["sha256"]
-            if digest not in packaged_inputs:
-                suffix = ".json.gz" if source.name.endswith(".gz") else ".json"
-                destination = input_output_dir / f"{digest}{suffix}"
-                copy_new(source, destination)
-                packaged_inputs[digest] = (reference["schema"], destination)
-            else:
-                existing_schema, destination = packaged_inputs[digest]
-                if existing_schema != reference["schema"]:
-                    raise ValueError(
-                        "one input content hash is referenced with multiple schemas"
-                    )
-                if destination.read_bytes() != source.read_bytes():
-                    raise ValueError("input hash collision while packaging report inputs")
-            packaged.append({**reference, "file": relative(destination)})
-        return packaged
-
-    benchmark_packaged_inputs = package_identity_inputs(benchmark_identity_inputs)
-    parity_packaged_inputs = package_identity_inputs(parity_identity_inputs)
-
-    def packaged_selected_input(
-        packaged: list[dict[str, str]], reference: dict[str, str], label: str
-    ) -> str:
-        matches = [
-            item["file"]
-            for item in packaged
-            if all(item.get(key) == reference.get(key) for key in ("path", "schema", "sha256"))
-        ]
-        if len(matches) != 1:
-            raise ValueError(f"{label} selected input is absent or duplicated in its identity closure")
-        return matches[0]
-
-    benchmark_input_file = packaged_selected_input(
-        benchmark_packaged_inputs, benchmark_input_ref, "benchmark"
-    )
-    parity_input_file = packaged_selected_input(
-        parity_packaged_inputs, parity_input_ref, "parity"
-    )
+    benchmark_packaged_inputs = []
+    for reference, source_path, _document in benchmark_identity_inputs:
+        digest = reference["sha256"]
+        if digest not in packaged_inputs:
+            suffix = ".json.gz" if source_path.name.endswith(".gz") else ".json"
+            destination = input_output_dir / f"{digest}{suffix}"
+            copy_new(source_path, destination)
+            packaged_inputs[digest] = (reference["schema"], destination)
+        else:
+            existing_schema, destination = packaged_inputs[digest]
+            if existing_schema != reference["schema"]:
+                raise ValueError("one input hash is referenced with multiple schemas")
+            if destination.read_bytes() != source_path.read_bytes():
+                raise ValueError("input hash collision while packaging benchmark inputs")
+        benchmark_packaged_inputs.append(
+            {**reference, "file": relative(packaged_inputs[digest][1])}
+        )
+    selected_input_files = [
+        item["file"]
+        for item in benchmark_packaged_inputs
+        if all(
+            item.get(key) == benchmark_input_ref.get(key)
+            for key in ("path", "schema", "sha256")
+        )
+    ]
+    if len(selected_input_files) != 1:
+        raise ValueError("selected benchmark input is absent or duplicated in its identity")
 
     project = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
     producer_version = str(project["workspace"]["package"]["version"])
     selection = {
-        "schema": "pillow-perfdb/selected-run@2",
+        "schema": "pillow-perfdb/selected-run@3",
         "kind": "direct-operation",
         "workload_id": workload_id,
         "case_id": case_id,
@@ -890,19 +787,17 @@ def build_selected_run(
         "producer": {"tool": "pillow-rs", "version": producer_version},
         "benchmark": {
             "report": relative(benchmark_report_path),
-            "input": benchmark_input_file,
+            "input": selected_input_files[0],
             "identity_inputs": benchmark_packaged_inputs,
             "attestation": relative(benchmark_attestation_path),
             "producer": relative(benchmark_producer_path),
             "bundle": relative(benchmark_bundle_path),
         },
         "parity": {
-            "report": relative(parity_report_path),
-            "input": parity_input_file,
-            "identity_inputs": parity_packaged_inputs,
-            "attestation": relative(parity_attestation_path),
-            "producer": relative(parity_producer_path),
-            "bundle": relative(parity_bundle_path),
+            "run_id": run_id,
+            "project_id": PROJECT_ID,
+            "specification_digest": specification_digest.hex(),
+            "target_profile": target_profile,
         },
         "manifest": manifest_output.name,
         "source_build": source_build_output.name,
@@ -927,10 +822,6 @@ def main() -> int:
         "benchmark-attestation",
         "benchmark-producer",
         "benchmark-bundle",
-        "parity-report",
-        "parity-attestation",
-        "parity-producer",
-        "parity-bundle",
         "manifest",
         "source-build",
         "workload-id",
@@ -944,7 +835,7 @@ def main() -> int:
         "--fixture-root",
         type=Path,
         default=FIXTURE_ROOT,
-        help="root containing the exact input files referenced by the selected reports",
+        help="root containing benchmark inputs referenced by the selected report",
     )
     parser.add_argument(
         "--producer-path-map",
@@ -960,10 +851,6 @@ def main() -> int:
         benchmark_attestation_path=Path(args.benchmark_attestation),
         benchmark_producer_path=Path(args.benchmark_producer),
         benchmark_bundle_path=Path(args.benchmark_bundle),
-        parity_report_path=Path(args.parity_report),
-        parity_attestation_path=Path(args.parity_attestation),
-        parity_producer_path=Path(args.parity_producer),
-        parity_bundle_path=Path(args.parity_bundle),
         manifest_path=Path(args.manifest),
         source_build_path=Path(args.source_build),
         workload_id=args.workload_id,

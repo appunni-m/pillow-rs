@@ -3,35 +3,22 @@
 use crate::checked_dims::CheckedDims;
 use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, GrayImage, Mode};
 use std::sync::Arc;
 
 const MODE: Mode = Mode::ImageRgb8;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn merge(
-    source: &DynamicImage,
+    source: &GrayImage,
     remaining: &[Arc<DynamicImage>],
 ) -> Result<DynamicImage, PilError> {
-    if matches!(
-        source.mode(),
-        Mode::One | Mode::ImageLuma8 | Mode::ImagePalette8
-    ) && remaining.len() == 2
-        && remaining.iter().all(|band| band.mode() == Mode::ImageLuma8)
-    {
-        return interleave_byte_bands(source, remaining);
-    }
-    crate::compute::pool_cpu::ops::composite::helpers::merge::interleave(
-        source,
-        remaining,
-        MODE,
-        crate::compute::pool_cpu::ops::composite::ops::MergeLayout::Three,
-    )
+    interleave_byte_bands(source, remaining)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn interleave_byte_bands(
-    source: &DynamicImage,
+    source: &GrayImage,
     remaining: &[Arc<DynamicImage>],
 ) -> Result<DynamicImage, PilError> {
     let (width, height) = (source.width(), source.height());
@@ -58,7 +45,7 @@ fn interleave_byte_bands(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn interleave_rgb_luma_bands(red: &[u8], green: &[u8], blue: &[u8]) -> Result<Vec<u8>, PilError> {
     if red.len() != green.len() || red.len() != blue.len() {
         return Err(PilError::InternalError(

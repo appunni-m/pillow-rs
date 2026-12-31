@@ -35,7 +35,7 @@ enum Region {
     Clamped,
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(super) fn execute<const CHANNELS: usize>(
     image: &DynamicImage,
     mode: Mode,
@@ -43,20 +43,19 @@ pub(super) fn execute<const CHANNELS: usize>(
     selection: &StrategySelection,
     context: &ExecutionContext,
 ) -> Result<DynamicImage, PilError> {
-    super::validate_native_byte_blur_selection(selection, mode, request, context)?;
+    super::validate_native_byte_blur_selection(selection, mode, CHANNELS as u8, request, context)?;
     validate_strategy::<CHANNELS>(image, mode)?;
     let dimensions = CheckedDims::new(image.width(), image.height(), CHANNELS as u8)?;
-    if image.as_bytes().len() != dimensions.total_bytes() {
-        return Err(PilError::InternalError(
-            "native-byte blur input does not match its checked dimensions".into(),
-        ));
-    }
+    let source = image
+        .as_bytes()
+        .get(..dimensions.total_bytes())
+        .ok_or_else(|| PilError::InternalError("native-byte blur input is too short".into()))?;
     if is_identity_copy(request) {
         return super::copy_native_byte_blur_input(image, mode, CHANNELS);
     }
     let plan = blur_plan(request)?;
     if crate::compute::pool_cpu::ops::filter::helpers::native_small_uniform_bytes(
-        image.as_bytes(),
+        source,
         image.width(),
         image.height(),
         CHANNELS,
@@ -66,7 +65,7 @@ pub(super) fn execute<const CHANNELS: usize>(
     }
 
     let horizontal = execute_axis::<CHANNELS>(
-        image.as_bytes(),
+        source,
         dimensions.width as usize,
         dimensions.height as usize,
         plan.passes,

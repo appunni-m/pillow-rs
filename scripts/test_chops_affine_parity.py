@@ -1,63 +1,76 @@
 #!/usr/bin/env python3
 """Run generated ImageChops offset cases through shared backend parity runners.
 
-The active fixture owns the inputs and public observations. This focused
-wrapper only selects those shared case IDs. It sends that unchanged case set
-through the standard Python parity runner with CPU, SIMD, and GPU selected at
-the runner boundary, then through Node and browser WASM parity. Focused SIMD
-and GPU lanes require native backend receipts.
+The PostgreSQL snapshot owns the inputs and public observations. This focused
+wrapper selects matching case IDs from bounded database pages and sends them
+through the standard Python, Node, and browser WASM parity runners. Results
+remain transient; strict SIMD and GPU runs validate receipts in memory.
 """
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 
-try:
-    from migration_parity.fixture_io import read_json as read_fixture_json
-except ModuleNotFoundError:
-    from scripts.migration_parity.fixture_io import read_json as read_fixture_json
-
 ROOT = Path(__file__).resolve().parents[1]
-INPUT = ROOT / "pillow-rs/tests/fixtures/inputs/parity/pil-imagechops.json"
 CASE_PREFIX = "PIL.ImageChops."
 CASE_MARKER = ".nuanced.offset-coercion-"
-DEFAULT_OUTPUT_DIR = ROOT / "build/migration-parity/chops-affine"
 
 
+# VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
 def selected_case_ids() -> list[str]:
-    """Return the shared generated ImageChops offset-coercion case IDs."""
+    """Select shared ImageChops IDs from PostgreSQL in bounded pages."""
 
-    document = read_fixture_json(INPUT)
-    return sorted(
-        case["case_id"]
-        for case in document["cases"]
-        if case.get("case_id", "").startswith(CASE_PREFIX)
-        and CASE_MARKER in case["case_id"]
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts import run_migration_parity as parity
+    from scripts.migration_parity.pillow_fixture_adapter import PROJECT_ID
+    from scripts.parity_store import MAX_CASE_BATCH_SIZE
+
+    manifest = parity.load_manifest(input_store="postgres")
+    store, specification_digest, snapshot_validation = parity.open_postgres_snapshot(
+        manifest
     )
+    selected: list[str] = []
+    try:
+        for records, _estimated_bytes, _has_more in store.iter_case_pages(
+            PROJECT_ID,
+            specification_digest,
+            maximum_cases=MAX_CASE_BATCH_SIZE,
+            surface_id="PIL.ImageChops",
+            snapshot_validation=snapshot_validation,
+        ):
+            selected.extend(
+                record.case_id
+                for record in records
+                if record.case_id.startswith(CASE_PREFIX)
+                and CASE_MARKER in record.case_id
+            )
+    finally:
+        store.close()
+    return sorted(selected)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
-    args = parser.parse_args()
-    case_ids = selected_case_ids()
-    if not case_ids:
-        parser.error("the generated ImageChops offset cases are missing")
-
-    output_dir = args.output_dir.resolve()
-    output_dir.mkdir(parents=True, exist_ok=True)
-    for command in (["make", "build-parity"], ["make", "build-wasm-core"]):
+    parser.parse_args()
+    for command in (
+        ["make", "migration-parity-inputs-postgres"],
+        ["make", "build-parity"],
+        ["make", "build-wasm-core"],
+    ):
         result = subprocess.run(command, cwd=ROOT, check=False)
         if result.returncode:
             return result.returncode
 
+    case_ids = selected_case_ids()
+    if not case_ids:
+        parser.error("the PostgreSQL snapshot has no ImageChops offset cases")
+
     case_list = ",".join(case_ids)
     for backend in ("cpu", "simd", "gpu"):
-        output = output_dir / f"{backend}.json"
         environment = os.environ.copy()
         environment.pop("MIGRATION_TARGET_PROFILE", None)
         environment.update(
@@ -66,16 +79,11 @@ def main() -> int:
                 "MIGRATION_STRICT_TARGET_BACKEND": (
                     "1" if backend in {"simd", "gpu"} else "0"
                 ),
-                "MIGRATION_PARITY_BENCHMARK_ADAPTER": "0",
-                "MIGRATION_PARITY_EXECUTION_OUTPUT": str(
-                    output_dir / f"{backend}-execution.json"
-                ),
             }
         )
         command = [
             "make",
             "migration-parity-test",
-            f"MIGRATION_PARITY_OUTPUT={output}",
             f"MIGRATION_PARITY_CASE_IDS={case_list}",
         ]
         result = subprocess.run(command, cwd=ROOT, env=environment, check=False)
@@ -88,8 +96,6 @@ def main() -> int:
             "scripts/run_migration_js_parity.py",
             "--host",
             host,
-            "--output",
-            str(output_dir / f"{host}-wasm.json"),
             *[argument for case_id in case_ids for argument in ("--case-id", case_id)],
         ]
         environment = os.environ.copy()

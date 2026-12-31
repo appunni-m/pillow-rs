@@ -4,6 +4,7 @@ use crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode, RgbImage, RgbaImage};
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     match target {
         Mode::ImageRgb8 => convert_rgb(source),
@@ -29,6 +30,7 @@ fn convert_rgb(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageRgb8(output))
 }
 
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn convert_luma_alpha(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = native_rgb::to_luma_alpha_opaque::<4>(
         source.as_raw(),
@@ -41,7 +43,7 @@ fn convert_luma_alpha(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
         .ok_or_else(|| PilError::InternalError("RGBX Convert LA output shape mismatch".into()))?;
     match target {
         Mode::ImageLumaA8 => Ok(DynamicImage::ImageLumaA8(output)),
-        // NO_PILLOW_SUPPORT: the archived Pillow Convert table rejects RGBX to La.
+        // Pillow's public Image.convert normalizes RGBX through RGB for La.
         Mode::ImageLaPremultiplied8 => Ok(DynamicImage::ImageLaPremultiplied8(output)),
         _ => Err(PilError::InternalError(
             "Convert selected an undeclared RGBX luma-alpha target".into(),
@@ -49,12 +51,13 @@ fn convert_luma_alpha(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
     }
 }
 
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn convert_rgba(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     let output =
         crate::compute::pool_cpu::ops::color::rgba8::helpers::opaque_padding::execute(source)?;
     match target {
         Mode::ImageRgba8 => Ok(DynamicImage::ImageRgba8(output)),
-        // NO_PILLOW_SUPPORT: the archived Pillow Convert table rejects RGBX to RGBa.
+        // Pillow's public Image.convert normalizes RGBX through RGB for RGBa.
         Mode::ImageRgbPremultiplied8 => Ok(DynamicImage::ImageRgbPremultiplied8(output)),
         _ => Err(PilError::InternalError(
             "Convert selected an undeclared RGBX four-byte target".into(),

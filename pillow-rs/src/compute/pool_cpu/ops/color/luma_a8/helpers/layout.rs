@@ -6,7 +6,7 @@ use crate::error::PilError;
 use crate::raster::GrayAlphaImage;
 use wide::u8x16;
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn convert(
     source: &GrayAlphaImage,
     target_channels: usize,
@@ -55,4 +55,20 @@ pub(crate) fn convert(
         ));
     }
     Ok((output, vector_blocks))
+}
+
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+#[inline]
+pub(super) fn luma_samples(
+    source: &GrayAlphaImage,
+    start_pixel: usize,
+    active_pixels: usize,
+) -> [u8; 16] {
+    std::array::from_fn(|lane| {
+        if lane < active_pixels {
+            source.as_raw()[(start_pixel + lane) * 2]
+        } else {
+            0
+        }
+    })
 }

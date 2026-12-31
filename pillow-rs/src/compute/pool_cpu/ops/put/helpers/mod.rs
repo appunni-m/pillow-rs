@@ -1,5 +1,7 @@
 pub(crate) mod alpha_mask;
 pub(crate) mod extract_band;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub(crate) mod extract_band_avx512f;
 pub(crate) mod extract_band_strategy;
 #[cfg(any(
     target_arch = "x86_64",
@@ -24,7 +26,11 @@ pub(crate) mod imaging_core_set_mode;
 ))]
 pub(crate) mod masked_store;
 pub(crate) mod put_alpha;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub(crate) mod put_alpha_avx512f;
 pub(crate) mod put_alpha_data;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub(crate) mod put_alpha_data_avx512f;
 pub(crate) mod put_alpha_data_strategy;
 #[cfg(any(
     all(
@@ -46,6 +52,8 @@ pub(crate) mod put_alpha_strategy;
 ))]
 pub(crate) mod put_alpha_vector;
 pub(crate) mod put_data;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub(crate) mod put_data_avx512f;
 pub(crate) mod put_data_l16_bytes;
 pub(crate) mod put_data_strategy;
 pub(crate) mod put_data_value_at;

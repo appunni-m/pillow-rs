@@ -37,16 +37,16 @@ from migration_parity.fixture_io import read_json as read_fixture_json  # noqa: 
 from migration_parity.fixture_io import sha256 as fixture_sha256  # noqa: E402
 from run_migration_parity import (  # noqa: E402
     AssetStore,
-    ENCODED_INPUTS,
     TARGET_BACKEND,
+    builtin_asset_sha256,
     build_operation_index,
     configure_target_backend,
     git_dirty,
     git_revision,
     load_cases,
     load_manifest,
+    parity_snapshot_identity,
     run_case,
-    sha256_bytes,
     sha256_file,
 )
 
@@ -56,10 +56,18 @@ def now() -> str:
 
 
 # VERIFY: source=reviewed@2026-11-14; parity=pending; benchmark=n/a
-def load_coverage_plans(manifest: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, str]]:
+def load_coverage_plans(
+    manifest: dict[str, Any], *, parity_case_ids: set[str]
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
     from validate_migration_parity_contract import validate_inputs
 
-    validate_inputs(manifest, FIXTURE_ROOT, retain_documents=False)
+    validate_inputs(
+        manifest,
+        FIXTURE_ROOT,
+        lane="coverage",
+        parity_case_ids=parity_case_ids,
+        retain_documents=False,
+    )
     plans: list[dict[str, Any]] = []
     paths: dict[str, str] = {}
     for relative in manifest["input_index"]["coverage"]:
@@ -227,7 +235,7 @@ def scoped_coverage_command(
     return scoped
 
 
-# VERIFY: source=reviewed@2026-11-14; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
 def coverage_identity(
     manifest_path: Path,
     input_paths: list[str],
@@ -235,7 +243,7 @@ def coverage_identity(
     selected_cases: list[dict[str, Any]],
     case_inputs: dict[str, str],
 ) -> dict[str, Any]:
-    manifest = load_manifest(manifest_path)
+    manifest = load_manifest(input_store="postgres")
     assets: list[dict[str, Any]] = []
     for case in selected_cases:
         for asset in case.get("assets", []):
@@ -248,17 +256,14 @@ def coverage_identity(
                 digest = asset.get("sha256")
             elif kind == "builtin":
                 locator = asset.get("name")
-                digest = (
-                    sha256_bytes(ENCODED_INPUTS[asset["name"]])
-                    if asset.get("name") in ENCODED_INPUTS
-                    else None
-                )
+                name = asset.get("name")
+                digest = builtin_asset_sha256(name) if isinstance(name, str) else None
             else:
                 locator = asset.get("path")
                 digest = None
             assets.append(
                 {
-                    "input_path": case_inputs[case["case_id"]],
+                    "input_path": f"postgres:{case_inputs[case['case_id']]}",
                     "item_id": case["case_id"],
                     "asset_id": asset["id"],
                     "kind": kind,
@@ -275,6 +280,7 @@ def coverage_identity(
             "schema": manifest["schema"],
             "sha256": sha256_file(manifest_path),
         },
+        "parity_input_snapshot": parity_snapshot_identity(manifest),
         "inputs": [
             {
                 "path": path,
@@ -286,6 +292,7 @@ def coverage_identity(
                 "sha256": fixture_sha256(FIXTURE_ROOT / path)[0].hex(),
             }
             for path in input_paths
+            if "/coverage/" in path
         ],
         "assets": assets,
         "oracles": [
@@ -507,10 +514,14 @@ def build_plan_result(
 
 def run(args: argparse.Namespace) -> int:
     manifest_path = args.manifest.resolve()
-    manifest = load_manifest(manifest_path)
-    plans, plan_paths = load_coverage_plans(manifest)
-    cases, case_inputs = load_cases(manifest, case_ids=None, surface=None)
+    manifest = load_manifest(input_store="postgres")
+    cases, case_inputs = load_cases(
+        manifest, case_ids=None, surface=None, input_store="postgres"
+    )
     cases_by_id = {case["case_id"]: case for case in cases}
+    plans, plan_paths = load_coverage_plans(
+        manifest, parity_case_ids=set(cases_by_id)
+    )
     operation_paths = {
         operation["source"]["path"]
         for surface in manifest["surfaces"]
@@ -611,13 +622,7 @@ def run(args: argparse.Namespace) -> int:
         component["id"]: component
         for component in manifest["coverage_components"]
     }
-    input_paths = sorted(
-        set(plan_paths.values())
-        | {
-            case_inputs[case_id]
-            for case_id in selected_ids
-        }
-    )
+    input_paths = sorted(set(plan_paths.values()))
     command = scoped_coverage_command(
         {
             "command_id": "coverage",

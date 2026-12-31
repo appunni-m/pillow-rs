@@ -68,8 +68,8 @@
 ## Development workflow
 
 - Use root `make quality` as the consolidated static quality gate; `make lint`
-  is a compatibility alias. `make ci` adds fixture, parity, and coverage
-  verification.
+  is a compatibility alias. `make ci` adds PostgreSQL-backed parity and
+  coverage verification without regenerating fixture input files.
 - Keep first-party Rust files at or below 1,000 physical lines and functions
   at or below 100 Clippy-counted body lines. Review files from 800 lines.
   Function size has no lower review threshold. Existing violations

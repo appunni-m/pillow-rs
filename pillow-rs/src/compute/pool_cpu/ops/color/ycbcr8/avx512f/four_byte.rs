@@ -14,7 +14,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbImage,
     target: Mode,
@@ -31,7 +31,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn execute_four_byte<const CMYK: bool>(
     source: &RgbImage,
     target: Mode,
@@ -75,7 +75,7 @@ fn execute_four_byte<const CMYK: bool>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 fn validate_selection(selection: &StrategySelection, target: Mode) -> Result<(), PilError> {
     if selection.requested_backend != Backend::Cpu
         || selection.requested_architecture != Architecture::Avx512F
@@ -83,6 +83,7 @@ fn validate_selection(selection: &StrategySelection, target: Mode) -> Result<(),
         || selection.implementation.mode != Mode::ImageYCbCr8
         || selection.implementation.backend != Backend::Cpu
         || selection.implementation.architecture != Architecture::Avx512F
+        || !selection.selects_available_architecture(Architecture::Avx512F)
         || selection.guard
             != (StrategyGuard::ConvertFourByteAvx512F {
                 target_mode: target,
@@ -96,7 +97,7 @@ fn validate_selection(selection: &StrategySelection, target: Mode) -> Result<(),
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 /// Packs fifteen gathered pixels and handles each block's final pixel scalarly.
 ///
 /// # Safety
@@ -118,9 +119,8 @@ unsafe fn convert_blocks<const CMYK: bool>(source: &[u8], output: &mut [u8], blo
             let byte_offset = pixel_offset * 3;
             // SAFETY: each block has a validated 48-byte input span; the helper
             // masks its final gather lane before reading the three-byte pixel tail.
-            let (mut red, mut green, mut blue) = unsafe {
-                super::convert_impl::ycbcr_rgb_lanes(source, byte_offset, offsets, byte_mask)
-            };
+            let (mut red, mut green, mut blue) =
+                { super::convert_impl::ycbcr_rgb_lanes(source, byte_offset, offsets, byte_mask) };
             if CMYK {
                 red = arch::_mm512_sub_epi32(channel_max, red);
                 green = arch::_mm512_sub_epi32(channel_max, green);
@@ -148,7 +148,7 @@ unsafe fn convert_blocks<const CMYK: bool>(source: &[u8], output: &mut [u8], blo
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn store_pixel<const CMYK: bool>(destination: &mut [u8], [red, green, blue]: [u8; 3]) {
     let channels = if CMYK {
         [u8::MAX - red, u8::MAX - green, u8::MAX - blue, 0]

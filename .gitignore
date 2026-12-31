@@ -51,8 +51,8 @@ pillow-rs-freetype/freetype/
 tests/fixtures/outputs/
 pillow-rs/tests/fixtures/imagingft_matrix.json
 pillow-rs/tests/fixtures/outputs/imagingft/
-# Rebuilt from the fixed manifest by the parity input generator. Keep generated
-# inputs and assets out of commits regardless of their serialized format.
+# Parity cases live only in the persistent PostgreSQL input store. Never keep a
+# local generated case corpus or parity asset cache in the checkout.
 /pillow-rs/tests/fixtures/inputs/parity/
 /pillow-rs/tests/fixtures/assets/generated/
 .kata.local.toml

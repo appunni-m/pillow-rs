@@ -1,5 +1,6 @@
 pub(crate) type Input = crate::raster::RgbImage;
 use crate::compute::Architecture;
+use crate::compute::pool_cpu::helpers::bytes::native_lut::MINIMUM_VECTOR_BYTES;
 use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_native_mode;
 use crate::compute::registry::support::{
     ImplementationSupport, InputContract, ModeSupport, OperationId, OutputModeRule, StrategyGuard,
@@ -18,13 +19,17 @@ const AUTOCONTRAST_INPUTS: &[InputContract] = &[
     },
     InputContract::ImageOpsLumaMask,
 ];
-static AUTOCONTRAST_ARCHITECTURES: [ImplementationSupport; 3] =
-    super::super::helpers::strategy::native_byte_point_architectures(
+static AUTOCONTRAST_ARCHITECTURES: [ImplementationSupport; 4] =
+    super::super::helpers::lut_strategy::native_byte_lut_architectures(
         OperationId::Autocontrast,
         Mode::ImageRgb8,
-        3,
+        StrategyGuard::NativePointwiseBytesAtLeast {
+            channels: 3,
+            minimum_bytes: MINIMUM_VECTOR_BYTES,
+        },
+        StrategyGuard::NativePointwiseBytes { channels: 3 },
     );
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) const AUTOCONTRAST_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Autocontrast,
     Mode::ImageRgb8,
@@ -40,16 +45,20 @@ const EQUALIZE_INPUTS: &[InputContract] = &[
     },
     InputContract::ImageOpsLumaMask,
 ];
-static EQUALIZE_ARCHITECTURES: [ImplementationSupport; 3] =
-    super::super::helpers::strategy::cpu_architectures_for(
+static EQUALIZE_ARCHITECTURES: [ImplementationSupport; 4] =
+    super::super::helpers::lut_strategy::native_byte_lut_architectures(
         OperationId::Equalize,
         Mode::ImageRgb8,
         StrategyGuard::NativePointwiseBytesAtLeast {
             channels: 3,
-            minimum_bytes: super::super::helpers::histogram::EQUALIZE_VECTOR_MINIMUM_BYTES,
+            minimum_bytes: MINIMUM_VECTOR_BYTES,
+        },
+        StrategyGuard::NativePointwiseBytesAtLeast {
+            channels: 3,
+            minimum_bytes: MINIMUM_VECTOR_BYTES,
         },
     );
-// VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) const EQUALIZE_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Equalize,
     Mode::ImageRgb8,
@@ -66,7 +75,7 @@ pub(crate) struct PreparedEqualize<'a> {
 }
 
 impl<'a> PreparedEqualize<'a> {
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     pub(crate) fn new(input: &'a RgbImage, lut: Vec<u8>, selection: StrategySelection) -> Self {
         Self {
             input,
@@ -75,15 +84,19 @@ impl<'a> PreparedEqualize<'a> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => super::default::equalize_impl::execute(self.input, &self.lut),
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            Architecture::Avx512F => {
+                super::avx512f::equalize_impl::execute(self.input, &self.lut, &self.selection)
+            }
             Architecture::Sse2 => super::sse2::histogram_impl::equalize(self.input, &self.lut),
             Architecture::Neon => super::neon::histogram_impl::equalize(self.input, &self.lut),
             Architecture::WasmSimd128 => {
@@ -118,11 +131,15 @@ impl<'a> PreparedAutocontrast<'a> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => {
                 super::default::autocontrast_impl::execute(self.input, &self.lut)
+            }
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            Architecture::Avx512F => {
+                super::avx512f::autocontrast_impl::execute(self.input, &self.lut, &self.selection)
             }
             Architecture::Sse2 => super::sse2::histogram_impl::autocontrast(self.input, &self.lut),
             Architecture::Neon => super::neon::histogram_impl::autocontrast(self.input, &self.lut),
@@ -144,12 +161,12 @@ const POSTERIZE_INPUTS: &[InputContract] = &[
     },
 ];
 static POSTERIZE_ARCHITECTURES: [ImplementationSupport; 4] =
-    super::super::helpers::strategy::posterize_architectures(
+    super::super::helpers::strategy::native_byte_point_avx512f_architectures(
         OperationId::Posterize,
         Mode::ImageRgb8,
         3,
     );
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) const POSTERIZE_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Posterize,
     Mode::ImageRgb8,
@@ -162,13 +179,13 @@ const SOLARIZE_INPUTS: &[InputContract] = &[InputContract::CheckedByteDimensions
     bytes_per_pixel: 3,
     allow_empty: true,
 }];
-static SOLARIZE_ARCHITECTURES: [ImplementationSupport; 3] =
-    super::super::helpers::strategy::native_byte_point_architectures(
+static SOLARIZE_ARCHITECTURES: [ImplementationSupport; 4] =
+    super::super::helpers::strategy::native_byte_point_avx512f_architectures(
         OperationId::Solarize,
         Mode::ImageRgb8,
         3,
     );
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) const SOLARIZE_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Solarize,
     Mode::ImageRgb8,
@@ -204,7 +221,9 @@ impl<'a> PreparedPosterize<'a> {
         match self.selection.implementation.architecture {
             Architecture::Default => super::default::posterize_impl::execute(self.input, self.bits),
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-            Architecture::Avx512F => super::avx512f::posterize_impl::execute(self.input, self.bits),
+            Architecture::Avx512F => {
+                super::avx512f::posterize_impl::execute(self.input, self.bits, &self.selection)
+            }
             Architecture::Sse2 => super::sse2::posterize_impl::execute(self.input, self.bits),
             Architecture::Neon => super::neon::posterize_impl::execute(self.input, self.bits),
             Architecture::WasmSimd128 => {
@@ -239,11 +258,15 @@ impl<'a> PreparedSolarize<'a> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.selection.implementation.architecture {
             Architecture::Default => {
                 super::default::solarize_impl::execute(self.input, self.threshold)
+            }
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            Architecture::Avx512F => {
+                super::avx512f::solarize_impl::execute(self.input, self.threshold, &self.selection)
             }
             Architecture::Sse2 => super::sse2::solarize_impl::execute(self.input, self.threshold),
             Architecture::Neon => super::neon::solarize_impl::execute(self.input, self.threshold),
@@ -257,7 +280,7 @@ impl<'a> PreparedSolarize<'a> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute_quantize(
     image: &RgbImage,
     width: u32,
@@ -281,7 +304,7 @@ pub(crate) fn execute_quantize(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute_quantize_with_palette(
     image: &RgbImage,
     palette: &[[u8; 3]],

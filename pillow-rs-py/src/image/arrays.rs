@@ -74,6 +74,7 @@ fn fromarray(data: &Bound<'_, PyAny>, mode: Option<&str>) -> PyResult<PyImage> {
 }
 
 #[pyfunction]
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn imaging_core_to_bytes(py: Python<'_>, values: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
     let input = values
         .extract::<Vec<i64>>()

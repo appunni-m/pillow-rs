@@ -3,7 +3,7 @@
 use super::super::helpers::extract_band_strategy::declare_strategies;
 use crate::compute::registry::support::BandIndexRule;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 declare_strategies! {
     One, BandIndexRule::LumaWithOpaqueAlpha;
 }
@@ -24,21 +24,31 @@ declare_pixel_strategies! {
 
 use super::super::helpers::put_data_strategy::declare_strategies as declare_data_strategies;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 declare_data_strategies! {
     One, 1, super::super::helpers::put_data::ONE_BYTE_PAYLOADS;
-    Sse2, sse2, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2"), &[crate::compute::Architecture::Sse2];
-    WasmSimd128, wasm_simd128, all(target_arch = "wasm32", target_feature = "simd128"), &[crate::compute::Architecture::WasmSimd128];
-    Neon, neon, all(target_arch = "aarch64", target_feature = "neon"), &[crate::compute::Architecture::Neon];
+    Avx512F, avx512f, any(target_arch = "x86", target_arch = "x86_64"),
+        &[crate::compute::Architecture::Avx512F], 64;
+    Sse2, sse2, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2"), &[crate::compute::Architecture::Sse2], 0;
+    WasmSimd128, wasm_simd128, all(target_arch = "wasm32", target_feature = "simd128"), &[crate::compute::Architecture::WasmSimd128], 0;
+    Neon, neon, all(target_arch = "aarch64", target_feature = "neon"), &[crate::compute::Architecture::Neon], 0;
 }
 
 use super::super::helpers::put_alpha_strategy::declare_strategies as declare_alpha_strategies;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-declare_alpha_strategies! { One, ImageLumaA8, 1, 8; }
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+declare_alpha_strategies! {
+    One, ImageLumaA8, 1, 8;
+    Avx512F, avx512f, any(target_arch = "x86", target_arch = "x86_64"),
+        &[crate::compute::Architecture::Avx512F], 16;
+}
 
 use super::super::helpers::put_alpha_data_strategy::declare_strategies as declare_alpha_data_strategies;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-declare_alpha_data_strategies! { One, ImageLumaA8, 1, 8; }
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+declare_alpha_data_strategies! {
+    One, ImageLumaA8, 1, 8;
+    Avx512F, avx512f, any(target_arch = "x86", target_arch = "x86_64"),
+        &[crate::compute::Architecture::Avx512F], 16;
+}
 super::super::helpers::scalar_write_support::declare_scalar_write_support!(One, true, false, false,);

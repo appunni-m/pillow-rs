@@ -3,7 +3,7 @@ use crate::raster::{DynamicImage, Rgba};
 
 // TODO(pillow-rs#brg0): rerun the public ImageDraw.text and multiline_text
 // CMYK output cases after Stage 5 source closure; compare all four raw lanes.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn apply<const RGBA_MASK: bool>(
     mut image: DynamicImage,
     x: i32,
@@ -22,7 +22,9 @@ pub(crate) fn apply<const RGBA_MASK: bool>(
     let (image_width, image_height) = canvas.dimensions();
     for text_y in 0..height {
         for text_x in 0..width {
-            let pixel_index = (text_y * width + text_x) as usize;
+            let pixel_index = crate::compute::pool_cpu::ops::draw::helpers::text_mask::pixel_index(
+                width, text_x, text_y,
+            );
             // Pillow's DrawBitmap reaches fill_mask_L or fill_mask_RGBA:
             // L masks use their byte, RGBA masks use alpha, and both blend
             // every physical destination lane, including all four CMYK bytes.

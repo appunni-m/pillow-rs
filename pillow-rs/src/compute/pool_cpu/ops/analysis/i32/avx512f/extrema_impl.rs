@@ -13,7 +13,7 @@ const SAMPLE_BYTES: usize = 4;
 const VECTOR_BYTES: usize = 64;
 const VECTOR_SAMPLES: usize = VECTOR_BYTES / SAMPLE_BYTES;
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &RgbaImage,
     selection: &StrategySelection,
@@ -38,7 +38,7 @@ pub(crate) fn execute(
     Ok(FormattedExtrema::Integer((minimum, maximum)))
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn validate(
     image: &RgbaImage,
     selection: &StrategySelection,
@@ -66,7 +66,7 @@ fn validate(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[target_feature(enable = "avx512f")]
 unsafe fn reduce_blocks(raw: &[u8]) -> (i32, i32) {

@@ -1,6 +1,6 @@
 //! Pillow point/eval operations and their host-neutral input contract.
 
-use crate::checked_dims::try_vec_with_capacity;
+use crate::checked_dims::{try_copy_slice, try_repeat_slice, try_vec_with_capacity};
 use crate::compute::pool_cpu::ops::eval::helpers::scalar_point as scalar;
 use crate::compute::{Backend, ExecutionContext, PipelineOperationTelemetryCapture};
 use crate::error::PilError;
@@ -144,7 +144,7 @@ fn execute_float_point(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn execute_mode_point(
     image: &Image,
     target: Mode,
@@ -458,13 +458,14 @@ pub fn eval_float_with_execution_context(
     execute_float_point(image, lut, Some(context))
 }
 
-/// Applies a byte LUT through Pillow's documented Point output-mode transitions.
+/// Applies a byte LUT through the supported Point output-mode transitions.
 ///
-/// Supported source/target pairs include `L -> 1`, `L -> RGB`, `P -> 1`, and
-/// `I -> L`. The I route consumes exactly 65,536 entries over the signed
-/// sample's clamped lookup domain; byte routes consume 256 entries per output
-/// band.
-// VERIFY: source=reviewed@2026-11-29; parity=pass@cpu-full-default-current-develop-20261129-batch-03-retry-01; benchmark=pending
+/// Pillow-compatible pairs are `L/P -> 1` and `I -> L`. Rust also supports
+/// `L -> RGB` as a three-table extension; it is marked `NO_PILLOW_SUPPORT` at
+/// the mode strategy. The I route consumes exactly 65,536 entries over the
+/// signed sample's clamped lookup domain; byte routes consume 256 entries per
+/// output band.
+// VERIFY: source=reviewed@2026-12-13; parity=pass@cpu-full-default-current-develop-20261129-batch-03-retry-01; benchmark=pending
 pub fn eval_point_mode(image: &Image, target: Mode, lut: &[u8]) -> Result<Image, PilError> {
     execute_mode_point(image, target, lut, None)
 }
@@ -482,10 +483,16 @@ pub fn eval_point_mode_with_execution_context(
 
 /// Applies a callable-produced single-band LUT through the mode-aware Point path.
 ///
-/// Pillow repeats callable results across source bands before dispatch. This
-/// entry point performs that expansion in core; sequence LUTs use
-/// [`eval_point_mode`] and must already have their exact expanded length.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+/// Pillow repeats callable results across source bands before dispatch. The
+/// Rust-only `L -> RGB` extension instead repeats the table across its three
+/// output bands. Sequence LUTs use [`eval_point_mode`] and must already have
+/// their exact expanded length.
+///
+/// # Errors
+///
+/// Returns [`PilError`] for an invalid LUT length, unsupported mode or target,
+/// image materialization failure, or fallible LUT-copy allocation failure.
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 pub fn eval_point_mode_replicated_for_image(
     image: &Image,
     target: Mode,
@@ -495,7 +502,7 @@ pub fn eval_point_mode_replicated_for_image(
 }
 
 /// Expands a callable LUT and applies it under a composed caller's CPU route.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 pub fn eval_point_mode_replicated_for_image_with_execution_context(
     image: &Image,
     target: Mode,
@@ -505,7 +512,7 @@ pub fn eval_point_mode_replicated_for_image_with_execution_context(
     eval_point_mode_replicated_for_image_with_context(image, target, lut, Some(context))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 fn eval_point_mode_replicated_for_image_with_context(
     image: &Image,
     target: Mode,
@@ -517,9 +524,15 @@ fn eval_point_mode_replicated_for_image_with_context(
     }
     let mode = exact_mode(image)?;
     let expanded = if mode == Mode::ImageI32 {
-        lut.to_vec()
+        try_copy_slice(lut)?
     } else {
-        lut.repeat(mode.pillow_band_count())
+        // Rust-only L-to-RGB supplies a LUT for each output channel.
+        let bands = if mode == Mode::ImageLuma8 && target == Mode::ImageRgb8 {
+            target.pillow_band_count()
+        } else {
+            mode.pillow_band_count()
+        };
+        try_repeat_slice(lut, bands)?
     };
     execute_mode_point(image, target, &expanded, context)
 }

@@ -15,7 +15,7 @@ pub(crate) fn prepare<'a>(image: &'a Input, region: CropRegion) -> Crop<'a> {
     SampleCrop::new(image, region)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(crop: Crop<'_>) -> Result<DynamicImage, PilError> {
     crop.execute().map(DynamicImage::ImageI16L)
 }

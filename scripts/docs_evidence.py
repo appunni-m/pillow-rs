@@ -717,30 +717,57 @@ def render_support(root: Path, config: dict, output: Path) -> str:
     document = yaml.safe_load(source.read_text())
     if config["support"]["kind"] == "pillow":
         counts: Counter[tuple[str, str]] = Counter()
-        paths = {}
-        missing_inputs = []
-        for relative in document["input_index"]["parity"]:
-            input_path = source.parent / relative
-            physical_input_path = stored_fixture_path(input_path)
-            if not physical_input_path.is_file():
-                missing_inputs.append(relative)
-                continue
-            for case in read_fixture_json(input_path)["cases"]:
-                key = (case["surface"], case["operation"])
-                counts[key] += 1
-                physical_relative = physical_input_path.relative_to(root).as_posix()
-                paths[key] = f"https://github.com/{config['repository']}/blob/main/{physical_relative}"
+        snapshot_digest = None
+        try:
+            try:
+                from migration_parity.pillow_fixture_adapter import PROJECT_ID
+                from parity_store import MAX_CASE_BATCH_SIZE
+                from run_migration_parity import (
+                    load_manifest,
+                    open_postgres_snapshot,
+                )
+            except ModuleNotFoundError:
+                from scripts.migration_parity.pillow_fixture_adapter import PROJECT_ID
+                from scripts.parity_store import MAX_CASE_BATCH_SIZE
+                from scripts.run_migration_parity import (
+                    load_manifest,
+                    open_postgres_snapshot,
+                )
+
+            parity_manifest = load_manifest(input_store="postgres")
+            store, specification_digest, snapshot_validation = (
+                open_postgres_snapshot(parity_manifest)
+            )
+            try:
+                snapshot_digest = specification_digest.hex()
+                for records, _estimated_bytes in store.iter_case_batches(
+                    PROJECT_ID,
+                    specification_digest,
+                    maximum_cases=MAX_CASE_BATCH_SIZE,
+                    snapshot_validation=snapshot_validation,
+                ):
+                    for record in records:
+                        counts[(record.surface_id, record.operation_id)] += 1
+            finally:
+                store.close()
+        except Exception:
+            # Documentation can still be built without local PostgreSQL; it
+            # must not fall back to a generated case corpus on disk.
+            snapshot_digest = None
         lines = ["# API support inventory", "", "Generated from the public manifest. "
                  "A declared status and an input count do not prove all argument combinations. "
                  "[Maturity and release evidence](compatibility.md) identify the executed scope.", ""]
-        if missing_inputs:
+        if snapshot_digest is None:
             lines += [
-                "**Input case counts are unavailable for this build.** Generated parity inputs "
-                "are absent; regenerate them with `make migration-parity-inputs` to show counts.",
+                "**Input case counts are unavailable for this build.** Connect the "
+                "PostgreSQL parity store to show counts.",
                 "",
             ]
         else:
-            lines += ["Input case counts below come from the indexed parity inputs.", ""]
+            lines += [
+                f"Input case counts come from PostgreSQL snapshot `{snapshot_digest}`.",
+                "",
+            ]
         lines += [
                  f"Manifest SHA-256: `{hashlib.sha256(source.read_bytes()).hexdigest()}`.", ""]
         for surface in document["surfaces"]:
@@ -749,10 +776,10 @@ def render_support(root: Path, config: dict, output: Path) -> str:
                 key = (surface["id"], operation["id"])
                 path = operation["source"]["path"]
                 status = ", ".join(t["support"]["status"] for t in operation["targets"])
-                if missing_inputs:
+                if snapshot_digest is None:
                     witness = "Unavailable"
                 else:
-                    witness = f"[{counts[key]}]({paths[key]})" if key in paths else "0 — unmeasured"
+                    witness = str(counts[key]) if counts[key] else "0 — unmeasured"
                 signature = contract_code(path, operation["source"]["signature"])
                 lines.append(f"| `{path}` | {status} | {witness} | {signature} |")
         return "\n".join(lines) + "\n"

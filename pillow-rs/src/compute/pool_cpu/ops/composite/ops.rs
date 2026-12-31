@@ -19,7 +19,7 @@ use crate::compute::{Architecture, ExecutionContext};
 use crate::error::PilError;
 use crate::image::Image;
 use crate::pipeline::PipelineOp;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, GrayImage, Luma16Image, Mode, RgbaImage};
 
 // TODO(pillow-rs#3ptb): include CompositeModule, Merge, and BlendModule in CPU
 // parity for every supported mode/architecture pair, including exact output
@@ -524,6 +524,8 @@ const MERGE_FOUR: &[InputContract] = &[InputContract::MergeBandLayout {
 // native multi-band merge reads band zero as bytes without validating its
 // storage type; preserve safe one-byte outcomes and reject other carrier types
 // rather than reproducing invalid reads from I/F/I;16 storage.
+// Preparation validates that contract. Execution passes the first byte band as
+// GrayImage and each single-band identity mode through its exact native carrier.
 // TODO(pillow-rs#3ptb): freeze invalid first-band and high-depth fault outcomes
 // in parity, including the safe replacement for Pillow's invalid raw reads.
 
@@ -698,7 +700,7 @@ pub(super) const MERGE_RGB_ARCHITECTURES: &[ImplementationSupport] = &[
 ];
 
 /// Merge's support mode is the requested output identity, not its first band.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn merge_support(target_mode: Mode) -> ModeSupport {
     let (input, output) = match target_mode {
         Mode::One
@@ -746,7 +748,7 @@ pub(crate) static MERGE_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::Merge, &[], merge_support)
         .with_rejected_output(OutputModeRule::ByTargetMode);
 
-// VERIFY: source=reviewed@2026-12-08; allocation=none; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=none; parity=pending; benchmark=pending
 pub(super) fn merge_facts(
     input: OperationInputs<'_>,
     target: Mode,
@@ -787,7 +789,7 @@ pub(super) fn merge_facts(
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(super) fn select_merge(
     target: Mode,
     facts: StrategyInputs,
@@ -802,7 +804,7 @@ pub(super) fn select_merge(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(super) fn execute_merge_mode(
     mode: Mode,
     source: &DynamicImage,
@@ -810,13 +812,81 @@ pub(super) fn execute_merge_mode(
     selection: &StrategySelection,
 ) -> Result<DynamicImage, PilError> {
     match mode {
+        Mode::One | Mode::ImageLuma8 | Mode::ImagePalette8 => execute_gray_identity_merge(
+            mode,
+            super::helpers::merge::exact_gray_source(source, mode)?,
+            remaining,
+            selection,
+        ),
+        Mode::ImageLumaA8
+        | Mode::ImageLaPremultiplied8
+        | Mode::ImagePaletteAlpha8
+        | Mode::ImageRgb8
+        | Mode::ImageRgba8
+        | Mode::ImageRgbPremultiplied8
+        | Mode::ImageRgbx8
+        | Mode::ImageCmyk8
+        | Mode::ImageYCbCr8
+        | Mode::ImageLab8
+        | Mode::ImageHsv8 => execute_byte_output_merge(
+            mode,
+            super::helpers::merge::byte_first_band(source)?,
+            remaining,
+            selection,
+        ),
+        Mode::ImageI32 | Mode::ImageF32 => execute_four_byte_identity_merge(
+            mode,
+            super::helpers::merge::exact_four_byte_source(source, mode)?,
+            remaining,
+            selection,
+        ),
+        Mode::ImageI16 | Mode::ImageI16L | Mode::ImageI16B | Mode::ImageI16N => {
+            execute_luma16_identity_merge(
+                mode,
+                super::helpers::merge::exact_luma16_source(source, mode)?,
+                remaining,
+                selection,
+            )
+        }
+        Mode::ImageLumaA16
+        | Mode::ImageRgb16
+        | Mode::ImageRgba16
+        | Mode::ImageRgb32F
+        | Mode::ImageRgba32F => Err(PilError::InternalError(
+            "unsupported mode reached Merge execution".into(),
+        )),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+fn execute_gray_identity_merge(
+    mode: Mode,
+    source: &GrayImage,
+    remaining: &[Arc<DynamicImage>],
+    selection: &StrategySelection,
+) -> Result<DynamicImage, PilError> {
+    match mode {
         Mode::One => super::one::ops::merge(source, remaining, selection),
         Mode::ImageLuma8 => super::luma8::ops::merge(source, remaining, selection),
+        Mode::ImagePalette8 => super::palette8::ops::merge(source, remaining, selection),
+        _ => Err(PilError::InternalError(
+            "unsupported Gray Merge mode reached execution".into(),
+        )),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+fn execute_byte_output_merge(
+    mode: Mode,
+    source: &GrayImage,
+    remaining: &[Arc<DynamicImage>],
+    selection: &StrategySelection,
+) -> Result<DynamicImage, PilError> {
+    match mode {
         Mode::ImageLumaA8 => super::luma_a8::ops::merge(source, remaining, selection),
         Mode::ImageLaPremultiplied8 => {
             super::la_premultiplied8::ops::merge(source, remaining, selection)
         }
-        Mode::ImagePalette8 => super::palette8::ops::merge(source, remaining, selection),
         Mode::ImagePaletteAlpha8 => super::palette_alpha8::ops::merge(source, remaining, selection),
         Mode::ImageRgb8 => super::rgb8::ops::merge(source, remaining, selection),
         Mode::ImageRgba8 => super::rgba8::ops::merge(source, remaining, selection),
@@ -828,18 +898,42 @@ pub(super) fn execute_merge_mode(
         Mode::ImageYCbCr8 => super::ycbcr8::ops::merge(source, remaining, selection),
         Mode::ImageLab8 => super::lab8::ops::merge(source, remaining, selection),
         Mode::ImageHsv8 => super::hsv8::ops::merge(source, remaining, selection),
+        _ => Err(PilError::InternalError(
+            "unsupported byte-output Merge mode reached execution".into(),
+        )),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+fn execute_four_byte_identity_merge(
+    mode: Mode,
+    source: &RgbaImage,
+    remaining: &[Arc<DynamicImage>],
+    selection: &StrategySelection,
+) -> Result<DynamicImage, PilError> {
+    match mode {
         Mode::ImageI32 => super::i32::ops::merge(source, remaining, selection),
         Mode::ImageF32 => super::f32::ops::merge(source, remaining, selection),
+        _ => Err(PilError::InternalError(
+            "unsupported four-byte Merge mode reached execution".into(),
+        )),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+fn execute_luma16_identity_merge(
+    mode: Mode,
+    source: &Luma16Image,
+    remaining: &[Arc<DynamicImage>],
+    selection: &StrategySelection,
+) -> Result<DynamicImage, PilError> {
+    match mode {
         Mode::ImageI16 => super::i16::ops::merge(source, remaining, selection),
         Mode::ImageI16L => super::i16l::ops::merge(source, remaining, selection),
         Mode::ImageI16B => super::i16b::ops::merge(source, remaining, selection),
         Mode::ImageI16N => super::i16n::ops::merge(source, remaining, selection),
-        Mode::ImageLumaA16
-        | Mode::ImageRgb16
-        | Mode::ImageRgba16
-        | Mode::ImageRgb32F
-        | Mode::ImageRgba32F => Err(PilError::InternalError(
-            "unsupported mode reached Merge execution".into(),
+        _ => Err(PilError::InternalError(
+            "unsupported I;16 Merge mode reached execution".into(),
         )),
     }
 }

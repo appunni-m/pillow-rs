@@ -19,7 +19,15 @@ pub(crate) struct Rotate<'a> {
 
 pub(crate) type Strategy<'a> = Prepared<Rotate<'a>>;
 
-static ARCHITECTURES: [ImplementationSupport; 6] = [
+static ARCHITECTURES: [ImplementationSupport; 7] = [
+    ImplementationSupport::cpu(
+        OperationId::Rotate,
+        Mode::ImageF32,
+        Architecture::Avx512F,
+        cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+        &[Architecture::Avx512F],
+        StrategyGuard::RotateTypedAvx512F { channels: 4 },
+    ),
     ImplementationSupport::cpu(
         OperationId::Rotate,
         Mode::ImageF32,
@@ -125,7 +133,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: &'a Input,
     request: RotateRequest,
@@ -136,12 +144,16 @@ pub(crate) fn prepare<'a>(
     Ok(Prepared::new(Rotate { input, request }, selection))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn execute(plan: Strategy<'_>) -> Result<DynamicImage, PilError> {
-    let architecture = plan.selection().implementation.architecture;
+    let selection = *plan.selection();
+    let architecture = selection.implementation.architecture;
     let rotate = plan.implementation;
     let output = match architecture {
         Architecture::Default => super::default::rotate_impl::execute(rotate.input, rotate.request),
+        Architecture::Avx512F => {
+            super::avx512f::rotate_impl::execute(rotate.input, rotate.request, &selection)
+        }
         Architecture::Avx2 | Architecture::Avx2Fma => {
             super::avx2::rotate_impl::execute(rotate.input, rotate.request)
         }

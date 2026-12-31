@@ -270,6 +270,9 @@ const SHARPNESS_INPUTS: &[crate::compute::registry::support::InputContract] = &[
     },
 ];
 // NO_PILLOW_SUPPORT: this exact-mode Sharpness route is a native core extension.
+// TODO(pillow-rs#3ptb): add target-only expected-output and Default-selection
+// receipt cases, including empty/small extents and non-finite factors.
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) const SHARPNESS_SUPPORT: crate::compute::registry::support::ModeSupport =
     crate::compute::registry::support::ModeSupport::cpu_core_only(
         crate::compute::registry::support::OperationId::Sharpness,
@@ -286,7 +289,7 @@ pub(crate) type SharpnessStrategy<'a> =
         f64,
     )>;
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) fn prepare_sharpness<'a>(
     source: &'a crate::raster::RgbImage,
     facts: crate::compute::registry::support::StrategyInputs,
@@ -306,7 +309,7 @@ pub(crate) fn prepare_sharpness<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) fn execute_sharpness(
     strategy: SharpnessStrategy<'_>,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {

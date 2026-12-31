@@ -1,9 +1,10 @@
 //! Exact ImageF32 mode dispatch for ordinary and boxed Resize.
 //!
 //! Prepared selection chooses the exact mode and architecture strategy. The
-//! portable Default sequence uses a fixed 16-product grouping; x86_64 keeps
-//! source-ordered separate arithmetic, AArch64 keeps its 4-product grouping,
-//! and vector leaves own their ISA route.
+//! ordinary CPU/Default request selects the declared build-target baseline
+//! where available. The portable Default sequence uses a fixed 16-product
+//! grouping; x86_64 keeps source-ordered separate arithmetic, AArch64 keeps
+//! its 4-product grouping, and vector leaves own their ISA route.
 
 use crate::compute::registry::support::{
     ImplementationSupport, ModeSupport, OperationId, OutputModeRule, StrategyGuard,
@@ -184,7 +185,7 @@ pub(crate) const BOXED_SUPPORT: ModeSupport = ModeSupport::cpu(
     &RESIZE_BOXED_ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize(
     context: &ExecutionContext,
     input: &RgbaImage,
@@ -194,11 +195,13 @@ pub(crate) fn resize(
     bounds: super::super::helpers::typed_nearest::BoxBounds,
     selection: &StrategySelection,
 ) -> Result<DynamicImage, PilError> {
+    let expected_operation = if bounds.is_some() {
+        OperationId::ResizeBoxed
+    } else {
+        OperationId::Resize
+    };
     if selection.implementation.mode != Mode::ImageF32
-        || !matches!(
-            selection.implementation.operation,
-            OperationId::Resize | OperationId::ResizeBoxed
-        )
+        || selection.implementation.operation != expected_operation
     {
         return Err(PilError::InternalError(
             "ImageF32 Resize received a mismatched mode or operation selection".into(),
@@ -233,7 +236,7 @@ pub(crate) fn resize(
     Ok(DynamicImage::ImageF32(output))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn resize_selected(
     context: &ExecutionContext,
     selection: &StrategySelection,

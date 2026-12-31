@@ -2,21 +2,17 @@
 
 use super::super::default::grayscale_impl as scalar;
 use crate::error::PilError;
-use crate::raster::RgbaImage;
 use fearless_simd::prelude::{SimdBase, SimdInterleaved, SimdNarrow, SimdWiden};
 use fearless_simd::{Neon, u8x16 as SafeU8x16, u16x8 as SafeU16x8};
 
 pub(crate) struct Kernel<'a> {
-    input: &'a RgbaImage,
+    input: scalar::Kernel<'a>,
     neon: Neon,
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn prepare(input: scalar::Kernel<'_>, neon: Neon) -> Kernel<'_> {
-    Kernel {
-        input: input.input,
-        neon,
-    }
+    Kernel { input, neon }
 }
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
@@ -95,12 +91,12 @@ fn block(neon: Neon, source: &[u8]) -> [u8; 16] {
 
 // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
 pub(crate) fn dimensions(input: &Kernel<'_>) -> (u32, u32) {
-    input.input.dimensions()
+    input.input.input.dimensions()
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<(Vec<u8>, u64, u64), PilError> {
-    let source = input.input.as_raw();
+    let source = input.input.samples;
     let pixels = source.len() / 4;
     let mut output = Vec::new();
     output

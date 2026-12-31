@@ -11,6 +11,7 @@ pub use result::{
 };
 
 use crate::compute::PipelineOperationTelemetryCapture;
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::registry::support::OperationId;
 use crate::error::PilError;
 
@@ -161,7 +162,7 @@ impl Image {
     }
 
     /// Computes statistics with a route captured by the host wrapper.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn stat_with_execution_context(
         &self,
@@ -233,7 +234,7 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] when mode detection or materialization fails.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     #[allow(clippy::type_complexity)]
     pub fn getcolors(
         &self,
@@ -243,7 +244,7 @@ impl Image {
     }
 
     /// Counts colors using a route captured by the Pillow wrapper.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     #[doc(hidden)]
     #[allow(clippy::type_complexity)]
     pub fn getcolors_with_execution_context(
@@ -309,7 +310,7 @@ impl Image {
 
     /// Applies Pillow's signed `maxcolors` argument semantics for bindings.
     /// Negative limits load and validate mode, then return `None` for supported modes.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub fn getcolors_with_signed_limit(
         &self,
         maxcolors: i32,
@@ -321,7 +322,7 @@ impl Image {
     // NO_PILLOW_SUPPORT: Rust returns None for negative limits on supported
     // low-level modes; Pillow's C table can stop making progress once >4
     // colors fill its table because its negative limit never triggers overflow.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getcolors_with_signed_limit_and_context(
         &self,
@@ -354,7 +355,7 @@ impl Image {
     /// Those modes use their exact GetColors strategy when the raster has the
     /// same identity. A visible-mode override over another raster uses the
     /// first 256 bins of Histogram, represented as scalar byte values.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub fn getcolors_via_histogram_mode(
         &self,
     ) -> Result<Option<Vec<(u32, FormattedPixelValue)>>, PilError> {
@@ -362,7 +363,7 @@ impl Image {
     }
 
     /// Executes Pillow's histogram-selected route with a captured CPU context.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getcolors_via_histogram_mode_with_context(
         &self,
@@ -382,15 +383,22 @@ impl Image {
             return routed_image.getcolors_with_execution_context(u32::MAX, execution_context);
         }
 
-        let colors = routed_image
-            .histogram_with_mask_and_extrema_with_context(None, None, execution_context)?
-            .into_iter()
+        let histogram = routed_image.histogram_with_mask_and_extrema_with_context(
+            None,
+            None,
+            execution_context,
+        )?;
+        let color_count = histogram
+            .iter()
             .take(256)
-            .enumerate()
-            .filter_map(|(index, count)| {
-                (count > 0).then_some((count, FormattedPixelValue::Scalar(index as u8)))
-            })
-            .collect();
+            .filter(|count| **count > 0)
+            .count();
+        let mut colors = try_buffer_with_capacity(color_count)?;
+        for (index, count) in histogram.into_iter().take(256).enumerate() {
+            if count > 0 {
+                colors.push((count, FormattedPixelValue::Scalar(index as u8)));
+            }
+        }
         Ok(Some(colors))
     }
 
@@ -400,7 +408,7 @@ impl Image {
     /// A raster in `1`, `L`, or `P` cannot use ImagingGetColors. Pillow checks
     /// the signed table limit first, so an unrepresentable table size takes
     /// precedence over that wrong-mode error.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub fn getcolors_via_low_level_mode_with_signed_limit(
         &self,
         maxcolors: i32,
@@ -409,7 +417,7 @@ impl Image {
     }
 
     /// Executes the low-level route while retaining a caller's CPU context.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getcolors_via_low_level_mode_with_signed_limit_and_context(
         &self,
@@ -446,7 +454,7 @@ impl Image {
     /// Color counting and mode-specific truncation remain in the core; the
     /// binding is responsible only for constructing the host list and tuple
     /// objects.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub fn getcolors_formatted(
         &self,
         maxcolors: u32,
@@ -455,7 +463,7 @@ impl Image {
     }
 
     /// Returns formatted colors using Pillow's signed `maxcolors` limit.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub fn getcolors_formatted_with_signed_limit(
         &self,
         maxcolors: i32,
@@ -464,13 +472,13 @@ impl Image {
     }
 
     /// Returns extrema using Pillow's one-pair versus per-band result shape.
-    // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; allocation=fallible-propagated; parity=pending; benchmark=pending
     pub fn getextrema_formatted(&self) -> Result<FormattedExtrema, PilError> {
         self.getextrema_formatted_with_context(None)
     }
 
     /// Returns formatted extrema using a route captured by the Pillow wrapper.
-    // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; allocation=fallible-propagated; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getextrema_formatted_with_context(
         &self,

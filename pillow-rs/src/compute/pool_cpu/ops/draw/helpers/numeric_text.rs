@@ -1,6 +1,7 @@
 use crate::raster::RgbaImage;
 
 /// Write the fill's raw four-byte sample when a numeric text pixel is covered.
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn apply<const RGBA_MASK: bool>(
     canvas: &mut RgbaImage,
     x: i32,
@@ -14,7 +15,7 @@ pub(crate) fn apply<const RGBA_MASK: bool>(
     let ink = [fill.0, fill.1, fill.2, fill.3];
     for text_y in 0..height {
         for text_x in 0..width {
-            let pixel_index = (text_y * width + text_x) as usize;
+            let pixel_index = super::text_mask::pixel_index(width, text_x, text_y);
             if super::text_mask::coverage::<RGBA_MASK>(pixels, pixel_index) == 0 {
                 continue;
             }

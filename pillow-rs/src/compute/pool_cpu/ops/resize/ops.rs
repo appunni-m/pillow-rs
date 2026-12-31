@@ -7,8 +7,12 @@
 //! their Default routes remain serial fallbacks when no vector route applies.
 //! Rayon scheduling belongs to Parallel CPU.
 //! TODO(pillow-rs#3ptb): verify exact-mode output, boxed validation/error
-//! ordering, empty/zero-axis cases, and requested-architecture fallback
-//! receipts across the frozen CPU matrix.
+//! ordering, empty/zero-axis cases, overlong direct-Rust carriers and hidden
+//! lanes, NaN/non-finite box behavior through preparation and Default
+//! coefficient generation, native x86 AVX-512F nearest output and receipts for
+//! RGBA/RGBa/RGBX/CMYK, nearest SIMD receipts that distinguish shuffle blocks
+//! from scalar gather blocks, and requested-architecture fallback receipts
+//! across the frozen CPU matrix.
 //! TODO(pillow-rs#3ptb): parity-check the declared LA/RGBA fused
 //! reducing-gap child and its serial architecture fallback.
 //! Shared coefficient and F32/I32 sample decoding use fallible APIs. Required
@@ -27,7 +31,7 @@ use crate::compute::registry::support::{
 };
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn classify_resize(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::SUPPORT,
@@ -58,7 +62,7 @@ fn classify_resize(mode: Mode) -> ModeSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn classify_boxed_resize(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::BOXED_SUPPORT,
@@ -87,6 +91,41 @@ fn classify_boxed_resize(mode: Mode) -> ModeSupport {
         Mode::ImageRgb32F => super::rgb32f::ops::BOXED_SUPPORT,
         Mode::ImageRgba32F => super::rgba32f::ops::BOXED_SUPPORT,
     }
+}
+
+/// Modes whose boxed Resize contract uses Pillow's vertical-first tall pass.
+const TALL_BOXED_PASS_ORDER_MODES: &[Mode] = &[
+    Mode::One,
+    Mode::ImageLuma8,
+    Mode::ImageLumaA8,
+    Mode::ImageLaPremultiplied8,
+    Mode::ImagePalette8,
+    Mode::ImagePaletteAlpha8,
+    Mode::ImageRgb8,
+    Mode::ImageRgba8,
+    Mode::ImageRgbPremultiplied8,
+    Mode::ImageRgbx8,
+    Mode::ImageCmyk8,
+    Mode::ImageYCbCr8,
+    Mode::ImageLab8,
+    Mode::ImageHsv8,
+    Mode::ImageI32,
+    Mode::ImageI16,
+    Mode::ImageI16L,
+    Mode::ImageI16B,
+    Mode::ImageI16N,
+];
+
+/// Resolves the declared tall-boxed strategy from the prepared Mode.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+pub(crate) fn uses_tall_boxed_pass_order(mode: Mode) -> bool {
+    TALL_BOXED_PASS_ORDER_MODES.contains(&mode)
+}
+
+/// Reports whether a non-nearest exact crop must retain straight-alpha filtering.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+pub(crate) const fn boxed_crop_must_filter_alpha(mode: Mode) -> bool {
+    matches!(mode, Mode::ImageLumaA8 | Mode::ImageRgba8)
 }
 
 /// Exhaustive source-mode support for ordinary Resize.
@@ -126,7 +165,7 @@ const REDUCING_GAP_RGBA_PATHS: &[OperationRoutePath] =
         )),
     }];
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn classify_resize_route_paths(mode: Mode) -> &'static [OperationRoutePath] {
     match mode {
         Mode::One | Mode::ImagePalette8 => &[],
@@ -157,7 +196,7 @@ fn classify_resize_route_paths(mode: Mode) -> &'static [OperationRoutePath] {
 }
 
 /// Selects the declared reducing-gap child and any specialized child support.
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn select_reducing_gap_child(
     mode: Mode,
     pre_reduction_selected: bool,
@@ -182,7 +221,7 @@ pub(crate) fn select_reducing_gap_child(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn classify_resize_route(mode: Mode) -> OperationModeRoute {
     OperationModeRoute::Prepared {
         support: classify_resize(mode),

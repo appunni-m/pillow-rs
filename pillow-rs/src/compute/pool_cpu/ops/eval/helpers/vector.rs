@@ -129,6 +129,29 @@ pub(crate) fn execute_neon<const CHANNELS: usize>(
     finish(map_wide(kernel)?)
 }
 
+// TODO(pillow-rs#fvsp): verify each exact byte mode's AVX-512F Eval parity and
+// compare full public-call latency against its existing architecture strategies.
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+pub(crate) fn execute_avx512f<const CHANNELS: usize>(
+    kernel: Kernel<'_, CHANNELS>,
+    selection: &crate::compute::registry::support::StrategySelection,
+) -> Result<Output, PilError> {
+    if kernel.identity {
+        return copy_identity(kernel);
+    }
+    let bytes = crate::compute::pool_cpu::helpers::bytes::native_lut::avx512f::apply(
+        kernel.source,
+        kernel.lut,
+        CHANNELS,
+        selection,
+    )?;
+    Ok(Output {
+        width: kernel.width,
+        height: kernel.height,
+        bytes,
+    })
+}
+
 // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 fn copy_identity<const CHANNELS: usize>(kernel: Kernel<'_, CHANNELS>) -> Result<Output, PilError> {
     let row_stride = (kernel.width as usize)

@@ -16,8 +16,8 @@ pub(crate) mod traits;
 
 pub use self::buffer::{
     ConvertBuffer, EnumeratePixels, EnumeratePixelsMut, EnumerateRows, EnumerateRowsMut,
-    GrayAlphaImage, GrayImage, ImageBuffer, Pixels, PixelsMut, Rgb32FImage, RgbImage, Rgba32FImage,
-    RgbaImage, Rows, RowsMut,
+    GrayAlphaImage, GrayImage, ImageBuffer, Luma16Image, Pixels, PixelsMut, Rgb32FImage, RgbImage,
+    Rgba32FImage, RgbaImage, Rows, RowsMut,
 };
 pub use self::color::{
     ColorType, ExtendedColorType, FromColor, FromPrimitive, Luma, LumaA, Rgb, Rgba,

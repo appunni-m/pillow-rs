@@ -9,7 +9,7 @@ use super::{PyImage, map_error};
 use bytes::Bytes;
 use pillow_rs::{Mode, PutDataExecutionContext, PutDataInput, PutDataValue, PutDataValueKind};
 use pyo3::PyTypeInfo;
-use pyo3::exceptions::{PySystemError, PyTypeError};
+use pyo3::exceptions::{PyMemoryError, PySystemError, PyTypeError};
 use pyo3::prelude::{Bound, PyAny, PyResult};
 use pyo3::types::{
     PyAnyMethods, PyBytes, PyBytesMethods, PyDict, PyFloat, PyInt, PyList, PyListMethods, PyTuple,
@@ -50,7 +50,7 @@ fn python_is_sequence(value: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(false)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn putdata_value_from_python(
     value: &Bound<'_, PyAny>,
     kind: PutDataValueKind,
@@ -86,10 +86,10 @@ fn putdata_value_from_python(
         if !kind.accepts_component_arity(tuple_len) {
             return Ok(PutDataValue::FloatComponents(Vec::new()));
         }
-        let components = tuple
-            .iter()
-            .map(|item| item.extract::<f64>())
-            .collect::<PyResult<Vec<_>>>()?;
+        let mut components = try_component_buffer(tuple_len)?;
+        for item in tuple.iter() {
+            components.push(item.extract::<f64>()?);
+        }
         return Ok(PutDataValue::FloatComponents(components));
     }
     if tuple_len == 1 {
@@ -118,10 +118,10 @@ fn putdata_value_from_python(
     }
 
     if matches!(kind, PutDataValueKind::NativeU16Components { .. }) {
-        let components = tuple
-            .iter()
-            .map(|item| item.extract::<i64>().map(i128::from))
-            .collect::<PyResult<Vec<_>>>()?;
+        let mut components = try_component_buffer(tuple_len)?;
+        for item in tuple.iter() {
+            components.push(i128::from(item.extract::<i64>()?));
+        }
         return Ok(PutDataValue::Components(components));
     }
 
@@ -129,7 +129,7 @@ fn putdata_value_from_python(
     // validation. That preserves one canonical error path for every backend
     // and lets public parity inputs exercise the same shape checks as the
     // Rust API.
-    let mut components = Vec::with_capacity(tuple_len);
+    let mut components = try_component_buffer(tuple_len)?;
     for (index, item) in tuple.iter().enumerate() {
         let component = if index == 0 {
             item.extract::<i64>()? as i128
@@ -141,7 +141,16 @@ fn putdata_value_from_python(
     Ok(PutDataValue::Components(components))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+fn try_component_buffer<T>(capacity: usize) -> PyResult<Vec<T>> {
+    let mut components = Vec::new();
+    components
+        .try_reserve_exact(capacity)
+        .map_err(|_| PyMemoryError::new_err(()))?;
+    Ok(components)
+}
+
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn putdata_bulk(
     slf: &Bound<'_, PyImage>,
     data: &Bound<'_, PyAny>,
@@ -303,7 +312,7 @@ fn is_exact_builtin_numeric_sequence(data: &Bound<'_, PyAny>, kind: PutDataValue
     false
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn putdata_native_component_tuples(
     data: &Bound<'_, PyAny>,
     kind: PutDataValueKind,
@@ -314,16 +323,29 @@ fn putdata_native_component_tuples(
     ) {
         return None;
     }
-    let items = if let Ok(list) = data.cast_exact::<PyList>() {
-        list.iter().collect::<Vec<_>>()
-    } else if let Ok(tuple) = data.cast_exact::<PyTuple>() {
-        tuple.iter().collect::<Vec<_>>()
-    } else {
-        return None;
-    };
+    if let Ok(list) = data.cast_exact::<PyList>() {
+        return collect_native_component_items(list.iter(), list.len(), kind);
+    }
+    if let Ok(tuple) = data.cast_exact::<PyTuple>() {
+        return collect_native_component_items(tuple.iter(), tuple.len(), kind);
+    }
+    None
+}
 
-    let mut values = Vec::with_capacity(items.len());
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+fn collect_native_component_items<'py>(
+    items: impl IntoIterator<Item = Bound<'py, PyAny>>,
+    item_count: usize,
+    kind: PutDataValueKind,
+) -> Option<Vec<PutDataValue>> {
+    let mut values = Vec::new();
+    // This bulk buffer is optional; on allocation failure the caller uses the
+    // ordered per-item path and preserves the same write/error order.
+    values.try_reserve_exact(item_count).ok()?;
     for item in items {
+        if values.len() >= item_count {
+            return None;
+        }
         let tuple = item.cast_exact::<PyTuple>().ok()?;
         let packed_native_tuple = matches!(kind, PutDataValueKind::NativeU16Components { .. })
             && tuple.len() == 1
@@ -343,10 +365,10 @@ fn putdata_native_component_tuples(
         }
         values.push(putdata_value_from_python(&item, kind).ok()?);
     }
-    Some(values)
+    (values.len() == item_count).then_some(values)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn write_item(
     slf: &Bound<'_, PyImage>,
     pixel_index: usize,
@@ -365,7 +387,7 @@ fn write_item(
         .map_err(map_error)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn putdata_exact_sequence(
     slf: &Bound<'_, PyImage>,
     data: &Bound<'_, PyAny>,
@@ -409,7 +431,7 @@ fn putdata_exact_sequence(
     Ok(false)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn putdata_generic_sequence(
     slf: &Bound<'_, PyImage>,
     data: &Bound<'_, PyAny>,
@@ -447,7 +469,7 @@ fn putdata_generic_sequence(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn putdata_formatted(
     slf: &Bound<'_, PyImage>,
     data: &Bound<'_, PyAny>,
@@ -482,11 +504,17 @@ pub(crate) fn putdata_formatted(
         _ => data.len()?,
     };
 
-    // The binding snapshots the mode's value shape before coercion. Core
-    // resolves the live mode on each write, so callback-driven mode changes
-    // need an explicit Pillow contract before this snapshot can be trusted.
-    // TODO(pillow-rs#3ptb): cover a custom __index__/__float__ callback that
-    // changes image.mode between PutData entries.
+    // Pillow 13.0 captures its active ImagingCore before sequence sizing and
+    // materialization, then selects storage handling after those callbacks.
+    // Per-item coercion can also re-enter public mutators such as putpalette or
+    // putalpha, which change the captured core's mode in place. This adapter
+    // snapshots the byte-layout decision before sequence sizing and value
+    // shape after sizing; generic-sequence materialization can change the mode
+    // again before writes, while core resolves the live mode per write.
+    // TODO(pillow-rs#3ptb): freeze public output and fault behavior when
+    // __len__, iteration, __float__, or component conversion changes the image
+    // mode before or during PutData. Do not choose a snapshot policy from the
+    // Pillow implementation alone.
     let kind = {
         let image = slf.try_borrow()?;
         image

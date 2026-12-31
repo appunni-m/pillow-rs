@@ -72,7 +72,7 @@ def _crop_core_max_pixels(max_image_pixels):
     return None
 
 
-# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 @_contextmanager
 def _execution_context_scope(image, execution_context=None, *, override=False):
     """Share a supplied or lazily captured Rust route across public calls.
@@ -329,7 +329,7 @@ class _ImageDataSequence:
     def __len__(self):
         return self._size[0] * self._size[1]
 
-    # VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     def _materialized_values(self):
         values = self._image.getdata_formatted(self._band, self._execution_context)
         if isinstance(values, bytes) and self._bands > 1:
@@ -628,7 +628,7 @@ class Image:
         """Capture the Rust route for composed public image callbacks."""
         return self._rust_image._capture_execution_context()
 
-    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def _current_execution_context(self):
         """Lazily capture one route for nested public image callbacks."""
         scope = _IMAGE_EXECUTION_CONTEXT.get()
@@ -643,7 +643,7 @@ class Image:
                 return None
         return scope[1]
 
-    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def _bind_current_execution_context(self, rust_image):
         """Bind a lazy Rust result to this composed call's selected route."""
         execution_context = self._current_execution_context()
@@ -659,7 +659,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): verify configurable bomb limits and warnings while
     # preserving Pillow's lazy pixel load in the frozen open fault matrix.
-    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     @classmethod
     def open(
         cls,
@@ -932,7 +932,7 @@ class Image:
         result.load(self._current_execution_context())
         return self._new(result)
 
-    # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     def crop(self, box: Optional[Tuple[float, float, float, float]] = None) -> "Image":
         with _execution_context_scope(self):
             # Pillow copies None and an exact full-image box before comparing
@@ -1345,7 +1345,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): parity-check per-band eager faults, exact output
     # modes, metadata, and selected/fallback receipts.
-    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def split(self) -> Tuple["Image", ...]:
         # Pillow loads pixel storage before splitting the bands.
         with _execution_context_scope(self):
@@ -1365,7 +1365,7 @@ class Image:
         self.load()
         return self._new(self._rust_image.copy())
 
-    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     def filter(self, filter_type) -> "Image":
         with _execution_context_scope(self):
             return self._filter_with_execution_context(filter_type)
@@ -1375,7 +1375,7 @@ class Image:
     # methods used by wrapper callbacks are implementation dependencies and
     # are exercised through their public caller; they have no separate parity
     # lane. Public Image.transform has its own operation matrix above.
-    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     def _filter_with_execution_context(self, filter_type) -> "Image":
         from . import imagefilter
 
@@ -1389,7 +1389,7 @@ class Image:
                 "filter argument should be ImageFilter.Filter instance or class"
             )
 
-        # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+        # VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
         def apply_filter(rust_image):
             execution_context = self._current_execution_context()
             if isinstance(filter_type, imagefilter.Filter):
@@ -1562,7 +1562,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): parity-check synchronous public mutation output,
     # palette callbacks, partial writes, and selected/fallback receipts.
-    # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def putpixel(self, xy: Tuple[int, int], value):
         """Set pixel value at (x, y). Accepts int, tuple, or list.
 
@@ -1689,7 +1689,7 @@ class Image:
             )
         )
 
-    # VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-ce27789f012649d996559f0dd88e5919; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     def getbbox(self, *, alpha_only: bool = True):
         """Bounding box of non-zero regions."""
         # Pillow loads before coercing the native alpha_only argument.
@@ -1699,7 +1699,7 @@ class Image:
                 alpha_only, self._current_execution_context()
             )
 
-    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     def getextrema(self):
         """Min/max pixel values per band. Returns tuple matching PIL format."""
         # Pillow loads before querying sample extrema.
@@ -1739,7 +1739,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): parity-check materialized output, mode rejection,
     # channel parsing/fault order, and exact-mode strategy receipts.
-    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def getchannel(self, channel):
         """Extract a channel, preserving native single-band and scalar modes."""
         # Pillow loads before parsing or resolving the selector.
@@ -1760,13 +1760,13 @@ class Image:
             extracted.load(execution_context)
             return self._new(extracted)
 
-    # VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     def putalpha(self, alpha):
         """Set/replace the alpha channel."""
         with _execution_context_scope(self):
             return self._putalpha_with_execution_context(alpha)
 
-    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     def _putalpha_core_operation(self, operation):
         """Keep old PixelAccess handles when Pillow replaces the core."""
         current = self._rust_image
@@ -1790,7 +1790,7 @@ class Image:
     # TODO(pillow-rs#3ptb): verify promotion-before-callback state, retained
     # PixelAccess identity by mode, partial mutation on errors, output pixels,
     # and selected/fallback receipts.
-    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     def _putalpha_with_execution_context(self, alpha):
         """Apply Pillow's alpha contract under the destination's CPU route."""
         # Pillow's _ensure_mutable() loads the image before coercing alpha.
@@ -1880,7 +1880,13 @@ class Image:
 
     # TODO(pillow-rs#3ptb): parity-check eager pixels/fault timing and selected
     # /fallback receipts for each declared CPU architecture and exact mode.
-    # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    # Factor-one calls intentionally use Crop; they do not exercise Rust's
+    # direct reduce_public factor-one contract.
+    # TODO(pillow-rs#3ptb): verify list [1, 1] strict box checks and LA/RGBA
+    # convert/reduce/convert outputs, callback order, and route receipts. The
+    # Python list route now uses reduce_core_contract; direct Rust
+    # reduce_public retains its separate public Crop contract.
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     def reduce(
         self,
         factor: int | tuple[int, int],
@@ -1888,14 +1894,26 @@ class Image:
     ) -> "Image":
         """Reduce image by integer factor through the Rust core."""
         with _execution_context_scope(self):
-            # Pillow normalizes scalar factors, then delegates exact (1, 1) to
-            # the current public crop before its non-identity reducer load.
+            # Pillow normalizes scalars, then shortcuts only factor equality
+            # with tuple (1, 1); list identities continue through Reduce.
             if not isinstance(factor, (list, tuple)):
                 factor = (factor, factor)
             if factor == (1, 1):
                 return self.crop(box)
             if box is None:
                 box = (0, 0) + self.size
+            if self.mode in ("LA", "RGBA"):
+                premultiplied_mode = {"LA": "La", "RGBA": "RGBa"}[self.mode]
+                instance_dict = object.__getattribute__(self, "__dict__")
+                custom_conversion = (
+                    "convert" in instance_dict
+                    or getattr(type(self), "convert", None)
+                    is not _BASE_IMAGE_CONVERT_METHOD
+                )
+                if custom_conversion or isinstance(factor, list):
+                    converted = self.convert(premultiplied_mode)
+                    reduced = converted.reduce(factor, box=box)
+                    return reduced.convert(self.mode)
             # Pillow loads before its core parser converts factor and box items.
             self.load()
             execution_context = self._current_execution_context()
@@ -1984,7 +2002,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): freeze GetColors outputs, mode-property override
     # faults, maxcolors comparison faults, and route receipts in CPU parity.
-    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     def getcolors(self, maxcolors=256):
         """Return list of [count, color] pairs or None if too many colors."""
         # Pillow loads before mode-specific maxcolors handling.
@@ -2000,7 +2018,7 @@ class Image:
                 self._current_execution_context(),
             )
 
-    # VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     def getdata(self, band=None):
         """Return pixel data through Pillow's ``ImagingCore`` sequence API."""
         # TODO(pillow-rs#3ptb): Run the full CPU architecture receipt matrix
@@ -2025,7 +2043,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): verify synchronous bulk outputs, callback order,
     # prefix writes after errors, and selected/fallback receipts.
-    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def putdata(self, data, scale=1.0, offset=0.0):
         """Replace pixels from scalar samples or multiband color tuples."""
         if _IMAGE_EXECUTION_CONTEXT.get() is None:
@@ -2084,8 +2102,9 @@ class Image:
         self._rust_image = _ClosedImage()
 
     # TODO(pillow-rs#3ptb): verify handler load/callback order, returned-object
-    # identity, exception propagation, eager LUT output, and strategy receipts.
-    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    # identity, exception propagation, target-only L-to-RGB outputs/faults,
+    # eager LUT output, and strategy receipts.
+    # VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     def point(self, lut, mode=None):
         """Apply lookup table or function to each pixel."""
         with _execution_context_scope(self):
@@ -2129,7 +2148,7 @@ class Image:
         """Return list of child images (multi-frame)."""
         return list(map(Image, self._rust_image.get_child_images()))
 
-    # VERIFY: source=reviewed@2026-11-13; parity=pass@migration-parity-dee7a1fa052b47138d0e3c735ad78c01; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-10; parity=pass@migration-parity-dee7a1fa052b47138d0e3c735ad78c01; benchmark=pending
     def get_flattened_data(self, band=None):
         """Return flattened pixel data matching PIL format."""
         if band is not None:
@@ -2160,7 +2179,7 @@ class Image:
         """Return the live Rust-owned internal-image handle."""
         return self._rust_image.getim()
 
-    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-16; parity=pass@230ec2f13e2948f68ee415446a56ddc9; benchmark=n/a
     def getpalette(self, rawmode="RGB"):
         """Return the retained palette, or None when no palette is attached.
 
@@ -2170,7 +2189,20 @@ class Image:
         """
         # Pillow loads and realizes dirty palette metadata before reading it.
         self.load()
-        return self._rust_image.getpalette_with_input(rawmode)
+        palette = self._rust_image.getpalette_with_input(rawmode)
+        if palette is not None:
+            return palette
+        wrapper_palette = self.__dict__.get("_palette_object")
+        if wrapper_palette is None:
+            return None
+        from .imagepalette import ImagePalette
+
+        if type(wrapper_palette) is not ImagePalette:
+            return None
+        palette_mode, data = wrapper_palette.getdata()
+        if palette_mode != rawmode:
+            return None
+        return list(data)
 
     # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def _rebase_native_info_after_palette_commit(self):

@@ -13,14 +13,14 @@ pub(crate) struct DarwinRand {
 }
 
 impl Default for DarwinRand {
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     fn default() -> Self {
         Self { state: 1 }
     }
 }
 
 impl DarwinRand {
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn next(&mut self) -> u32 {
         const MULTIPLIER: u64 = 16_807;
         const MODULUS: u64 = 2_147_483_647;
@@ -54,7 +54,7 @@ fn process_rng() -> &'static Mutex<DarwinRand> {
 }
 
 /// Runs a scalar control section on the shared process stream.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn with_process_rng<T>(f: impl FnOnce(&mut DarwinRand) -> T) -> Result<T, PilError> {
     let mut rng = process_rng()
         .lock()
@@ -139,7 +139,7 @@ pub(crate) fn effect_spread_advance_identity_rng(width: u32, height: u32) -> Res
 }
 
 /// Generates Pillow's L-mode Gaussian-noise samples in stream order.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn effect_noise_values(
     width: u32,
     height: u32,
@@ -175,7 +175,7 @@ pub(crate) fn effect_noise_values(
     Ok(values)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn checked_pixels(width: u32, height: u32, operation: &str) -> Result<usize, PilError> {
     usize::try_from(width)
         .ok()

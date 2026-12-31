@@ -185,7 +185,7 @@ impl PyImage {
         stat_result_to_python(&result)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn getextrema(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         self.getextrema_formatted(None, py)
     }
@@ -253,24 +253,24 @@ impl PyImage {
         .map_err(map_error)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-ce27789f012649d996559f0dd88e5919; benchmark=pending
-    #[pyo3(signature = (alpha_only=None, execution_context=None))]
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+    #[pyo3(signature = (alpha_only=1, execution_context=None))]
     fn getbbox(
         &self,
-        alpha_only: Option<bool>,
+        alpha_only: i32,
         execution_context: Option<pyo3::PyRef<'_, PyExecutionContext>>,
         py: Python<'_>,
     ) -> PyResult<Option<(u32, u32, u32, u32)>> {
-        let alpha_only = alpha_only.unwrap_or(true);
         let route = route_from_context(execution_context, py);
         let execution_context = route.map(|route| route.context);
         let inner = route_pending_image(self.inner.clone(), route);
-        py.detach(move || inner.getbbox_with_execution_context(alpha_only, execution_context))
+        // Pillow's ImagingCore parser accepts an optional C int, not a bool.
+        py.detach(move || inner.getbbox_with_execution_context(alpha_only != 0, execution_context))
             .map_err(map_error)
     }
 
     /// Return extrema formatted as PIL expects.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     #[pyo3(signature = (execution_context=None))]
     fn getextrema_formatted(
         &self,
@@ -373,7 +373,7 @@ impl PyImage {
     // The Python Image.getcolors adapter passes the result of its overridable
     // `self.mode in ("1", "L", "P")` branch after loading. Keep that branch
     // decision as a bool; pixel strategies use the actual DynamicImage mode.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     fn getcolors_formatted(
         slf: Py<Self>,
         maxcolors: Option<&Bound<'_, PyAny>>,

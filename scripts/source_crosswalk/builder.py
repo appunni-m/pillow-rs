@@ -12,8 +12,6 @@ import sys
 from pathlib import Path
 from typing import Any, Iterable
 
-import yaml
-
 try:
     from migration_parity.fixture_io import stored_path as stored_fixture_path
 except ModuleNotFoundError:
@@ -69,7 +67,7 @@ from .rust_calls import (
 from .evidence import build_declared_evidence_index
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST_PATH = Path("pillow-rs/tests/fixtures/manifest.yaml")
+MANIFEST_PATH = Path("scripts/build_migration_parity_manifest.py")
 PYTHON_SOURCE = Path("pillow-rs-py/python")
 CORE_LIBRARY_PATH = Path("pillow-rs/src/lib.rs")
 STRUCTURE_STANDARD_PATH = Path("docs/IMPLEMENTATION_STRUCTURE.md")
@@ -197,8 +195,16 @@ def crosswalk_source_identity(
 
 def build_crosswalk(root: Path = ROOT) -> dict[str, Any]:
     root = root.resolve()
-    manifest_bytes = (root / MANIFEST_PATH).read_bytes()
-    manifest = yaml.safe_load(manifest_bytes)
+    repository_path = str(root)
+    if repository_path not in sys.path:
+        sys.path.insert(0, repository_path)
+    from scripts.migration_parity.pillow_fixture_adapter import manifest_document_digest
+    from scripts.run_migration_parity import load_manifest
+
+    # Parity is indexed by the generated source contract, not the historical
+    # fixture YAML. Hash the same contract that PostgreSQL validates.
+    manifest = load_manifest(input_store="postgres")
+    manifest_digest = manifest_document_digest(manifest).hex()
     python_index = PythonBindingIndex(root / PYTHON_SOURCE, root)
     pyo3_index = PyO3Index(py_source_files(root), root)
     pipeline_source = (root / PIPELINE_PATH).read_text(encoding="utf-8")
@@ -1479,19 +1485,24 @@ def build_crosswalk(root: Path = ROOT) -> dict[str, Any]:
     edges.sort(key=lambda item: (item["from"], item["relation"], item["to"], item["site"]["line"]))
     findings.sort(key=lambda item: (item["flag"], item["subject"]))
     return {
-        "schema": "pillow-rs/operation-source-crosswalk@10",
+        "schema": "pillow-rs/operation-source-crosswalk@11",
         "source": {
             **git_identity(root),
             **crosswalk_source_identity(
                 root,
                 (item["path"] for item in declared_evidence["input_files"]),
             ),
+            "parity_input_snapshot_sha256": declared_evidence["summary"][
+                "parity_input_snapshot_sha256"
+            ],
         },
         "inventory": {
             "manifest_path": MANIFEST_PATH.as_posix(),
-            "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+            "manifest_sha256": manifest_digest,
             "manifest_operation_count": public_operation_count,
-            "parity_input_file_count": declared_evidence["summary"]["parity_input_files"],
+            "parity_input_snapshot_count": declared_evidence["summary"][
+                "parity_input_snapshots"
+            ],
             "benchmark_input_file_count": declared_evidence["summary"]["benchmark_input_files"],
         },
         "scope": {
@@ -1543,7 +1554,7 @@ def build_crosswalk(root: Path = ROOT) -> dict[str, Any]:
             "declared_benchmark_workloads": declared_evidence["summary"]["benchmark_workloads"],
             "operations_with_benchmark_workloads": declared_evidence["summary"]["operations_with_benchmark_workloads"],
             "operations_without_benchmark_workloads": declared_evidence["summary"]["operations_without_benchmark_workloads"],
-            "unmapped_fixture_operation_references": declared_evidence["summary"]["unmapped_fixture_operation_references"],
+            "unmapped_input_operation_references": declared_evidence["summary"]["unmapped_input_operation_references"],
             "unresolved_benchmark_parity_case_references": declared_evidence["summary"]["unresolved_benchmark_parity_case_references"],
             "unmapped_requirement_references": declared_evidence["summary"]["unmapped_requirement_references"],
             "unsupported_benchmark_input_kinds": declared_evidence["summary"]["unsupported_benchmark_input_kinds"],

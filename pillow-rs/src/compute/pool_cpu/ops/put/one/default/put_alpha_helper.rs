@@ -14,7 +14,7 @@ use crate::raster::{GrayAlphaImage, GrayImage, Mode};
 // no equivalent Pillow image input.
 // TODO(pillow-rs#3ptb): add target-only expected outputs for noncanonical One
 // destination samples in constant-alpha and image-mask PutAlpha routes.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn constant(image: &GrayImage, alpha: u8) -> Result<GrayAlphaImage, PilError> {
     let mut output = GrayAlphaImage::try_new(image.width(), image.height())?;
     for (destination, source) in output.pixels_mut().zip(image.pixels()) {
@@ -25,7 +25,7 @@ pub(crate) fn constant(image: &GrayImage, alpha: u8) -> Result<GrayAlphaImage, P
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn mask(image: &GrayImage, mask: MaskStrategy<'_>) -> Result<GrayAlphaImage, PilError> {
     mask.with_samples(
         |samples| masked_samples::<true>(image, samples),
@@ -33,7 +33,7 @@ pub(crate) fn mask(image: &GrayImage, mask: MaskStrategy<'_>) -> Result<GrayAlph
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn masked_samples<const MASK_ONE: bool>(
     image: &GrayImage,
     mask: &[u8],
@@ -52,7 +52,7 @@ fn masked_samples<const MASK_ONE: bool>(
 }
 
 #[inline(always)]
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn bilevel_luma(sample: u8) -> u8 {
     if sample == 0 { 0 } else { u8::MAX }
 }

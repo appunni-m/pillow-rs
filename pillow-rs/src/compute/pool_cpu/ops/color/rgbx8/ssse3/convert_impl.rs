@@ -1,13 +1,13 @@
 //! SSSE3 RGBX-to-Luma8 and RGB Convert routes.
 
 #[cfg(all(
-    target_arch = "x86_64",
+    any(target_arch = "x86", target_arch = "x86_64"),
     target_feature = "ssse3",
     not(target_feature = "avx2")
 ))]
 use crate::error::PilError;
 #[cfg(all(
-    target_arch = "x86_64",
+    any(target_arch = "x86", target_arch = "x86_64"),
     target_feature = "ssse3",
     not(target_feature = "avx2")
 ))]
@@ -18,6 +18,7 @@ use crate::raster::{DynamicImage, RgbaImage};
     target_feature = "ssse3",
     not(target_feature = "avx2")
 ))]
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_luma(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let kernel =
         crate::compute::pool_cpu::ops::grayscale::rgbx8::default::grayscale_impl::prepare(source)?;
@@ -37,6 +38,7 @@ pub(crate) fn execute_luma(source: &RgbaImage) -> Result<DynamicImage, PilError>
     target_feature = "ssse3",
     not(target_feature = "avx2")
 ))]
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 /// Converts the native RGBX layout to RGB by dropping its padding byte.
 ///
 /// # Safety

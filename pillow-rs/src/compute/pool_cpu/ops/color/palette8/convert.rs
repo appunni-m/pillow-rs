@@ -50,6 +50,7 @@ const ARCHITECTURES: [ImplementationSupport; 1] = [ImplementationSupport::cpu(
     },
 )];
 
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Convert,
     Mode::ImagePalette8,
@@ -61,7 +62,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
 // TODO(pillow-rs#3ptb): parity-check no-palette same-mode identity versus
 // non-identity `ValueError`, P-to-RGBX palette-alpha retention, P-to-One
 // boundaries, and requested-architecture fallback receipts.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &GrayImage,
     palette: PaletteInput<'_>,
@@ -82,6 +83,7 @@ pub(crate) fn execute_binary(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &GrayImage,
     palette: PaletteInput<'_>,
@@ -96,6 +98,7 @@ pub(crate) fn execute(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &GrayImage,
     palette: PaletteInput<'_>,

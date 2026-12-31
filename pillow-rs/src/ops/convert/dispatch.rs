@@ -146,7 +146,7 @@ pub(super) fn try_convert_early_modes(
     Ok(None)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(super) fn execute_target_composition(
     image: &Image,
     dither: Option<&str>,

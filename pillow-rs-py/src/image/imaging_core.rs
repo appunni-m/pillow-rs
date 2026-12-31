@@ -264,7 +264,7 @@ impl PyImage {
     // TODO(pillow-rs#3ptb): verify PutBand cross-mode same-type rejection,
     // exact-mode P palette transfer, output, validation order, retained lanes,
     // single-band versus multiband overlong buffers, and route receipts.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn putband(slf: Py<Self>, source: Py<Self>, band: i32, py: Python<'_>) -> PyResult<()> {
         let route = route_from_context(None, py);
         let source = source.bind(py).borrow().inner.clone();
@@ -289,7 +289,7 @@ impl PyImage {
 
     // TODO(pillow-rs#3ptb): verify FillBand outputs, validation order, retained
     // lanes, overlong buffers, and route receipts across declared modes.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn fillband(&mut self, band: i32, color: i32, py: Python<'_>) -> PyResult<()> {
         let route = route_from_context(None, py);
         let inner = self.inner.clone();

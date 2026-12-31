@@ -5,7 +5,7 @@ use crate::raster::{ImageBuffer, Pixel};
 
 pub(crate) type BoxBounds = Option<(f64, f64, f64, f64)>;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize<P: Pixel>(
     input: &ImageBuffer<P, Vec<P::Subpixel>>,
     destination_width: u32,
@@ -79,17 +79,24 @@ pub(crate) fn resize<P: Pixel>(
 }
 
 /// Copies a multi-byte typed image, which has no omitted physical byte lanes.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn copy_buffer<P: Pixel>(
     input: &ImageBuffer<P, Vec<P::Subpixel>>,
 ) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, PilError> {
-    let samples = try_copy_samples(input.as_raw())?;
+    let sample_count = (input.width() as usize)
+        .checked_mul(input.height() as usize)
+        .and_then(|pixels| pixels.checked_mul(usize::from(P::CHANNEL_COUNT)))
+        .ok_or_else(|| PilError::DimensionError("typed Resize sample count overflow".into()))?;
+    let source = input.as_raw().get(..sample_count).ok_or_else(|| {
+        PilError::InternalError("typed Resize source buffer shape mismatch".into())
+    })?;
+    let samples = try_copy_samples(source)?;
     ImageBuffer::from_raw(input.width(), input.height(), samples).ok_or_else(|| {
         PilError::ValueError("typed Resize copy shape must match its dimensions".into())
     })
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn try_copy_samples<T: Copy>(samples: &[T]) -> Result<Vec<T>, PilError> {
     let mut copy = Vec::new();
     copy.try_reserve_exact(samples.len())
@@ -98,7 +105,7 @@ pub(crate) fn try_copy_samples<T: Copy>(samples: &[T]) -> Result<Vec<T>, PilErro
     Ok(copy)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn try_zeroed_samples<T: Copy + Default>(length: usize) -> Result<Vec<T>, PilError> {
     let mut samples = Vec::new();
     samples

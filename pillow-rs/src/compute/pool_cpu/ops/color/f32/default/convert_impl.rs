@@ -3,7 +3,7 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage, LumaA, Mode, Rgb, RgbImage, Rgba, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &RgbaImage,
     dither: Option<&crate::pipeline::DitherMethod>,
@@ -18,7 +18,7 @@ pub(crate) fn execute_binary(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-target-allocations; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible-target-allocations; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(
@@ -58,7 +58,7 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn luma_alpha(source: &RgbaImage) -> Result<GrayAlphaImage, PilError> {
     let mut output = GrayAlphaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -67,7 +67,7 @@ fn luma_alpha(source: &RgbaImage) -> Result<GrayAlphaImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn rgb(source: &RgbaImage) -> Result<RgbImage, PilError> {
     let mut output = RgbImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -77,7 +77,7 @@ fn rgb(source: &RgbaImage) -> Result<RgbImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn rgba(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -87,7 +87,7 @@ fn rgba(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn cmyk(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -96,7 +96,7 @@ fn cmyk(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn ycbcr(source: &RgbaImage) -> Result<RgbImage, PilError> {
     let mut output = RgbImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -105,7 +105,7 @@ fn ycbcr(source: &RgbaImage) -> Result<RgbImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn hsv(source: &RgbaImage) -> Result<RgbImage, PilError> {
     let mut output = RgbImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -114,7 +114,7 @@ fn hsv(source: &RgbaImage) -> Result<RgbImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn to_i32(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -130,7 +130,7 @@ fn to_i32(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 // Pillow falls back through F→L before its single-band L→P/PA palette path.
 // That route preserves the L samples as indices, so fuse the byte projection.
 pub(crate) fn execute_palette_target(
@@ -167,7 +167,7 @@ pub(crate) fn execute_palette_target(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[inline]
 fn sample(bytes: [u8; 4]) -> u8 {
     // NO_PILLOW_SUPPORT: Pillow's F-to-L cast has no defined result for NaN;

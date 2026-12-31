@@ -5,6 +5,8 @@ Inputs below contain no expected bytes/hashes. The oracle runs in its own
 process, and only terminal images are compared. No evidence files are emitted.
 Run after make build-parity: .venv/bin/python scripts/test_gpu_batch.py
 """
+# TODO(pillow-rs#3cyj): Move these generated graph cases into the PostgreSQL
+# input snapshot and transient parity runner, then retire this standalone runner.
 from __future__ import annotations
 
 import argparse

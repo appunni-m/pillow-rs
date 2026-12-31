@@ -10,7 +10,7 @@ use crate::image::Image;
 use crate::raster::{DynamicImage, Mode};
 use std::sync::Arc;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) const fn crop_border_serial_support(
     mode: Mode,
     inputs: &'static [InputContract],
@@ -18,7 +18,7 @@ pub(crate) const fn crop_border_serial_support(
     ModeSupport::serial(OperationId::CropBorder, mode, inputs)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn selected_quantize_architecture(
     selection: &StrategySelection,
     mode: Mode,
@@ -37,6 +37,7 @@ pub(crate) fn selected_quantize_architecture(
 
 macro_rules! declare_quantize_native_mode {
     ($component:ty, $mode_name:literal, $mode:ident) => {
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
         pub(crate) fn execute_quantize(
             samples: &[$component],
             width: u32,
@@ -46,7 +47,6 @@ macro_rules! declare_quantize_native_mode {
             method: u32,
             selection: &$crate::compute::registry::support::StrategySelection,
         ) -> Result<(Vec<u8>, Vec<u8>, Option<Vec<u8>>), $crate::error::PilError> {
-            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
             let architecture = super::super::helpers::strategy::selected_quantize_architecture(
                 selection,
                 $crate::raster::Mode::$mode,
@@ -214,24 +214,44 @@ pub(crate) fn imageops_mask_facts(
     }))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-pub(crate) const fn native_byte_point_architectures(
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+pub(crate) const fn native_byte_point_avx512f_architectures(
     operation: OperationId,
     mode: Mode,
     channels: u8,
-) -> [ImplementationSupport; 3] {
-    cpu_architectures_for(
+) -> [ImplementationSupport; 4] {
+    native_byte_point_avx512f_architectures_with_guard(
         operation,
         mode,
-        StrategyGuard::NativePointwiseBytes { channels },
+        channels,
+        StrategyGuard::NativeByteAvx512Pointwise { channels },
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-pub(crate) const fn posterize_architectures(
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+pub(crate) const fn native_byte_point_avx512f_architectures_at_least(
     operation: OperationId,
     mode: Mode,
     channels: u8,
+    minimum_bytes: usize,
+) -> [ImplementationSupport; 4] {
+    native_byte_point_avx512f_architectures_with_guard(
+        operation,
+        mode,
+        channels,
+        StrategyGuard::NativePointwiseBytesAtLeast {
+            channels,
+            minimum_bytes,
+        },
+    )
+}
+
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+const fn native_byte_point_avx512f_architectures_with_guard(
+    operation: OperationId,
+    mode: Mode,
+    channels: u8,
+    avx512f_guard: StrategyGuard,
 ) -> [ImplementationSupport; 4] {
     let guard = StrategyGuard::NativePointwiseBytes { channels };
     [
@@ -241,7 +261,7 @@ pub(crate) const fn posterize_architectures(
             Architecture::Avx512F,
             cfg!(any(target_arch = "x86", target_arch = "x86_64")),
             &[Architecture::Avx512F],
-            StrategyGuard::NativeByteAvx512Pointwise { channels },
+            avx512f_guard,
         ),
         ImplementationSupport::cpu(
             operation,
@@ -272,182 +292,6 @@ pub(crate) const fn posterize_architectures(
         ),
     ]
 }
-
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-pub(crate) const fn cpu_architectures_for(
-    operation: OperationId,
-    mode: Mode,
-    guard: StrategyGuard,
-) -> [ImplementationSupport; 3] {
-    [
-        ImplementationSupport::cpu(
-            operation,
-            mode,
-            Architecture::Sse2,
-            cfg!(all(
-                any(target_arch = "x86", target_arch = "x86_64"),
-                target_feature = "sse2"
-            )),
-            &[Architecture::Sse2],
-            guard,
-        ),
-        ImplementationSupport::cpu(
-            operation,
-            mode,
-            Architecture::Neon,
-            cfg!(all(target_arch = "aarch64", target_feature = "neon")),
-            &[Architecture::Neon],
-            guard,
-        ),
-        ImplementationSupport::cpu(
-            operation,
-            mode,
-            Architecture::WasmSimd128,
-            cfg!(all(target_arch = "wasm32", target_feature = "simd128")),
-            &[Architecture::WasmSimd128],
-            guard,
-        ),
-    ]
-}
-
-macro_rules! declare_expand_byte_mode {
-    ($mode:ident, $channels:literal) => {
-        declare_expand_byte_mode!(
-            @impl
-            $mode,
-            $channels,
-            crate::compute::registry::support::ExpandFillRule::ModeEncodedBytes
-        );
-    };
-    ($mode:ident, $channels:literal, $fill_rule:expr $(,)?) => {
-        declare_expand_byte_mode!(@impl $mode, $channels, $fill_rule);
-    };
-    (@impl $mode:ident, $channels:literal, $fill_rule:expr) => {
-        use crate::compute::{
-            Architecture, ExecutionContext,
-            pool_cpu::helpers::execution::prepared::Prepared,
-        };
-        use crate::compute::registry::support::{
-            ImplementationSupport, InputContract, ModeSupport, OperationId, OutputModeRule,
-            PaletteKnowledge, StrategyGuard, StrategyInputs,
-        };
-        use crate::error::PilError;
-        use crate::raster::{DynamicImage, Mode};
-
-        const INPUTS: &[InputContract] = &[
-            InputContract::ExpandedDimensions {
-                bytes_per_pixel: $channels,
-            },
-            InputContract::ExpandFill($fill_rule),
-        ];
-        static ARCHITECTURES: [ImplementationSupport; 3] =
-            super::super::helpers::strategy::cpu_architectures_for(
-                OperationId::Expand,
-                Mode::$mode,
-                StrategyGuard::ExpandVector { channels: $channels },
-            );
-        pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
-            OperationId::Expand,
-            Mode::$mode,
-            OutputModeRule::Preserve,
-            INPUTS,
-            &ARCHITECTURES,
-        );
-
-        pub(crate) enum ArchitectureStrategy<'a> {
-            Default(default::Kernel<'a>),
-            Vector {
-                input: &'a super::Input,
-                border: crate::pipeline::ExpandMargins,
-                fill: (u8, u8, u8, u8),
-            },
-        }
-
-        pub(crate) struct Strategy<'a> {
-            prepared: Prepared<ArchitectureStrategy<'a>>,
-            input: &'a super::Input,
-            border: crate::pipeline::ExpandMargins,
-            fill: (u8, u8, u8, u8),
-        }
-
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-        pub(crate) fn prepare<'a>(
-            input: &'a super::Input,
-            border: crate::pipeline::ExpandMargins,
-            fill: (u8, u8, u8, u8),
-            ctx: &ExecutionContext,
-        ) -> Result<Strategy<'a>, PilError> {
-            let facts = StrategyInputs {
-                width: input.width(),
-                height: input.height(),
-                byte_len: Some(std::mem::size_of_val(input.as_raw().as_slice())),
-                palette: PaletteKnowledge::Unknown,
-                request: Default::default(),
-            }
-            .with_expand_border(border);
-            let selection = super::super::helpers::strategy::select_expand(SUPPORT, facts, ctx)?;
-            let implementation = match selection.implementation.architecture {
-                Architecture::Default => {
-                    ArchitectureStrategy::Default(default::prepare(input, border, fill))
-                }
-                Architecture::Sse2 | Architecture::Neon | Architecture::WasmSimd128 => {
-                    ArchitectureStrategy::Vector { input, border, fill }
-                }
-                _ => {
-                    return Err(PilError::InternalError(
-                        "Expand selected an undeclared architecture".into(),
-                    ));
-                }
-            };
-            Ok(Strategy {
-                prepared: Prepared::new(implementation, selection),
-                input,
-                border,
-                fill,
-            })
-        }
-
-        impl Strategy<'_> {
-            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-            pub(crate) fn selection(
-                &self,
-            ) -> &crate::compute::registry::support::StrategySelection {
-                self.prepared.selection()
-            }
-        }
-
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-        pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
-            let Strategy { prepared, input, border, fill } = strategy;
-            let output = match prepared.implementation {
-                ArchitectureStrategy::Default(kernel) => {
-                    default::execute(kernel)?
-                }
-                ArchitectureStrategy::Vector { input, border, fill } => {
-                    let (output, vector_blocks, scalar_tail) =
-                        super::super::helpers::expand_vector::expand_buffer(
-                            input, border, $channels, fill,
-                        )?;
-                    crate::compute::record_pipeline_operation_path("native-copy");
-                    crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
-                    crate::compute::record_pipeline_operation_scalar_tail(scalar_tail);
-                    output
-                }
-            };
-            let mut image = DynamicImage::$mode(output);
-            super::super::helpers::hidden_lanes::compose_expand_lanes(
-                Mode::$mode,
-                input,
-                &mut image,
-                border,
-                fill,
-            )?;
-            Ok(image)
-        }
-    };
-}
-
-pub(crate) use declare_expand_byte_mode;
 
 // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(crate) const fn unsupported_mode_reason(mode: Mode) -> &'static str {
@@ -502,7 +346,7 @@ pub(crate) fn select_mode(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn select_expand(
     support: ModeSupport,
     input: StrategyInputs,
@@ -517,7 +361,7 @@ pub(crate) fn select_expand(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn select_invert_strategy(
     support: crate::compute::registry::support::ModeSupport,
     width: u32,
@@ -544,79 +388,15 @@ pub(crate) fn select_invert_strategy(
     }
 }
 
-macro_rules! declare_invert_mode {
-    ($mode:ident, $input:ty, $implementation:path, $bytes_per_pixel:expr, $core_only_reason:expr $(,)?) => {
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-        pub(crate) const SUPPORT: crate::compute::registry::support::ModeSupport =
-            match $core_only_reason {
-                Some(reason) => crate::compute::registry::support::ModeSupport::cpu_core_only(
-                    crate::compute::registry::support::OperationId::Invert,
-                    crate::raster::Mode::$mode,
-                    crate::compute::registry::support::OutputModeRule::Preserve,
-                    &[
-                        crate::compute::registry::support::InputContract::CheckedByteDimensions {
-                            bytes_per_pixel: $bytes_per_pixel,
-                            allow_empty: true,
-                        },
-                    ],
-                    &[],
-                    reason,
-                ),
-                None => crate::compute::registry::support::ModeSupport::cpu(
-                    crate::compute::registry::support::OperationId::Invert,
-                    crate::raster::Mode::$mode,
-                    crate::compute::registry::support::OutputModeRule::Preserve,
-                    &[
-                        crate::compute::registry::support::InputContract::CheckedByteDimensions {
-                            bytes_per_pixel: $bytes_per_pixel,
-                            allow_empty: true,
-                        },
-                    ],
-                    &[],
-                ),
-            };
-
-        pub(crate) enum ArchitectureStrategy<'a> {
-            Default(&'a $input),
-        }
-
-        pub(crate) type Strategy<'a> =
-            crate::compute::pool_cpu::helpers::execution::prepared::Prepared<
-                ArchitectureStrategy<'a>,
-            >;
-
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-        pub(crate) fn prepare<'a>(
-            input: &'a $input,
-            ctx: &crate::compute::ExecutionContext,
-        ) -> Result<Strategy<'a>, crate::error::PilError> {
-            let selection = super::super::helpers::strategy::select_invert_strategy(
-                SUPPORT,
-                input.width(),
-                input.height(),
-                std::mem::size_of_val(input.as_raw().as_slice()),
-                ctx,
-            )?;
-            Ok(Strategy::new(
-                ArchitectureStrategy::Default(input),
-                selection,
-            ))
-        }
-
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-        pub(crate) fn execute(
-            strategy: Strategy<'_>,
-        ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
-            match strategy.implementation {
-                ArchitectureStrategy::Default(input) => $implementation(input),
-            }
-        }
-    };
-}
-
-macro_rules! declare_invert_typed_avx512_mode {
-    ($mode:ident, $input:ty, $bytes_per_pixel:literal, $sample_bytes:literal, $reason:expr $(,)?) => {
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+macro_rules! declare_invert_byte_avx512_mode {
+    (
+        $mode:ident,
+        $input:ty,
+        $channels:literal,
+        $bytes_per_pixel:literal,
+        $invert_alpha:expr,
+        $reason:expr $(,)?) => {
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
         const ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 1] = [
             crate::compute::registry::support::ImplementationSupport::cpu(
                 crate::compute::registry::support::OperationId::Invert,
@@ -624,15 +404,14 @@ macro_rules! declare_invert_typed_avx512_mode {
                 crate::compute::Architecture::Avx512F,
                 cfg!(any(target_arch = "x86", target_arch = "x86_64")),
                 &[crate::compute::Architecture::Avx512F],
-                crate::compute::registry::support::StrategyGuard::NativeTypedAvx512Invert {
-                    bytes_per_pixel: $bytes_per_pixel,
-                    sample_bytes: $sample_bytes,
+                crate::compute::registry::support::StrategyGuard::NativeByteAvx512Invert {
+                    channels: $channels,
                 },
             ),
         ];
 
-        // NO_PILLOW_SUPPORT: this exact-mode strategy extends direct Rust Invert.
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+        // NO_PILLOW_SUPPORT: this AVX-512F strategy extends direct Rust Invert.
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
         pub(crate) const SUPPORT: crate::compute::registry::support::ModeSupport =
             crate::compute::registry::support::ModeSupport::cpu_core_only(
                 crate::compute::registry::support::OperationId::Invert,
@@ -659,7 +438,95 @@ macro_rules! declare_invert_typed_avx512_mode {
                 ArchitectureStrategy<'a>,
             >;
 
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+        pub(crate) fn prepare<'a>(
+            input: &'a $input,
+            ctx: &crate::compute::ExecutionContext,
+        ) -> Result<Strategy<'a>, crate::error::PilError> {
+            let selection = super::super::helpers::strategy::select_invert_strategy(
+                SUPPORT,
+                input.width(),
+                input.height(),
+                input.as_raw().len(),
+                ctx,
+            )?;
+            let implementation = match selection.implementation.architecture {
+                crate::compute::Architecture::Default => ArchitectureStrategy::Default(input),
+                #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+                crate::compute::Architecture::Avx512F => ArchitectureStrategy::Avx512F(input),
+                architecture => {
+                    return Err(crate::error::PilError::InternalError(format!(
+                        "{} Invert selected an undeclared {architecture:?} strategy",
+                        stringify!($mode),
+                    )));
+                }
+            };
+            Ok(Strategy::new(implementation, selection))
+        }
+
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+        pub(crate) fn execute(
+            strategy: Strategy<'_>,
+        ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            let selection = *strategy.selection();
+            match strategy.implementation {
+                ArchitectureStrategy::Default(input) => super::default::invert_impl::execute(input),
+                #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+                ArchitectureStrategy::Avx512F(input) => {
+                    super::avx512f::invert_impl::execute(input, &selection)
+                }
+            }
+        }
+    };
+}
+
+macro_rules! declare_invert_typed_avx512_mode {
+    ($mode:ident, $input:ty, $bytes_per_pixel:literal, $sample_bytes:literal, $reason:expr $(,)?) => {
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+        const ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 1] = [
+            crate::compute::registry::support::ImplementationSupport::cpu(
+                crate::compute::registry::support::OperationId::Invert,
+                crate::raster::Mode::$mode,
+                crate::compute::Architecture::Avx512F,
+                cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+                &[crate::compute::Architecture::Avx512F],
+                crate::compute::registry::support::StrategyGuard::NativeTypedAvx512Invert {
+                    bytes_per_pixel: $bytes_per_pixel,
+                    sample_bytes: $sample_bytes,
+                },
+            ),
+        ];
+
+        // NO_PILLOW_SUPPORT: this exact-mode strategy extends direct Rust Invert.
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+        pub(crate) const SUPPORT: crate::compute::registry::support::ModeSupport =
+            crate::compute::registry::support::ModeSupport::cpu_core_only(
+                crate::compute::registry::support::OperationId::Invert,
+                crate::raster::Mode::$mode,
+                crate::compute::registry::support::OutputModeRule::Preserve,
+                &[
+                    crate::compute::registry::support::InputContract::CheckedByteDimensions {
+                        bytes_per_pixel: $bytes_per_pixel,
+                        allow_empty: true,
+                    },
+                ],
+                &ARCHITECTURES,
+                $reason,
+            );
+
+        pub(crate) enum ArchitectureStrategy<'a> {
+            Default(&'a $input),
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            Avx512F(&'a $input),
+        }
+
+        pub(crate) type Strategy<'a> =
+            crate::compute::pool_cpu::helpers::execution::prepared::Prepared<
+                ArchitectureStrategy<'a>,
+            >;
+
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(
             input: &'a $input,
             ctx: &crate::compute::ExecutionContext,
@@ -685,7 +552,7 @@ macro_rules! declare_invert_typed_avx512_mode {
             Ok(Strategy::new(implementation, selection))
         }
 
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
         pub(crate) fn execute(
             strategy: Strategy<'_>,
         ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
@@ -707,7 +574,7 @@ macro_rules! declare_invert_native_mode {
         declare_invert_native_mode!($mode, $input, $channels, $bytes_per_pixel, None);
     };
     ($mode:ident, $input:ty, $channels:expr, $bytes_per_pixel:expr, $core_only_reason:expr $(,)?) => {
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
         const ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 4] = [
             crate::compute::registry::support::ImplementationSupport::cpu(
                 crate::compute::registry::support::OperationId::Invert,
@@ -754,7 +621,7 @@ macro_rules! declare_invert_native_mode {
             ),
         ];
 
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
         // NO_PILLOW_SUPPORT: `Some(reason)` declares the exact mode's native Invert extension.
         pub(crate) const SUPPORT: crate::compute::registry::support::ModeSupport =
             match $core_only_reason {
@@ -800,7 +667,7 @@ macro_rules! declare_invert_native_mode {
             >,
         }
 
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(
             input: &'a $input,
             ctx: &crate::compute::ExecutionContext,
@@ -837,24 +704,26 @@ macro_rules! declare_invert_native_mode {
         }
 
         impl Strategy<'_> {
-            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
             pub(crate) fn selection(
                 &self,
             ) -> &crate::compute::registry::support::StrategySelection {
                 self.prepared.selection()
             }
 
-            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
             pub(crate) fn execute(
                 self,
             ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
+                #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+                let selection = *self.prepared.selection();
                 match self.prepared.implementation {
                     ArchitectureStrategy::Default(input) => {
                         super::default::invert_impl::execute(input)
                     }
                     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
                     ArchitectureStrategy::Avx512F(input) => {
-                        super::avx512f::invert_impl::execute(input)
+                        super::avx512f::invert_impl::execute(input, &selection)
                     }
                     ArchitectureStrategy::Sse2(input) => super::sse2::invert_impl::execute(input),
                     ArchitectureStrategy::Neon(input) => super::neon::invert_impl::execute(input),
@@ -865,7 +734,7 @@ macro_rules! declare_invert_native_mode {
             }
         }
 
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
         pub(crate) fn execute(
             strategy: Strategy<'_>,
         ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
@@ -875,14 +744,31 @@ macro_rules! declare_invert_native_mode {
 }
 
 macro_rules! declare_invert_architecture_with_kernel {
-    ($mode:ident, $carrier_mode:ident, $input:ty, $channels:expr, $invert_alpha:expr, $kernel:path, $path:literal) => {
-        // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    (
+        $mode:ident,
+        $carrier_mode:ident,
+        $input:ty,
+        $channels:expr,
+        $invert_alpha:expr,
+        $kernel:path,
+        $path:literal
+        $(, $selection:ident)?
+    ) => {
+        // VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
         pub(crate) fn execute(
             input: &$input,
+            $( $selection: &crate::compute::registry::support::StrategySelection, )?
         ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
             use crate::compute::pool_cpu::ops::imageops::helpers::native_bytes::NativeInvertOutput;
             let (width, height) = input.dimensions();
-            match $kernel(input.as_raw(), width, height, $channels, $invert_alpha)? {
+            match $kernel(
+                input.as_raw(),
+                width,
+                height,
+                $channels,
+                $invert_alpha
+                $(, $selection)?
+            )? {
                 NativeInvertOutput::Empty => {
                     crate::compute::record_pipeline_operation_path("native-copy");
                     Ok(crate::raster::DynamicImage::$mode(input.try_clone_owned()?))
@@ -913,7 +799,7 @@ macro_rules! declare_invert_architecture_with_kernel {
 }
 
 macro_rules! declare_invert_architecture {
-    ($mode:ident, $carrier_mode:ident, $input:ty, $channels:expr, $invert_alpha:expr) => {
+    ($mode:ident, $carrier_mode:ident, $input:ty, $channels:expr, $invert_alpha:expr $(,)?) => {
         $crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_architecture_with_kernel!(
             $mode,
             $carrier_mode,
@@ -928,7 +814,7 @@ macro_rules! declare_invert_architecture {
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 macro_rules! declare_invert_architecture_avx512f {
-    ($mode:ident, $carrier_mode:ident, $input:ty, $channels:expr, $invert_alpha:expr) => {
+    ($mode:ident, $carrier_mode:ident, $input:ty, $channels:expr, $invert_alpha:expr $(,)?) => {
         $crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_architecture_with_kernel!(
             $mode,
             $carrier_mode,
@@ -936,7 +822,8 @@ macro_rules! declare_invert_architecture_avx512f {
             $channels,
             $invert_alpha,
             crate::compute::pool_cpu::helpers::bytes::native_invert::avx512f::invert,
-            "avx512f"
+            "avx512f",
+            selection
         );
     };
 }
@@ -945,6 +832,6 @@ pub(crate) use declare_invert_architecture;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub(crate) use declare_invert_architecture_avx512f;
 pub(crate) use declare_invert_architecture_with_kernel;
-pub(crate) use declare_invert_mode;
+pub(crate) use declare_invert_byte_avx512_mode;
 pub(crate) use declare_invert_native_mode;
 pub(crate) use declare_invert_typed_avx512_mode;

@@ -58,7 +58,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 static ARCHITECTURES: [ImplementationSupport; 14] = [
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -208,13 +208,15 @@ static ARCHITECTURES: [ImplementationSupport; 14] = [
     ),
 ];
 
-// TODO(pillow-rs#3ptb): verify declared YCbCr AVX-512F targets independently
-// against Default and Pillow; benchmark full calls and retain only measured gains.
+// Source support/guard/dispatch ownership was crosschecked on 2026-12-15.
+// TODO(pillow-rs#3ptb): verify target outputs and fault contracts against
+// Default and Pillow, capture native/fallback receipts, and benchmark full
+// calls; retain only measured gains.
 // Default remains the deliberate strategy for L, LA, P, PA, LAB, and identity.
 
 // Target-One and the declared four-byte and RGB24 outputs select distinct
 // AVX-512F strategies; every other target retains serial Default.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbImage,
     target: Mode,
@@ -277,7 +279,7 @@ pub(crate) fn execute(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbImage,
     target: Mode,

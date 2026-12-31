@@ -6,13 +6,15 @@
 //! order behavior, P forced nearest versus filtered L, PA bicubic filtering,
 //! concrete architecture selection/unavailability, mode declaration fallback,
 //! and alpha/padding behavior. `fill.rs` handles palette index/color
-//! normalization and errors. Mesh has no vector kernel; F32 selects the
-//! target-baseline arithmetic policy, while other modes use Default.
-//! F32 filtered projective and mesh sampling binds a compile-time arithmetic
-//! policy from the selected AArch64, x86, x86_64, Wasm32, or portable strategy.
-//! Wasm NaN payload handling and x86 separate multiply-add therefore belong
-//! to explicit strategy implementations instead of compile-target branches in
-//! the shared pixel loop.
+//! normalization and errors. MESH stays record-oriented; ImageI32 and
+//! ImageF32 have explicit AVX-512F nearest/bilinear record strategies, while
+//! other modes retain their declared Default or F32 target-baseline route.
+//! Scalar F32 filtered projective and mesh sampling binds a compile-time
+//! arithmetic policy from the selected AArch64, x86, x86_64, Wasm32, or
+//! portable strategy. Its explicit AVX-512F projective leaf preserves the x86
+//! separate multiply/add order directly. Wasm NaN payload handling and x86
+//! arithmetic therefore belong to explicit strategies, not compile-target
+//! branches in a shared pixel loop.
 //! TODO(pillow-rs#3ptb): verify every mode/method/filter and architecture,
 //! including unavailable-architecture and Default fallback receipts; compare
 //! public LA/RGBA recursive premultiplied-mode routing, including output and
@@ -30,6 +32,17 @@
 //! TODO(pillow-rs#3ptb): add a valid frozen F32 Transform benchmark workload;
 //! the current mode-size benchmark fixture fails with missing transform data
 //! and cannot measure this strategy.
+//! TODO(pillow-rs#61zk): verify all retained AVX-512F Transform candidates:
+//! twelve byte modes; ImageI32 affine, Perspective/Quad, and Mesh
+//! nearest/bilinear; and ImageF32 affine, Perspective/Quad bilinear plus Mesh
+//! nearest/bilinear. Include parity, selection/fallback receipts, native x86
+//! execution, and full-call latency against each current route.
+//! One/P remain nearest-only. Typed I;16 is a source no-go because its filtered
+//! route stages byte planes and AVX-512F lacks byte/word gather. Mesh source
+//! candidates now use per-record clipping and mode-specific fill contracts.
+//! Rotate's I32/F32 AVX-512F candidates received a source crosswalk on
+//! 2026-12-13; their execution, parity, fallback receipts, and latency remain
+//! in rotate/ops.rs.
 //! `super::helpers::hidden_lanes` composes omitted physical bytes after the selected
 //! mode/architecture kernel. Nearest sampling follows that architecture's
 //! sampler; filtered LA/La/PA repeats the resulting first band into physical
@@ -76,16 +89,39 @@ impl TransformRequest<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     pub(super) fn facts(self) -> RequestFacts {
+        let (mesh_record_width, mesh_record_height) = self.mesh_record_dimensions();
         RequestFacts::Transform {
             method: self.method_code(),
             data_len: self.data.len(),
             filter: self.filter,
             coefficients_finite: self.data.iter().all(|value| value.is_finite()),
+            mesh_record_width,
+            mesh_record_height,
             output_width: self.width,
             output_height: self.height,
         }
+    }
+
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
+    fn mesh_record_dimensions(self) -> (u32, u32) {
+        if !matches!(self.method, TransformMethod::Mesh) || self.data.len() != 12 {
+            return (0, 0);
+        }
+        let Some(left) = clipped_mesh_coordinate(self.data[0], self.width) else {
+            return (0, 0);
+        };
+        let Some(top) = clipped_mesh_coordinate(self.data[1], self.height) else {
+            return (0, 0);
+        };
+        let Some(right) = clipped_mesh_coordinate(self.data[2], self.width) else {
+            return (0, 0);
+        };
+        let Some(bottom) = clipped_mesh_coordinate(self.data[3], self.height) else {
+            return (0, 0);
+        };
+        (right.saturating_sub(left), bottom.saturating_sub(top))
     }
 
     // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
@@ -113,6 +149,20 @@ impl TransformRequest<'_> {
             fill_is_none: *fill_is_none,
         })
     }
+}
+
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
+fn clipped_mesh_coordinate(value: f64, limit: u32) -> Option<u32> {
+    if !value.is_finite() || value.fract() != 0.0 {
+        return None;
+    }
+    Some(if value <= 0.0 {
+        0
+    } else if value >= f64::from(limit) {
+        limit
+    } else {
+        value as u32
+    })
 }
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
@@ -289,7 +339,7 @@ impl PreparedTransform<'_> {
         super::helpers::hidden_lanes::finish(source, output, request, &selection)
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     pub(crate) fn apply_mesh_record(
         &self,
         output: &mut DynamicImage,
@@ -300,26 +350,13 @@ impl PreparedTransform<'_> {
     ) -> Result<(), PilError> {
         let implementation = &self.strategy.implementation;
         let request = implementation.request;
-        let selection = self.selection();
         if !matches!(request.method, TransformMethod::Mesh) || output.mode() != self.mode {
             return Err(PilError::InternalError(
                 "Transform MESH record mode or request mismatch".into(),
             ));
         }
-        let architecture = selection.implementation.architecture;
-        let f32_baseline = self.mode == Mode::ImageF32
-            && matches!(
-                architecture,
-                Architecture::Aarch64
-                    | Architecture::X86
-                    | Architecture::X86_64
-                    | Architecture::Wasm32
-            );
-        if architecture != Architecture::Default && !f32_baseline {
-            return Err(PilError::InternalError(
-                "Transform MESH selected an unavailable architecture kernel".into(),
-            ));
-        }
+        let selection = *self.selection();
+        let architecture = mesh_architecture(self.mode, selection.implementation.architecture)?;
         let input = implementation.image;
         match self.mode {
             Mode::One
@@ -344,21 +381,34 @@ impl PreparedTransform<'_> {
                 coefficients,
                 source_scratch,
             ),
-            Mode::ImageI32 => super::i32::default::transform_impl::apply_mesh_record(
-                input,
-                output,
-                request,
-                box_coordinates,
-                coefficients,
-            ),
-            Mode::ImageF32 => super::f32::ops::apply_mesh_record(
-                architecture,
-                input,
-                output,
-                request,
-                box_coordinates,
-                coefficients,
-            ),
+            Mode::ImageI32 => match (input, output) {
+                (DynamicImage::ImageI32(source), DynamicImage::ImageI32(destination)) => {
+                    super::i32::ops::apply_mesh_record(
+                        architecture,
+                        source,
+                        destination,
+                        request,
+                        box_coordinates,
+                        coefficients,
+                        &selection,
+                    )
+                }
+                _ => Err(mesh_mode_mismatch(self.mode)),
+            },
+            Mode::ImageF32 => match (input, output) {
+                (DynamicImage::ImageF32(source), DynamicImage::ImageF32(destination)) => {
+                    super::f32::ops::apply_mesh_record(
+                        architecture,
+                        source,
+                        destination,
+                        request,
+                        box_coordinates,
+                        coefficients,
+                        &selection,
+                    )
+                }
+                _ => Err(mesh_mode_mismatch(self.mode)),
+            },
             Mode::ImageI16 | Mode::ImageI16L | Mode::ImageI16B | Mode::ImageI16N => {
                 apply_i16_mesh_record(
                     self.mode,
@@ -440,7 +490,33 @@ fn execute_mode_into_with_validity(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+fn mesh_architecture(mode: Mode, architecture: Architecture) -> Result<Architecture, PilError> {
+    let f32_baseline = mode == Mode::ImageF32
+        && matches!(
+            architecture,
+            Architecture::Aarch64 | Architecture::X86 | Architecture::X86_64 | Architecture::Wasm32
+        );
+    let avx512f_typed = matches!(
+        (mode, architecture),
+        (Mode::ImageI32 | Mode::ImageF32, Architecture::Avx512F)
+    );
+    if architecture != Architecture::Default && !f32_baseline && !avx512f_typed {
+        return Err(PilError::InternalError(
+            "Transform MESH selected an unavailable architecture kernel".into(),
+        ));
+    }
+    Ok(architecture)
+}
+
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+fn mesh_mode_mismatch(mode: Mode) -> PilError {
+    PilError::InternalError(format!(
+        "Transform MESH source and destination raster identity mismatch for {mode:?}"
+    ))
+}
+
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn apply_byte_mesh_record(
     mode: Mode,
     input: &DynamicImage,
@@ -451,60 +527,43 @@ fn apply_byte_mesh_record(
     source_scratch: &mut Vec<u8>,
 ) -> Result<(), PilError> {
     macro_rules! apply_mode {
-        ($implementation:path) => {
-            $implementation(
-                input,
-                output,
+        ($variant:ident, $module:ident) => {{
+            let (DynamicImage::$variant(source), DynamicImage::$variant(destination)) =
+                (input, output)
+            else {
+                return Err(mesh_mode_mismatch(mode));
+            };
+            super::$module::default::transform_impl::apply_mesh_record(
+                source,
+                destination,
                 request,
                 box_coordinates,
                 coefficients,
                 source_scratch,
             )
-        };
+        }};
     }
 
     match mode {
-        Mode::One => apply_mode!(super::one::default::transform_impl::apply_mesh_record),
-        Mode::ImageLuma8 => apply_mode!(super::luma8::default::transform_impl::apply_mesh_record),
-        Mode::ImageLumaA8 => {
-            apply_mode!(super::luma_a8::default::transform_impl::apply_mesh_record)
-        }
-        Mode::ImageLaPremultiplied8 => {
-            apply_mode!(super::la_premultiplied8::default::transform_impl::apply_mesh_record)
-        }
-        Mode::ImagePalette8 => {
-            apply_mode!(super::palette8::default::transform_impl::apply_mesh_record)
-        }
-        Mode::ImagePaletteAlpha8 => {
-            apply_mode!(super::palette_alpha8::default::transform_impl::apply_mesh_record)
-        }
-        Mode::ImageRgb8 => apply_mode!(super::rgb8::default::transform_impl::apply_mesh_record),
-        Mode::ImageRgba8 => apply_mode!(super::rgba8::default::transform_impl::apply_mesh_record),
-        Mode::ImageRgbPremultiplied8 => {
-            apply_mode!(super::rgb_premultiplied8::default::transform_impl::apply_mesh_record)
-        }
-        Mode::ImageRgbx8 => apply_mode!(super::rgbx8::default::transform_impl::apply_mesh_record),
-        Mode::ImageCmyk8 => apply_mode!(super::cmyk8::default::transform_impl::apply_mesh_record),
-        Mode::ImageYCbCr8 => apply_mode!(super::ycbcr8::default::transform_impl::apply_mesh_record),
-        Mode::ImageLab8 => apply_mode!(super::lab8::default::transform_impl::apply_mesh_record),
-        Mode::ImageHsv8 => apply_mode!(super::hsv8::default::transform_impl::apply_mesh_record),
-        Mode::ImageI32
-        | Mode::ImageF32
-        | Mode::ImageI16
-        | Mode::ImageI16L
-        | Mode::ImageI16B
-        | Mode::ImageI16N
-        | Mode::ImageLumaA16
-        | Mode::ImageRgb16
-        | Mode::ImageRgba16
-        | Mode::ImageRgb32F
-        | Mode::ImageRgba32F => Err(PilError::InternalError(
-            "non-byte mode reached Transform MESH byte router".into(),
-        )),
+        Mode::One => apply_mode!(One, one),
+        Mode::ImageLuma8 => apply_mode!(ImageLuma8, luma8),
+        Mode::ImageLumaA8 => apply_mode!(ImageLumaA8, luma_a8),
+        Mode::ImageLaPremultiplied8 => apply_mode!(ImageLaPremultiplied8, la_premultiplied8),
+        Mode::ImagePalette8 => apply_mode!(ImagePalette8, palette8),
+        Mode::ImagePaletteAlpha8 => apply_mode!(ImagePaletteAlpha8, palette_alpha8),
+        Mode::ImageRgb8 => apply_mode!(ImageRgb8, rgb8),
+        Mode::ImageRgba8 => apply_mode!(ImageRgba8, rgba8),
+        Mode::ImageRgbPremultiplied8 => apply_mode!(ImageRgbPremultiplied8, rgb_premultiplied8),
+        Mode::ImageRgbx8 => apply_mode!(ImageRgbx8, rgbx8),
+        Mode::ImageCmyk8 => apply_mode!(ImageCmyk8, cmyk8),
+        Mode::ImageYCbCr8 => apply_mode!(ImageYCbCr8, ycbcr8),
+        Mode::ImageLab8 => apply_mode!(ImageLab8, lab8),
+        Mode::ImageHsv8 => apply_mode!(ImageHsv8, hsv8),
+        _ => Err(mesh_mode_mismatch(mode)),
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn apply_i16_mesh_record(
     mode: Mode,
     input: &DynamicImage,
@@ -515,66 +574,58 @@ fn apply_i16_mesh_record(
     source_scratch: &mut Vec<u8>,
     output_plane: &mut Option<Vec<u8>>,
 ) -> Result<(), PilError> {
-    match mode {
-        Mode::ImageI16 => super::i16::default::transform_impl::apply_mesh_record(
-            input,
-            output,
+    match (mode, input, output) {
+        (Mode::ImageI16, DynamicImage::ImageI16(source), DynamicImage::ImageI16(destination)) => {
+            super::i16::default::transform_impl::apply_mesh_record(
+                source,
+                destination,
+                request,
+                box_coordinates,
+                coefficients,
+                source_scratch,
+                output_plane,
+            )
+        }
+        (
+            Mode::ImageI16L,
+            DynamicImage::ImageI16L(source),
+            DynamicImage::ImageI16L(destination),
+        ) => super::i16l::default::transform_impl::apply_mesh_record(
+            source,
+            destination,
             request,
             box_coordinates,
             coefficients,
             source_scratch,
             output_plane,
         ),
-        Mode::ImageI16L => super::i16l::default::transform_impl::apply_mesh_record(
-            input,
-            output,
+        (
+            Mode::ImageI16B,
+            DynamicImage::ImageI16B(source),
+            DynamicImage::ImageI16B(destination),
+        ) => super::i16b::default::transform_impl::apply_mesh_record(
+            source,
+            destination,
             request,
             box_coordinates,
             coefficients,
             source_scratch,
             output_plane,
         ),
-        Mode::ImageI16B => super::i16b::default::transform_impl::apply_mesh_record(
-            input,
-            output,
+        (
+            Mode::ImageI16N,
+            DynamicImage::ImageI16N(source),
+            DynamicImage::ImageI16N(destination),
+        ) => super::i16n::default::transform_impl::apply_mesh_record(
+            source,
+            destination,
             request,
             box_coordinates,
             coefficients,
             source_scratch,
             output_plane,
         ),
-        Mode::ImageI16N => super::i16n::default::transform_impl::apply_mesh_record(
-            input,
-            output,
-            request,
-            box_coordinates,
-            coefficients,
-            source_scratch,
-            output_plane,
-        ),
-        Mode::One
-        | Mode::ImageLuma8
-        | Mode::ImageLumaA8
-        | Mode::ImageLaPremultiplied8
-        | Mode::ImagePalette8
-        | Mode::ImagePaletteAlpha8
-        | Mode::ImageRgb8
-        | Mode::ImageRgba8
-        | Mode::ImageRgbPremultiplied8
-        | Mode::ImageRgbx8
-        | Mode::ImageCmyk8
-        | Mode::ImageYCbCr8
-        | Mode::ImageLab8
-        | Mode::ImageHsv8
-        | Mode::ImageI32
-        | Mode::ImageF32
-        | Mode::ImageLumaA16
-        | Mode::ImageRgb16
-        | Mode::ImageRgba16
-        | Mode::ImageRgb32F
-        | Mode::ImageRgba32F => Err(PilError::InternalError(
-            "non-I;16 mode reached Transform MESH I;16 router".into(),
-        )),
+        _ => Err(mesh_mode_mismatch(mode)),
     }
 }
 
@@ -652,26 +703,28 @@ pub(crate) fn prepare_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_transform)
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn finish_mesh_records(
     mode: Mode,
     output: &mut DynamicImage,
-    request: TransformRequest<'_>,
     output_plane: Option<&[u8]>,
 ) -> Result<(), PilError> {
+    macro_rules! finish_i16 {
+        ($variant:ident, $mode_name:literal, $module:ident) => {{
+            let DynamicImage::$variant(destination) = output else {
+                return Err(PilError::InternalError(
+                    concat!("Transform ", $mode_name, " MESH output mismatch").into(),
+                ));
+            };
+            super::$module::default::transform_impl::finish_mesh(destination, output_plane)
+        }};
+    }
+
     match mode {
-        Mode::ImageI16 => {
-            super::i16::default::transform_impl::finish_mesh(output, request, output_plane)
-        }
-        Mode::ImageI16L => {
-            super::i16l::default::transform_impl::finish_mesh(output, request, output_plane)
-        }
-        Mode::ImageI16B => {
-            super::i16b::default::transform_impl::finish_mesh(output, request, output_plane)
-        }
-        Mode::ImageI16N => {
-            super::i16n::default::transform_impl::finish_mesh(output, request, output_plane)
-        }
+        Mode::ImageI16 => finish_i16!(ImageI16, "I;16", i16),
+        Mode::ImageI16L => finish_i16!(ImageI16L, "I;16L", i16l),
+        Mode::ImageI16B => finish_i16!(ImageI16B, "I;16B", i16b),
+        Mode::ImageI16N => finish_i16!(ImageI16N, "I;16N", i16n),
         Mode::One
         | Mode::ImageLuma8
         | Mode::ImageLumaA8

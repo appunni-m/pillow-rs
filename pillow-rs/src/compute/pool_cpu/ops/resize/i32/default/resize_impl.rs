@@ -10,7 +10,7 @@ use crate::raster::RgbaImage;
 
 use super::super::super::helpers::typed_nearest::BoxBounds;
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &RgbaImage,
     width: u32,
@@ -30,7 +30,7 @@ pub(crate) fn execute(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_with_pass_fma<H: F64MulAdd, V: F64MulAdd>(
     input: &RgbaImage,
     width: u32,
@@ -115,7 +115,7 @@ pub(crate) fn execute_with_pass_fma<H: F64MulAdd, V: F64MulAdd>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn empty(width: u32, height: u32) -> Result<RgbaImage, PilError> {
     let dims = CheckedDims::new_allow_empty(width, height, 4)?;
     RgbaImage::from_raw(width, height, dims.try_alloc_buffer()?)

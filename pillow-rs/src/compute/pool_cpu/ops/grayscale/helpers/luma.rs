@@ -8,13 +8,25 @@ use crate::raster::{FromPrimitive, GrayImage, ImageBuffer, Pixel};
 pub(crate) struct Checked<'a, P: Pixel> {
     pub(crate) input: &'a ImageBuffer<P, Vec<P::Subpixel>>,
     pub(crate) dimensions: CheckedDims,
+    pub(crate) samples: &'a [P::Subpixel],
 }
 
 impl<'a, P: Pixel> Checked<'a, P> {
-    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(crate) fn new(input: &'a ImageBuffer<P, Vec<P::Subpixel>>) -> Result<Self, PilError> {
         let dimensions = CheckedDims::new_allow_empty(input.width(), input.height(), 1)?;
-        Ok(Self { input, dimensions })
+        let sample_count = dimensions
+            .total_pixels()
+            .checked_mul(usize::from(P::CHANNEL_COUNT))
+            .ok_or_else(|| PilError::DimensionError("Grayscale sample extent overflow".into()))?;
+        let samples = input.as_raw().get(..sample_count).ok_or_else(|| {
+            PilError::InternalError("Grayscale source storage is too short".into())
+        })?;
+        Ok(Self {
+            input,
+            dimensions,
+            samples,
+        })
     }
 }
 
@@ -63,7 +75,7 @@ pub(crate) fn native_luma16_clipped(
     finish(width, height, output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 /// Converts native RGB samples directly into the operation's 8-bit luma output.
 pub(crate) fn native_rgb<T: Copy, const CHANNELS: usize>(
     source: &[T],
@@ -83,19 +95,24 @@ where
         .total_pixels()
         .checked_mul(CHANNELS)
         .ok_or_else(|| PilError::DimensionError("grayscale RGB sample count overflow".into()))?;
-    if source.len() != expected_samples {
+    if source.len() < expected_samples {
         return Err(PilError::InternalError(
             "grayscale RGB source shape mismatch".into(),
         ));
     }
     let mut output = try_buffer_with_capacity(dimensions.total_pixels())?;
-    output.extend(source.chunks_exact(CHANNELS).map(|pixel| {
-        crate::color::rgb_to_luma_u8(
-            u8::from_primitive(pixel[0]),
-            u8::from_primitive(pixel[1]),
-            u8::from_primitive(pixel[2]),
-        )
-    }));
+    // ImageBuffer permits trailing storage beyond the logical image extent.
+    output.extend(
+        source[..expected_samples]
+            .chunks_exact(CHANNELS)
+            .map(|pixel| {
+                crate::color::rgb_to_luma_u8(
+                    u8::from_primitive(pixel[0]),
+                    u8::from_primitive(pixel[1]),
+                    u8::from_primitive(pixel[2]),
+                )
+            }),
+    );
     finish(width, height, output)
 }
 

@@ -10,7 +10,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
 // NO_PILLOW_SUPPORT: Pad preserves this internal high-depth mode and u16 samples.
-// TODO(pillow-rs#3ptb): add target-only Pad outputs for u16 clamping and opaque alpha fill.
+// TODO(pillow-rs#3ptb): verify recorded u16 fill, opaque alpha, and AVX-512F selection outputs.
 const ARCHITECTURES: [ImplementationSupport; 1] =
     [super::super::helpers::pad_strategies::avx512f_architecture(
         Mode::ImageLumaA16,
@@ -27,7 +27,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     "native high-depth Pad extends the Pillow operation contract",
 );
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn pad(
     image: &crate::raster::ImageBuffer<crate::raster::LumaA<u16>, Vec<u16>>,
     frame: PadFrame,

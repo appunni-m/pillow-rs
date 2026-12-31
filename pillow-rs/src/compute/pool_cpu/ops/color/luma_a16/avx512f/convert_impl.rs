@@ -7,7 +7,7 @@ use crate::raster::{DynamicImage, ImageBuffer, LumaA};
 
 type Source = ImageBuffer<LumaA<u16>, Vec<u16>>;
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &Source,
     selection: StrategySelection,

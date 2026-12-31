@@ -5,16 +5,11 @@ use crate::compute::pool_cpu::ops::filter::ops::FilterRequest;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute(
-    image: &DynamicImage,
+    source: &RgbaImage,
     request: FilterRequest,
 ) -> Result<DynamicImage, PilError> {
-    let DynamicImage::ImageI32(source) = image else {
-        return Err(PilError::InternalError(
-            "AVX2/FMA Filter3x3 strategy received a non-I raster".into(),
-        ));
-    };
     let FilterRequest::Filter3x3 {
         kernel,
         scale,

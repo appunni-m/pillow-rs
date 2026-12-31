@@ -183,7 +183,7 @@ const LA_PREMULTIPLIED_TARGETS: &[Mode] = &[
 const LA_PREMULTIPLIED_CORE_ONLY_TARGETS: &[Mode] = &[Mode::ImageLab8];
 const LA_PREMULTIPLIED_CORE_ONLY_REASON: &str =
     "La-to-LAB conversion extends Pillow's La conversion contract";
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 // Pillow 13's Python Image.convert retries unsupported imaging-core pairs via
 // getmodebase(), which is L for every I;16 identity. The exact-mode strategies
 // produce those same results directly; distinct I;16 targets clip through L.
@@ -256,7 +256,8 @@ pub(super) const SCALAR_TARGETS: &[Mode] = &[
 ];
 // NO_PILLOW_SUPPORT: RGB/4 is deterministic Rust-only behavior; Pillow's
 // four-coefficient RGB result does not define the remaining two channel rows.
-// A twelve-coefficient RGB matrix may feed LAB without an intermediate image.
+// L/12 is also a Rust extension: Pillow's binding requires exactly four
+// coefficients for L. LAB/12 feeds the shared LAB kernel directly.
 const MATRIX_TARGETS: &[ConvertMatrixTarget] = &[
     ConvertMatrixTarget {
         mode: Mode::ImageLuma8,
@@ -266,7 +267,9 @@ const MATRIX_TARGETS: &[ConvertMatrixTarget] = &[
     ConvertMatrixTarget {
         mode: Mode::ImageLuma8,
         coefficients: 12,
-        core_only_reason: None,
+        core_only_reason: Some(
+            "twelve-coefficient L matrix is a Rust extension; Pillow requires four coefficients",
+        ),
     },
     ConvertMatrixTarget {
         mode: Mode::ImageRgb8,
@@ -301,7 +304,7 @@ pub(crate) const LA_PREMULTIPLIED_INPUTS: &[InputContract] = &[InputContract::Co
     core_only_reason: Some(LA_PREMULTIPLIED_CORE_ONLY_REASON),
     rejection_reason: "conversion from La to L not supported",
 }];
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; support=25-modes; parity=pending; benchmark=pending
 pub(super) fn classify_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::SUPPORT,
@@ -333,8 +336,9 @@ pub(super) fn classify_mode(mode: Mode) -> ModeSupport {
 }
 
 /// Complete source-mode and typed-target contract for Convert.
-// TODO(pillow-rs#3ptb): close the complete source × target × declared
-// architecture output/fault matrix before the CPU parity gate.
+// TODO(pillow-rs#3ptb): verify the complete source × target × declared
+// architecture output/fault matrix in the frozen CPU parity gate. The source
+// strategy crosswalk is recorded below and in CPU_REFACTOR_INVENTORY.md.
 // TODO(pillow-rs#3ptb): verify public LAB composition stage receipts, profile
 // metadata, error order, and Default fallback for every declared source route.
 // Archive source review: SIMD's generic byte-layout preflight admits L, LA,
@@ -362,7 +366,7 @@ pub(super) fn classify_mode(mode: Mode) -> ModeSupport {
 // path. P/PA conversion produces wrapper-owned palette/alpha metadata; the
 // Image boundary publishes those sidecars. Internal high-depth identities
 // and cross-high-depth targets are CoreOnly.
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 const CONVERT_CHILDREN: &[OperationId] = &[OperationId::Quantize];
 
 pub(crate) static CONVERT_SUPPORT: OperationSupport =
@@ -370,7 +374,7 @@ pub(crate) static CONVERT_SUPPORT: OperationSupport =
         .with_rejected_output(OutputModeRule::ByTargetMode)
         .with_target_compositions(super::helpers::convert::classify_target_composition);
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 fn classify_convert_transparent_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::CONVERT_TRANSPARENT_SUPPORT,
@@ -406,7 +410,7 @@ fn classify_convert_transparent_mode(mode: Mode) -> ModeSupport {
 }
 
 /// Native mode/target matrix for ImagingCore's transparent conversion.
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) static CONVERT_TRANSPARENT_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::ConvertTransparent,
     &[],
@@ -429,7 +433,7 @@ pub(crate) enum ConvertTransparentKey {
 }
 
 impl ConvertTransparentKey {
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     fn for_gray_source(self) -> [u8; 3] {
         match self {
             Self::Scalar(value) => [value as u8; 3],
@@ -437,7 +441,7 @@ impl ConvertTransparentKey {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     fn for_rgb_source(self) -> [u8; 3] {
         match self {
             Self::Scalar(value) => [value as u8, 0, 0],
@@ -447,12 +451,12 @@ impl ConvertTransparentKey {
 }
 
 impl PreparedConvertTransparent<'_> {
-    // VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
     pub(crate) const fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self.source {
             DynamicImage::One(source) => super::one::ops::execute_transparent(
@@ -511,7 +515,7 @@ impl PreparedConvertTransparent<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn prepare_convert_transparent<'a>(
     input: OperationInputs<'a>,
     target: Mode,
@@ -539,7 +543,7 @@ pub(crate) fn prepare_convert_transparent<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn validate_convert_transparent_target(
     source: Mode,
     target: Mode,
@@ -557,7 +561,7 @@ pub(crate) fn validate_convert_transparent_target(
     )))
 }
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; matrix=source-reconciled; parity=pending; benchmark=pending
 fn classify_matrix_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::ImageRgb8 | Mode::ImageYCbCr8 | Mode::ImageLab8 | Mode::ImageHsv8 => {
@@ -614,7 +618,7 @@ pub(crate) use super::helpers::convert::prepared::{
     prepare_pipeline as prepare_convert_pipeline,
 };
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn classify_convert_lab(mode: Mode) -> ModeSupport {
     match mode {
         Mode::ImageRgb8 => super::rgb8::ops::SUPPORT,
@@ -657,7 +661,7 @@ pub(crate) static SUPPORT: OperationSupport =
 /// Prepared Convert plan exported through the color-family registry facade.
 pub(crate) type PreparedConvert<'a> = Prepared<'a>;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn classify_remap_palette(mode: Mode) -> ModeSupport {
     match mode {
         Mode::ImageLuma8 => super::luma8::ops::SUPPORT,
@@ -693,10 +697,12 @@ fn classify_remap_palette(mode: Mode) -> ModeSupport {
 }
 
 /// Exact-mode contracts for the native L and P index remapping operation.
-// TODO(pillow-rs#3ptb): add a frozen parity route that invokes this core
-// operation directly. Public Python Image.remap_palette currently composes
-// palette remapping, Convert, and PutPalette, so its parity does not exercise
-// these mode/architecture kernels.
+// TODO(pillow-rs#3ptb): freeze a native CPU parity route for this public Rust
+// operation. Python Image.remap_palette preserves Pillow's palette, copy,
+// Convert, and PutPalette callback/override order, so Python parity does not
+// enter these kernels. Public JS remapPalette calls the core operation and is
+// in the JS/WASM parity runner, but it does not exercise native CPU strategies.
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) static REMAP_PALETTE_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::RemapPalette, &[], classify_remap_palette)
         .with_rejected_output(OutputModeRule::Fixed(Mode::ImagePalette8));
@@ -714,18 +720,18 @@ pub(crate) struct PreparedConvertLab<'a> {
 }
 
 impl PreparedConvertLab<'_> {
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         execute_selected_convert_lab(self.source, self.selection)
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_selected_convert_lab(
     source: &DynamicImage,
     selection: StrategySelection,
@@ -762,7 +768,7 @@ pub(crate) fn execute_selected_convert_lab(
 }
 
 /// Prepares the selected source-mode strategy using the image's variant tag.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: OperationInputs<'a>,
     ctx: &ExecutionContext,
@@ -785,7 +791,7 @@ pub(crate) fn prepare<'a>(
 }
 
 /// Registry entry for ConvertLab; it preserves typed source and output modes.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -804,7 +810,7 @@ pub(crate) enum PreparedRemapPalette<'a> {
 }
 
 impl PreparedRemapPalette<'_> {
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         match self {
             Self::Luma8(plan) => plan.selection(),
@@ -812,7 +818,7 @@ impl PreparedRemapPalette<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self {
             Self::Luma8(plan) => plan.execute(),
@@ -822,7 +828,7 @@ impl PreparedRemapPalette<'_> {
 }
 
 /// Selects the native L/P mode strategy for a typed remap request.
-// VERIFY: source=reviewed@2026-12-08; support=25-modes; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; support=25-modes; parity=pending; benchmark=pending
 pub(crate) fn prepare_remap_palette<'a>(
     input: OperationInputs<'a>,
     dest_map: &'a [u8],
@@ -871,7 +877,7 @@ pub(crate) fn prepare_remap_palette<'a>(
 }
 
 /// Registry entry for RemapPalette, retaining wrapper palette ownership.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn prepare_remap_palette_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

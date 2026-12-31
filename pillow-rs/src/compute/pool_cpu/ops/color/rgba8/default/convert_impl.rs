@@ -4,7 +4,7 @@ use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage, LumaA, Mode, Rgb, RgbImage, Rgba, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &RgbaImage,
     dither: Option<&crate::pipeline::DitherMethod>,
@@ -17,7 +17,7 @@ pub(crate) fn execute_binary(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-direct-output; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible-direct-output; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(
@@ -140,7 +140,7 @@ fn execute_cmyk8_target(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageCmyk8(output))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=staging-fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=staging-fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbaImage,
     target: Mode,

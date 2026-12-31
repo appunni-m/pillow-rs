@@ -1,4 +1,4 @@
-//! AVX-512F HSV-to-One conversion.
+//! AVX-512F HSV channel lanes and Convert-to-One conversion.
 
 #![allow(unsafe_code)] // The operation context selects this exact AVX-512F strategy.
 
@@ -13,7 +13,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &RgbImage,
     selection: StrategySelection,
@@ -54,7 +54,7 @@ pub(crate) fn execute_binary(
         .ok_or_else(|| PilError::InternalError("HSV-to-One output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 /// Converts the first fifteen packed HSV pixels in each block to RGB lanes.
 ///
 /// # Safety
@@ -112,7 +112,7 @@ pub(super) unsafe fn hsv_rgb_lanes(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 /// Thresholds the gathered RGB lanes and handles each block's last pixel scalarly.
 ///
 /// # Safety
@@ -147,25 +147,29 @@ unsafe fn threshold_blocks(source: &[u8], factors: &[[f32; 3]], output: &mut [u8
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 /// Applies HSV scalar rounding to sixteen vector lanes.
 ///
 /// # Safety
-/// AVX-512F must be available.
+/// AVX-512F must be available. `value` lanes must be finite values in
+/// `0..=255`, `factor` lanes must be in `0..=1`, and `half` lanes must equal
+/// `0.5`.
 #[target_feature(enable = "avx512f")]
 unsafe fn rounded_channel(
     value: arch::__m512,
     factor: arch::__m512,
     half: arch::__m512,
 ) -> arch::__m512i {
-    // Pillow's scalar HSV conversion uses f32::round (ties away from zero).
-    // Imm8 0b0001 selects round-down with zero scale, so this floors the
-    // positive biased product and preserves the scalar half-away result.
+    // HSV values are in 0..=255 and factor-table entries are in 0..=1, so the
+    // product is finite and nonnegative. Comparing its exact fractional part
+    // implements f32::round's half-away rule without letting `product + 0.5`
+    // round a value immediately below a half up across an exponent boundary.
     // SAFETY: the caller enters this helper only from the AVX-512F block leaf.
-    unsafe {
+    {
         let product = arch::_mm512_mul_ps(value, factor);
-        let biased = arch::_mm512_add_ps(product, half);
-        let rounded = arch::_mm512_roundscale_round_ps(biased, 0b0001, 0b1000);
-        arch::_mm512_cvttps_epi32(rounded)
+        let truncated = arch::_mm512_cvttps_epi32(product);
+        let fraction = arch::_mm512_sub_ps(product, arch::_mm512_cvtepi32_ps(truncated));
+        let round_up = arch::_mm512_cmp_ps_mask(fraction, half, arch::_CMP_GE_OQ);
+        arch::_mm512_add_epi32(truncated, arch::_mm512_maskz_set1_epi32(round_up, 1))
     }
 }

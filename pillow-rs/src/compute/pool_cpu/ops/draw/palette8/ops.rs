@@ -24,10 +24,10 @@ const ARCHITECTURES: super::super::helpers::support::VectorArchitectures =
 pub(crate) const SUPPORT: ModeSupport =
     super::super::helpers::support::vector_support(MODE, &ARCHITECTURES);
 pub(crate) const CHANNELS: usize = 1;
-pub(crate) const FLOAT_MODE: bool = false;
 
 /// TODO(pillow-rs#3ptb): verify P text's byte-conversion error and cached tuple
 /// reuse through the independent post-error `point` parity workflow.
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn apply_text<const RGBA_MASK: bool>(
     selection: &StrategySelection,
     input: super::super::TextComposeInput<'_>,
@@ -59,7 +59,7 @@ pub(crate) fn support() -> ModeSupport {
     SUPPORT
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &DynamicImage,
     ops: &[PipelineOp],
@@ -75,6 +75,9 @@ pub(crate) fn execute(
         Architecture::Default => {
             let output = super::default::draw_impl::execute(pixels, ops)?;
             Ok(DynamicImage::ImagePalette8(output))
+        }
+        Architecture::Avx512F => {
+            super::super::helpers::simd::avx512f_execute(image, ops, MODE, selection)
         }
         Architecture::Sse2 => super::sse2::draw_impl::execute(image, ops),
         Architecture::Neon => super::neon::draw_impl::execute(image, ops),

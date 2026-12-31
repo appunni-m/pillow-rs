@@ -66,7 +66,7 @@ const SHARPNESS_INPUTS: &[crate::compute::registry::support::InputContract] = &[
 // Pillow supports RGBa Sharpness through Filter(SMOOTH) followed by Blend.
 // Keep this exact-mode direct Rust operation on the CPU Default strategy so
 // the Python enhancer retains the constructor-time filtered image.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) const SHARPNESS_SUPPORT: crate::compute::registry::support::ModeSupport =
     crate::compute::registry::support::ModeSupport::cpu(
         crate::compute::registry::support::OperationId::Sharpness,
@@ -82,7 +82,7 @@ pub(crate) type SharpnessStrategy<'a> =
         f64,
     )>;
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) fn prepare_sharpness<'a>(
     source: &'a crate::raster::RgbaImage,
     facts: crate::compute::registry::support::StrategyInputs,
@@ -102,7 +102,7 @@ pub(crate) fn prepare_sharpness<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) fn execute_sharpness(
     strategy: SharpnessStrategy<'_>,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {

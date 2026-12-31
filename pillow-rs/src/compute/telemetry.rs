@@ -98,13 +98,13 @@ pub struct PipelineResourceTelemetry {
 /// Evidence for one public operation inside a backend execution.
 ///
 /// The path is a small controlled vocabulary. Vector means a vector kernel
-/// processed at least one block; native-identity means the wrapper returned the
-/// existing pixel buffer without a kernel; native-copy is for bandwidth
-/// operations such as crop; scalar-control is the scalar part of a valid
-/// SIMD-capable operation (geometry, validation, or a tail). CPU identifies
-/// routing through the CPU backend and does not assert that the operation
-/// succeeded. Unsupported means strict SIMD rejected it during contextual
-/// preflight.
+/// processed at least one block; native-identity means the operation preserves
+/// its input pixels and needs no pixel kernel (the enclosing result boundary
+/// may still allocate an owned output); native-copy is for bandwidth operations
+/// such as crop; scalar-control is the scalar part of a valid SIMD-capable
+/// operation (geometry, validation, or a tail). CPU identifies routing through
+/// the CPU backend and does not assert that the operation succeeded.
+/// Unsupported means strict SIMD rejected it during contextual preflight.
 #[derive(Debug, Clone)]
 pub struct PipelineOperationTelemetry {
     /// Registry key for the public pipeline operation.
@@ -176,7 +176,7 @@ pub(crate) fn host_resource_telemetry(img: &DynamicImage) -> PipelineResourceTel
 /// Account for one owned output buffer crossing a backend operation boundary.
 /// Internal allocator activity inside a kernel remains deliberately outside
 /// this receipt; the counters describe observable working-buffer ownership.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn account_host_buffer_boundary(
     telemetry: &mut PipelineResourceTelemetry,
     before: &DynamicImage,
@@ -472,7 +472,7 @@ pub fn take_pipeline_operation_telemetry() -> Vec<PipelineOperationTelemetry> {
 /// Restores logical order after a group of operation receipts completed LIFO.
 // TODO(pillow-rs#3ptb): verify grouped receipt order and pending-handoff
 // attribution in frozen CPU receipt cases.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn restore_pipeline_operation_telemetry_order(count: usize) {
     if !pipeline_telemetry_enabled() || count < 2 {
         return;
@@ -511,7 +511,7 @@ pub(crate) fn begin_pipeline_operation_telemetry(operation: &'static str) {
 }
 
 /// Mark the active operation's data path.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_path(path: &'static str) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -530,7 +530,7 @@ pub(crate) fn record_pipeline_operation_path(path: &'static str) {
 }
 
 /// Add vector-block evidence to the active operation.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_vector_blocks(count: u64) {
     if !pipeline_telemetry_enabled() || count == 0 {
         return;
@@ -551,7 +551,7 @@ pub(crate) fn record_pipeline_operation_vector_blocks(count: u64) {
 }
 
 /// Add scalar-tail evidence to the active operation.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_scalar_tail(count: u64) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -646,7 +646,7 @@ pub(crate) fn record_pipeline_operation_unsupported(operation: &'static str) {
 }
 
 /// Record the concrete mode/architecture strategy selected for an operation.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_selection(selection: &StrategySelection) {
     if !pipeline_telemetry_enabled() {
         return;

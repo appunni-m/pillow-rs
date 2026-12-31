@@ -1,7 +1,8 @@
 use super::{Arithmetic, PilError, ResampleFilter, sample_transform_scalar32};
+use crate::checked_dims::try_repeat_slice;
 use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar32<
     const IS_FLOAT: bool,
     A: Arithmetic,
@@ -395,7 +396,7 @@ fn apply_mesh_scalar32_record_with_coefficients<const IS_FLOAT: bool, A: Arithme
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32<
     const IS_FLOAT: bool,
     A: Arithmetic,
@@ -438,7 +439,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32<
     let _ = output_len
         .checked_mul(4)
         .ok_or_else(|| PilError::ValueError("image dimensions are too large".into()))?;
-    let mut output = fill_word.repeat(output_len);
+    let mut output = try_repeat_slice(&fill_word, output_len)?;
     let sw_f = f64::from(src_w);
     let sh_f = f64::from(src_h);
 

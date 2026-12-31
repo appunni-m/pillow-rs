@@ -28,6 +28,13 @@
 //! a typed strategy is implemented and parity-verified.
 //! Core-only mode support is marked `NO_PILLOW_SUPPORT` beside its
 //! implementation.
+//! I32/F32 declare a guarded AVX-512F masked-dword-gather candidate for their
+//! exact four-byte samples; it reuses the established typed interpolation.
+//! TODO(pillow-rs#61zk): verify I32 wrapping subtraction, F32-delta/f64-FMA,
+//! invalid/fill lanes, tails, selection/fallback receipts, native x86
+//! execution, and full-call latency before retaining these routes. Do not add
+//! a blanket byte-mode route: AVX-512F has no byte gather, and packed-channel
+//! bounds, alpha, and hidden-lane semantics need a separate safe design.
 
 use crate::compute::ExecutionContext;
 use crate::compute::registry::support::{

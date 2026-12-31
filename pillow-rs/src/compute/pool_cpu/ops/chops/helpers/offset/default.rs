@@ -4,7 +4,7 @@ use crate::error::PilError;
 use crate::raster::buffer::ImageBuffer;
 use crate::raster::traits::Pixel;
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 /// Wrap typed pixels by Pillow's ordinary pixel-coordinate Offset rule.
 pub(crate) fn offset_pixels<P>(
     image: &ImageBuffer<P, Vec<P::Subpixel>>,
@@ -23,7 +23,9 @@ where
     let source_y = (-(i64::from(yoffset))).rem_euclid(i64::from(height)) as u32;
     let mut output = ImageBuffer::try_new(width, height)?;
     for (x, y, pixel) in output.enumerate_pixels_mut() {
-        *pixel = *image.get_pixel((x + source_x) % width, (y + source_y) % height);
+        let source_x = ((u64::from(x) + u64::from(source_x)) % u64::from(width)) as u32;
+        let source_y = ((u64::from(y) + u64::from(source_y)) % u64::from(height)) as u32;
+        *pixel = *image.get_pixel(source_x, source_y);
     }
     let width_usize = width as usize;
     let height_usize = height as usize;

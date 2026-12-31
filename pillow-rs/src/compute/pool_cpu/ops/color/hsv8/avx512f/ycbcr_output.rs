@@ -25,7 +25,7 @@ const PIXELS_PER_BLOCK: usize = 16;
 /// # Safety
 /// The selection must be admitted for HSV-to-YCbCr after the injected context
 /// confirms AVX-512F support on the current host.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) unsafe fn execute(
     source: &RgbImage,
     selection: StrategySelection,
@@ -65,7 +65,7 @@ pub(crate) unsafe fn execute(
     Ok(DynamicImage::ImageYCbCr8(image))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 fn validate_selection(selection: &StrategySelection) -> Result<(), PilError> {
     if selection.requested_backend != Backend::Cpu
         || selection.requested_architecture != Architecture::Avx512F
@@ -73,6 +73,7 @@ fn validate_selection(selection: &StrategySelection) -> Result<(), PilError> {
         || selection.implementation.mode != Mode::ImageHsv8
         || selection.implementation.backend != Backend::Cpu
         || selection.implementation.architecture != Architecture::Avx512F
+        || !selection.selects_available_architecture(Architecture::Avx512F)
         || selection.guard
             != (StrategyGuard::ConvertRgb24Avx512F {
                 target_mode: Mode::ImageYCbCr8,
@@ -85,7 +86,7 @@ fn validate_selection(selection: &StrategySelection) -> Result<(), PilError> {
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn write_scalar_pixel(source: &[u8], output: &mut [u8], pixel: usize, tables: YcbcrTables) {
     let source_offset = pixel * 3;
     let rgb = crate::color::hsv_pixel_to_rgb(
@@ -98,7 +99,7 @@ fn write_scalar_pixel(source: &[u8], output: &mut [u8], pixel: usize, tables: Yc
     output[destination..destination + 3].copy_from_slice(&ycbcr);
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn record_execution(blocks: usize, vector_pixels: usize, pixels: usize) {
     crate::compute::record_pipeline_operation_path("avx512f");
     crate::compute::record_pipeline_operation_vector_blocks(blocks as u64);
@@ -110,7 +111,7 @@ fn record_execution(blocks: usize, vector_pixels: usize, pixels: usize) {
 /// # Safety
 /// AVX-512F must be available. Each source and destination block must contain
 /// 48 bytes, and `tables` must reference complete 256-entry lookup tables.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn convert_blocks(
     source: &[u8],

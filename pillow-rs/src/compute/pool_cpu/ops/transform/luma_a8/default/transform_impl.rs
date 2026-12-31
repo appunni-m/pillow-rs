@@ -12,4 +12,4 @@ byte_mode_default!(
     "transform ImageLumaA8 output buffer shape mismatch"
 );
 
-byte_mode_mesh_record!(ImageLumaA8, 2, true, "ImageLumaA8");
+byte_mode_mesh_record!(crate::raster::GrayAlphaImage, 2, true);

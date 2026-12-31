@@ -7,7 +7,7 @@ use crate::raster::{DynamicImage, ImageBuffer, LumaA, Mode, Rgba, RgbaImage};
 
 type Source = ImageBuffer<LumaA<u16>, Vec<u16>>;
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &Source,
     dither: Option<&DitherMethod>,
@@ -17,7 +17,7 @@ pub(crate) fn execute_binary(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-target-allocations; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible-target-allocations; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &Source, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(
@@ -51,7 +51,7 @@ pub(crate) fn execute(source: &Source, target: Mode) -> Result<DynamicImage, Pil
     crate::compute::pool_cpu::ops::color::helpers::convert::high_depth::execute(source, target)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn rgbx(source: &Source) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -61,6 +61,7 @@ fn rgbx(source: &Source) -> Result<RgbaImage, PilError> {
     Ok(output)
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &Source,
     target: Mode,

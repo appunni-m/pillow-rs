@@ -29,7 +29,7 @@ pub(super) fn palette_alpha_for_convert(img: &Image) -> Result<Option<Vec<u8>>, 
     Ok(img.try_palette_alpha()?.filter(|alpha| !alpha.is_empty()))
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(super) fn convert_prepared_palette(
     image: &Image,
     source_mode: Mode,
@@ -122,14 +122,36 @@ pub(super) fn convert_prepared_palette(
             "prepared palette conversion omitted wrapper metadata policy".into(),
         )
     })?;
-    wrap_prepared_palette(
+    let output = wrap_prepared_palette(
         image,
         target,
         raster,
         palette,
         palette_alpha,
         wrapper_metadata,
-    )
+    )?;
+    Ok(with_prepared_palette_route(
+        output,
+        image,
+        route_override,
+        context,
+    ))
+}
+
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
+fn with_prepared_palette_route(
+    output: Image,
+    source: &Image,
+    route: Option<CpuExecutionRoute>,
+    context: crate::compute::ExecutionContext,
+) -> Image {
+    let backend = route
+        .map(CpuExecutionRoute::child_backend)
+        .or_else(|| source.backend());
+    match backend {
+        Some(backend) => output.with_backend_and_execution_context(Some(backend), context),
+        None => output.with_execution_context(context),
+    }
 }
 
 // TODO(pillow-rs#3ptb): palette conversion wraps raster results and lazy P

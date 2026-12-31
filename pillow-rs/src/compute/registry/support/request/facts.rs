@@ -39,6 +39,8 @@ pub enum RequestFacts {
         kind: DrawRequestKind,
         /// Every geometry operation satisfies the native span guard.
         all_geometry_spans_eligible: bool,
+        /// Every geometry operation satisfies the wider AVX-512F span guard.
+        avx512f_spans_eligible: bool,
         /// Exact destination identity for direct Bitmap validation.
         raster_mode: Option<Mode>,
         /// Pillow drawing context, including the RGBA-on-RGB exception.
@@ -206,6 +208,12 @@ pub enum RequestFacts {
         filter: ResampleFilter,
         /// Whether all transform coefficients are finite.
         coefficients_finite: bool,
+        /// Width of a MESH record after clipping its bbox to the output, or zero
+        /// when the request is not a well-shaped MESH record.
+        mesh_record_width: u32,
+        /// Height of a MESH record after clipping its bbox to the output, or zero
+        /// when the request is not a well-shaped MESH record.
+        mesh_record_height: u32,
         /// Requested output width.
         output_width: u32,
         /// Requested output height.

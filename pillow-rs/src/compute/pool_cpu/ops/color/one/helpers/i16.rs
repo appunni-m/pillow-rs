@@ -6,7 +6,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage, ImageBuffer, Luma, Mode};
 use wide::{u8x16, u16x16};
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &GrayImage, target: Mode) -> Result<DynamicImage, PilError> {
     let dims = CheckedDims::new_allow_empty(source.width(), source.height(), 1)?;
     if source.as_raw().len() != dims.total_pixels() {
@@ -52,11 +52,18 @@ pub(crate) fn execute(source: &GrayImage, target: Mode) -> Result<DynamicImage, 
                 .saturating_mul(std::mem::size_of::<u16>()),
         );
     }
-    let output =
-        ImageBuffer::<Luma<u16>, Vec<u16>>::from_raw(source.width(), source.height(), samples)
-            .ok_or_else(|| {
-                PilError::InternalError("One Convert I;16 output shape mismatch".into())
-            })?;
+    finish(source.width(), source.height(), target, samples)
+}
+
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn finish(
+    width: u32,
+    height: u32,
+    target: Mode,
+    samples: Vec<u16>,
+) -> Result<DynamicImage, PilError> {
+    let output = ImageBuffer::<Luma<u16>, Vec<u16>>::from_raw(width, height, samples)
+        .ok_or_else(|| PilError::InternalError("One Convert I;16 output shape mismatch".into()))?;
     match target {
         Mode::ImageI16 => Ok(DynamicImage::ImageI16(output)),
         Mode::ImageI16L => Ok(DynamicImage::ImageI16L(output)),

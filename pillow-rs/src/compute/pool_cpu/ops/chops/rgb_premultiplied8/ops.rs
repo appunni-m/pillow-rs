@@ -27,7 +27,7 @@ pub(crate) fn support(operation: OperationId) -> ModeSupport {
     super::super::ops::mode_support_with_architectures(MODE, operation, architectures)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &DynamicImage,
     request: super::super::ops::ChopsRequest,
@@ -37,10 +37,10 @@ pub(crate) fn execute(
     let architecture = selection.implementation.architecture;
     if matches!(request, super::super::ops::ChopsRequest::Invert) {
         return match image {
-            DynamicImage::ImageRgbPremultiplied8(_buffer) => match architecture {
-                Architecture::Default => super::default::ops::execute(image, request, other),
+            DynamicImage::ImageRgbPremultiplied8(buffer) => match architecture {
+                Architecture::Default => super::default::ops::execute(buffer, request, other),
                 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-                Architecture::Avx512F => super::avx512f::invert_impl::execute(_buffer)
+                Architecture::Avx512F => super::avx512f::invert_impl::execute(buffer, selection)
                     .map(DynamicImage::ImageRgbPremultiplied8),
                 _ => Err(PilError::InternalError(
                     "Chops RGBa Invert selected an unsupported architecture".into(),
@@ -53,13 +53,18 @@ pub(crate) fn execute(
     }
     if let super::super::ops::ChopsRequest::Offset { x, y } = request {
         return match image {
-            DynamicImage::ImageRgbPremultiplied8(_buffer) => match architecture {
-                Architecture::Default => super::default::ops::execute(image, request, other),
-                Architecture::Sse2 => super::sse2::execute_offset(_buffer, x, y)
+            DynamicImage::ImageRgbPremultiplied8(buffer) => match architecture {
+                Architecture::Default => super::default::ops::execute(buffer, request, other),
+                #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+                Architecture::Avx512F => super::super::helpers::offset::execute_bytes_avx512f(
+                    buffer, x, y, MODE, selection,
+                )
+                .map(DynamicImage::ImageRgbPremultiplied8),
+                Architecture::Sse2 => super::sse2::execute_offset(buffer, x, y)
                     .map(DynamicImage::ImageRgbPremultiplied8),
-                Architecture::Neon => super::neon::execute_offset(_buffer, x, y)
+                Architecture::Neon => super::neon::execute_offset(buffer, x, y)
                     .map(DynamicImage::ImageRgbPremultiplied8),
-                Architecture::WasmSimd128 => super::wasm_simd128::execute_offset(_buffer, x, y)
+                Architecture::WasmSimd128 => super::wasm_simd128::execute_offset(buffer, x, y)
                     .map(DynamicImage::ImageRgbPremultiplied8),
                 _ => Err(PilError::InternalError(
                     "Chops Offset selected an unsupported architecture".into(),
@@ -72,9 +77,9 @@ pub(crate) fn execute(
     }
 
     match image {
-        DynamicImage::ImageRgbPremultiplied8(_buffer) => {
+        DynamicImage::ImageRgbPremultiplied8(buffer) => {
             if architecture == Architecture::Default {
-                return super::default::ops::execute(image, request, other);
+                return super::default::ops::execute(buffer, request, other);
             }
             let other = match other {
                 Some(
@@ -92,11 +97,11 @@ pub(crate) fn execute(
                 }
             };
             match architecture {
-                Architecture::Sse2 => super::sse2::execute(_buffer, request, other)
+                Architecture::Sse2 => super::sse2::execute(buffer, request, other)
                     .map(DynamicImage::ImageRgbPremultiplied8),
-                Architecture::Neon => super::neon::execute(_buffer, request, other)
+                Architecture::Neon => super::neon::execute(buffer, request, other)
                     .map(DynamicImage::ImageRgbPremultiplied8),
-                Architecture::WasmSimd128 => super::wasm_simd128::execute(_buffer, request, other)
+                Architecture::WasmSimd128 => super::wasm_simd128::execute(buffer, request, other)
                     .map(DynamicImage::ImageRgbPremultiplied8),
                 _ => Err(PilError::InternalError(
                     "Chops vector strategy received an unsupported architecture".into(),

@@ -6,6 +6,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage, Mode, RgbImage, RgbaImage};
 use wide::u8x16;
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     match target {
         Mode::ImageLaPremultiplied8 => convert_luma_alpha(source),
@@ -18,6 +19,7 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
     }
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn convert_luma_alpha(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = transform_blocks(source, 2, append_luma_alpha)?;
     let allocation = bytes.capacity();
@@ -27,6 +29,7 @@ fn convert_luma_alpha(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageLaPremultiplied8(output))
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn convert_rgb(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = transform_blocks(source, 3, append_rgb)?;
     let allocation = bytes.capacity();
@@ -36,6 +39,7 @@ fn convert_rgb(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageRgb8(output))
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn convert_rgba(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = transform_blocks(source, 4, append_rgba)?;
     let allocation = bytes.capacity();
@@ -45,6 +49,7 @@ fn convert_rgba(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageRgba8(output))
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn convert_rgbx(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = transform_blocks(source, 4, append_rgbx)?;
     let allocation = bytes.capacity();
@@ -54,7 +59,7 @@ fn convert_rgbx(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageRgbx8(output))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn transform_blocks<F>(
     source: &RgbaImage,
     output_channels: u8,
@@ -93,6 +98,7 @@ where
     Ok((output, vector_blocks))
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn append_luma_alpha(pixels: &[u8; 16], active_pixels: usize, output: &mut Vec<u8>) {
     for pixel in pixels.chunks_exact(4).take(active_pixels) {
         let luma = crate::color::rgb_to_luma_u8(pixel[0], pixel[1], pixel[2]);
@@ -100,22 +106,26 @@ fn append_luma_alpha(pixels: &[u8; 16], active_pixels: usize, output: &mut Vec<u
     }
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn append_rgb(pixels: &[u8; 16], active_pixels: usize, output: &mut Vec<u8>) {
     for pixel in pixels.chunks_exact(4).take(active_pixels) {
         output.extend_from_slice(&pixel[..3]);
     }
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn append_rgba(pixels: &[u8; 16], active_pixels: usize, output: &mut Vec<u8>) {
     output.extend_from_slice(&pixels[..active_pixels * 4]);
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn append_rgbx(pixels: &[u8; 16], active_pixels: usize, output: &mut Vec<u8>) {
     for pixel in pixels.chunks_exact(4).take(active_pixels) {
         output.extend_from_slice(&[pixel[0], pixel[1], pixel[2], u8::MAX]);
     }
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn record_vector_output(vector_blocks: u64, allocation_bytes: usize) {
     if vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");

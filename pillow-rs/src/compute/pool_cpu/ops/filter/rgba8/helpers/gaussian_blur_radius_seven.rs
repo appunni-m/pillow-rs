@@ -57,22 +57,17 @@ impl<K: RadiusSevenHorizontalKernel> MiddleBlock<K> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 #[cfg(target_arch = "x86_64")]
 pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn execute_radius_seven<
     K: RadiusSevenHorizontalKernel,
 >(
-    image: &DynamicImage,
+    input: &RgbaImage,
     sigma: f32,
     context: &ExecutionContext,
     execution_path: &'static str,
 ) -> Result<DynamicImage, PilError> {
     let kernel = require_kernel_architecture::<K>(context)?;
-    let DynamicImage::ImageRgba8(input) = image else {
-        return Err(PilError::InternalError(
-            "RGBA GaussianBlur radius-seven strategy received a mismatched raster".into(),
-        ));
-    };
     if !sigma.is_finite() || sigma == 0.0 {
         return Err(PilError::InternalError(
             "RGBA GaussianBlur radius-seven strategy received invalid sigma".into(),

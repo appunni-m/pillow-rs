@@ -18,11 +18,16 @@ pub(crate) fn apply<const CHANNELS: usize>(
     let channels = u8::try_from(CHANNELS)
         .map_err(|_| PilError::InternalError("AlphaComposite channel count is invalid".into()))?;
     let dimensions = CheckedDims::new_allow_empty(width, height, channels)?;
-    if source.len() != dimensions.total_bytes() || destination.len() != dimensions.total_bytes() {
+    let Some(source) = source.get(..dimensions.total_bytes()) else {
         return Err(PilError::InternalError(format!(
             "{mode_name} AlphaComposite source storage did not match its dimensions"
         )));
-    }
+    };
+    let Some(destination) = destination.get(..dimensions.total_bytes()) else {
+        return Err(PilError::InternalError(format!(
+            "{mode_name} AlphaComposite destination storage did not match its dimensions"
+        )));
+    };
 
     let mut output = try_copy_bytes(destination)?;
     for (source_pixel, destination_pixel) in source

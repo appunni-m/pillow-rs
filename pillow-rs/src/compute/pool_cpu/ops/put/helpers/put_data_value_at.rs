@@ -44,7 +44,7 @@ pub(crate) enum ValueAtInput {
 }
 
 /// Normalizes CoreOnly multiband tuples directly into their native sample type.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn native_value_at_input(
     mode: Mode,
     value: &crate::image::PutDataValue,
@@ -66,7 +66,7 @@ pub(crate) fn native_value_at_input(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn native_u16_components<const CHANNELS: usize>(
     value: &crate::image::PutDataValue,
     channels: usize,
@@ -101,7 +101,7 @@ pub(crate) fn native_u16_components<const CHANNELS: usize>(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn native_f32_components<const CHANNELS: usize>(
     value: &crate::image::PutDataValue,
     channels: usize,
@@ -317,7 +317,7 @@ pub(crate) fn write_luma16(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn write_native_pixel<T: Copy, const CHANNELS: usize>(
     samples: &mut [T],
     pixel_index: usize,
@@ -342,7 +342,7 @@ pub(crate) fn write_native_pixel<T: Copy, const CHANNELS: usize>(
 /// values are normalized immediately before their write, preserving partial
 /// writes when a later value is invalid.
 #[inline]
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn write_native_values<T: Copy, const CHANNELS: usize, F>(
     samples: &mut [T],
     values: &[crate::image::PutDataValue],

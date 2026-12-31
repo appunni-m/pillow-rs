@@ -4,7 +4,7 @@ use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage};
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(input: &GrayImage, lut: &[u8]) -> Result<DynamicImage, PilError> {
     let (width, height) = input.dimensions();
     let source = super::super::super::helpers::histogram::logical_byte_prefix(

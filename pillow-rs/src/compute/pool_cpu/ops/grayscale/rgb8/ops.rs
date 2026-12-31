@@ -38,7 +38,7 @@ macro_rules! declare_architectures {
         pub(crate) type Strategy<'a> = Prepared<ArchitectureStrategy<'a>>;
 
 
-        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(input: &'a grayscale_impl::Input, ctx: &ExecutionContext)
             -> Result<Strategy<'a>, PilError> {
             let facts = StrategyInputs { width: input.width(), height: input.height(),
@@ -53,7 +53,7 @@ macro_rules! declare_architectures {
             Ok(Prepared::new(implementation, selection))
         }
 
-        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
         pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
                 let output = match strategy.implementation {
                     ArchitectureStrategy::Default(input) => grayscale_impl::execute(input),
@@ -78,7 +78,7 @@ declare_architectures! {
                 // Complete source blocks and initialized padded tails bound all loads.
                 #[allow(unsafe_code)]
                 let (bytes, blocks) = unsafe { super::avx2::grayscale_impl::execute(
-                    input.input.as_raw(), input.dimensions.total_pixels()) }?;
+                    input.samples, input.dimensions.total_pixels()) }?;
                 Ok::<_, PilError>((bytes, blocks, 0))
             };
             #[cfg(target_arch = "x86")]
@@ -94,7 +94,7 @@ declare_architectures! {
     Neon, all(target_arch = "aarch64", target_feature = "neon"), &[Architecture::Neon], NativeBytes,
         |input: grayscale_impl::Kernel<'_>| {
                     super::neon::grayscale_impl::execute(
-                        input.input.as_raw(), input.dimensions.total_pixels())
+                        input.samples, input.dimensions.total_pixels())
                         .map(|(bytes, blocks)| (bytes, blocks, 0))
         }, "vector";
 }

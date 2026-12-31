@@ -6,7 +6,7 @@ use pyo3::prelude::{Bound, Py, PyRef, PyResult, Python};
 use pyo3::pymethods;
 use pyo3::types::{PyAny, PyAnyMethods, PyBool, PyInt};
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn update_core_image<T: Send>(
     slf: &Py<PyImage>,
     py: Python<'_>,
@@ -26,7 +26,7 @@ fn update_core_image<T: Send>(
 
 // TODO(pillow-rs#3ptb): verify scalar and image PutAlpha outputs, promotion and
 // callback fault order, and pinned/selected route receipts across mode pairs.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn putalpha_input_impl(
     slf: Py<PyImage>,
     alpha: &Bound<'_, PyAny>,
@@ -105,7 +105,7 @@ impl PyImage {
     // Pillow 13.0 mutates the existing core for RGB/RGBX/LA/PA/RGBA and assigns
     // a converted core for other modes
     // (https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1892-L1906).
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn _putalpha_core_replacement_required(&self) -> PyResult<bool> {
         let mode = self.inner.mode_identity().map_err(map_error)?;
         Ok(!matches!(
@@ -121,7 +121,7 @@ impl PyImage {
     /// Promotes RGB or RGBX storage to RGBA with opaque alpha in place.
     // TODO(pillow-rs#3ptb): verify mode rejection order, RGB/RGBX output bytes,
     // mutable-handle visibility, and active architecture route receipts.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn setalpha(slf: Py<Self>, py: Python<'_>) -> PyResult<()> {
         let route = route_from_context(None, py);
         update_core_image(&slf, py, route, |image, route| {
@@ -145,7 +145,7 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     #[pyo3(signature = (alpha, execution_context=None))]
     fn putalpha_input(
         slf: Py<Self>,
@@ -157,7 +157,7 @@ impl PyImage {
         putalpha_input_impl(slf, alpha, py, true, false, route).map(|_| ())
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     #[pyo3(signature = (alpha, execution_context=None))]
     fn putalpha_input_prepared(
         slf: Py<Self>,
@@ -169,7 +169,7 @@ impl PyImage {
         putalpha_input_impl(slf, alpha, py, false, true, route)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     #[pyo3(signature = (execution_context=None))]
     fn prepare_putalpha_input(
         &mut self,
@@ -186,14 +186,14 @@ impl PyImage {
         result.map_err(map_error)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn validate_putalpha_data_destination(&self) -> PyResult<()> {
         self.inner
             .validate_putalpha_data_destination()
             .map_err(map_error)
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     #[pyo3(signature = (execution_context=None))]
     fn prepare_putalpha_data_input(
         &mut self,
@@ -211,7 +211,7 @@ impl PyImage {
         result.map_err(map_error)
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     #[pyo3(signature = (mask, execution_context=None))]
     fn putalpha_image_input(
         slf: Py<Self>,

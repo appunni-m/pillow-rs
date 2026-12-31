@@ -6,14 +6,23 @@ use crate::compute::pool_cpu::ops::paste::helpers::{
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage, Mode};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute<I>(strategy: BytePlan<'_, I>) -> Result<DynamicImage, PilError>
 where
     I: Deref<Target = DynamicImage>,
 {
     let (width, height) = strategy.destination_size;
     let bytes = if l_mask_neon_selected(&strategy.selection, Mode::ImagePaletteAlpha8, 2, 1) {
-        super::pa_row::execute(strategy)?
+        match (&*strategy.source, strategy.mask.as_deref()) {
+            (DynamicImage::ImagePaletteAlpha8(source), Some(DynamicImage::ImageLuma8(mask))) => {
+                super::pa_row::execute(&strategy, source, mask)?
+            }
+            _ => {
+                return Err(PilError::InternalError(
+                    "PA NEON Paste strategy received a different input layout".into(),
+                ));
+            }
+        }
     } else {
         vector::execute::<2, I>(strategy)?
     };

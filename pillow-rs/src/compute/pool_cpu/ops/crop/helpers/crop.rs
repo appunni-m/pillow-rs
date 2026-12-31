@@ -17,7 +17,8 @@ pub(crate) struct CropRegion {
 }
 
 impl CropRegion {
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    /// Validates an already clipped, nonempty crop region against its source.
+    // VERIFY: source=reviewed@2026-12-14; fault=pending; parity=pending; benchmark=pending
     pub(crate) fn new(
         image_width: u32,
         image_height: u32,
@@ -26,19 +27,23 @@ impl CropRegion {
         right: u32,
         bottom: u32,
     ) -> Result<Self, PilError> {
-        debug_assert!(
-            left < image_width
-                && top < image_height
-                && right <= image_width
-                && bottom <= image_height,
-            "crop pipeline coordinates must be normalized before execution"
-        );
         let width = right.checked_sub(left).ok_or_else(|| {
-            PilError::InternalError("crop pipeline width underflow after normalization".into())
+            PilError::ValueError("crop pipeline right edge precedes left edge".into())
         })?;
         let height = bottom.checked_sub(top).ok_or_else(|| {
-            PilError::InternalError("crop pipeline height underflow after normalization".into())
+            PilError::ValueError("crop pipeline bottom edge precedes top edge".into())
         })?;
+        if left >= image_width
+            || top >= image_height
+            || right > image_width
+            || bottom > image_height
+            || width == 0
+            || height == 0
+        {
+            return Err(PilError::ValueError(
+                "crop pipeline coordinates must be normalized to a non-empty source region".into(),
+            ));
+        }
         Ok(Self {
             source_width: image_width,
             left,
@@ -57,12 +62,12 @@ pub(crate) struct ByteCrop<'a, P: Pixel<Subpixel = u8>> {
 }
 
 impl<'a, P: Pixel<Subpixel = u8>> ByteCrop<'a, P> {
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn dimensions(region: CropRegion) -> Result<CheckedDims, PilError> {
         CheckedDims::new(region.width, region.height, P::CHANNEL_COUNT)
     }
 
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn new(
         image: &'a ImageBuffer<P, Vec<u8>>,
         region: CropRegion,
@@ -77,7 +82,7 @@ impl<'a, P: Pixel<Subpixel = u8>> ByteCrop<'a, P> {
         })
     }
 
-    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<ImageBuffer<P, Vec<u8>>, PilError> {
         let channels = usize::from(P::CHANNEL_COUNT);
         let source_stride = self.image.width() as usize * channels;
@@ -118,12 +123,12 @@ pub(crate) struct SampleCrop<'a, P: Pixel> {
 }
 
 impl<'a, P: Pixel> SampleCrop<'a, P> {
-    // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn new(image: &'a ImageBuffer<P, Vec<P::Subpixel>>, region: CropRegion) -> Self {
         Self { image, region }
     }
 
-    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, PilError> {
         CheckedDims::new_allow_empty(self.region.width, self.region.height, P::CHANNEL_COUNT)?;
         let channels = usize::from(P::CHANNEL_COUNT);

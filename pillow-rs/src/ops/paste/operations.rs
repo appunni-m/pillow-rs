@@ -127,9 +127,11 @@ impl Image {
     }
 
     /// Queues Paste while retaining a composed caller's execution context.
+    /// Source conversion, when owned by Rust, has already run while creating
+    /// `source_plan`; pass the composed route to source preparation in that case.
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
     #[doc(hidden)]
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn paste_prepared_with_execution_context(
         &mut self,
         box_plan: PasteBoxPlan,

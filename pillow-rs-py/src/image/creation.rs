@@ -664,6 +664,15 @@ impl PyImage {
         Ok(())
     }
 
+    /// Serialize the parity-only core image in its mode's raw byte layout.
+    #[cfg(feature = "test-api")]
+    // VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=n/a
+    fn tobytes(&self, py: Python<'_>) -> PyResult<Vec<u8>> {
+        let route = route_from_context(None, py);
+        let inner = route_pending_image(self.inner.clone(), route);
+        py.detach(move || inner.tobytes()).map_err(map_error)
+    }
+
     // TODO(pillow-rs#3ptb): verify unpacked font-mask bytes and selected/fallback
     // receipts when the mask image is still pending.
     // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
@@ -717,7 +726,7 @@ impl PyImage {
 
     // TODO(pillow-rs#3ptb): verify selected/fallback load receipts and errors
     // at the wrapper load boundary.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[pyo3(signature = (execution_context=None))]
     fn load(
         &mut self,

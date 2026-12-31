@@ -5,7 +5,7 @@ use crate::compute::pool_cpu::ops::composite::helpers::{merge, native_bytes};
 use crate::compute::pool_cpu::ops::composite::ops::MergeLayout;
 use crate::compute::registry::support::{StrategyGuard, StrategySelection};
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, GrayImage, Mode};
 use std::sync::Arc;
 
 // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
@@ -40,13 +40,13 @@ const RGB_SSSE3_MASKS: [[[u8; 16]; 3]; 3] = [
     ],
 ];
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 #[allow(
     unsafe_code,
     reason = "the SSSE3 architecture strategy and merge guard validate this kernel's preconditions"
 )]
 pub(crate) fn merge(
-    source: &DynamicImage,
+    source: &GrayImage,
     remaining: &[Arc<DynamicImage>],
     selection: &StrategySelection,
 ) -> Result<DynamicImage, PilError> {

@@ -19,7 +19,7 @@ const LANES: usize = 16;
 const EVEN: [i32; LANES] = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30];
 const ODD: [i32; LANES] = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31];
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute<const STRAIGHT_ALPHA: bool>(
     context: &ExecutionContext,
     selection: &StrategySelection,
@@ -29,6 +29,12 @@ pub(crate) fn execute<const STRAIGHT_ALPHA: bool>(
     y_factor: u32,
 ) -> Result<RgbaImage, PilError> {
     let implementation = selection.implementation;
+    let straight_alpha_mode = mode == Mode::ImageRgba8;
+    let supported_mode = straight_alpha_mode
+        || matches!(
+            mode,
+            Mode::ImageRgbPremultiplied8 | Mode::ImageRgbx8 | Mode::ImageCmyk8
+        );
     if context.backend() != Backend::Cpu
         || context.architecture() != Architecture::Avx512F
         || selection.requested_backend != context.backend()
@@ -40,7 +46,8 @@ pub(crate) fn execute<const STRAIGHT_ALPHA: bool>(
         || implementation.mode != mode
         || implementation.architecture != Architecture::Avx512F
         || selection.guard != (StrategyGuard::ReduceAvx512Byte2x2 { channels: 4 })
-        || STRAIGHT_ALPHA != matches!(mode, Mode::ImageRgba8)
+        || !supported_mode
+        || STRAIGHT_ALPHA != straight_alpha_mode
         || x_factor != 2
         || y_factor != 2
         || !input.width().is_multiple_of(2)
@@ -70,12 +77,17 @@ pub(crate) fn execute<const STRAIGHT_ALPHA: bool>(
         let bottom = top + source_width * 4;
         for output_x in (0..output_width as usize).step_by(LANES) {
             let source_x = output_x * 2 * 4;
-            let top_row = unsafe { input.as_raw().as_ptr().add(top + source_x) };
-            let bottom_row = unsafe { input.as_raw().as_ptr().add(bottom + source_x) };
-            let destination = unsafe {
-                output
-                    .as_mut_ptr()
-                    .add((output_y * output_width as usize + output_x) * 4)
+            // SAFETY: CheckedDims validated exact source and destination extents. Each loop
+            // iteration addresses a 32-pixel source span in each row and a 16-pixel output span;
+            // the complete-row and 16-pixel-width guards above keep all three pointers in-bounds.
+            let (top_row, bottom_row, destination) = unsafe {
+                (
+                    input.as_raw().as_ptr().add(top + source_x),
+                    input.as_raw().as_ptr().add(bottom + source_x),
+                    output
+                        .as_mut_ptr()
+                        .add((output_y * output_width as usize + output_x) * 4),
+                )
             };
             // SAFETY: exact storage and complete 16-pixel output rows were checked above; each
             // source row has 32 readable four-byte pixels and the output has 64 writable bytes.
@@ -95,7 +107,7 @@ pub(crate) fn execute<const STRAIGHT_ALPHA: bool>(
 /// # Safety
 /// Row pointers must span 128 readable bytes each; output must span 64 writable bytes;
 /// the caller must have admitted AVX-512F and the exact 2x2 strategy.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn reduce_block<const STRAIGHT_ALPHA: bool>(
     top: *const u8,
@@ -149,7 +161,7 @@ unsafe fn reduce_block<const STRAIGHT_ALPHA: bool>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn channel<const SHIFT: u32>(sample: arch::__m512i) -> arch::__m512i {
     // SAFETY: the caller enters through an AVX-512F target-feature function.
@@ -161,7 +173,7 @@ unsafe fn channel<const SHIFT: u32>(sample: arch::__m512i) -> arch::__m512i {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn average_channel<const SHIFT: u32>(samples: [arch::__m512i; 4]) -> arch::__m512i {
     // SAFETY: the caller enters through an AVX-512F target-feature function.
@@ -175,7 +187,7 @@ unsafe fn average_channel<const SHIFT: u32>(samples: [arch::__m512i; 4]) -> arch
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn average_premultiplied<const SHIFT: u32>(
     samples: [arch::__m512i; 4],
@@ -197,7 +209,7 @@ unsafe fn average_premultiplied<const SHIFT: u32>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn premultiply_channel<const SHIFT: u32>(
     sample: arch::__m512i,
@@ -222,7 +234,7 @@ unsafe fn premultiply_channel<const SHIFT: u32>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn write_unpremultiplied(
     red: arch::__m512i,
@@ -263,7 +275,7 @@ unsafe fn write_unpremultiplied(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[inline]
 fn unpremultiply(sample: i32, alpha: i32) -> u8 {
     if alpha == 0 {

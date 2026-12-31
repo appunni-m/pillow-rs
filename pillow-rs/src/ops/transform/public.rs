@@ -293,26 +293,11 @@ impl PreparedTransformOutput {
 
 impl TransformMeshAccumulator {
     /// Returns the allocated destination image after the streamed records run.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     pub fn finish(mut self) -> Result<Image, PilError> {
         let mode = self.prepared.mode;
-        let data = [0.0; 12];
-        let method = TransformMethod::Mesh;
-        let request = TransformRequest {
-            width: self.size.0,
-            height: self.size.1,
-            method: &method,
-            data: &data,
-            filter: ResampleFilter::Nearest,
-            fill: self
-                .prepared
-                .palette_fill
-                .map(|index| (index, 0, 0, 255))
-                .or(Some(self.prepared.fill)),
-            fill_is_none: self.prepared.fill_is_none,
-        };
         let output = output_dynamic_mut(&mut self.output)?;
-        ops::finish_mesh_records(mode, output, request, self.i16_output_plane.as_deref())?;
+        ops::finish_mesh_records(mode, output, self.i16_output_plane.as_deref())?;
         crate::compute::pool_cpu::ops::transform::helpers::hidden_lanes::attach_mesh_output(
             output,
             self.output_lanes,

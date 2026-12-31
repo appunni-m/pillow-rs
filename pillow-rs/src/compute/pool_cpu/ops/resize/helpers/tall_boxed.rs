@@ -16,32 +16,33 @@ enum StraightAlpha {
 }
 
 /// Reports whether a boxed request needs Pillow's tall-image pass order.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn required(
-    image: &DynamicImage,
+    mode: Mode,
+    source_size: (u32, u32),
     output_size: (u32, u32),
     bounds: (f64, f64, f64, f64),
 ) -> bool {
-    let source_width = image.width();
-    let source_height = image.height();
+    let (source_width, source_height) = source_size;
     let (left, _, right, _) = bounds;
     let horizontal_work =
         output_size.0 != source_width || left != 0.0 || right != f64::from(source_width as f32);
-    pillow_mode_uses_tall_pass_order(image.mode())
+    super::super::ops::uses_tall_boxed_pass_order(mode)
         && horizontal_work
         && u64::from(source_height) > u64::from(source_width) * 100
         && output_size.1 < source_height
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
+    mode: Mode,
     image: &DynamicImage,
     context: &ExecutionContext,
     output_size: (u32, u32),
     filter: ResampleFilter,
     bounds: (f64, f64, f64, f64),
 ) -> Result<Option<DynamicImage>, PilError> {
-    if !required(image, output_size, bounds) {
+    if !required(mode, (image.width(), image.height()), output_size, bounds) {
         return Ok(None);
     }
 
@@ -67,7 +68,7 @@ pub(crate) fn execute(
     Ok(Some(output))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn resize_boxed_stage(
     image: &DynamicImage,
     context: &ExecutionContext,
@@ -90,7 +91,7 @@ fn resize_boxed_stage(
     .execute()
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn premultiply_for_boxed_passes(
     image: &DynamicImage,
     filter: ResampleFilter,
@@ -125,13 +126,13 @@ fn premultiply_for_boxed_passes(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn premultiply_sample(sample: u8, alpha: u8) -> u8 {
     // Pillow's lA2la/rgbA2rgba routes use MULDIV255, which rounds this product.
     ((u16::from(sample) * u16::from(alpha) + 127) / 255) as u8
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn unpremultiply_for_boxed_passes(
     image: DynamicImage,
     alpha: StraightAlpha,
@@ -157,7 +158,7 @@ fn unpremultiply_for_boxed_passes(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn unpremultiply_sample(sample: u8, alpha: u8) -> u8 {
     // Pillow's la2lA/rgbA2rgba preserve zero-alpha samples and otherwise floor
     // 255 * sample / alpha, clipped to one byte.
@@ -165,36 +166,5 @@ fn unpremultiply_sample(sample: u8, alpha: u8) -> u8 {
         sample
     } else {
         (u16::from(sample) * 255 / u16::from(alpha)).min(255) as u8
-    }
-}
-
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-fn pillow_mode_uses_tall_pass_order(mode: Mode) -> bool {
-    match mode {
-        Mode::One
-        | Mode::ImageLuma8
-        | Mode::ImageLumaA8
-        | Mode::ImageLaPremultiplied8
-        | Mode::ImagePalette8
-        | Mode::ImagePaletteAlpha8
-        | Mode::ImageRgb8
-        | Mode::ImageRgba8
-        | Mode::ImageRgbPremultiplied8
-        | Mode::ImageRgbx8
-        | Mode::ImageCmyk8
-        | Mode::ImageYCbCr8
-        | Mode::ImageLab8
-        | Mode::ImageHsv8
-        | Mode::ImageI32
-        | Mode::ImageI16
-        | Mode::ImageI16L
-        | Mode::ImageI16B
-        | Mode::ImageI16N => true,
-        Mode::ImageF32
-        | Mode::ImageLumaA16
-        | Mode::ImageRgb16
-        | Mode::ImageRgba16
-        | Mode::ImageRgb32F
-        | Mode::ImageRgba32F => false,
     }
 }

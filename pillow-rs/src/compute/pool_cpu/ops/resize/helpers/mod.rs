@@ -11,7 +11,6 @@ pub(crate) mod luma16;
 pub(crate) mod luma16_vector;
 pub(crate) mod native_byte_vector;
 pub(crate) mod native_nearest;
-pub(crate) mod pad_window;
 pub(crate) mod strategy;
 pub(crate) mod support;
 pub(crate) mod tall_boxed;

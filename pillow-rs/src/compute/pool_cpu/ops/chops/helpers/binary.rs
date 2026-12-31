@@ -63,7 +63,7 @@ pub(crate) enum BinaryOperation {
 }
 
 impl BinaryOperation {
-    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     // Scope: all binary Chops formulas applied to retained physical byte lanes.
     /// Applies the same byte arithmetic as the native Chops strategy to an
     /// omitted physical pixel lane.
@@ -100,7 +100,7 @@ impl BinaryOperation {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 // Scope: Chops byte binaries map the RGB physical fourth byte and fallback.
 /// Produces Chops results for retained physical lanes, resolving missing
 /// producer state with the same canonical mode fallback used by Paste.
@@ -114,7 +114,7 @@ pub(crate) fn output_hidden_lanes(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 // Scope: Chops byte binaries clip sidecars, map lanes, and resolve fallbacks.
 /// Produces retained physical lanes using an operation-specific byte mapping.
 pub(crate) fn output_hidden_lanes_with<F>(
@@ -202,7 +202,7 @@ where
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn validate_hidden_lane_source(
     image: &DynamicImage,
     lanes: Option<&HiddenPixelLanes>,
@@ -221,7 +221,7 @@ fn validate_hidden_lane_source(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 // Scope: Chops byte binaries map retained lanes over clipped row extents.
 fn output_hidden_lanes_with_fallbacks<F>(
     image: &DynamicImage,
@@ -266,7 +266,7 @@ where
         .ok_or_else(|| PilError::InternalError("Chops physical lane result was invalid".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 // Scope: Chops byte binaries compute RGB physical lanes when sidecars are absent.
 fn input_hidden_lanes(
     image: &DynamicImage,
@@ -296,7 +296,7 @@ fn input_hidden_lanes(
 
 // TODO(pillow-rs#3ptb): Freeze raw-byte follow-on Paste parity for binary
 // Chops across each declared CPU architecture and hidden-lane producer state.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 // Scope: Chops byte binaries attach their computed physical-lane sidecars.
 /// Attaches Chops arithmetic for omitted bytes to an already computed image.
 pub(crate) fn carry_hidden_lanes(
@@ -313,7 +313,7 @@ pub(crate) fn carry_hidden_lanes(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 // Scope: raw three-band byte Chops, clipped rows, and exact primary-mode output.
 /// Clips two admitted native-byte inputs and applies the operation to the
 /// primary mode's typed buffer. The mode owner wraps the result in its exact
@@ -329,7 +329,7 @@ where
     execute_native_bytes(image, other, operation)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn execute_native_bytes<P>(
     image: &ImageBuffer<P, Vec<u8>>,
     other: &ImageBuffer<P, Vec<u8>>,
@@ -362,7 +362,7 @@ where
         .ok_or_else(|| PilError::ValueError("channel_op_binary buffer error".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 // Scope: binary Chops per-channel arithmetic and independent-stride row clipping.
 fn apply(
     left: &[u8],
@@ -408,25 +408,25 @@ fn apply(
     }
 
     match operation {
-        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         BinaryOperation::Add { scale, offset, .. } if scale == 1.0 && offset == 0.0 => {
             rows!(u8::saturating_add)
         }
-        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         BinaryOperation::Add { scale, offset, .. } => {
             rows!(|a, b| ((f32::from(a) + f32::from(b)) / scale + offset).clamp(0.0, 255.0) as u8)
         }
-        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         BinaryOperation::Subtract { scale, offset, .. } if scale == 1.0 && offset == 0.0 => {
             rows!(u8::saturating_sub)
         }
-        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         BinaryOperation::Subtract { scale, offset, .. } => {
             rows!(|a, b| ((f32::from(a) - f32::from(b)) / scale + offset).clamp(0.0, 255.0) as u8)
         }
-        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         BinaryOperation::Multiply => rows!(|a, b| ((u32::from(a) * u32::from(b)) / 255) as u8),
-        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         BinaryOperation::Screen => {
             rows!(|a, b| { (255 - ((255 - u32::from(a)) * (255 - u32::from(b)) / 255)) as u8 })
         }
@@ -444,7 +444,7 @@ fn apply(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 // Scope: LUT Chops use Pillow's left-major index and independent row strides.
 fn apply_lut(
     left: &[u8],
@@ -470,7 +470,7 @@ fn apply_lut(
     );
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 // Scope: byte Chops map clipped rows while retaining each source stride.
 fn apply_rows<F: Fn(u8, u8) -> u8>(
     left: &[u8],

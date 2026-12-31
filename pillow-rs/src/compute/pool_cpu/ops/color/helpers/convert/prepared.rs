@@ -57,7 +57,7 @@ impl Prepared<'_> {
         &[]
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let source_mode = self.selection.implementation.mode;
         let identity = self.matrix.is_none() && source_mode == self.target;
@@ -83,7 +83,7 @@ impl Prepared<'_> {
         Ok(output.image)
     }
 
-    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn execute_with_output(self) -> Result<PreparedConvertOutput, PilError> {
         if self.matrix.is_none() && self.selection.implementation.mode == self.target {
             return self.identity_output();
@@ -102,7 +102,7 @@ impl Prepared<'_> {
             .map(PreparedConvertOutput::raster)
     }
 
-    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
     fn identity_output(self) -> Result<PreparedConvertOutput, PilError> {
         let target = self.target;
         let input = self.input;
@@ -146,7 +146,7 @@ impl Prepared<'_> {
         })
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     fn execute_palette_target(self) -> Result<PreparedConvertOutput, PilError> {
         let input = self.input;
         let target = self.target;
@@ -242,7 +242,7 @@ impl Prepared<'_> {
         unsafe_code,
         reason = "the retained strategy selection proves the architecture-specific Convert preconditions"
     )]
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     fn execute_mode(
         input: OperationInputs<'_>,
         target: Mode,
@@ -347,7 +347,7 @@ impl Prepared<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     fn execute_binary(self) -> Result<DynamicImage, PilError> {
         let image = self.input.image;
         let palette = self.input.palette;
@@ -445,7 +445,7 @@ impl Prepared<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: OperationInputs<'a>,
     target: Mode,
@@ -486,7 +486,7 @@ pub(crate) fn prepare<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-07; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn prepare_matrix<'a>(
     input: OperationInputs<'a>,
     target: Mode,
@@ -515,7 +515,7 @@ pub(crate) fn prepare_matrix<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

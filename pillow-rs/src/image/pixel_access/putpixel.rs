@@ -11,13 +11,13 @@ impl Image {
     /// Applies Pillow's public `putpixel` scalar/tuple normalization.
     // TODO(pillow-rs#3ptb): verify typed input conversion, palette mutation,
     // partial writes, and strategy receipts over all modes in CPU parity.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub fn putpixel_value(&mut self, x: u32, y: u32, value: PutPixelValue) -> Result<(), PilError> {
         self.putpixel_value_with_route(x, y, value, None)
     }
 
     /// Applies Pillow's `putpixel` contract under a parent operation route.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putpixel_value_with_context(
         &mut self,
@@ -30,7 +30,7 @@ impl Image {
         self.putpixel_value_with_route(x, y, value, Some((requested_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; allocation=stack; parity=pending; benchmark=pending
     fn putpixel_value_with_route(
         &mut self,
         x: u32,
@@ -41,8 +41,8 @@ impl Image {
         let allocates_palette_color = self.has_palette_samples()
             && matches!(&value, PutPixelValue::Components(values) if matches!(values.len(), 3 | 4));
         let value = if allocates_palette_color {
-            let reserved = self.palette_reserved_indices();
-            self.prepare_putpixel_palette(value, &reserved)?
+            let (reserved, count) = self.palette_reserved_indices();
+            self.prepare_putpixel_palette(value, &reserved[..count])?
         } else {
             self.prepare_putpixel_palette(value, &[])?
         };
@@ -67,7 +67,7 @@ impl Image {
         result
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn putpixel_integer_value(
         &mut self,
         x: u32,
@@ -96,7 +96,7 @@ impl Image {
         self.putpixel(x, y, bytes[0], bytes[1], bytes[2], bytes[3])
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn putpixel_float_value(
         &mut self,
         x: u32,
@@ -115,7 +115,7 @@ impl Image {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; allocation=stack; parity=pending; benchmark=pending
     fn putpixel_components_value(
         &mut self,
         x: u32,
@@ -144,11 +144,16 @@ impl Image {
                 .into(),
             ));
         }
-        let bytes: Vec<u8> = values
-            .iter()
-            .map(|&value| value.clamp(0, 255) as u8)
-            .collect();
-        match bytes.as_slice() {
+        let mut bytes = [0u8; 4];
+        if values.len() > bytes.len() {
+            return Err(PilError::InternalError(
+                "validated putpixel arity changed".into(),
+            ));
+        }
+        for (byte, &value) in bytes.iter_mut().zip(&values) {
+            *byte = value.clamp(0, 255) as u8;
+        }
+        match &bytes[..values.len()] {
             [value, alpha] => self.putpixel(x, y, *value, *value, *value, *alpha),
             [r, g, b] => self.putpixel(x, y, *r, *g, *b, 255),
             [r, g, b, a] => self.putpixel(x, y, *r, *g, *b, *a),
@@ -158,7 +163,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn putpixel_float_components_value(
         &mut self,
         x: u32,
@@ -176,7 +181,7 @@ impl Image {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn invalid_putpixel_value_error(mode: Mode) -> PilError {
     if mode.is_single_character_pillow_mode() {
         return PilError::TypeError("color must be int or single-element tuple".into());

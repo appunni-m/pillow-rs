@@ -18,16 +18,19 @@ declare_data_strategies! {
 
 use super::super::helpers::put_alpha_strategy::declare_strategies as declare_alpha_strategies;
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 declare_alpha_strategies! {
-    ImageI16N, ImageLumaA16, 0, 4;
+    ImageI16N, ImageLumaA16, 2, 4;
+    Avx512F, avx512f, any(target_arch = "x86", target_arch = "x86_64"),
+        &[crate::compute::Architecture::Avx512F], 16;
 }
 
 use super::super::helpers::put_alpha_data_strategy::declare_strategies as declare_alpha_data_strategies;
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 declare_alpha_data_strategies! {
-    ImageI16N, ImageLumaA16, 0, 4;
+    ImageI16N, ImageLumaA16, 2, 4;
+    Avx512F, avx512f, any(target_arch = "x86", target_arch = "x86_64"), &[crate::compute::Architecture::Avx512F], 16;
 }
 // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
 super::super::helpers::scalar_write_support::declare_scalar_write_support!(

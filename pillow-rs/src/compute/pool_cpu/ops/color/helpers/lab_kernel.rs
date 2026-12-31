@@ -42,7 +42,7 @@ const AXES: [Axis; 256] = make_axes();
 static GRAYSCALE_LAB_WORDS: OnceLock<[i32; 256]> = OnceLock::new();
 
 /// Converts tightly packed RGB8 samples to Pillow's packed LAB color samples.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn convert_rgb_bytes(source: &[u8], pixel_count: usize) -> Result<Vec<u8>, PilError> {
     convert_color_bytes::<3>(
         source,
@@ -52,7 +52,7 @@ pub(crate) fn convert_rgb_bytes(source: &[u8], pixel_count: usize) -> Result<Vec
 }
 
 /// Converts four-byte RGB-family pixels to LAB, ignoring only their auxiliary lane.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn convert_four_byte_rgb_bytes(
     source: &[u8],
     pixel_count: usize,
@@ -64,7 +64,7 @@ pub(crate) fn convert_four_byte_rgb_bytes(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=n/a; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=n/a; parity=pending; benchmark=pending
 pub(crate) fn pixel_count(width: u32, height: u32) -> Result<usize, PilError> {
     usize::try_from(width)
         .ok()
@@ -80,7 +80,7 @@ pub(crate) fn pixel_count(width: u32, height: u32) -> Result<usize, PilError> {
 ///
 /// Convert mode strategies map their own source pixels to RGB components and
 /// feed them here without materializing an intermediate image mode.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn convert_rgb_samples<I>(
     width: u32,
@@ -107,7 +107,7 @@ where
         .ok_or_else(|| PilError::InternalError("LAB conversion output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn convert_color_bytes<const STRIDE: usize>(
     source: &[u8],
     pixel_count: usize,
@@ -133,7 +133,7 @@ fn convert_color_bytes<const STRIDE: usize>(
 }
 
 #[inline(always)]
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn convert_rgb_pixel(rgb: [u8; 3]) -> [u8; 3] {
     let r = AXES[rgb[0] as usize];
     let g = AXES[rgb[1] as usize];
@@ -172,20 +172,15 @@ fn convert_rgb_pixel(rgb: [u8; 3]) -> [u8; 3] {
             (a1 - a0) * fractions[p] + (a2 - a1) * fractions[q] + (a3 - a2) * fractions[t] + 0x8001;
         let lab_v4 = a0 + ((rest + (rest >> 16)) >> 16);
 
-        // Pillow quantizes the LabV4 sample, then removes A/B's +128 bias.
-        let packed = ((lab_v4 as u32 * 65281 + 8_388_608) >> 24) as u8;
-        output[channel] = if channel == 0 {
-            packed
-        } else {
-            packed.wrapping_sub(128)
-        };
+        // The carrier stores Pillow's logical, biased LAB channels.
+        output[channel] = ((lab_v4 as u32 * 65281 + 8_388_608) >> 24) as u8;
     }
     output
 }
 
 /// Converts one grayscale byte through the canonical RGB-to-LAB implementation.
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[inline(always)]
 pub(crate) fn convert_grayscale_pixel(value: u8) -> [u8; 3] {
     convert_rgb_pixel([value; 3])
@@ -193,7 +188,7 @@ pub(crate) fn convert_grayscale_pixel(value: u8) -> [u8; 3] {
 
 /// Returns packed `[L, A, B, 0]` words for every possible gray byte.
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=n/a; parity=pending; benchmark=pending
 pub(crate) fn grayscale_lab_words() -> &'static [i32; 256] {
     GRAYSCALE_LAB_WORDS.get_or_init(|| {
         let mut words = [0; 256];

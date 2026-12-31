@@ -21,5 +21,4 @@ pub(crate) mod rgb8;
 pub(crate) mod rgb_premultiplied8;
 pub(crate) mod rgba8;
 pub(crate) mod rgbx8;
-pub(crate) mod strategy;
 pub(crate) mod ycbcr8;

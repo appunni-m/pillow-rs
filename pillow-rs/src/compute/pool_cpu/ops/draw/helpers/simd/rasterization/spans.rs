@@ -1,5 +1,6 @@
 use super::super::DrawLayout;
 use super::super::arithmetic::{draw_div255, draw_pack_u16x16};
+use super::super::draw_line_source_byte;
 use super::super::{has_visible_draw_point, has_visible_draw_rectangle};
 use super::SimdDrawSpanWriter;
 use crate::error::PilError;
@@ -30,28 +31,6 @@ fn clipped_horizontal_span(
     (start <= end).then_some((start as usize, end as usize, y0 as usize))
 }
 
-fn draw_line_source_byte(fill: (u8, u8, u8, u8), channels: usize, byte: usize) -> u8 {
-    match channels {
-        1 => fill.0,
-        2 => match byte % 2 {
-            0 => fill.0,
-            _ => fill.3,
-        },
-        3 => match byte % 3 {
-            0 => fill.0,
-            1 => fill.1,
-            _ => fill.2,
-        },
-        4 => match byte % 4 {
-            0 => fill.0,
-            1 => fill.1,
-            2 => fill.2,
-            _ => fill.3,
-        },
-        _ => 0,
-    }
-}
-
 #[inline]
 fn draw_line_blend_byte(source: u8, destination: u8, alpha: u8) -> u8 {
     let weighted =
@@ -66,7 +45,7 @@ fn draw_line_blend_byte(source: u8, destination: u8, alpha: u8) -> u8 {
 /// neighbouring pixels.  RGB alpha blending uses the same exact rounded
 /// formula as `NativeDrawCanvas`; the 16 lanes are byte channels, not packed
 /// pixels, so a three-byte layout needs no RGBA widening.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 #[inline]
 pub(super) fn draw_line_vector_block(
     row: &mut [u8],
@@ -111,7 +90,7 @@ pub(super) fn draw_line_vector_block(
 /// block, including a masked block for a short span, is written by the same
 /// native-byte vector kernel used by the line fast path. Only a trailing
 /// partial block after a completed vector block is scalar.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 pub(super) fn simd_draw_span(
     output: &mut [u8],
     image_width: u32,
@@ -213,9 +192,10 @@ pub(super) fn simd_draw_span(
     Ok((vector_blocks, scalar_tail))
 }
 
-fn flush_simd_draw_span(
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+fn flush_simd_draw_span<const VECTOR_BYTES: usize>(
     span: &mut Option<(i64, i64, i64, i64)>,
-    writer: &mut SimdDrawSpanWriter,
+    writer: &mut SimdDrawSpanWriter<VECTOR_BYTES>,
     fill: (u8, u8, u8, u8),
 ) -> Result<(), PilError> {
     let Some((x0, x1, _last_x, y)) = span.take() else {
@@ -224,11 +204,12 @@ fn flush_simd_draw_span(
     writer.write_span(x0, x1, y, fill)
 }
 
-fn push_simd_draw_point(
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+fn push_simd_draw_point<const VECTOR_BYTES: usize>(
     span: &mut Option<(i64, i64, i64, i64)>,
     x: i64,
     y: i64,
-    writer: &mut SimdDrawSpanWriter,
+    writer: &mut SimdDrawSpanWriter<VECTOR_BYTES>,
     fill: (u8, u8, u8, u8),
 ) -> Result<(), PilError> {
     let extends_run = span
@@ -242,7 +223,7 @@ fn push_simd_draw_point(
         }
         return Ok(());
     }
-    flush_simd_draw_span(span, writer, fill)?;
+    flush_simd_draw_span::<VECTOR_BYTES>(span, writer, fill)?;
     *span = Some((x, x, x, y));
     Ok(())
 }
@@ -251,8 +232,10 @@ fn push_simd_draw_point(
 /// on one row are coalesced so a point cloud that forms a span still gets wide
 /// vector stores; isolated points use a masked vector block and never call the
 /// scalar CPU drawing adapter.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
-pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_points_native(
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_points_native<
+    const VECTOR_BYTES: usize,
+>(
     img: &DynamicImage,
     points: &[(i32, i32)],
     fill: (u8, u8, u8, u8),
@@ -267,12 +250,18 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_points_n
     if has_visible_draw_point(image_width, image_height, points) && row_bytes < 16 {
         return Ok(None);
     }
-    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
+    let mut writer = SimdDrawSpanWriter::<VECTOR_BYTES>::try_new(img, layout, alpha_blend_rgb)?;
     let mut span = None;
     for &(x, y) in points {
-        push_simd_draw_point(&mut span, i64::from(x), i64::from(y), &mut writer, fill)?;
+        push_simd_draw_point::<VECTOR_BYTES>(
+            &mut span,
+            i64::from(x),
+            i64::from(y),
+            &mut writer,
+            fill,
+        )?;
     }
-    flush_simd_draw_span(&mut span, &mut writer, fill)?;
+    flush_simd_draw_span::<VECTOR_BYTES>(&mut span, &mut writer, fill)?;
 
     if writer.vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");
@@ -284,8 +273,9 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_points_n
     writer.into_image().map(Some)
 }
 
-fn simd_draw_vertical_segment(
-    writer: &mut SimdDrawSpanWriter,
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+fn simd_draw_vertical_segment<const VECTOR_BYTES: usize>(
+    writer: &mut SimdDrawSpanWriter<VECTOR_BYTES>,
     x: i64,
     y0: i64,
     y1: i64,
@@ -311,8 +301,9 @@ fn simd_draw_vertical_segment(
     Ok(())
 }
 
-fn draw_rectangle_fill_spans(
-    writer: &mut SimdDrawSpanWriter,
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+fn draw_rectangle_fill_spans<const VECTOR_BYTES: usize>(
+    writer: &mut SimdDrawSpanWriter<VECTOR_BYTES>,
     x0: i32,
     y0: i32,
     x1: i32,
@@ -327,8 +318,9 @@ fn draw_rectangle_fill_spans(
     Ok(())
 }
 
-fn draw_rectangle_outline_spans(
-    writer: &mut SimdDrawSpanWriter,
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+fn draw_rectangle_outline_spans<const VECTOR_BYTES: usize>(
+    writer: &mut SimdDrawSpanWriter<VECTOR_BYTES>,
     x0: i32,
     y0: i32,
     x1: i32,
@@ -348,7 +340,7 @@ fn draw_rectangle_outline_spans(
             i64::from(x1).saturating_sub(i),
             i64::from(x0).saturating_add(i),
         ] {
-            simd_draw_vertical_segment(
+            simd_draw_vertical_segment::<VECTOR_BYTES>(
                 writer,
                 x,
                 i64::from(y0).saturating_add(width),
@@ -360,8 +352,10 @@ fn draw_rectangle_outline_spans(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
-pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_rectangle_native(
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_rectangle_native<
+    const VECTOR_BYTES: usize,
+>(
     img: &DynamicImage,
     x0: i32,
     y0: i32,
@@ -399,14 +393,14 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_rectangl
     if row_bytes < 16 {
         return Ok(None);
     }
-    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
+    let mut writer = SimdDrawSpanWriter::<VECTOR_BYTES>::try_new(img, layout, alpha_blend_rgb)?;
 
     if let Some(fill) = fill {
-        draw_rectangle_fill_spans(&mut writer, x0, y0, x1, y1, fill)?;
+        draw_rectangle_fill_spans::<VECTOR_BYTES>(&mut writer, x0, y0, x1, y1, fill)?;
     }
 
     if let Some(outline) = outline.filter(|_| width != 0) {
-        draw_rectangle_outline_spans(&mut writer, x0, y0, x1, y1, outline, width)?;
+        draw_rectangle_outline_spans::<VECTOR_BYTES>(&mut writer, x0, y0, x1, y1, outline, width)?;
     }
 
     if writer.vector_blocks == 0 {

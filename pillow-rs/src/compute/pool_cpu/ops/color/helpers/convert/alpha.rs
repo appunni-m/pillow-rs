@@ -3,6 +3,7 @@
 use crate::compute::pool_cpu::ops::color::helpers::convert::wide::pack_u16x16;
 use wide::{u8x16, u16x16, u32x16};
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn unpremultiply_block<const CHANNELS: usize>(input: u8x16) -> u8x16 {
     debug_assert!(CHANNELS == 2 || CHANNELS == 4);
     let alpha = input.shuffle(u8x16::new(alpha_indices::<CHANNELS>()));

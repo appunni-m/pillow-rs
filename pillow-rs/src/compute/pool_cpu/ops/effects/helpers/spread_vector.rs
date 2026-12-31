@@ -77,7 +77,7 @@ pub(crate) fn execute_wasm_simd128(kernel: Kernel<'_>) -> Result<Output, PilErro
     execute_vector(kernel)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn execute_vector(kernel: Kernel<'_>) -> Result<Output, PilError> {
     let width = kernel.width;
     let height = kernel.height;
@@ -212,7 +212,7 @@ fn validate_source(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn copy_vectorized(
     width: u32,
     height: u32,

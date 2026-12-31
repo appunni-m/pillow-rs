@@ -11,6 +11,7 @@ use super::cubic::{
     horizontal_f32 as rotate_cubic_horizontal_f32, horizontal_i32 as rotate_cubic_horizontal_i32,
     vertical_f64 as rotate_cubic_vertical_f64, vertical_f64_fma as rotate_cubic_vertical_f64_fma,
 };
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 
 /// Apply Pillow's bilinear/bicubic transform to native four-byte `I`/`F`
 /// samples.
@@ -62,7 +63,7 @@ pub(crate) fn rotate_arbitrary_scalar<const FLOAT: bool>(
             // after the center-space bounds check.
             let sx = a.mul_add(xin, b * yin) + c;
             let sy = d.mul_add(xin, e * yin) + f;
-            let output_index = (dy * destination_width + dx) as usize * channels;
+            let output_index = (dy as usize * destination_width as usize + dx as usize) * channels;
 
             let value = rotate_scalar_sample::<FLOAT>(
                 source,
@@ -123,6 +124,7 @@ fn rotate_scalar_sample<const FLOAT: bool>(
         )
     }
 }
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 
 #[inline(always)]
 fn rotate_scalar_bicubic_sample<const FLOAT: bool>(
@@ -148,7 +150,7 @@ fn rotate_scalar_bicubic_sample<const FLOAT: bool>(
             (base_x + 2).clamp(0, i64::from(source_width - 1)) as u32,
             (base_x + 3).clamp(0, i64::from(source_width - 1)) as u32,
         ];
-        let read_index = |x| ((yy * source_width + x) as usize) * channels;
+        let read_index = |x| (yy as usize * source_width as usize + x as usize) * channels;
         *output = if FLOAT {
             rotate_cubic_horizontal_f32(
                 taps.map(|x| {
@@ -183,6 +185,7 @@ fn rotate_scalar_bicubic_sample<const FLOAT: bool>(
         rotate_cubic_vertical_f64(rows, fy)
     }
 }
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 
 #[inline(always)]
 fn rotate_scalar_bilinear_sample<const FLOAT: bool>(
@@ -202,7 +205,7 @@ fn rotate_scalar_bilinear_sample<const FLOAT: bool>(
     let fx = sample_x - floor_x as f64;
     let fy = sample_y - floor_y as f64;
     let read = |x, y| {
-        let index = ((y * source_width + x) as usize) * channels;
+        let index = (y as usize * source_width as usize + x as usize) * channels;
         if FLOAT {
             f32::from_le_bytes([
                 source[index],

@@ -16,7 +16,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &RgbaImage,
     selection: crate::compute::registry::support::StrategySelection,
@@ -52,7 +52,7 @@ pub(crate) fn execute_binary(
 }
 
 /// Executes F byte projection for exact L or P Convert targets.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_byte_projection(
     source: &RgbaImage,
     target: Mode,
@@ -78,7 +78,7 @@ pub(crate) fn execute_byte_projection(
 }
 
 /// Executes F-to-RGB-family AVX-512F conversion with native three-byte output.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_three_byte(
     source: &RgbaImage,
     target: Mode,
@@ -94,7 +94,7 @@ pub(crate) fn execute_three_byte(
     let pixels = source_dims.total_pixels();
     let vector_pixels = pixels / binary::PIXELS_PER_BLOCK * binary::PIXELS_PER_BLOCK;
     let mut output = RgbImage::try_new(source.width(), source.height())?;
-    let output_bytes = output.as_raw_mut();
+    let output_bytes = output.as_mut();
     for pixel_offset in (0..vector_pixels).step_by(binary::PIXELS_PER_BLOCK) {
         // SAFETY: admission checked host AVX-512F support; this loop covers
         // full blocks inside the checked source extent.
@@ -136,7 +136,7 @@ pub(crate) fn execute_three_byte(
 }
 
 /// Converts F samples to grayscale RGB bytes and gathers their exact LAB values.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_lab(
     source: &RgbaImage,
     selection: StrategySelection,
@@ -152,7 +152,7 @@ pub(crate) fn execute_lab(
     let vector_pixels = pixels / binary::PIXELS_PER_BLOCK * binary::PIXELS_PER_BLOCK;
     let words = crate::compute::pool_cpu::ops::color::helpers::lab_kernel::grayscale_lab_words();
     let mut output = RgbImage::try_new(source.width(), source.height())?;
-    let output_bytes = output.as_raw_mut();
+    let output_bytes = output.as_mut();
     for pixel_offset in (0..vector_pixels).step_by(binary::PIXELS_PER_BLOCK) {
         // SAFETY: the checked source extent contains a complete 16-sample block.
         let gray = unsafe { clamped_byte_samples(source.as_raw(), pixel_offset) };
@@ -188,7 +188,7 @@ pub(crate) fn execute_lab(
 }
 
 /// Executes F-to-four-byte AVX-512F conversions for declared exact targets.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_four_byte(
     source: &RgbaImage,
     target: Mode,
@@ -204,7 +204,7 @@ pub(crate) fn execute_four_byte(
     let pixels = dims.total_pixels();
     let vector_pixels = pixels / binary::PIXELS_PER_BLOCK * binary::PIXELS_PER_BLOCK;
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
-    let output_bytes = output.as_raw_mut();
+    let output_bytes = output.as_mut();
     match target {
         Mode::ImageI32 => {
             // SAFETY: the prepared exact-target strategy validates AVX-512F;
@@ -253,7 +253,7 @@ pub(crate) fn execute_four_byte(
 }
 
 /// Executes F-to-LA/PA and F-to-I;16 AVX-512F conversions for exact targets.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_packed16(
     source: &RgbaImage,
     target: Mode,
@@ -271,9 +271,9 @@ pub(crate) fn execute_packed16(
     match target {
         Mode::ImageLumaA8 | Mode::ImagePaletteAlpha8 => {
             let mut output = GrayAlphaImage::try_new(source.width(), source.height())?;
-            unsafe {
-                convert_luma_alpha_blocks(source.as_raw(), output.as_raw_mut(), vector_pixels)
-            };
+            // SAFETY: validation confirms AVX-512F and exact source storage;
+            // `vector_pixels` is a full-block prefix within both allocations.
+            unsafe { convert_luma_alpha_blocks(source.as_raw(), output.as_mut(), vector_pixels) };
             for pixel in vector_pixels..pixels {
                 let source_offset = pixel * 4;
                 let value = f32::from_le_bytes([
@@ -282,7 +282,7 @@ pub(crate) fn execute_packed16(
                     source.as_raw()[source_offset + 2],
                     source.as_raw()[source_offset + 3],
                 ]);
-                output.as_raw_mut()[pixel * 2..pixel * 2 + 2]
+                output.as_mut()[pixel * 2..pixel * 2 + 2]
                     .copy_from_slice(&[byte_sample(value), u8::MAX]);
             }
             let path = match target {
@@ -304,6 +304,8 @@ pub(crate) fn execute_packed16(
                 output_dims.total_pixels(),
                 0_u16,
             )?;
+            // SAFETY: validation confirms AVX-512F and exact source storage;
+            // CheckedDims sized the output and `vector_pixels` is a full-block prefix.
             unsafe { convert_i16_blocks(source.as_raw(), samples.as_mut_ptr(), vector_pixels) };
             for (pixel, sample) in samples.iter_mut().enumerate().skip(vector_pixels) {
                 let source_offset = pixel * 4;
@@ -327,7 +329,7 @@ pub(crate) fn execute_packed16(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn validate_four_byte_selection(
     target: Mode,
     selection: &StrategySelection,
@@ -351,10 +353,10 @@ fn validate_four_byte_selection(
             "F-to-four-byte conversion received an ineligible AVX-512F strategy".into(),
         ));
     }
-    Ok(())
+    require_avx512f(selection)
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn validate_byte_projection_selection(
     target: Mode,
     selection: &StrategySelection,
@@ -375,10 +377,10 @@ fn validate_byte_projection_selection(
             "F byte projection received an ineligible AVX-512F strategy".into(),
         ));
     }
-    Ok(())
+    require_avx512f(selection)
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn validate_three_byte_selection(
     target: Mode,
     selection: &StrategySelection,
@@ -401,10 +403,10 @@ fn validate_three_byte_selection(
             "F-to-three-byte conversion received an ineligible AVX-512F strategy".into(),
         ));
     }
-    Ok(())
+    require_avx512f(selection)
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn validate_lab_selection(selection: &StrategySelection) -> Result<(), PilError> {
     if selection.requested_backend != Backend::Cpu
         || selection.requested_architecture != Architecture::Avx512F
@@ -418,10 +420,21 @@ fn validate_lab_selection(selection: &StrategySelection) -> Result<(), PilError>
             "F-to-LAB received an ineligible AVX-512F strategy".into(),
         ));
     }
+    require_avx512f(selection)
+}
+
+/// Confirms the captured strategy admits the AVX-512F kernel.
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
+fn require_avx512f(selection: &StrategySelection) -> Result<(), PilError> {
+    if !selection.selects_available_architecture(Architecture::Avx512F) {
+        return Err(PilError::InternalError(
+            "F Convert AVX-512F strategy is unavailable on this CPU".into(),
+        ));
+    }
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn write_lab_word(output: &mut [u8], pixel: usize, word: u32) {
     let offset = pixel * 3;
     output[offset..offset + 3].copy_from_slice(&[
@@ -431,7 +444,7 @@ fn write_lab_word(output: &mut [u8], pixel: usize, word: u32) {
     ]);
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn validate_packed16_selection(
     target: Mode,
     selection: &StrategySelection,
@@ -459,10 +472,10 @@ fn validate_packed16_selection(
             "F-to-packed16 conversion received an ineligible AVX-512F strategy".into(),
         ));
     }
-    Ok(())
+    require_avx512f(selection)
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn record_packed16(path: &'static str, pixels: usize, vector_pixels: usize) {
     crate::compute::record_pipeline_operation_path(path);
     crate::compute::record_pipeline_operation_vector_blocks(
@@ -472,7 +485,7 @@ fn record_packed16(path: &'static str, pixels: usize, vector_pixels: usize) {
 }
 
 /// Writes the exact scalar formula for each F-mode four-byte target.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn write_scalar_pixel(source: &[u8], output: &mut [u8], pixel: usize, target: Mode) {
     let source_offset = pixel * 4;
     let output_offset = source_offset;
@@ -507,7 +520,7 @@ fn write_scalar_pixel(source: &[u8], output: &mut [u8], pixel: usize, target: Mo
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn write_three_byte_sample(sample: u8, output: &mut [u8], pixel: usize, target: Mode) {
     let offset = pixel * 3;
     let lanes = match target {
@@ -524,7 +537,7 @@ fn write_three_byte_sample(sample: u8, output: &mut [u8], pixel: usize, target: 
 /// # Safety
 /// AVX-512F must be available and sixteen complete little-endian F samples
 /// must be readable beginning at `pixel_offset`.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn clamped_byte_samples(source: &[u8], pixel_offset: usize) -> arch::__m512i {
     // SAFETY: callers pass a complete checked sixteen-pixel block.
@@ -547,7 +560,7 @@ unsafe fn clamped_byte_samples(source: &[u8], pixel_offset: usize) -> arch::__m5
 /// # Safety
 /// AVX-512F must be available; `pixels` must be a multiple of sixteen and
 /// both slices must cover four bytes per pixel.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn convert_four_byte_blocks<const CMYK: bool>(
     source: &[u8],
@@ -581,7 +594,7 @@ unsafe fn convert_four_byte_blocks<const CMYK: bool>(
 /// # Safety
 /// AVX-512F must be available; `pixels` must be a multiple of sixteen and
 /// the slices must cover four source and two output bytes per pixel.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn convert_luma_alpha_blocks(source: &[u8], output: &mut [u8], pixels: usize) {
     for pixel_offset in (0..pixels).step_by(binary::PIXELS_PER_BLOCK) {
@@ -601,7 +614,7 @@ unsafe fn convert_luma_alpha_blocks(source: &[u8], output: &mut [u8], pixels: us
 /// # Safety
 /// AVX-512F must be available; `pixels` must be a multiple of sixteen and
 /// `output` must point to at least `pixels` initialized u16 samples.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn convert_i16_blocks(source: &[u8], output: *mut u16, pixels: usize) {
     for pixel_offset in (0..pixels).step_by(binary::PIXELS_PER_BLOCK) {
@@ -620,7 +633,7 @@ unsafe fn convert_i16_blocks(source: &[u8], output: *mut u16, pixels: usize) {
 /// # Safety
 /// AVX-512F must be available; `pixels` must be a multiple of sixteen and
 /// both slices must cover four bytes per pixel.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn convert_i32_blocks(source: &[u8], output: &mut [u8], pixels: usize) {
     let lower = arch::_mm512_set1_ps(i32::MIN as f32);
@@ -646,13 +659,13 @@ unsafe fn convert_i32_blocks(source: &[u8], output: &mut [u8], pixels: usize) {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[inline]
 fn byte_sample(value: f32) -> u8 {
     value.clamp(0.0, 255.0) as u8
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn threshold_blocks(source: &[u8], output: &mut [u8], pixels: usize) {
     let cutoff = arch::_mm512_set1_ps(128.0);

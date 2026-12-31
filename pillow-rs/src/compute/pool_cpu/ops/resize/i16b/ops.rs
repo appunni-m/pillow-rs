@@ -1,10 +1,16 @@
-//! Exact ImageI16B strategy with Pillow's big-endian resampling contract.
+//! Exact ImageI16B strategy with Pillow's host-aware resampling byte order.
 
 // NO_PILLOW_SUPPORT: When Pillow 13's reducing-gap planner selects its I;16B
 // reducer, it raises `image has wrong mode`; Rust supports native-u16 reduction.
 
 use crate::compute::registry::support::{ModeSupport, OperationId, StrategySelection};
 use crate::raster::{DynamicImage, ImageBuffer, Luma, Mode};
+
+// Pillow interprets I;16B resampling samples in big-endian byte order.
+// TODO(pillow-rs#3ptb): verify Default and selected vector output on little-
+// and big-endian targets.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+pub(crate) const RESIZE_IS_BIG_ENDIAN: bool = true;
 
 static RESIZE_ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 5] =
     super::super::helpers::support::luma16_architectures(Mode::ImageI16B);
@@ -17,7 +23,7 @@ pub(crate) const BOXED_SUPPORT: ModeSupport = ModeSupport::serial(
     super::super::helpers::support::INPUTS,
 );
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize_selected(
     context: &crate::compute::ExecutionContext,
     selection: &StrategySelection,

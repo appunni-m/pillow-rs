@@ -26,7 +26,7 @@ struct AlphaResizePlan<'a> {
     source_is_premultiplied: bool,
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -79,7 +79,7 @@ pub(crate) fn resize<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize_with_reducing_gap<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -141,12 +141,12 @@ pub(crate) fn resize_with_reducing_gap<const CHANNELS: usize>(
 }
 
 // Both factors have been validated as positive by the shared Reduce contract.
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn ceil_div(value: u32, divisor: u32) -> u32 {
     value / divisor + u32::from(value % divisor != 0)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn crop_and_premultiply<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -170,12 +170,12 @@ fn crop_and_premultiply<const CHANNELS: usize>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn is_empty(source_size: (u32, u32), destination_size: (u32, u32)) -> bool {
     source_size.0 == 0 || source_size.1 == 0 || destination_size.0 == 0 || destination_size.1 == 0
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn is_full_box_identity(
     source_size: (u32, u32),
     destination_size: (u32, u32),
@@ -190,7 +190,7 @@ fn is_full_box_identity(
         && bottom == source_size.1 as f32
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn has_zero_fast_path(source: &[u8], source_pixels: usize, bounds: Bounds) -> bool {
     let pixels_are_eligible = match bounds {
         None => source_pixels != 0,
@@ -199,7 +199,7 @@ fn has_zero_fast_path(source: &[u8], source_pixels: usize, bounds: Bounds) -> bo
     pixels_are_eligible && source.iter().all(|&sample| sample == 0)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn filtered_standard<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -248,7 +248,7 @@ fn filtered_standard<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn filtered_standard_ordered<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -285,7 +285,7 @@ fn filtered_standard_ordered<const CHANNELS: usize>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn filtered_boxed<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -367,7 +367,7 @@ fn filtered_boxed<const CHANNELS: usize>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn filtered_standard_i32<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -437,7 +437,7 @@ fn filtered_standard_i32<const CHANNELS: usize>(
     Ok(Some(output))
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn horizontal_row_i32<const CHANNELS: usize>(
     source: &[u8],
     coefficients: &FilterCoeffs,
@@ -460,7 +460,7 @@ fn horizontal_row_i32<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn vertical_rows_i32<const CHANNELS: usize>(
     intermediate: &[u8],
     output_width: usize,
@@ -492,7 +492,7 @@ fn vertical_rows_i32<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn write_unpremultiplied_i32<const CHANNELS: usize>(sums: &[i32; CHANNELS], output: &mut [u8]) {
     let alpha = fixed_point_to_u8_i32(sums[CHANNELS - 1]);
     for channel in 0..CHANNELS - 1 {
@@ -501,7 +501,7 @@ fn write_unpremultiplied_i32<const CHANNELS: usize>(sums: &[i32; CHANNELS], outp
     output[CHANNELS - 1] = alpha;
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn filtered_with_coefficients<const CHANNELS: usize>(
     plan: AlphaResizePlan<'_>,
 ) -> Result<Vec<u8>, PilError> {
@@ -573,7 +573,7 @@ fn filtered_with_coefficients<const CHANNELS: usize>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn premultiply_row<const CHANNELS: usize>(source: &[u8], output: &mut [u8]) {
     for (source_pixel, output_pixel) in source
         .chunks_exact(CHANNELS)
@@ -587,7 +587,7 @@ fn premultiply_row<const CHANNELS: usize>(source: &[u8], output: &mut [u8]) {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn horizontal_row<const CHANNELS: usize>(
     source: &[u8],
     coefficients: &FilterCoeffs,
@@ -609,7 +609,7 @@ fn horizontal_row<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn vertical_row_major<const CHANNELS: usize>(
     intermediate: &[u8],
     output_width: usize,
@@ -641,7 +641,7 @@ fn vertical_row_major<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn vertical_transposed<const CHANNELS: usize>(
     intermediate: &[u8],
     source_height: usize,
@@ -674,7 +674,7 @@ fn vertical_transposed<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn vertical_pixel<const CHANNELS: usize>(
     source: &[u8],
     source_start: usize,
@@ -696,7 +696,7 @@ fn vertical_pixel<const CHANNELS: usize>(
     output[CHANNELS - 1] = alpha;
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn unpremultiply_image<const CHANNELS: usize>(source: &[u8], output: &mut [u8]) {
     for (source_pixel, output_pixel) in source
         .chunks_exact(CHANNELS)
@@ -710,12 +710,12 @@ fn unpremultiply_image<const CHANNELS: usize>(source: &[u8], output: &mut [u8]) 
     }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn premultiply_channel(value: u8, alpha: u8) -> u8 {
     ((u16::from(value) * u16::from(alpha) + 127) / 255) as u8
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn unpremultiply_channel(value: u8, alpha: u8) -> u8 {
     if alpha == 0 {
         return value;
@@ -723,7 +723,7 @@ fn unpremultiply_channel(value: u8, alpha: u8) -> u8 {
     (u16::from(value) * 255 / u16::from(alpha)).min(255) as u8
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn weights(coefficients: &FilterCoeffs, index: usize) -> &[i64] {
     let start = coefficients.offsets[index];
     &coefficients.weights[start..start + coefficients.count[index]]

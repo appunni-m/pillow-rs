@@ -7,6 +7,7 @@ use super::{
     wasm_simd128::effect_noise_impl as wasm_noise, wasm_simd128::effect_spread_impl as wasm_spread,
 };
 use crate::compute::pool_cpu::helpers::execution::prepared::Prepared;
+use crate::compute::pool_cpu::ops::effects::helpers::noise_avx512f as avx512_noise;
 use crate::compute::pool_cpu::ops::effects::helpers::noise_vector;
 use crate::compute::pool_cpu::ops::effects::helpers::spread_vector;
 use crate::compute::pool_cpu::ops::effects::helpers::strategy;
@@ -26,11 +27,8 @@ static SPREAD_ARCHITECTURES: [ImplementationSupport; 3] = strategy::vector_archi
     Mode::ImageLuma8,
     StrategyGuard::EffectSpreadBytes { channels: 1 },
 );
-static NOISE_ARCHITECTURES: [ImplementationSupport; 3] = strategy::vector_architectures_for(
-    OperationId::EffectNoise,
-    Mode::ImageLuma8,
-    StrategyGuard::EffectNoiseVector,
-);
+static NOISE_ARCHITECTURES: [ImplementationSupport; 4] =
+    strategy::noise_architectures_for(Mode::ImageLuma8);
 
 pub(crate) enum SpreadImplementation<'a> {
     Default(spread_impl::Kernel<'a>),
@@ -42,6 +40,7 @@ pub(crate) type SpreadStrategy<'a> = Prepared<SpreadImplementation<'a>>;
 
 pub(crate) enum NoiseImplementation<'a> {
     Default(noise_impl::Kernel<'a>),
+    Avx512F(noise_vector::Kernel),
     Sse2(noise_vector::Kernel),
     Neon(noise_vector::Kernel),
     WasmSimd128(noise_vector::Kernel),
@@ -129,7 +128,7 @@ pub(crate) fn execute_spread(plan: SpreadStrategy<'_>) -> Result<DynamicImage, P
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare_noise<'a>(
     input: &'a Input,
     sigma: f64,
@@ -144,6 +143,11 @@ pub(crate) fn prepare_noise<'a>(
     let selection = strategy::select(NOISE_SUPPORT, facts, ctx)?;
     let implementation = match selection.implementation.architecture {
         Architecture::Default => NoiseImplementation::Default(noise_impl::prepare(input, sigma)),
+        Architecture::Avx512F => NoiseImplementation::Avx512F(noise_vector::prepare(
+            input.width(),
+            input.height(),
+            sigma,
+        )),
         Architecture::Sse2 => {
             NoiseImplementation::Sse2(sse2_noise::prepare(input.width(), input.height(), sigma))
         }
@@ -164,11 +168,15 @@ pub(crate) fn prepare_noise<'a>(
     Ok(Prepared::new(implementation, selection))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute_noise(plan: NoiseStrategy<'_>) -> Result<DynamicImage, PilError> {
+    let selection = *plan.selection();
     match plan.implementation {
         NoiseImplementation::Default(kernel) => {
             noise_impl::execute(kernel).map(DynamicImage::ImageLuma8)
+        }
+        NoiseImplementation::Avx512F(kernel) => {
+            avx512_noise::execute(kernel, selection, Mode::ImageLuma8).map(DynamicImage::ImageLuma8)
         }
         NoiseImplementation::Sse2(kernel) => {
             sse2_noise::execute(kernel).map(DynamicImage::ImageLuma8)
@@ -292,7 +300,15 @@ pub(crate) fn execute_radial_gradient(
     }
 }
 
-static MANDELBROT_ARCHITECTURES: [ImplementationSupport; 4] = [
+static MANDELBROT_ARCHITECTURES: [ImplementationSupport; 5] = [
+    ImplementationSupport::cpu(
+        OperationId::EffectMandelbrot,
+        Mode::ImageLuma8,
+        Architecture::Avx512F,
+        cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+        &[Architecture::Avx512F],
+        StrategyGuard::EffectMandelbrotVector,
+    ),
     ImplementationSupport::cpu(
         OperationId::EffectMandelbrot,
         Mode::ImageLuma8,
@@ -344,6 +360,7 @@ pub(crate) const MANDELBROT_SUPPORT: ModeSupport = ModeSupport::cpu(
 
 pub(crate) enum MandelbrotImplementation {
     Default,
+    Avx512F,
     Avx,
     Sse2,
     Neon,
@@ -351,12 +368,13 @@ pub(crate) enum MandelbrotImplementation {
 }
 pub(crate) type MandelbrotStrategy = Prepared<MandelbrotImplementation>;
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn prepare_mandelbrot(
     selection: crate::compute::registry::support::StrategySelection,
 ) -> Result<MandelbrotStrategy, PilError> {
     let implementation = match selection.implementation.architecture {
         Architecture::Default => MandelbrotImplementation::Default,
+        Architecture::Avx512F => MandelbrotImplementation::Avx512F,
         Architecture::Avx => MandelbrotImplementation::Avx,
         Architecture::Sse2 => MandelbrotImplementation::Sse2,
         Architecture::Neon => MandelbrotImplementation::Neon,
@@ -370,16 +388,20 @@ pub(crate) fn prepare_mandelbrot(
     Ok(Prepared::new(implementation, selection))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn execute_mandelbrot(
     plan: MandelbrotStrategy,
     size: (u32, u32),
     extent: (f64, f64, f64, f64),
     quality: i32,
 ) -> Result<crate::compute::pool_cpu::ops::effects::helpers::generator::GeneratedImage, PilError> {
+    let selection = *plan.selection();
     match plan.implementation {
         MandelbrotImplementation::Default => {
             super::default::mandelbrot_impl::execute(size, extent, quality)
+        }
+        MandelbrotImplementation::Avx512F => {
+            super::avx512f::mandelbrot_impl::execute(size, extent, quality, selection)
         }
         MandelbrotImplementation::Avx => {
             super::avx::mandelbrot_impl::execute(size, extent, quality)

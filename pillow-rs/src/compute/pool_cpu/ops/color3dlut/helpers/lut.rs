@@ -10,13 +10,13 @@ pub(super) const SCALE_MASK: u32 = (1 << SCALE_BITS) - 1;
 pub(super) const SHIFT_BITS: u32 = 15;
 
 #[inline(always)]
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(super) fn table_index_3d(x: usize, y: usize, z: usize, sx: usize, sxy: usize) -> usize {
     x + y * sx + z * sxy
 }
 
 #[inline(always)]
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn interpolate(a: i16, b: i16, shift: i32) -> i16 {
     let value = (i64::from(a) * i64::from((1 << SHIFT_BITS) - shift)
         + i64::from(b) * i64::from(shift))
@@ -24,7 +24,7 @@ fn interpolate(a: i16, b: i16, shift: i32) -> i16 {
     value as i16
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn prepare_table(table: &[f64]) -> Result<Vec<i16>, PilError> {
     let mut prepared = Vec::new();
     prepared
@@ -47,7 +47,7 @@ pub(super) fn prepare_table(table: &[f64]) -> Result<Vec<i16>, PilError> {
     Ok(prepared)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 fn try_alpha_padding(source: &[u8], pixel_count: usize) -> Result<Vec<u8>, PilError> {
     let mut padding = Vec::new();
     padding
@@ -59,7 +59,7 @@ fn try_alpha_padding(source: &[u8], pixel_count: usize) -> Result<Vec<u8>, PilEr
     Ok(padding)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(super) fn color_scales(size: (usize, usize, usize)) -> [u32; 3] {
     [
         ((size.0 - 1) as f64 / 255.0 * f64::from(1 << SCALE_BITS)) as u32,
@@ -69,7 +69,7 @@ pub(super) fn color_scales(size: (usize, usize, usize)) -> [u32; 3] {
 }
 
 #[inline(always)]
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn interpolate_channel(
     table: &[i16],
     base: usize,
@@ -105,7 +105,7 @@ fn interpolate_channel(
 }
 
 #[inline(always)]
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(super) fn write_pixel(
     pixel: [u8; 4],
     preserve_source_fourth: bool,
@@ -151,7 +151,7 @@ pub(super) fn write_pixel(
 /// This path is used by core-only color-space strategies that intentionally
 /// interpret their stored channels as table coordinates without converting
 /// the source mode to RGB.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_native_rgb_samples(
     image: &RgbImage,
     size: (u32, u32, u32),
@@ -160,7 +160,6 @@ pub(crate) fn apply_native_rgb_samples(
     target_mode: Mode,
 ) -> Result<DynamicImage, PilError> {
     let (width, height) = image.dimensions();
-    let source = image.as_raw();
     let source_len = usize::try_from(width)
         .ok()
         .and_then(|width| {
@@ -170,11 +169,10 @@ pub(crate) fn apply_native_rgb_samples(
         })
         .and_then(|pixels| pixels.checked_mul(3))
         .ok_or_else(|| PilError::DimensionError("Color3DLut source size overflows".into()))?;
-    if source.len() != source_len {
-        return Err(PilError::InternalError(
-            "native Color3DLut source shape mismatch".into(),
-        ));
-    }
+    let source = image
+        .as_raw()
+        .get(..source_len)
+        .ok_or_else(|| PilError::InternalError("native Color3DLut source shape mismatch".into()))?;
     let target_channels = match target_mode {
         Mode::ImageRgb8 => 3,
         Mode::ImageRgba8 | Mode::ImageCmyk8 => 4,
@@ -227,7 +225,7 @@ pub(crate) fn apply_native_rgb_samples(
 /// the source's fourth sample when a three-channel table expands to four
 /// output channels. This is alpha for RGBA and K for CMYK; the byte kernel
 /// does not reinterpret or convert either source mode.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_native_rgba_samples(
     image: &RgbaImage,
     size: (u32, u32, u32),
@@ -245,12 +243,10 @@ pub(crate) fn apply_native_rgba_samples(
         })
         .and_then(|pixels| pixels.checked_mul(4))
         .ok_or_else(|| PilError::DimensionError("Color3DLut source size overflows".into()))?;
-    let source = image.as_raw();
-    if source.len() != source_len {
-        return Err(PilError::InternalError(
-            "native Color3DLut source shape mismatch".into(),
-        ));
-    }
+    let source = image
+        .as_raw()
+        .get(..source_len)
+        .ok_or_else(|| PilError::InternalError("native Color3DLut source shape mismatch".into()))?;
     let target_channels = match target_mode {
         Mode::ImageRgb8 => 3,
         Mode::ImageRgba8 | Mode::ImageCmyk8 => 4,
@@ -303,30 +299,31 @@ pub(crate) fn apply_native_rgba_samples(
     Ok(output)
 }
 
-/// Retain the fourth physical byte copied by Pillow's three-channel LUT path
-/// when the destination is the compact RGB carrier.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+/// Retain the fourth physical byte copied by the three-channel LUT path when
+/// the destination uses the compact RGB carrier.
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn preserve_target_padding(
-    source: &DynamicImage,
+    source: &[u8],
+    source_hidden_lanes: Option<&HiddenPixelLanes>,
+    source_channels: usize,
+    width: u32,
+    height: u32,
     output: &mut DynamicImage,
     table_channels: u32,
 ) -> Result<(), PilError> {
     if output.mode() != Mode::ImageRgb8 || table_channels != 3 {
         return Ok(());
     }
-    let pixel_count = usize::try_from(source.width())
+    let pixel_count = usize::try_from(width)
         .ok()
         .and_then(|width| {
-            usize::try_from(source.height())
+            usize::try_from(height)
                 .ok()
                 .and_then(|height| width.checked_mul(height))
         })
         .ok_or_else(|| PilError::DimensionError("Color3DLut padding extent overflows".into()))?;
-    let lanes = match source {
-        DynamicImage::ImageRgb8(_)
-        | DynamicImage::ImageYCbCr8(_)
-        | DynamicImage::ImageLab8(_)
-        | DynamicImage::ImageHsv8(_) => match source.hidden_pixel_lanes() {
+    let lanes = match source_channels {
+        3 => match source_hidden_lanes {
             Some(lanes) if lanes.lane_count() == 1 && lanes.pixel_count() == pixel_count => {
                 Some(lanes.try_clone()?)
             }
@@ -337,17 +334,16 @@ pub(crate) fn preserve_target_padding(
             }
             None => None,
         },
-        DynamicImage::ImageRgba8(_) | DynamicImage::ImageCmyk8(_) => {
-            let source_bytes = source.as_bytes();
+        4 => {
             let expected = pixel_count.checked_mul(4).ok_or_else(|| {
                 PilError::DimensionError("Color3DLut source padding size overflows".into())
             })?;
-            if source_bytes.len() != expected {
+            if source.len() != expected {
                 return Err(PilError::InternalError(
                     "Color3DLut four-band source shape mismatch".into(),
                 ));
             }
-            let padding = try_alpha_padding(source_bytes, pixel_count)?;
+            let padding = try_alpha_padding(source, pixel_count)?;
             Some(
                 HiddenPixelLanes::per_pixel(1, pixel_count, padding).ok_or_else(|| {
                     PilError::InternalError("Color3DLut RGB output padding shape mismatch".into())
@@ -356,7 +352,7 @@ pub(crate) fn preserve_target_padding(
         }
         _ => {
             return Err(PilError::InternalError(
-                "Color3DLut RGB output received an unsupported source mode".into(),
+                "Color3DLut source has an unsupported channel count".into(),
             ));
         }
     };
@@ -369,7 +365,7 @@ pub(crate) fn preserve_target_padding(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(super) fn image_from_native_bytes(
     width: u32,
     height: u32,

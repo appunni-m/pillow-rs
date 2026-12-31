@@ -35,7 +35,7 @@ rank_avx512f_architectures!(MIN_ARCHITECTURES, OperationId::MinFilter);
 rank_avx512f_architectures!(RANK_ARCHITECTURES, OperationId::RankFilter);
 
 /// Prove an I-mode 3x3 identity with the selected mode and architecture strategy.
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepared_uniform_filter3x3_identity(
     image: &DynamicImage,
     kernel: &[f32; 9],
@@ -55,14 +55,14 @@ pub(crate) fn prepared_uniform_filter3x3_identity(
             &normalized,
             offset + 0.5,
         ),
-        Architecture::Avx2Fma => super::avx2::uniform_i32_filter3x3_is_identity(
+        Architecture::Avx2Fma => super::helpers::uniform_i32_filter3x3_is_identity(
             image.as_bytes(),
             image.width() as usize,
             image.height() as usize,
             &normalized,
             offset + 0.5,
         ),
-        Architecture::Avx512F => super::avx2::uniform_i32_filter3x3_is_identity(
+        Architecture::Avx512F => super::helpers::uniform_i32_filter3x3_is_identity(
             image.as_bytes(),
             image.width() as usize,
             image.height() as usize,
@@ -141,6 +141,7 @@ const FILTER5X5_ARCHITECTURES: &[ImplementationSupport] = &[
 // each route to the pinned Pillow oracle; retain identity-sharing and latency.
 // TODO(pillow-rs#fvsp): verify AVX-512F I32 rank/convolution outputs and fallback receipts.
 
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn rejected() -> ModeSupport {
     ModeSupport::Rejected {
         mode: MODE,
@@ -149,7 +150,7 @@ fn rejected() -> ModeSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId) -> ModeSupport {
     match operation {
         OperationId::Filter3x3 => {
@@ -195,7 +196,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId)
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn rank_window(request: &super::super::ops::FilterRequest) -> Option<(u32, u32, OperationId)> {
     match request {
@@ -219,7 +220,7 @@ fn rank_window(request: &super::super::ops::FilterRequest) -> Option<(u32, u32, 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn has_no_interior(request: &super::super::ops::FilterRequest, width: u32, height: u32) -> bool {
     match request {
         super::super::ops::FilterRequest::Filter3x3 { .. } => width <= 2 || height <= 2,
@@ -228,13 +229,8 @@ fn has_no_interior(request: &super::super::ops::FilterRequest, width: u32, heigh
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
-fn execute_no_interior_identity(image: &DynamicImage) -> Result<DynamicImage, PilError> {
-    let DynamicImage::ImageI32(source) = image else {
-        return Err(PilError::InternalError(
-            "I-mode filter identity received a non-I raster".into(),
-        ));
-    };
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+fn execute_no_interior_identity(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let output =
         crate::compute::pool_cpu::ops::filter::helpers::execute_native_filter_identity_copy(
             source.as_raw(),
@@ -245,12 +241,17 @@ fn execute_no_interior_identity(image: &DynamicImage) -> Result<DynamicImage, Pi
     Ok(DynamicImage::ImageI32(output))
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
     selection: &StrategySelection,
 ) -> Result<DynamicImage, PilError> {
+    let DynamicImage::ImageI32(image) = image else {
+        return Err(PilError::InternalError(
+            "prepared I32 filter strategy received a mismatched raster variant".into(),
+        ));
+    };
     if selection.implementation.architecture != Architecture::Default
         && has_no_interior(&request, image.width(), image.height())
     {
@@ -259,27 +260,20 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute(
     match selection.implementation.architecture {
         Architecture::Default => super::default::execute(image, request),
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        Architecture::Avx512F => {
-            let DynamicImage::ImageI32(input) = image else {
-                return Err(PilError::InternalError(
-                    "I AVX-512F filter strategy received a mismatched raster variant".into(),
-                ));
-            };
-            match request {
-                super::super::ops::FilterRequest::Filter3x3 { .. }
-                | super::super::ops::FilterRequest::Filter5x5 { .. } => {
-                    super::avx512f::convolution_impl::execute(input, request, selection)
-                }
-                _ => {
-                    let Some((size, rank, operation)) = rank_window(&request) else {
-                        return Err(PilError::InternalError(
-                            "AVX-512F rank strategy received a non-rank request".into(),
-                        ));
-                    };
-                    super::avx512f::rank_impl::execute(input, size, rank, operation, selection)
-                }
+        Architecture::Avx512F => match request {
+            super::super::ops::FilterRequest::Filter3x3 { .. }
+            | super::super::ops::FilterRequest::Filter5x5 { .. } => {
+                super::avx512f::convolution_impl::execute(image, request, selection)
             }
-        }
+            _ => {
+                let Some((size, rank, operation)) = rank_window(&request) else {
+                    return Err(PilError::InternalError(
+                        "AVX-512F rank strategy received a non-rank request".into(),
+                    ));
+                };
+                super::avx512f::rank_impl::execute(image, size, rank, operation, selection)
+            }
+        },
         Architecture::Avx2Fma => match request {
             request @ super::super::ops::FilterRequest::Filter3x3 { .. } => {
                 super::avx2::execute_filter3x3(image, request)

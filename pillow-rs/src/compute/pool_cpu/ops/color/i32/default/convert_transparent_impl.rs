@@ -3,7 +3,7 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbaImage,
     target: Mode,

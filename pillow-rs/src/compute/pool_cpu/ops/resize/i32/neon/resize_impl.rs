@@ -10,14 +10,13 @@ use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
 use wide::f64x8;
 
-use super::super::super::helpers::native_nearest::nearest_indices;
 use super::super::super::helpers::strategy::require_architecture;
 use super::super::super::helpers::typed_nearest::BoxBounds;
 use super::LANES;
 use super::plan::{self, HorizontalPlan};
 use super::resize_kernels;
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     context: &ExecutionContext,
     input: &RgbaImage,
@@ -41,7 +40,9 @@ pub(crate) fn execute(
         ));
     }
     if matches!(filter, ResampleFilter::Nearest) {
-        return resize_nearest(input, width, height, source_dims.total_pixels());
+        return Err(PilError::InternalError(
+            "ImageI32 NEON Resize does not implement nearest sampling".into(),
+        ));
     }
     let output_dims = CheckedDims::new(width, height, 4)?;
     let source = try_i32_samples_from_le_bytes(input.as_raw(), source_dims.total_pixels())?;
@@ -69,60 +70,9 @@ pub(crate) fn execute(
         .ok_or_else(|| PilError::ValueError("resize_i: failed to create output buffer".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
-fn resize_nearest(
-    input: &RgbaImage,
-    width: u32,
-    height: u32,
-    source_pixels: usize,
-) -> Result<RgbaImage, PilError> {
-    let (source_width, source_height) = input.dimensions();
-    let source = try_i32_samples_from_le_bytes(input.as_raw(), source_pixels)?;
-    let x_indices = nearest_indices(source_width, width)?.ok_or_else(invalid_plan)?;
-    let y_indices = nearest_indices(source_height, height)?.ok_or_else(invalid_plan)?;
-    let output_dims = CheckedDims::new(width, height, 4)?;
-    let mut output = output_dims.try_alloc_buffer()?;
-    let mut vector_blocks = 0u64;
-    for (output_y, &source_y) in y_indices.iter().enumerate() {
-        let source_row = source_y
-            .checked_mul(source_width as usize)
-            .ok_or_else(invalid_plan)?;
-        let output_row = output_y
-            .checked_mul(width as usize)
-            .and_then(|pixels| pixels.checked_mul(4))
-            .ok_or_else(invalid_plan)?;
-        for output_x in (0..width as usize).step_by(LANES) {
-            let count = (width as usize - output_x).min(LANES);
-            let values = std::array::from_fn(|lane| {
-                if lane < count {
-                    source[source_row + x_indices[output_x + lane]]
-                } else {
-                    0
-                }
-            });
-            let packed = wide::i32x8::new(values).to_array();
-            for lane in 0..count {
-                let start = output_row
-                    .checked_add((output_x + lane).checked_mul(4).ok_or_else(invalid_plan)?)
-                    .ok_or_else(invalid_plan)?;
-                output
-                    .get_mut(start..start.checked_add(4).ok_or_else(invalid_plan)?)
-                    .ok_or_else(invalid_plan)?
-                    .copy_from_slice(&packed[lane].to_le_bytes());
-            }
-            vector_blocks = vector_blocks.saturating_add(1);
-        }
-    }
-    crate::compute::record_pipeline_operation_path("vector");
-    crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
-    crate::compute::record_pipeline_operation_scalar_tail(0);
-    RgbaImage::from_raw(width, height, output)
-        .ok_or_else(|| PilError::ValueError("resize_i: failed to create output buffer".into()))
-}
-
 // Always round the horizontal pass first; ResizeI32Neon admission routes
 // filtered shapes requiring Pillow's vertical-first order to Default.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn execute_filtered(
     source: &[i32],
     source_width: usize,
@@ -164,7 +114,7 @@ fn execute_filtered(
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn horizontal_pass(
     source: &[i32],
     source_width: usize,
@@ -216,7 +166,7 @@ fn horizontal_pass(
     Ok((blocks, used_neon))
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn horizontal_wide_block(
     source_row: &[i32],
     block: &plan::HorizontalBlock,
@@ -231,7 +181,7 @@ fn horizontal_wide_block(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn vertical_pass(
     intermediate: &[i32],
     output_width: usize,
@@ -287,7 +237,7 @@ fn vertical_pass(
     Ok((blocks, used_neon))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn vertical_wide_block(
     intermediate: &[i32],
     row_width: usize,
@@ -315,7 +265,7 @@ fn vertical_wide_block(
     Ok(sums.to_array().map(|value| round_up(value) as i32))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn write_output_block(
     output: &mut [u8],
     output_row: usize,
@@ -336,7 +286,7 @@ fn write_output_block(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn record_path(blocks: u64, used_neon: bool) {
     crate::compute::record_pipeline_operation_vector_blocks(blocks);
     crate::compute::record_pipeline_operation_scalar_tail(0);
@@ -347,7 +297,7 @@ fn record_path(blocks: u64, used_neon: bool) {
     });
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn invalid_plan() -> PilError {
     PilError::InternalError("ImageI32 NEON Resize plan did not match its source layout".into())
 }

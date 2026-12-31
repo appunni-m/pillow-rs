@@ -111,14 +111,17 @@ pub(crate) fn prepare_color_saturation<'a>(
 
 // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 pub(crate) fn execute_color_saturation(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
-    let architecture = strategy.selection().implementation.architecture;
+    let selection = *strategy.selection();
+    let architecture = selection.implementation.architecture;
     let (source, factor) = strategy.implementation;
     match architecture {
         Architecture::Default => super::default::color_saturation_impl::execute(source, factor)
             .map(DynamicImage::ImageRgb8),
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        Architecture::Avx512F => super::avx512f::color_saturation_impl::execute(source, factor)
-            .map(DynamicImage::ImageRgb8),
+        Architecture::Avx512F => {
+            super::avx512f::color_saturation_impl::execute(source, factor, &selection)
+                .map(DynamicImage::ImageRgb8)
+        }
         Architecture::AvxFma => {
             super::avx::color_saturation_impl::execute(source, factor).map(DynamicImage::ImageRgb8)
         }
@@ -201,7 +204,8 @@ pub(crate) fn prepare_contrast<'a>(
 pub(crate) fn execute_contrast(
     strategy: ContrastStrategy<'_>,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
-    let architecture = strategy.selection().implementation.architecture;
+    let selection = *strategy.selection();
+    let architecture = selection.implementation.architecture;
     let (source, base, factor) = strategy.implementation;
     match architecture {
         crate::compute::Architecture::Default => {
@@ -210,7 +214,7 @@ pub(crate) fn execute_contrast(
         }
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         crate::compute::Architecture::Avx512F => {
-            super::avx512f::contrast_impl::execute(source, &base, factor)
+            super::avx512f::contrast_impl::execute(source, &base, factor, &selection)
                 .map(crate::raster::DynamicImage::ImageRgb8)
         }
         crate::compute::Architecture::Sse2 => {
@@ -249,6 +253,7 @@ const SHARPNESS_ARCHITECTURES: [crate::compute::registry::support::Implementatio
         crate::raster::Mode::ImageRgb8,
         3,
     );
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) const SHARPNESS_SUPPORT: crate::compute::registry::support::ModeSupport =
     crate::compute::registry::support::ModeSupport::cpu(
         crate::compute::registry::support::OperationId::Sharpness,
@@ -264,7 +269,7 @@ pub(crate) type SharpnessStrategy<'a> =
         f64,
     )>;
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) fn prepare_sharpness<'a>(
     source: &'a crate::raster::RgbImage,
     facts: crate::compute::registry::support::StrategyInputs,
@@ -284,7 +289,7 @@ pub(crate) fn prepare_sharpness<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) fn execute_sharpness(
     strategy: SharpnessStrategy<'_>,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {

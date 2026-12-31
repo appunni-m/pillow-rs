@@ -1,12 +1,12 @@
 //! Serial native-sample implementations for ImageI32.
 
 use crate::error::PilError;
-use crate::raster::DynamicImage;
+use crate::raster::{DynamicImage, RgbaImage};
 use std::sync::Arc;
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn merge(
-    source: &DynamicImage,
+    source: &RgbaImage,
     remaining: &[Arc<DynamicImage>],
 ) -> Result<DynamicImage, PilError> {
     if !remaining.is_empty() {
@@ -14,5 +14,5 @@ pub(crate) fn merge(
             "identity Merge received extra bands".into(),
         ));
     }
-    source.try_clone_owned()
+    source.try_clone_owned().map(DynamicImage::ImageI32)
 }

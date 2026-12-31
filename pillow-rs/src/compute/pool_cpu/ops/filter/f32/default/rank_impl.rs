@@ -129,10 +129,10 @@ fn rank_filter_f_small(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 /// Apply an F-mode rank filter to little-endian f32 samples in four-byte storage.
 fn rank_filter_f_impl(
-    img: &DynamicImage,
+    image: &RgbaImage,
     window: RankFilterWindow,
 ) -> Result<DynamicImage, PilError> {
     let RankFilterWindow {
@@ -146,13 +146,7 @@ fn rank_filter_f_impl(
     } = window;
 
     // F-mode stores each scalar as one little-endian f32 in the four-byte
-    // carrier. Borrow that storage directly and retain the accessor only for
-    // mismatched internal variants.
-    let DynamicImage::ImageF32(image) = img else {
-        return Err(PilError::InternalError(
-            "RankFilter F strategy received a non-F raster".into(),
-        ));
-    };
+    // carrier. The mode owner has already selected this exact carrier.
     let raw = image.as_raw();
     if area > 1 && native_uniform_f_mode_image(raw, w_u32 as usize, h_u32 as usize) {
         return Ok(DynamicImage::ImageF32(image.try_clone_owned()?));
@@ -170,11 +164,8 @@ fn rank_filter_f_impl(
     Ok(result)
 }
 
-pub(super) fn execute(
-    image: &DynamicImage,
-    size: u32,
-    rank: u32,
-) -> Result<DynamicImage, PilError> {
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+pub(super) fn execute(image: &RgbaImage, size: u32, rank: u32) -> Result<DynamicImage, PilError> {
     let width = image.width();
     let height = image.height();
     let area = (size * size) as usize;

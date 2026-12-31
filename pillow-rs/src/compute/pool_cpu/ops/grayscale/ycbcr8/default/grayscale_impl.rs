@@ -11,6 +11,17 @@ pub(crate) type Kernel<'a> = &'a Input;
 pub(crate) fn prepare(input: &Input) -> Kernel<'_> {
     input
 }
+
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+pub(crate) fn logical_source(input: &Input) -> Result<&[u8], PilError> {
+    let dimensions = CheckedDims::new_allow_empty(input.width(), input.height(), 3)?;
+    input
+        .as_raw()
+        .get(..dimensions.total_bytes())
+        .ok_or_else(|| {
+            PilError::InternalError("YCbCr grayscale source storage is too short".into())
+        })
+}
 // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<GrayImage, PilError> {
     if let Some(output) = native_ycbcr_luma(input)? {
@@ -33,13 +44,13 @@ fn native_ycbcr_luma(source: &RgbImage) -> Result<Option<crate::raster::GrayImag
         return Ok(None);
     };
     let pixels = dims.total_pixels();
-    if pixels == 0 || source.as_raw().len() != dims.total_bytes() {
+    if pixels == 0 || source.as_raw().len() < dims.total_bytes() {
         return Ok(None);
     }
     // Default execution uses the original bounded portable word path. The
     // architecture strategies own optional vector kernels; complete groups
     // and this scalar tail preserve source ownership and materialization.
-    let output = native_ycbcr_luma_packed_blocks(source.as_raw(), pixels)?;
+    let output = native_ycbcr_luma_packed_blocks(&source.as_raw()[..dims.total_bytes()], pixels)?;
     crate::compute::record_pipeline_allocation(pixels);
     Ok(crate::raster::GrayImage::from_raw(
         source.width(),

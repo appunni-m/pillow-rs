@@ -3,7 +3,7 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage, GrayImage, Mode, RgbImage, RgbaImage};
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &GrayAlphaImage, target: Mode) -> Result<DynamicImage, PilError> {
     match target {
         Mode::ImageLuma8 => {
@@ -82,6 +82,7 @@ pub(crate) fn execute(source: &GrayAlphaImage, target: Mode) -> Result<DynamicIm
     }
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn record_vector_output(vector_blocks: u64, allocation_bytes: usize) {
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
     crate::compute::record_pipeline_operation_scalar_tail(0);
@@ -95,6 +96,7 @@ fn record_vector_output(vector_blocks: u64, allocation_bytes: usize) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn record_archived_alpha_path(vector_blocks: u64, allocation_bytes: usize) {
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
     crate::compute::record_pipeline_operation_scalar_tail(0);

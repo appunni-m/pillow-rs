@@ -450,7 +450,7 @@ impl Image {
     /// source or pipeline state when necessary.
     // TODO(pillow-rs#3ptb): cached lazy materialization wraps decoded or
     // indexed rasters in infallible Arc control blocks.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn materialized_shared(&self) -> Result<Arc<DynamicImage>, PilError> {
         match self {
             Image::Loaded(data) => Ok(Arc::clone(&data.image)),
@@ -504,13 +504,13 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     fn materialize_uncached(&self) -> Result<DynamicImage, PilError> {
         self.materialize_uncached_with_metadata()
             .map(|(image, _)| image)
     }
 
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     fn materialize_uncached_with_metadata(
         &self,
     ) -> Result<(DynamicImage, Option<PipelinePaletteOutput>), PilError> {

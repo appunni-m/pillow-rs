@@ -1,14 +1,10 @@
 use crate::error::PilError;
-use crate::raster::DynamicImage;
+use crate::raster::{DynamicImage, RgbImage};
 
 // Pillow's public Image.filter splits multiband input into L bands, applies
 // ModeFilter to each, then merges; this mode-owned kernel fuses those passes.
-pub(crate) fn execute(image: &DynamicImage, size: u32) -> Result<DynamicImage, PilError> {
-    let DynamicImage::ImageHsv8(input) = image else {
-        return Err(PilError::InternalError(
-            "ModeFilter mode strategy received a mismatched raster variant".into(),
-        ));
-    };
-    crate::compute::pool_cpu::ops::filter::helpers::mode_filter::execute::<_, 3>(input, size)
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+pub(crate) fn execute(image: &RgbImage, size: u32) -> Result<DynamicImage, PilError> {
+    crate::compute::pool_cpu::ops::filter::helpers::mode_filter::execute::<_, 3>(image, size)
         .map(DynamicImage::ImageHsv8)
 }

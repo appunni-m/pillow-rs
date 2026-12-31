@@ -28,15 +28,18 @@ pub(crate) fn execute_get_data(
         )),
     }
 }
-crate::compute::pool_cpu::ops::analysis::helpers::bbox::declare_getbbox_owner!(
+// NO_PILLOW_SUPPORT: native RGB16 GetBBox extends the internal raster API.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+crate::compute::pool_cpu::ops::analysis::helpers::bbox_architecture::declare_getbbox_u16_packed_avx512f_owner!(
     rgb16,
     ImageRgb16,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::Rgb16Image,
     CoreOnly,
+    3,
 );
 
 // NO_PILLOW_SUPPORT: native-width multiband extrema are a core extension.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema::declare_getextrema_owner!(
     ImageRgb16,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::Rgb16Image,
@@ -44,7 +47,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::extrema::declare_getextrema_ow
 );
 
 // NO_PILLOW_SUPPORT: native-width multiband histograms extend the core API.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_histogram_owner!(
     ImageRgb16,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::Rgb16Image,
@@ -61,7 +64,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_o
     crate::compute::pool_cpu::ops::analysis::rgb16::default::stat_impl::execute,
 );
 // NO_PILLOW_SUPPORT: the Rust/JS byte-valued extrema API exposes a compatibility projection.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_owner!(
     ImageRgb16,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::Rgb16Image,
@@ -95,25 +98,25 @@ pub(crate) fn execute_get_pixel(
 }
 // NO_PILLOW_SUPPORT: native high-depth GetColors returns native-width tuples.
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_getcolors_support!(
     ImageRgb16, core_only,
 );
 // NO_PILLOW_SUPPORT: Rust/JS exposes byte-valued extrema for this typed mode.
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_support!(
     ImageRgb16, core_only,
 );
 // NO_PILLOW_SUPPORT: native-width multiband GetExtrema extends Pillow.
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_execution::declare_getextrema_support!(
     ImageRgb16, core_only,
 );
 // NO_PILLOW_SUPPORT: native high-depth Histogram and Entropy extend Pillow.
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_histogram_support!(
     ImageRgb16, 3, core_only,
 );
@@ -147,3 +150,21 @@ crate::compute::pool_cpu::ops::analysis::helpers::get_data_support::declare_get_
 crate::compute::pool_cpu::ops::analysis::helpers::projection_support::declare_projection_support!(
     ImageRgb16, CoreOnly,
 );
+
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+pub(crate) fn execute_projection(
+    image: &crate::raster::ImageBuffer<crate::raster::Rgb<u16>, Vec<u16>>,
+    selection: crate::compute::registry::support::StrategySelection,
+) -> Result<
+    crate::compute::pool_cpu::ops::analysis::helpers::projection::ProjectionOutput,
+    crate::error::PilError,
+> {
+    crate::compute::pool_cpu::ops::analysis::helpers::projection::execute_native_default(
+        image.as_raw().as_slice(),
+        image.width(),
+        image.height(),
+        crate::raster::Mode::ImageRgb16,
+        6,
+        selection,
+    )
+}

@@ -41,12 +41,12 @@ struct RgbGeometry {
     corner: RgbReduceRounding,
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn division_multiplier(divider: u32) -> u32 {
     ((1u128 << 32) / (u128::from(divider) * 256)) as u32
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn rounding(divider: u32) -> RgbReduceRounding {
     RgbReduceRounding {
         multiplier: division_multiplier(divider.max(1)),
@@ -54,7 +54,7 @@ fn rounding(divider: u32) -> RgbReduceRounding {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn rgb_geometry(width: u32, height: u32, x_factor: u32, y_factor: u32) -> RgbGeometry {
     let main_width = width / x_factor;
     let main_height = height / y_factor;
@@ -72,7 +72,7 @@ fn rgb_geometry(width: u32, height: u32, x_factor: u32, y_factor: u32) -> RgbGeo
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn reduce_rgb_row_context<'a>(
     source: &'a [u8],
     width: u32,
@@ -100,7 +100,7 @@ pub(crate) fn reduce_rgb_row_context<'a>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn try_sparse_2x2(
     source: &[u8],
     width: u32,
@@ -124,7 +124,7 @@ fn try_sparse_2x2(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn reduce_sparse_2x2_if_applicable(
     source: &[u8],
     width: u32,
@@ -149,7 +149,7 @@ pub(crate) fn reduce_sparse_2x2_if_applicable(
 
 /// Keeps exact active-row facts for Thumbnail's reducing-gap consumer.
 /// Ordinary Reduce callers leave this analysis disabled.
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn reduce_rgb_with_sparse_rows(
     source: &[u8],
     width: u32,
@@ -160,7 +160,7 @@ pub(crate) fn reduce_rgb_with_sparse_rows(
     try_reduce_rgb(source, width, height, x_factor, y_factor, true)
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn try_reduce_rgb(
     source: &[u8],
     width: u32,
@@ -210,7 +210,7 @@ fn try_reduce_rgb(
 }
 
 /// Reduces a native `RgbImage`; no logical mode tests or conversions are needed.
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn reduce_rgb(
     source: &[u8],
     width: u32,
@@ -226,7 +226,7 @@ pub(crate) fn reduce_rgb(
     reduce_bytes::<3, false>(source, width, height, x_factor, y_factor)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn reduce_rgb_dense_or_general(
     source: &[u8],
     width: u32,
@@ -255,7 +255,7 @@ fn reduce_rgb_dense_or_general(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn reduce_sparse_2x2(
     source: &[u8],
     width: u32,
@@ -302,7 +302,7 @@ fn reduce_sparse_2x2(
     Ok(Some((output, nonzero_rows)))
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn sparse_block_sums(
     source: &[u8],
     width: u32,
@@ -353,7 +353,7 @@ fn sparse_block_sums(
     Some(sums)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn words_are_zero(bytes: &[u8]) -> bool {
     [0usize, 8, 16].into_iter().all(|offset| {
         u64::from_ne_bytes(

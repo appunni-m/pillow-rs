@@ -6,7 +6,7 @@ use pyo3::types::{
     PyAnyMethods, PyFloat, PySequence, PySequenceMethods, PyTupleMethods, PyTypeMethods,
 };
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn putpixel_value_from_python(
     value: &Bound<'_, PyAny>,
     mode: pillow_rs::Mode,
@@ -38,7 +38,7 @@ pub(crate) fn putpixel_value_from_python(
     putpixel_components_from_python(value, length, palette_color)
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn putpixel_component_shape_from_python(
     value: &Bound<'_, PyAny>,
     mode: pillow_rs::Mode,
@@ -100,7 +100,7 @@ pub(crate) fn putpixel_component_shape_from_python(
     Ok((length, palette_color))
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn putpixel_components_from_python(
     value: &Bound<'_, PyAny>,
     length: usize,

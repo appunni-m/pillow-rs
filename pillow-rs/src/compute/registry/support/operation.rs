@@ -381,7 +381,7 @@ fn analysis_support(id: OperationId) -> &'static OperationSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
 fn geometry_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::Draw => &cpu_ops::draw::ops::SUPPORT,
@@ -466,7 +466,7 @@ fn color_support(id: OperationId) -> &'static OperationSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
 fn effects_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::EffectSpread => &cpu_ops::effects::ops::EFFECT_SPREAD_SUPPORT,
@@ -489,7 +489,7 @@ fn composite_support(id: OperationId) -> &'static OperationSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
 fn mutation_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::Paste => &cpu_ops::paste::ops::SUPPORT,
@@ -516,7 +516,7 @@ fn mutation_support(id: OperationId) -> &'static OperationSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=n/a
 fn enhance_support(id: OperationId) -> &'static OperationSupport {
     match id {
         OperationId::Brightness => &cpu_ops::enhance::ops::SUPPORT,

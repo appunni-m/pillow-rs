@@ -324,6 +324,51 @@ impl PyImage {
         Ok(PyImage { inner: output })
     }
 
+    /// Exercise the direct Rust PipelineOp::Colorize strategy.
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+    #[cfg(feature = "test-api")]
+    #[allow(clippy::too_many_arguments)] // Mirrors the direct Rust Colorize API.
+    fn _migration_direct_colorize(
+        slf: Py<Self>,
+        black: (u8, u8, u8),
+        white: (u8, u8, u8),
+        mid: Option<(u8, u8, u8)>,
+        blackpoint: u8,
+        midpoint: u8,
+        whitepoint: u8,
+        py: Python<'_>,
+    ) -> PyResult<PyImage> {
+        let inner = slf.bind(py).borrow().inner.clone();
+        let route = route_from_context(None, py);
+        let inner = py
+            .detach(move || {
+                pillow_rs::imageops_colorize(
+                    &inner, black, white, mid, blackpoint, midpoint, whitepoint,
+                )
+            })
+            .map_err(map_error)?;
+        let inner = route_pending_image(inner, route);
+        Ok(PyImage { inner })
+    }
+
+    /// Exercise the direct Rust PipelineOp::Expand strategy.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+    #[cfg(feature = "test-api")]
+    fn _migration_direct_expand(
+        slf: Py<Self>,
+        border: u32,
+        fill: (u8, u8, u8, u8),
+        py: Python<'_>,
+    ) -> PyResult<PyImage> {
+        let inner = slf.bind(py).borrow().inner.clone();
+        let route = route_from_context(None, py);
+        let inner = py
+            .detach(move || pillow_rs::imageops_expand(&inner, border, fill))
+            .map_err(map_error)?;
+        let inner = route_pending_image(inner, route);
+        Ok(PyImage { inner })
+    }
+
     // VERIFY: source=reviewed@2026-12-03; parity=pass@direct-imageops-boundaries-current-develop-20261203; benchmark=n/a
     #[cfg(feature = "test-api")]
     fn _migration_direct_equalize(slf: Py<Self>, py: Python<'_>) -> PyResult<PyImage> {
@@ -510,7 +555,7 @@ impl PyImage {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn split(&self, py: Python<'_>) -> PyResult<Vec<PyImage>> {
         let route = route_from_context(None, py);
         let inner = route_pending_image(self.inner.clone(), route);
@@ -801,7 +846,7 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     fn reduce(
         slf: Py<Self>,
         factor: &Bound<'_, PyAny>,
@@ -812,7 +857,7 @@ impl PyImage {
         let box_coords = box_coords.map(reduce_box_from_python).transpose()?;
         let inner = slf.bind(py).borrow().inner.clone();
         let rs = py
-            .detach(move || inner.reduce_public(factor, box_coords))
+            .detach(move || inner.reduce_core_contract(factor, box_coords))
             .map_err(map_error)?;
         Ok(pyimage_from_active_route(rs, py))
     }
@@ -827,7 +872,7 @@ impl PyImage {
 
     // TODO(pillow-rs#3ptb): verify XBM mode faults, route receipts, and output
     // bytes in the frozen CPU matrix.
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     #[pyo3(signature = (execution_context=None))]
     fn tobitmap(
         &mut self,

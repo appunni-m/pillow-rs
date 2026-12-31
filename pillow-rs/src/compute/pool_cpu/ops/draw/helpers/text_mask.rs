@@ -1,5 +1,12 @@
 //! Native FreeType mask reads shared by direct Draw Text owners.
 
+/// Return the row-major index after widening coordinates before multiplication.
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+#[inline]
+pub(crate) fn pixel_index(width: u32, x: u32, y: u32) -> usize {
+    y as usize * width as usize + x as usize
+}
+
 /// Read coverage from a mask whose layout was selected before entering the loop.
 // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
 #[inline]

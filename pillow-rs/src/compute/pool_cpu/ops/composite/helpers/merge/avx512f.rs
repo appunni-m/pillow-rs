@@ -6,7 +6,7 @@ use super::super::native_bytes;
 use super::{MergeLayout, collect_bands, preserve_merged_padding};
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, GrayImage, Mode};
 use std::sync::Arc;
 
 #[cfg(target_arch = "x86")]
@@ -16,13 +16,14 @@ use core::arch::x86_64 as arch;
 
 const PIXELS_PER_BLOCK: usize = 16;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn interleave_four(
-    first: &DynamicImage,
+    first: &GrayImage,
     remaining: &[Arc<DynamicImage>],
     mode: Mode,
+    selection: &crate::compute::registry::support::StrategySelection,
 ) -> Result<DynamicImage, PilError> {
-    if !std::is_x86_feature_detected!("avx512f") {
+    if !selection.selects_available_architecture(crate::compute::Architecture::Avx512F) {
         return Err(PilError::InternalError(
             "Merge AVX-512F strategy is unavailable on this CPU".into(),
         ));
@@ -78,13 +79,14 @@ pub(crate) fn interleave_four(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn interleave_two(
-    first: &DynamicImage,
+    first: &GrayImage,
     remaining: &[Arc<DynamicImage>],
     mode: Mode,
+    selection: &crate::compute::registry::support::StrategySelection,
 ) -> Result<DynamicImage, PilError> {
-    if !std::is_x86_feature_detected!("avx512f") {
+    if !selection.selects_available_architecture(crate::compute::Architecture::Avx512F) {
         return Err(PilError::InternalError(
             "Merge AVX-512F strategy is unavailable on this CPU".into(),
         ));

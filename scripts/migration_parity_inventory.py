@@ -47,7 +47,7 @@ EXPECTED_MODULES = (
 )
 EXPECTED_LEGACY_ROWS = 199
 EXPECTED_LEGACY_UNIQUE_ENDPOINTS = 197
-EXPECTED_ENDPOINT_COUNT = 220
+EXPECTED_ENDPOINT_COUNT = 222
 
 @dataclass(frozen=True, order=True)
 class LegacyRef:
@@ -345,6 +345,19 @@ CORRECTIONS: tuple[Endpoint, ...] = (
             "A test-api-only binding exercises Rust PipelineOp::Invert for "
             "CoreOnly typed modes that the Pillow ImageOps wrapper rejects."
         ),
+    ),
+    *(
+        Endpoint(
+            surface="PIL.Image.Image",
+            operation=operation,
+            kind="method",
+            source_path=f"PIL.Image.Image.{operation}",
+            classification="endpoint",
+            authority="target-only-contract",
+            legacy_refs=(),
+            correction_reason="Exercise the direct Rust strategy through the test API.",
+        )
+        for operation in ("_migration_direct_colorize", "_migration_direct_expand")
     ),
     Endpoint(
         surface="PIL.Image.Image",

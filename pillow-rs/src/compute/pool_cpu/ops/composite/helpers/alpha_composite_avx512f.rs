@@ -13,19 +13,22 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn apply_rgba(
     source: &[u8],
     destination: &[u8],
     width: u32,
     height: u32,
+    selection: &crate::compute::registry::support::StrategySelection,
 ) -> Result<Vec<u8>, PilError> {
-    if !std::is_x86_feature_detected!("avx512f") {
+    if !selection.selects_available_architecture(crate::compute::Architecture::Avx512F) {
         return Err(PilError::InternalError(
             "AlphaComposite AVX-512F strategy is unavailable on this CPU".into(),
         ));
     }
     let dimensions = checked_layout(source, destination, width, height, 4, "RGBA")?;
+    let source = &source[..dimensions.total_bytes()];
+    let destination = &destination[..dimensions.total_bytes()];
     let pixels = dimensions.total_bytes() / 4;
     let vector_pixels = pixels / RGBA_BLOCK_PIXELS * RGBA_BLOCK_PIXELS;
     let mut output = copy_output(destination)?;
@@ -52,19 +55,22 @@ pub(crate) fn apply_rgba(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn apply_la(
     source: &[u8],
     destination: &[u8],
     width: u32,
     height: u32,
+    selection: &crate::compute::registry::support::StrategySelection,
 ) -> Result<Vec<u8>, PilError> {
-    if !std::is_x86_feature_detected!("avx512f") {
+    if !selection.selects_available_architecture(crate::compute::Architecture::Avx512F) {
         return Err(PilError::InternalError(
             "AlphaComposite AVX-512F strategy is unavailable on this CPU".into(),
         ));
     }
     let dimensions = checked_layout(source, destination, width, height, 2, "LA")?;
+    let source = &source[..dimensions.total_bytes()];
+    let destination = &destination[..dimensions.total_bytes()];
     let pixels = dimensions.total_bytes() / 2;
     let vector_pixels = pixels / LA_BLOCK_PIXELS * LA_BLOCK_PIXELS;
     let mut output = copy_output(destination)?;
@@ -101,7 +107,7 @@ fn checked_layout(
     mode_name: &str,
 ) -> Result<CheckedDims, PilError> {
     let dimensions = CheckedDims::new_allow_empty(width, height, channels)?;
-    if source.len() != dimensions.total_bytes() || destination.len() != dimensions.total_bytes() {
+    if source.len() < dimensions.total_bytes() || destination.len() < dimensions.total_bytes() {
         return Err(PilError::InternalError(format!(
             "{mode_name} AlphaComposite source storage did not match its dimensions"
         )));

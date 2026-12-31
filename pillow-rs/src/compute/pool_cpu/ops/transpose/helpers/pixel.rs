@@ -8,7 +8,7 @@ use crate::raster::{DynamicImage, GenericImageView, ImageBuffer, Pixel};
 /// batch terminal only when the input contains exactly its logical pixels.
 /// Oversized raw carriers must pass through a real transpose so trailing
 /// samples are discarded with the same normalization as a single operation.
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn identity_can_defer_output(image: &crate::raster::DynamicImage) -> bool {
     crate::checked_dims::CheckedDims::new_allow_empty(
         image.width(),
@@ -76,7 +76,7 @@ pub(crate) const TRANSPOSE_TILE_THRESHOLD_PIXELS: usize = 256 * 1024;
 
 /// Reverses complete source rows using the same row-span algorithm as the
 /// mode-preserving `DynamicImage::flipv` fallback.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn flip_vertical_samples<P>(
     image: &ImageBuffer<P, Vec<P::Subpixel>>,
 ) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, PilError>
@@ -85,13 +85,17 @@ where
     P::Subpixel: Copy,
 {
     let (width, height) = image.dimensions();
-    let source = image.as_raw();
-    if height == 0 {
-        return image.try_clone_owned();
-    }
-    let row_len = source.len() / height as usize;
-    if row_len == 0 {
-        return image.try_clone_owned();
+    let row_len = (width as usize)
+        .checked_mul(usize::from(P::CHANNEL_COUNT))
+        .ok_or_else(|| PilError::InternalError("vertical flip row size overflow".into()))?;
+    let sample_count = row_len
+        .checked_mul(height as usize)
+        .ok_or_else(|| PilError::InternalError("vertical flip sample count overflow".into()))?;
+    let source = image.as_raw().get(..sample_count).ok_or_else(|| {
+        PilError::InternalError("vertical flip source is shorter than its dimensions".into())
+    })?;
+    if sample_count == 0 {
+        return ImageBuffer::try_new(width, height);
     }
 
     let mut output = Vec::new();

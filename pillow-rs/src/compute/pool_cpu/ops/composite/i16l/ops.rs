@@ -2,16 +2,16 @@
 
 use crate::compute::registry::support::{OperationId, StrategySelection};
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, Luma16Image, Mode};
 use std::sync::Arc;
 
 pub(crate) const MODE: Mode = Mode::ImageI16L;
 
 super::super::helpers::declare_composite_module_support!(ImageI16L, scalar);
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn merge(
-    source: &DynamicImage,
+    source: &Luma16Image,
     remaining: &[Arc<DynamicImage>],
     selection: &StrategySelection,
 ) -> Result<DynamicImage, PilError> {

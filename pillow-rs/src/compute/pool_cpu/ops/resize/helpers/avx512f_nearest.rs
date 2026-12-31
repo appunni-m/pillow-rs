@@ -17,7 +17,7 @@ use std::arch::x86_64 as arch;
 const LANES: usize = 16;
 const SAMPLE_BYTES: usize = 4;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute(
     context: &ExecutionContext,
     selection: &StrategySelection,
@@ -26,10 +26,21 @@ pub(crate) fn execute(
     output_size: (u32, u32),
 ) -> Result<RgbaImage, PilError> {
     let architecture = require_architecture(context, selection)?;
+    let supported_mode = matches!(
+        expected_mode,
+        Mode::ImageRgba8
+            | Mode::ImageRgbPremultiplied8
+            | Mode::ImageRgbx8
+            | Mode::ImageCmyk8
+            | Mode::ImageI32
+            | Mode::ImageF32
+    );
     if architecture != Architecture::Avx512F
+        || selection.requested_backend != context.backend()
         || selection.implementation.operation != OperationId::Resize
         || selection.implementation.mode != expected_mode
         || selection.guard != StrategyGuard::ResizeAvx512Nearest
+        || !supported_mode
     {
         return Err(PilError::InternalError(
             "AVX-512F nearest Resize received a mismatched implementation selection".into(),
@@ -66,9 +77,10 @@ pub(crate) fn execute(
             for (lane, index) in indices.iter_mut().enumerate() {
                 *index = i32::try_from(x_indices[output_x + lane]).map_err(|_| invalid_layout())?;
             }
-            // SAFETY: the source row is validated by CheckedDims, every gather index comes
-            // from nearest_indices and is below source_width, the destination has a complete
-            // 64-byte block, and this helper validated the injected AVX-512F context above.
+            // SAFETY: nearest_indices bounds source_y and every x index to the source extent;
+            // CheckedDims validates exact storage, and checked row offsets keep source_row in it.
+            // Each gather stays within source_width, the output row has a full 64-byte block, and
+            // this helper validated the injected AVX-512F selection above.
             unsafe {
                 gather_store_block(
                     input.as_raw().as_ptr().add(source_row),
@@ -103,7 +115,7 @@ fn invalid_layout() -> PilError {
 /// # Safety
 /// The caller must provide AVX-512F, sixteen valid source indices, a readable
 /// source row containing each selected sample, and a writable 64-byte output.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn gather_store_block(source_row: *const u8, indices: *const i32, output: *mut u8) {
     // SAFETY: caller guarantees both pointer ranges; gather supports unaligned memory addresses.

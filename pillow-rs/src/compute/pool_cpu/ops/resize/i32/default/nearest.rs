@@ -5,7 +5,7 @@ use crate::compute::pool_cpu::ops::resize::helpers::native_nearest::nearest_indi
 use crate::error::PilError;
 use crate::raster::RgbaImage;
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &[i32],
     source_size: (u32, u32),
@@ -24,7 +24,7 @@ pub(crate) fn execute(
         .ok_or_else(|| PilError::ValueError("resize_i: failed to create output buffer".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_boxed(
     input: &RgbaImage,
     destination_size: (u32, u32),
@@ -87,7 +87,7 @@ pub(crate) fn execute_boxed(
         .ok_or_else(|| PilError::ValueError("resize_i: failed to create output buffer".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn ordinary_samples(
     source: &[i32],
     source_size: (u32, u32),
@@ -110,7 +110,7 @@ fn ordinary_samples(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn encode(samples: &[i32], byte_count: usize) -> Result<Vec<u8>, PilError> {
     let mut bytes = Vec::new();
     bytes

@@ -4,17 +4,14 @@ use crate::compute::pool_cpu::ops::transform::helpers::luma16::{self, ByteOrder}
 use crate::compute::pool_cpu::ops::transform::helpers::luma16_mode_default_into;
 use crate::compute::pool_cpu::ops::transform::ops::TransformRequest;
 use crate::error::PilError;
-use crate::raster::{DynamicImage, ImageBuffer};
+use crate::raster::{DynamicImage, ImageBuffer, Luma};
 
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
+// Scope: exact I;16B u16 carrier enters the Default Transform kernel.
 pub(crate) fn execute(
-    input: &DynamicImage,
+    source: &ImageBuffer<Luma<u16>, Vec<u16>>,
     request: TransformRequest<'_>,
 ) -> Result<DynamicImage, PilError> {
-    let DynamicImage::ImageI16B(source) = input else {
-        return Err(PilError::InternalError(
-            "Transform I;16 source identity mismatch".into(),
-        ));
-    };
     let samples = luma16::execute(
         source.as_raw(),
         source.dimensions(),
@@ -30,21 +27,16 @@ pub(crate) fn execute(
 
 luma16_mode_default_into!(ImageI16B, Big, "I;16B");
 
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn apply_mesh_record(
-    input: &DynamicImage,
-    output: &mut DynamicImage,
+    source: &ImageBuffer<Luma<u16>, Vec<u16>>,
+    destination: &mut ImageBuffer<Luma<u16>, Vec<u16>>,
     request: TransformRequest<'_>,
     box_coordinates: (i64, i64, i64, i64),
     coefficients: [f64; 8],
     source_scratch: &mut Vec<u8>,
     output_plane: &mut Option<Vec<u8>>,
 ) -> Result<(), PilError> {
-    let (DynamicImage::ImageI16B(source), DynamicImage::ImageI16B(destination)) = (input, output)
-    else {
-        return Err(PilError::InternalError(
-            "Transform I;16B MESH mode mismatch".into(),
-        ));
-    };
     luma16::apply_mesh_record(
         source.as_raw(),
         destination.as_mut(),
@@ -58,15 +50,10 @@ pub(crate) fn apply_mesh_record(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn finish_mesh(
-    output: &mut DynamicImage,
-    _request: TransformRequest<'_>,
+    destination: &mut ImageBuffer<Luma<u16>, Vec<u16>>,
     output_plane: Option<&[u8]>,
 ) -> Result<(), PilError> {
-    let DynamicImage::ImageI16B(destination) = output else {
-        return Err(PilError::InternalError(
-            "Transform I;16B MESH output mismatch".into(),
-        ));
-    };
     luma16::finish_mesh_records(destination.as_mut(), ByteOrder::Big, output_plane)
 }

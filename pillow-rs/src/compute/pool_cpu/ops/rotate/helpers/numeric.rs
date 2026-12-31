@@ -163,7 +163,7 @@ where
         .ok_or_else(|| PilError::InternalError("Rotate native sample result shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn rotate_90_non_expand<P, S, const CHANNELS: usize>(
     image: &ImageBuffer<P, Vec<S>>,
     degree: u32,
@@ -211,6 +211,7 @@ where
     ImageBuffer::from_raw(width, height, output)
         .ok_or_else(|| PilError::InternalError("Rotate native sample result shape mismatch".into()))
 }
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 
 fn copy_pixel<S: Copy, const CHANNELS: usize>(
     source: &[S],
@@ -222,8 +223,8 @@ fn copy_pixel<S: Copy, const CHANNELS: usize>(
     dx: u32,
     dy: u32,
 ) {
-    let source_start = (sy * source_width + sx) as usize * CHANNELS;
-    let output_start = (dy * output_width + dx) as usize * CHANNELS;
+    let source_start = (sy as usize * source_width as usize + sx as usize) * CHANNELS;
+    let output_start = (dy as usize * output_width as usize + dx as usize) * CHANNELS;
     output[output_start..output_start + CHANNELS]
         .copy_from_slice(&source[source_start..source_start + CHANNELS]);
 }
@@ -246,6 +247,7 @@ fn native_fill<S: NativeSample, const CHANNELS: usize>(
         S::fill_sample(value)
     })
 }
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 
 fn nearest_affine<S: Copy, const CHANNELS: usize>(
     source: &[S],
@@ -263,10 +265,10 @@ fn nearest_affine<S: Copy, const CHANNELS: usize>(
             let sx = ox + i64::from(y) * yx + i64::from(x) * xx;
             let sy = oy + i64::from(y) * yy + i64::from(x) * xy;
             let (sx, sy) = (sx >> 16, sy >> 16);
-            let start = (y * geometry.width + x) as usize * CHANNELS;
+            let start = (y as usize * geometry.width as usize + x as usize) * CHANNELS;
             if sx >= 0 && sx < i64::from(source_size.0) && sy >= 0 && sy < i64::from(source_size.1)
             {
-                let source_start = (sy as u32 * source_size.0 + sx as u32) as usize * CHANNELS;
+                let source_start = (sy as usize * source_size.0 as usize + sx as usize) * CHANNELS;
                 output[start..start + CHANNELS]
                     .copy_from_slice(&source[source_start..source_start + CHANNELS]);
             } else {
@@ -275,6 +277,7 @@ fn nearest_affine<S: Copy, const CHANNELS: usize>(
         }
     }
 }
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 
 fn filtered_affine<S: NativeSample, const CHANNELS: usize>(
     source: &[S],
@@ -291,7 +294,7 @@ fn filtered_affine<S: NativeSample, const CHANNELS: usize>(
             let dy = f64::from(y) + 0.5;
             let sx = a.mul_add(dx, b * dy) + c - 0.5;
             let sy = d.mul_add(dx, e * dy) + f - 0.5;
-            let start = (y * geometry.width + x) as usize * CHANNELS;
+            let start = (y as usize * geometry.width as usize + x as usize) * CHANNELS;
             if !in_filter_support(sx, sy, size) {
                 output[start..start + CHANNELS].copy_from_slice(&fill);
             } else {
@@ -326,6 +329,7 @@ fn sample_pixel<S: NativeSample, const CHANNELS: usize>(
         *value = S::from_f64(sample);
     }
 }
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 
 fn bilinear<S: NativeSample, const CHANNELS: usize>(
     source: &[S],
@@ -342,12 +346,14 @@ fn bilinear<S: NativeSample, const CHANNELS: usize>(
     let (x0, y0) = (x.floor() as u32, y.floor() as u32);
     let (x1, y1) = ((x0 + 1).min(width - 1), (y0 + 1).min(height - 1));
     let (fx, fy) = (x - f64::from(x0), y - f64::from(y0));
-    let read = |px, py| source[(py * width + px) as usize * CHANNELS + channel].to_f64();
+    let read =
+        |px, py| source[(py as usize * width as usize + px as usize) * CHANNELS + channel].to_f64();
     let (p00, p10, p01, p11) = (read(x0, y0), read(x1, y0), read(x0, y1), read(x1, y1));
     let top = (p10 - p00).mul_add(fx, p00);
     let bottom = (p11 - p01).mul_add(fx, p01);
     (bottom - top).mul_add(fy, top)
 }
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 
 fn bicubic<S: NativeSample, const CHANNELS: usize>(
     source: &[S],
@@ -365,7 +371,7 @@ fn bicubic<S: NativeSample, const CHANNELS: usize>(
         let sy = (base_y + row as i64).clamp(0, i64::from(height - 1)) as u32;
         let taps = [0, 1, 2, 3].map(|tap| {
             let sx = (base_x + tap).clamp(0, i64::from(width - 1)) as u32;
-            source[(sy * width + sx) as usize * CHANNELS + channel].to_f64()
+            source[(sy as usize * width as usize + sx as usize) * CHANNELS + channel].to_f64()
         });
         *value = super::cubic::horizontal_f64(taps, fx);
     }

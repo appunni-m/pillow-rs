@@ -7,7 +7,7 @@ use crate::raster::Mode;
 
 const VALUE_AT_INPUTS: &[InputContract] = &[InputContract::CallerValidatedPixelIndex];
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) const fn put_data(mode: Mode, supported: bool) -> ModeSupport {
     if supported {
         match mode {
@@ -59,7 +59,7 @@ pub(crate) const fn put_data(mode: Mode, supported: bool) -> ModeSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 pub(crate) const fn put_pixel(mode: Mode, supported: bool) -> ModeSupport {
     if supported {
         ModeSupport::serial(OperationId::PutPixelValueAt, mode, VALUE_AT_INPUTS)

@@ -4,19 +4,35 @@ from __future__ import annotations
 
 import base64
 import binascii
-import codecs
 import hashlib
 import json
-from collections.abc import Iterable
+from bisect import bisect_left
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
 import sys
 from typing import Any
 
+try:
+    from scripts.migration_parity.seed_assets import (
+        BUILTIN_ASSET_SHA256,
+        GENERATED_BUILTIN_ASSET_NAMES,
+        builtin_asset_digest,
+        generated_builtin_asset,
+        seed_asset_digests,
+    )
+except ModuleNotFoundError:
+    from migration_parity.seed_assets import (
+        BUILTIN_ASSET_SHA256,
+        GENERATED_BUILTIN_ASSET_NAMES,
+        builtin_asset_digest,
+        generated_builtin_asset,
+        seed_asset_digests,
+    )
+
 parity = sys.modules.get("__main__")
-if parity is None or not hasattr(parity, "ENCODED_INPUTS"):
+if parity is None or not hasattr(parity, "BUILTIN_ASSET_SHA256"):
     from scripts import run_migration_parity as parity
-from scripts.migration_parity.fixture_io import open_binary as open_fixture_binary
-from scripts.migration_parity.fixture_io import read_bytes as read_fixture_bytes
 from scripts.parity_store import (
     AssetRecord,
     CaseRecord,
@@ -24,303 +40,630 @@ from scripts.parity_store import (
     ExpectedObservation,
     FaultContract,
     InputCorpusStore,
+    MAX_CASE_BATCH_SIZE,
     ObservationSelector,
     canonical_value_digest,
 )
-from scripts.migration_parity.streaming_json import iter_object_array
+from scripts.parity_store.payload_codec import case_payload_raw_length
 
 PROJECT_ID = "pillow-rs"
-IMPORTER_SCHEMA = "pillow-rs-parity-import@2"
-MAX_IMPORT_CASES = 10_000
-MAX_IMPORT_BYTES = 64 * 1024 * 1024
-MAX_DIRECT_CASE_LOOKUP = 64
+IMPORTER_SCHEMA = "pillow-rs-parity-import@9"
+GENERATOR_SCHEMA = "pillow-rs-parity-generator@5"
+TYPED_VALUE_DIGEST_SCHEMA = "parity-case-payload-binary@1"
+MANIFEST_SOURCE_REF = "generated:pillow-rs-parity-contract@1"
+MAX_IMPORT_CASES = MAX_CASE_BATCH_SIZE
 
 
-class _HashingTextReader:
-    """Decode streamed UTF-8 while hashing the exact bytes consumed."""
+@dataclass(frozen=True, slots=True)
+class ResolvedAsset:
+    """Content identity with bytes loaded only when generation needs them."""
 
-    def __init__(self, source: Any) -> None:
-        self._source = source
-        self._digest = hashlib.sha256()
-        self._decoder = codecs.getincrementaldecoder("utf-8")()
-        self._finalized = False
+    content_sha256: bytes
+    content: bytes | None = None
 
-    def read(self, size: int = -1) -> str:
-        if size == 0:
-            return ""
-        while True:
-            chunk = self._source.read(size)
-            if chunk:
-                self._digest.update(chunk)
-                text = self._decoder.decode(chunk, final=False)
-                if text:
-                    return text
+
+class _PinnedSeedAssets(Mapping[str, bytes]):
+    """Expose verified pinned assets already loaded in bounded PostgreSQL pages."""
+
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+    def __init__(
+        self,
+        expected_digests: Mapping[str, bytes],
+        source_asset_digests: Mapping[str, bytes],
+        verified_contents: Mapping[bytes, bytes],
+    ) -> None:
+        self.expected_digests = dict(expected_digests)
+        self.source_asset_digests = source_asset_digests
+        required_digests = set(self.expected_digests.values())
+        if not required_digests.issubset(verified_contents):
+            raise ValueError("PostgreSQL parity seed asset set is incomplete")
+        self.cached_contents = {
+            digest: verified_contents[digest] for digest in required_digests
+        }
+
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+    def __getitem__(self, locator: str) -> bytes:
+        expected_digest = self.expected_digests.get(locator)
+        if expected_digest is None:
+            raise KeyError(locator)
+        if self.source_asset_digests.get(locator) != expected_digest:
+            raise ValueError(f"pinned parity seed asset changed: {locator!r}")
+        try:
+            return self.cached_contents[expected_digest]
+        except KeyError as exc:
+            raise ValueError(
+                f"verified PostgreSQL parity seed is unavailable: {locator!r}"
+            ) from exc
+
+    # VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.expected_digests)
+
+    # VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+    def __len__(self) -> int:
+        return len(self.expected_digests)
+
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+    def clear_cache(self) -> None:
+        self.cached_contents.clear()
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def _asset_locators(cases: Iterable[dict[str, Any]]) -> list[str]:
+    """Collect reference and PILfont sidecar paths for one case page."""
+
+    locators: set[str] = set()
+    for case in cases:
+        for asset in case.get("assets", []):
+            if asset.get("kind") not in {"ref", "ref_bytes"}:
                 continue
-            if not self._finalized:
-                self._finalized = True
-                return self._decoder.decode(b"", final=True)
-            return ""
+            path = asset.get("path")
+            if not isinstance(path, str):
+                continue
+            locators.add(path)
+            if (
+                asset.get("kind") == "ref"
+                and asset.get("media_type") == "application/x-pilfont"
+            ):
+                relative = Path(path)
+                locators.update(
+                    relative.with_suffix(suffix).as_posix()
+                    for suffix in (".png", ".gif", ".pbm")
+                )
+    return sorted(locators)
 
-    def digest(self) -> bytes:
-        return self._digest.digest()
+
+class _PostgresAssetResolver:
+    """Resolve case asset references against PostgreSQL or current memory."""
+
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+    def __init__(
+        self,
+        memory_assets: dict[str, bytes],
+        *,
+        source_asset_digests: Mapping[str, bytes],
+    ) -> None:
+        self.memory_assets = memory_assets
+        self.source_asset_digests = source_asset_digests
+        self.prepared: dict[str, ResolvedAsset] = {}
+        self.asset_digests: dict[str, bytes] = dict(source_asset_digests)
+
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+    def prepare(self, locators: Iterable[str]) -> None:
+        self.prepared.clear()
+        for locator in sorted(set(locators)):
+            source_digest = self.source_asset_digests.get(locator)
+            if source_digest is not None:
+                self.prepared[locator] = ResolvedAsset(source_digest)
+            elif locator in self.memory_assets:
+                content = self.memory_assets[locator]
+                self.prepared[locator] = ResolvedAsset(
+                    hashlib.sha256(content).digest(), content
+                )
+            elif locator in self.asset_digests:
+                self.prepared[locator] = ResolvedAsset(
+                    self.asset_digests[locator]
+                )
+            elif locator.startswith("generated/"):
+                raise FileNotFoundError(
+                    f"generated parity asset is missing from memory: {locator!r}"
+                )
+            # Optional font glyph sidecars may be absent. Defer the error
+            # until lookup so callers can distinguish optional references.
+
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+    def release_inserted_assets(self, cases: Iterable[CaseRecord]) -> None:
+        """Cache inserted digests and release the completed batch's bytes."""
+
+        for case in cases:
+            for asset in case.assets:
+                locator = asset.locator
+                if not isinstance(locator, str) or asset.content is None:
+                    continue
+                digest = asset.content_sha256
+                if digest is None:
+                    raise ValueError(
+                        f"inserted parity asset {locator!r} has no content digest"
+                    )
+                previous = self.asset_digests.setdefault(locator, digest)
+                if previous != digest:
+                    raise ValueError(
+                        f"parity asset changed content during import: {locator!r}"
+                    )
+                self.memory_assets.pop(locator, None)
+        # A page can span a database flush. Its remaining cases still need
+        # the prepared references until the next prepare().
+
+    # VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+    def __call__(self, locator: str) -> ResolvedAsset:
+        try:
+            return self.prepared[locator]
+        except KeyError as exc:
+            raise FileNotFoundError(
+                f"reference asset {locator!r} is not present in PostgreSQL"
+            ) from exc
 
 
-def import_manifest(
-    store: InputCorpusStore,
-    manifest_path: Path,
-    *,
-    case_ids: Iterable[str] | None = None,
-) -> tuple[dict[str, Any], bytes, dict[str, int]]:
-    """Validate and incrementally import one pinned Pillow fixture snapshot."""
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+def _source_asset_digests() -> dict[str, bytes]:
+    """Return checked-in locator/digest metadata for PostgreSQL seed blobs."""
 
-    manifest_path = manifest_path.resolve()
-    manifest = parity.load_manifest(manifest_path)
-    parity.ensure_generated_parity_inputs(manifest)
-    requested_case_id_list = None if case_ids is None else tuple(case_ids)
-    if (
-        requested_case_id_list is not None
-        and len(requested_case_id_list) != len(set(requested_case_id_list))
-    ):
-        raise ValueError("case import selection contains duplicate IDs")
-    requested_case_ids = (
-        None if requested_case_id_list is None else set(requested_case_id_list)
+    return dict(seed_asset_digests())
+
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+def _verified_seed_asset_contents(
+    source_asset_digests: Mapping[str, bytes],
+    verified_contents: Mapping[bytes, bytes],
+) -> _PinnedSeedAssets:
+    """Create a checked source-asset view from bounded PostgreSQL reads."""
+
+    expected_digests = seed_asset_digests()
+    return _PinnedSeedAssets(
+        expected_digests, source_asset_digests, verified_contents
     )
-    if requested_case_ids is not None and not requested_case_ids:
-        raise ValueError("case import selection must not be empty")
 
-    manifest_bytes = manifest_path.read_bytes()
-    manifest_digest = hashlib.sha256(manifest_bytes).digest()
-    input_paths = tuple(manifest["input_index"]["parity"])
-    input_docs: list[tuple[str, str | None, bytes]] = []
-    for relative in input_paths:
-        document_path = parity.FIXTURE_ROOT / relative
-        input_docs.append(
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+def _verify_seed_asset_blobs(
+    store: InputCorpusStore,
+    source_asset_digests: Mapping[str, bytes],
+) -> dict[bytes, bytes]:
+    """Load and verify all pinned seeds with bounded PostgreSQL reads."""
+
+    digests = tuple(
+        dict.fromkeys(
             (
-                relative,
-                "migration-parity/parity-input@3",
-                _sha256_file(document_path),
+                *source_asset_digests.values(),
+                *(bytes.fromhex(value) for value in BUILTIN_ASSET_SHA256.values()),
             )
         )
-    specification_digest = canonical_value_digest(
+    )
+    verified_contents: dict[bytes, bytes] = {}
+    for start in range(0, len(digests), MAX_CASE_BATCH_SIZE):
+        page = digests[start : start + MAX_CASE_BATCH_SIZE]
+        contents = store.load_blob_contents(page)
+        if set(contents) != set(page):
+            raise ValueError("PostgreSQL parity seed asset set is incomplete")
+        for digest, content in contents.items():
+            if hashlib.sha256(content).digest() != digest:
+                raise ValueError("PostgreSQL parity seed asset digest is invalid")
+        verified_contents.update(contents)
+    return verified_contents
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def manifest_document_digest(manifest: dict[str, Any]) -> bytes:
+    """Digest the validated, in-memory parity contract document."""
+
+    return canonical_value_digest(manifest)
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def _generated_document_digest(
+    relative: str, payload: dict[str, Any]
+) -> bytes:
+    """Hash a generated document one case at a time, without flattening it whole."""
+
+    schema = payload["schema"]
+    cases = payload["cases"]
+    if not isinstance(schema, str) or not isinstance(cases, list):
+        raise ValueError(f"{relative}: generated parity document has invalid metadata")
+    digest = hashlib.sha256()
+    digest.update(b"pillow-rs-parity-document@1\0")
+    for field in (
+        relative.encode("utf-8", "surrogatepass"),
+        schema.encode("utf-8", "surrogatepass"),
+        len(cases).to_bytes(8, "big"),
+    ):
+        digest.update(len(field).to_bytes(8, "big"))
+        digest.update(field)
+    digest.update(
+        canonical_value_digest(
+            {key: value for key, value in payload.items() if key != "cases"}
+        )
+    )
+    for ordinal, case in enumerate(cases):
+        if not isinstance(case, dict):
+            raise ValueError(
+                f"{relative}: generated case {ordinal} must be a mapping"
+            )
+        digest.update(ordinal.to_bytes(8, "big"))
+        digest.update(canonical_value_digest(case))
+    return digest.digest()
+
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+def parity_specification_digest(
+    manifest: dict[str, Any],
+    *,
+    source_asset_digests: Mapping[str, bytes] | None = None,
+) -> bytes:
+    """Identify one versioned generator, importer, and contract snapshot.
+
+    Generator source and seed-asset hashes identify every import input. Runner,
+    comparator, and reporting edits do not invalidate the snapshot.
+    """
+
+    try:
+        from scripts import build_migration_parity_inputs as generator
+    except ModuleNotFoundError:
+        import build_migration_parity_inputs as generator
+
+    seed_asset_digests = tuple(
+        (name, bytes.fromhex(generator.SEED_ASSET_SHA256[name]))
+        for name in generator.SEED_ASSET_PATHS
+    )
+    root = Path(__file__).resolve().parents[2]
+    if source_asset_digests is None:
+        source_asset_digests = _source_asset_digests()
+    generator_sources = (
+        "scripts/build_migration_parity_inputs.py",
+        "scripts/build_migration_parity_manifest.py",
+        "scripts/migration_parity/channel_inputs.py",
+        "scripts/migration_parity/display_inputs.py",
+        "scripts/migration_parity/fault_contracts.py",
+        "scripts/migration_parity/gpu_batch_inputs.py",
+        "scripts/migration_parity/grayscale_inputs.py",
+        "scripts/migration_parity/mode_size_matrix.py",
+        "scripts/migration_parity/pipeline_contract.py",
+        "scripts/migration_parity/projection_inputs.py",
+        "scripts/migration_parity/putdata_inputs.py",
+        "scripts/migration_parity/quantize_inputs.py",
+        "scripts/migration_parity/target_output_contracts.py",
+        "scripts/migration_parity/pillow_fixture_adapter.py",
+        "scripts/migration_parity/seed_assets.py",
+        "scripts/validate_migration_parity_contract.py",
+        "scripts/parity_store/model.py",
+        "scripts/parity_store/values.py",
+        "scripts/parity_store/payload_codec.py",
+        "scripts/parity_store/compact_postgres.py",
+        "scripts/parity_store/migrations_compact/0001_compact_payloads.sql",
+    )
+    source_hashes = []
+    for relative in generator_sources:
+        path = root / relative
+        digest = hashlib.sha256()
+        with path.open("rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+        source_hashes.append((relative, digest.digest()))
+
+    return canonical_value_digest(
         {
             "importer_schema": IMPORTER_SCHEMA,
-            "manifest_sha256": manifest_digest,
-            "input_documents": [
-                {"path": path, "schema": schema, "sha256": digest}
-                for path, schema, digest in input_docs
+            "generator_schema": GENERATOR_SCHEMA,
+            "typed_value_digest_schema": TYPED_VALUE_DIGEST_SCHEMA,
+            "generator_sources": source_hashes,
+            "builtin_asset_digests": [
+                (name, bytes.fromhex(digest))
+                for name, digest in sorted(BUILTIN_ASSET_SHA256.items())
             ],
+            "seed_asset_digests": seed_asset_digests,
+            "source_asset_digests": sorted(source_asset_digests.items()),
+            "manifest_source_ref": MANIFEST_SOURCE_REF,
+            "parity_contract": canonical_value_digest(
+                _parity_contract_projection(manifest)
+            ),
         }
     )
-    source_ref = str(manifest_path.relative_to(parity.ROOT))
-    documents = [(source_ref, manifest["schema"], manifest_digest), *input_docs]
-    validated_snapshot = store.specification_documents_match(
-        PROJECT_ID, specification_digest, documents
-    )
-    if not validated_snapshot:
-        parity.validate_fixed_inputs(
-            manifest, parity.FIXTURE_ROOT, lane="parity", retain_documents=False
+
+
+# VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
+def _parity_contract_projection(manifest: dict[str, Any]) -> dict[str, Any]:
+    """Keep parity identity independent of coverage, benchmark, and shard paths."""
+
+    operations = []
+    for surface in manifest["surfaces"]:
+        surface_operations = []
+        for operation in surface["operations"]:
+            requirement_rows = []
+            for requirement in operation["requirements"]:
+                if "parity" not in requirement["lanes"]:
+                    continue
+                requirement_rows.append(
+                    {
+                        key: value
+                        for key, value in requirement.items()
+                        if key not in {"lanes"}
+                    }
+                )
+            surface_operations.append(
+                {
+                    key: operation[key]
+                    for key in (
+                        "id",
+                        "kind",
+                        "classification",
+                        "lifecycle",
+                        "source",
+                        "targets",
+                        "parity",
+                    )
+                    if key in operation
+                }
+                | {"requirements": requirement_rows}
+            )
+        operations.append(
+            {"surface_id": surface["id"], "operations": surface_operations}
+        )
+    return {
+        "schema": manifest["schema"],
+        "oracles": manifest["oracles"],
+        "targets": manifest["targets"],
+        "target_profiles": manifest["target_profiles"],
+        "parity_interface": manifest["interfaces"]["parity"],
+        "surfaces": operations,
+    }
+
+
+class _GeneratedCaseBatchSink:
+    """Convert generated documents to normalized 100-case PostgreSQL writes."""
+
+    def __init__(
+        self,
+        store: InputCorpusStore,
+        manifest: dict[str, Any],
+        specification_digest: bytes,
+        operation_index: dict[tuple[str, str], dict[str, Any]],
+        all_profiles: tuple[str, ...],
+        asset_content_resolver: Callable[[str], ResolvedAsset],
+    ) -> None:
+        self.store = store
+        self.manifest = manifest
+        self.specification_digest = specification_digest
+        self.operation_index = operation_index
+        self.all_profiles = all_profiles
+        self.asset_content_resolver = asset_content_resolver
+        self.expected_documents = tuple(manifest["input_index"]["parity"])
+        self.documents: dict[str, tuple[bytes, int]] = {}
+        self.batch: list[CaseRecord] = []
+        self.case_count = 0
+        self.inserted_count = 0
+
+    # TODO(pillow-rs#3cyj): Stream cases from each surface producer into this
+    # sink. Surface generation still materializes a complete parity document
+    # before this 100-case buffer can flush; cross-document consumers now use
+    # bounded PostgreSQL case-page lookups instead of retaining case objects.
+    # VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
+    def write_document(self, relative: str, payload: dict[str, Any]) -> None:
+        if relative not in self.expected_documents:
+            raise ValueError(f"generated parity document is not indexed: {relative}")
+        if relative in self.documents:
+            raise ValueError(f"parity input document was generated twice: {relative}")
+        if payload.get("schema") != "migration-parity/parity-input@3":
+            raise ValueError(f"{relative}: unsupported generated parity schema")
+        raw_cases = payload.get("cases")
+        if not isinstance(raw_cases, list):
+            raise ValueError(f"{relative}: generated cases must be a list")
+        document_digest = _generated_document_digest(relative, payload)
+        for batch_start in range(0, len(raw_cases), MAX_IMPORT_CASES):
+            raw_batch = raw_cases[batch_start : batch_start + MAX_IMPORT_CASES]
+            if any(not isinstance(raw_case, dict) for raw_case in raw_batch):
+                raise ValueError(f"{relative}: generated case must be a mapping")
+            prepare = getattr(self.asset_content_resolver, "prepare", None)
+            if callable(prepare):
+                prepare(_asset_locators(raw_batch))
+            for offset, raw_case in enumerate(raw_batch):
+                if not isinstance(raw_case, dict):
+                    raise ValueError(f"{relative}: generated case must be a mapping")
+                self.batch.append(
+                    _make_case_record(
+                        raw_case,
+                        project_id=PROJECT_ID,
+                        specification_digest=self.specification_digest,
+                        source_document=relative,
+                        source_document_digest=document_digest,
+                        source_ordinal=batch_start + offset,
+                        operation_index=self.operation_index,
+                        all_profiles=self.all_profiles,
+                        asset_content_resolver=self.asset_content_resolver,
+                    )
+                )
+                self.case_count += 1
+                if len(self.batch) == MAX_IMPORT_CASES:
+                    self._flush()
+        self.documents[relative] = (document_digest, len(raw_cases))
+
+    # VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
+    def finish(self) -> tuple[int, int]:
+        missing = set(self.expected_documents) - self.documents.keys()
+        if missing:
+            raise ValueError(f"generator omitted indexed parity documents: {sorted(missing)}")
+        self._flush()
+        manifest_digest = manifest_document_digest(self.manifest)
+        documents = [
+            (MANIFEST_SOURCE_REF, self.manifest["schema"], manifest_digest),
+            *(
+                (
+                    relative,
+                    "migration-parity/parity-input@3",
+                    self.documents[relative][0],
+                )
+                for relative in self.expected_documents
+            ),
+        ]
+        with self.store.transaction():
+            self.store.register_specification_documents(
+                PROJECT_ID, self.specification_digest, documents
+            )
+            self.store.record_completed_case_import(
+                PROJECT_ID,
+                self.specification_digest,
+                IMPORTER_SCHEMA,
+                self.case_count,
+                [
+                    (relative, self.documents[relative][0], self.documents[relative][1])
+                    for relative in self.expected_documents
+                ],
+            )
+        return self.case_count, self.inserted_count
+
+    # VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+    def case_lookup(
+        self,
+        case_ids: Iterable[str],
+        aliases: Mapping[str, str],
+    ) -> Mapping[str, dict[str, Any]]:
+        """Build a lazy, 100-case-page lookup for post-generation consumers."""
+
+        return _GeneratedCaseLookup(
+            self.store,
+            PROJECT_ID,
+            self.specification_digest,
+            case_ids,
+            aliases,
         )
 
-    target_profiles = {item["id"]: item for item in manifest["target_profiles"]}
-    target_definitions = {item["id"]: item for item in manifest["targets"]}
-    document_digests = {path: digest for path, _schema, digest in input_docs}
+    # VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+    def _flush(self) -> None:
+        if not self.batch:
+            return
+        batch = self.batch
+        # insert_cases is one atomic PostgreSQL function call. Avoid wrapping
+        # every flush in an explicit transaction so each 100-case batch maps
+        # to one case-data query.
+        self.inserted_count += self.store.insert_cases(batch)
+        release_assets = getattr(
+            self.asset_content_resolver, "release_inserted_assets", None
+        )
+        if callable(release_assets):
+            release_assets(batch)
+        self.batch = []
 
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+def import_manifest(
+    store: InputCorpusStore,
+    manifest: dict[str, Any],
+) -> tuple[dict[str, Any], bytes, dict[str, int]]:
+    """Generate and import the immutable parity snapshot without case files."""
+
+    assets_root = (parity.FIXTURE_ROOT / "assets").resolve()
+    source_asset_digests = _source_asset_digests()
+    specification_digest = parity_specification_digest(
+        manifest, source_asset_digests=source_asset_digests
+    )
+    with store.transaction():
+        completed = store.completed_case_import_count(
+            PROJECT_ID, specification_digest, IMPORTER_SCHEMA
+        )
+    if completed is not None:
+        return manifest, specification_digest, {
+            "documents": len(manifest["input_index"]["parity"]),
+            "cases_in_manifest": completed,
+            "selected_cases": completed,
+            "filtered_cases": 0,
+            "import_scope": "full",
+            "new_cases": 0,
+            "already_imported_cases": completed,
+        }
+
+    generated_builtin_contents = tuple(
+        generated_builtin_asset(name) for name in GENERATED_BUILTIN_ASSET_NAMES
+    )
+    store.store_blob_contents(generated_builtin_contents)
+    verified_seed_contents = _verify_seed_asset_blobs(store, source_asset_digests)
+    generated_assets: dict[str, bytes] = {}
+    seed_asset_content = _verified_seed_asset_contents(
+        source_asset_digests, verified_seed_contents
+    )
+    del verified_seed_contents
+
+    source_ref = MANIFEST_SOURCE_REF
     with store.transaction():
         store.register_project(PROJECT_ID, "pillow-rs")
         store.register_specification(
             PROJECT_ID, specification_digest, manifest["schema"], source_ref
         )
-        store.register_specification_documents(
-            PROJECT_ID, specification_digest, documents
-        )
         _register_catalog(
-            store, manifest, specification_digest, target_profiles, target_definitions
+            store,
+            manifest,
+            specification_digest,
+            {item["id"]: item for item in manifest["target_profiles"]},
+            {item["id"]: item for item in manifest["targets"]},
         )
 
-    operation_index = parity.build_operation_index(manifest)
-    existing_case_ids = (
-        set()
-        if requested_case_ids is None
-        else store.existing_case_ids(
-            PROJECT_ID, specification_digest, tuple(requested_case_ids)
-        )
+    try:
+        from scripts import build_migration_parity_inputs as generator
+    except ModuleNotFoundError:
+        import build_migration_parity_inputs as generator
+
+    previous_asset_writer = generator.set_target_only_asset_writer(None)
+
+    asset_resolver = _PostgresAssetResolver(
+        generated_assets,
+        source_asset_digests=source_asset_digests,
     )
-    pending_case_ids = (
-        None if requested_case_ids is None else requested_case_ids - existing_case_ids
+    sink = _GeneratedCaseBatchSink(
+        store,
+        manifest,
+        specification_digest,
+        parity.build_operation_index(manifest),
+        tuple(item["id"] for item in manifest["target_profiles"]),
+        asset_resolver,
     )
-    completed_case_count = None
-    if requested_case_ids is None:
-        with store.transaction():
-            completed_case_count = store.completed_case_import_count(
-                PROJECT_ID, specification_digest, IMPORTER_SCHEMA
-            )
-    if completed_case_count is not None:
-        scan_paths = ()
-    elif pending_case_ids is None:
-        scan_paths = input_paths
-    elif not pending_case_ids:
-        scan_paths = ()
-    else:
-        scan_paths = _candidate_case_documents(
-            input_paths, pending_case_ids, parity.FIXTURE_ROOT
-        )
-    imported = 0
-    skipped_existing = len(existing_case_ids)
-    total_cases: int | None = 0 if requested_case_ids is None else None
-    if completed_case_count is not None:
-        skipped_existing = completed_case_count
-        total_cases = completed_case_count
-    selected_cases = 0
-    found_case_ids = set(existing_case_ids)
-    document_case_counts: dict[str, int] = {}
-    for relative in scan_paths:
-        document_path = parity.FIXTURE_ROOT / relative
-        document_digest = document_digests[relative]
-        existing_ordinals = (
-            set()
-            if requested_case_ids is not None
-            else store.existing_case_ordinals(
-                PROJECT_ID, specification_digest, relative
-            )
-        )
-        batch: list[CaseRecord] = []
-        batch_bytes = 0
-        document_case_count = 0
-        with open_fixture_binary(document_path) as source:
-            hashing_source = _HashingTextReader(source)
-            for source_ordinal, raw_case in enumerate(
-                iter_object_array(hashing_source, "cases")
-            ):
-                if requested_case_ids is None:
-                    assert total_cases is not None
-                    total_cases += 1
-                    document_case_count += 1
-                    if source_ordinal in existing_ordinals:
-                        skipped_existing += 1
-                        continue
-                elif raw_case["case_id"] not in pending_case_ids:
-                    continue
-                case_id = raw_case["case_id"]
-                if case_id in found_case_ids:
-                    raise ValueError(f"parity input repeats case ID {case_id!r}")
-                found_case_ids.add(case_id)
-                selected_cases += 1
-                record = _make_case_record(
-                    raw_case,
-                    project_id=PROJECT_ID,
-                    specification_digest=specification_digest,
-                    source_document=relative,
-                    source_document_digest=document_digest,
-                    source_ordinal=source_ordinal,
-                    operation_index=operation_index,
-                    all_profiles=tuple(target_profiles),
-                )
-                if batch and (
-                    len(batch) >= MAX_IMPORT_CASES
-                    or batch_bytes + record.estimated_bytes > MAX_IMPORT_BYTES
-                ):
-                    attempted = len(batch)
-                    with store.transaction():
-                        added = store.insert_cases(batch)
-                    imported += added
-                    skipped_existing += attempted - added
-                    batch = []
-                    batch_bytes = 0
-                batch.append(record)
-                batch_bytes += record.estimated_bytes
-            if hashing_source.digest() != document_digest:
-                raise ValueError(
-                    f"parity input changed after validation: {document_path}"
-                )
-        if requested_case_ids is None:
-            document_case_counts[relative] = document_case_count
-        if batch:
-            attempted = len(batch)
-            with store.transaction():
-                added = store.insert_cases(batch)
-            imported += added
-            skipped_existing += attempted - added
-
-    if requested_case_ids is None and completed_case_count is None:
-        assert total_cases is not None
-        with store.transaction():
-            store.record_completed_case_import(
-                PROJECT_ID,
-                specification_digest,
-                IMPORTER_SCHEMA,
-                total_cases,
-                [
-                    (relative, document_digests[relative], document_case_counts[relative])
-                    for relative in input_paths
-                ],
-            )
-
-    if requested_case_ids is not None and found_case_ids != requested_case_ids:
-        missing = sorted(requested_case_ids - found_case_ids)
-        raise ValueError("unknown parity case ID(s): " + ", ".join(missing))
+    previous_context = (
+        generator._POSTGRES_CASE_SINK,
+        generator._POSTGRES_OUTPUT_ROOT,
+        generator._IN_MEMORY_GENERATED_ASSETS,
+        generator._IN_MEMORY_SEED_ASSETS,
+    )
+    generator._POSTGRES_CASE_SINK = sink
+    generator._POSTGRES_OUTPUT_ROOT = parity.FIXTURE_ROOT.resolve()
+    generator._IN_MEMORY_GENERATED_ASSETS = generated_assets
+    generator._IN_MEMORY_SEED_ASSETS = seed_asset_content
+    generator._PATTERN_ASSET_CACHE.clear()
+    try:
+        generator.build_inputs(manifest, parity.FIXTURE_ROOT, assets_root)
+        case_count, inserted_count = sink.finish()
+    finally:
+        generator._POSTGRES_CASE_SINK = previous_context[0]
+        generator._POSTGRES_OUTPUT_ROOT = previous_context[1]
+        generator._IN_MEMORY_GENERATED_ASSETS = previous_context[2]
+        generator._IN_MEMORY_SEED_ASSETS = previous_context[3]
+        generator.set_target_only_asset_writer(previous_asset_writer)
+        generator._PATTERN_ASSET_CACHE.clear()
+        seed_asset_content.clear_cache()
 
     return manifest, specification_digest, {
-        "documents": len(input_docs),
-        "cases_in_manifest": total_cases,
-        "selected_cases": (
-            len(requested_case_ids) if requested_case_ids is not None else total_cases
-        ),
-        "filtered_cases": (
-            None
-            if requested_case_ids is not None
-            else 0
-        ),
-        "import_scope": "selected" if requested_case_ids is not None else "full",
-        "new_cases": imported,
-        "already_imported_cases": skipped_existing,
+        "documents": len(manifest["input_index"]["parity"]),
+        "cases_in_manifest": case_count,
+        "selected_cases": case_count,
+        "filtered_cases": 0,
+        "import_scope": "full",
+        "new_cases": inserted_count,
+        "already_imported_cases": case_count - inserted_count,
     }
 
 
-def _sha256_file(path: Path) -> bytes:
-    digest = hashlib.sha256()
-    with open_fixture_binary(path) as source:
-        for chunk in iter(lambda: source.read(8 * 1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.digest()
-
-
-def _candidate_case_documents(
-    input_paths: tuple[str, ...], case_ids: set[str], fixture_root: Path
-) -> tuple[str, ...]:
-    """Locate small explicit selections without decoding unrelated case files."""
-
-    if len(case_ids) > MAX_DIRECT_CASE_LOOKUP:
-        return input_paths
-    tokens = {
-        token
-        for case_id in case_ids
-        for token in {
-            json.dumps(case_id, ensure_ascii=False).encode("utf-8"),
-            json.dumps(case_id, ensure_ascii=True).encode("utf-8"),
-        }
-    }
-    candidates = []
-    for relative in input_paths:
-        path = fixture_root / relative
-        overlap = max(map(len, tokens), default=1) - 1
-        tail = b""
-        with open_fixture_binary(path) as source:
-            while chunk := source.read(64 * 1024):
-                contents = tail + chunk
-                if any(token in contents for token in tokens):
-                    candidates.append(relative)
-                    break
-                tail = contents[-overlap:] if overlap else b""
-    return tuple(candidates)
-
-
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
 def iter_profile_batches(
     store: InputCorpusStore,
     specification_digest: bytes,
     profile_id: str,
     *,
-    maximum_cases: int = 128,
-    maximum_estimated_bytes: int = 32 * 1024 * 1024,
+    maximum_cases: int = MAX_CASE_BATCH_SIZE,
 ) -> Iterable[tuple[list[dict[str, Any]], int, list[CaseRecord]]]:
     """Yield bounded runner inputs and their typed database records."""
 
@@ -328,13 +671,47 @@ def iter_profile_batches(
         PROJECT_ID,
         specification_digest,
         maximum_cases=maximum_cases,
-        maximum_estimated_bytes=maximum_estimated_bytes,
         profile_id=profile_id,
     ):
-        yield [record_to_runner_case(record) for record in records], estimated_bytes, records
+        yield (
+            records_to_runner_cases(store, records),
+            estimated_bytes,
+            records,
+        )
 
 
-def record_to_runner_case(record: CaseRecord) -> dict[str, Any]:
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+def records_to_runner_cases(
+    store: InputCorpusStore,
+    records: Sequence[CaseRecord],
+) -> list[dict[str, Any]]:
+    """Hydrate at most 100 cases and their missing built-in assets per page."""
+
+    missing: dict[bytes, None] = {}
+    for record in records:
+        for asset in record.assets:
+            if (
+                asset.asset_kind != "builtin"
+                or asset.content is not None
+                or not isinstance(asset.locator, str)
+            ):
+                continue
+            digest = builtin_asset_digest(asset.locator)
+            if digest is not None:
+                missing.setdefault(digest, None)
+    missing_digests = tuple(missing)
+    builtin_contents: dict[bytes, bytes] = {}
+    for start in range(0, len(missing_digests), MAX_CASE_BATCH_SIZE):
+        page = missing_digests[start : start + MAX_CASE_BATCH_SIZE]
+        builtin_contents.update(store.load_blob_contents(page))
+    return [record_to_runner_case(record, builtin_contents) for record in records]
+
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+def record_to_runner_case(
+    record: CaseRecord,
+    builtin_contents: Mapping[bytes, bytes] | None = None,
+) -> dict[str, Any]:
     """Restore one project fixture input from the neutral stored value tree."""
 
     stored = _from_store_tree(record.payload)
@@ -357,10 +734,26 @@ def record_to_runner_case(record: CaseRecord) -> dict[str, Any]:
         raise ValueError(f"stored case {record.case_id!r} has invalid asset metadata")
     stored_assets = {asset.asset_id: asset for asset in record.assets}
     case["assets"] = []
-    asset_overrides = {
+    template_asset_ids = {asset["id"] for asset in asset_templates}
+    builtin_contents = builtin_contents or {}
+    asset_overrides: dict[str, str] = {}
+    for asset_id, asset in stored_assets.items():
+        if asset_id not in template_asset_ids:
+            continue
+        content = asset.content
+        if content is None and asset.asset_kind == "builtin":
+            digest = builtin_asset_digest(asset.locator or "")
+            content = None if digest is None else builtin_contents.get(digest)
+        if content is not None and asset.asset_kind in {
+            "ref",
+            "ref_bytes",
+            "builtin",
+        }:
+            asset_overrides[asset_id] = base64.b64encode(content).decode("ascii")
+    auxiliary_asset_overrides = {
         asset_id: base64.b64encode(asset.content).decode("ascii")
         for asset_id, asset in stored_assets.items()
-        if asset.asset_kind in {"ref", "ref_bytes"} and asset.content is not None
+        if asset_id not in template_asset_ids and asset.content is not None
     }
     for metadata in asset_templates:
         if not isinstance(metadata, dict) or not isinstance(metadata.get("id"), str):
@@ -393,9 +786,85 @@ def record_to_runner_case(record: CaseRecord) -> dict[str, Any]:
         }
     if record.fault_contract is not None:
         case["fault"] = _from_store_tree(record.fault_contract.fault_value)
-    if asset_overrides:
-        case["_parity_asset_contents"] = asset_overrides
+    # Presence marks PostgreSQL-origin cases even when this workflow has no
+    # external asset bytes. The side adapter uses it to keep case stimuli in
+    # memory instead of falling back to per-case filesystem workspaces.
+    case["_parity_asset_contents"] = asset_overrides
+    case["_parity_auxiliary_asset_contents"] = auxiliary_asset_overrides
     return case
+
+
+class _GeneratedCaseLookup(Mapping[str, dict[str, Any]]):
+    """Hydrate requested generated cases from PostgreSQL in pages of 100."""
+
+    # VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+    def __init__(
+        self,
+        store: InputCorpusStore,
+        project_id: str,
+        specification_digest: bytes,
+        case_ids: Iterable[str],
+        aliases: Mapping[str, str],
+    ) -> None:
+        self.store = store
+        self.project_id = project_id
+        self.specification_digest = specification_digest
+        case_id_set = case_ids if isinstance(case_ids, set) else set(case_ids)
+        self.case_ids = tuple(sorted(case_id_set))
+        self.case_id_set = case_id_set
+        self.aliases = {
+            alias: canonical
+            for alias, canonical in aliases.items()
+            if canonical in self.case_id_set
+        }
+        self._case_cache: dict[str, dict[str, Any]] = {}
+
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+    def __getitem__(self, case_id: str) -> dict[str, Any]:
+        canonical = self.aliases.get(case_id, case_id)
+        if canonical not in self.case_id_set:
+            raise KeyError(case_id)
+        cached = self._case_cache.get(canonical)
+        if cached is not None:
+            return cached
+
+        position = bisect_left(self.case_ids, canonical)
+        batch_start = position // MAX_CASE_BATCH_SIZE * MAX_CASE_BATCH_SIZE
+        batch_ids = self.case_ids[batch_start : batch_start + MAX_CASE_BATCH_SIZE]
+        records = self.store.load_case_batch(
+            self.project_id,
+            self.specification_digest,
+            maximum_cases=MAX_CASE_BATCH_SIZE,
+            case_ids=batch_ids,
+        )
+        cases = {
+            case["case_id"]: case
+            for case in records_to_runner_cases(self.store, records)
+        }
+        if len(cases) != len(batch_ids) or set(cases) != set(batch_ids):
+            missing = sorted(set(batch_ids) - cases.keys())
+            raise ValueError(
+                f"generated PostgreSQL case page is incomplete: {missing[:5]}"
+            )
+        self._case_cache = cases
+        return cases[canonical]
+
+    # VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+    def __contains__(self, case_id: object) -> bool:
+        if not isinstance(case_id, str):
+            return False
+        return self.aliases.get(case_id, case_id) in self.case_id_set
+
+    # VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+    def __iter__(self) -> Iterator[str]:
+        yield from self.case_ids
+        yield from (alias for alias in self.aliases if alias not in self.case_id_set)
+
+    # VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+    def __len__(self) -> int:
+        return len(self.case_id_set) + sum(
+            alias not in self.case_id_set for alias in self.aliases
+        )
 
 
 def _register_catalog(
@@ -459,6 +928,7 @@ def _register_catalog(
                 )
 
 
+# VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=n/a
 def _make_case_record(
     raw_case: dict[str, Any],
     *,
@@ -469,23 +939,25 @@ def _make_case_record(
     source_ordinal: int,
     operation_index: dict[tuple[str, str], dict[str, Any]],
     all_profiles: tuple[str, ...],
+    asset_content_resolver: Callable[[str], ResolvedAsset] | None = None,
 ) -> CaseRecord:
-    assets = tuple(_make_asset_record(item) for item in raw_case["assets"])
+    assets = _case_asset_records(
+        raw_case["assets"], content_resolver=asset_content_resolver
+    )
     case_digest = canonical_value_digest(
         {
-            "source_document_digest": source_document_digest,
-            "source_ordinal": source_ordinal,
-            "case_id": raw_case["case_id"],
-            "asset_digests": [
+            "case": {
+                key: value for key, value in raw_case.items() if key != "assets"
+            },
+            "assets": [
                 {
                     "asset_id": asset.asset_id,
-                    "sha256": (
-                        None
-                        if asset.content is None
-                        else hashlib.sha256(asset.content).digest()
-                    ),
+                    "kind": asset.asset_kind,
+                    "media_type": asset.media_type,
+                    "expected_sha256": asset.expected_sha256,
+                    "content_sha256": asset.content_sha256,
                 }
-                for asset in assets
+                for asset in sorted(assets, key=lambda item: item.asset_id)
             ],
         }
     )
@@ -549,13 +1021,15 @@ def _make_case_record(
         )
         for item in raw_case.get("target_expectation", {}).get("observations", [])
     )
-    estimated_bytes = len(
-        json.dumps(raw_case, separators=(",", ":"), ensure_ascii=False).encode(
-            "utf-8", "surrogatepass"
-        )
-    ) + sum(len(asset.content or b"") for asset in assets)
-
-    return CaseRecord(
+    if verification == "expected-output":
+        selected_step_ids = tuple(item.step_id for item in selectors)
+        expected_step_ids = tuple(item.step_id for item in expected_observations)
+        if not expected_step_ids or selected_step_ids != expected_step_ids:
+            raise ValueError(
+                f"{raw_case['case_id']}: selected observations must exactly match "
+                "the recorded output contract"
+            )
+    record = CaseRecord(
         project_id=project_id,
         specification_digest=specification_digest,
         case_id=raw_case["case_id"],
@@ -566,7 +1040,7 @@ def _make_case_record(
         source_document_digest=source_document_digest,
         source_ordinal=source_ordinal,
         case_digest=case_digest,
-        estimated_bytes=estimated_bytes,
+        estimated_bytes=0,
         dimensions=_case_dimensions(raw_case),
         requirements=tuple(raw_case.get("covers", [])),
         profiles=profiles,
@@ -575,14 +1049,24 @@ def _make_case_record(
         observation_selectors=selectors,
         expected_observations=expected_observations,
         fault_contract=fault_contract,
-        assets=assets,
+        assets=tuple(assets),
     )
+    estimated_bytes = case_payload_raw_length(record) + sum(
+        len(asset.content or b"") for asset in assets
+    )
+    return replace(record, estimated_bytes=estimated_bytes)
 
 
-def _make_asset_record(asset: dict[str, Any]) -> AssetRecord:
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+def _make_asset_record(
+    asset: dict[str, Any],
+    *,
+    content_resolver: Callable[[str], ResolvedAsset] | None = None,
+) -> AssetRecord:
     asset_id = asset["id"]
     kind = asset["kind"]
     content: bytes | None = None
+    content_digest: bytes | None = None
     locator = asset.get("path") or asset.get("name")
     if kind == "inline":
         if asset["encoding"] == "base64":
@@ -594,17 +1078,26 @@ def _make_asset_record(asset: dict[str, Any]) -> AssetRecord:
             content = asset["data"].encode("utf-8")
         else:
             raise ValueError(f"inline asset {asset_id!r} has an unsupported encoding")
+        content_digest = hashlib.sha256(content).digest()
     elif kind in {"ref", "ref_bytes"}:
-        path = (parity.FIXTURE_ROOT / "assets" / asset["path"]).resolve()
-        content = read_fixture_bytes(path)
-    elif kind == "builtin" and asset.get("name") in parity.ENCODED_INPUTS:
-        content = parity.ENCODED_INPUTS[asset["name"]]
+        if content_resolver is None:
+            raise ValueError("filesystem-backed parity assets are disabled")
+        resolved = content_resolver(asset["path"])
+        content = resolved.content
+        content_digest = resolved.content_sha256
+    elif kind == "builtin":
+        name = asset.get("name")
+        content_digest = builtin_asset_digest(name) if isinstance(name, str) else None
 
     expected_sha = asset.get("sha256")
     expected_digest = None if expected_sha is None else bytes.fromhex(expected_sha)
-    if content is not None and expected_digest is not None:
+    if content is not None:
         actual_digest = hashlib.sha256(content).digest()
-        if actual_digest != expected_digest:
+        if content_digest is not None and actual_digest != content_digest:
+            raise ValueError(f"fixture asset {asset_id!r} has inconsistent content")
+        content_digest = actual_digest
+    if expected_digest is not None and content_digest is not None:
+        if content_digest != expected_digest:
             raise ValueError(f"fixture asset {asset_id!r} failed its SHA-256 check")
     return AssetRecord(
         asset_id=asset_id,
@@ -613,7 +1106,59 @@ def _make_asset_record(asset: dict[str, Any]) -> AssetRecord:
         media_type=asset.get("media_type"),
         expected_sha256=expected_digest,
         content=content,
+        content_sha256=content_digest,
     )
+
+
+# VERIFY: source=pending; parity=pending; benchmark=n/a
+def _case_asset_records(
+    asset_templates: list[dict[str, Any]],
+    *,
+    content_resolver: Callable[[str], ResolvedAsset] | None,
+) -> list[AssetRecord]:
+    """Store declared assets and required PILfont glyph sidecars."""
+
+    assets = [
+        _make_asset_record(asset, content_resolver=content_resolver)
+        for asset in asset_templates
+    ]
+    for asset in asset_templates:
+        if (
+            asset.get("kind") != "ref"
+            or asset.get("media_type") != "application/x-pilfont"
+        ):
+            continue
+        relative = Path(asset["path"])
+        for suffix in (".png", ".gif", ".pbm"):
+            glyph_path = relative.with_suffix(suffix).as_posix()
+            support_asset = {
+                "id": f"__pillow_rs_support__/{asset['id']}/glyph",
+                "kind": "ref_bytes",
+                "path": glyph_path,
+                "media_type": f"image/{suffix.removeprefix('.')}",
+            }
+            try:
+                glyph = _make_asset_record(
+                    support_asset, content_resolver=content_resolver
+                )
+            except FileNotFoundError:
+                continue
+            assets.append(
+                AssetRecord(
+                    asset_id=glyph.asset_id,
+                    asset_kind="support",
+                    locator=glyph.locator,
+                    media_type=glyph.media_type,
+                    content=glyph.content,
+                    content_sha256=glyph.content_sha256,
+                )
+            )
+            break
+        else:
+            raise FileNotFoundError(
+                f"PILfont glyph input is missing beside {asset['path']!r}"
+            )
+    return assets
 
 
 def _to_store_tree(value: Any) -> Any:

@@ -16,7 +16,7 @@ pub(crate) struct CheckedBand<'a, P: Pixel> {
 }
 
 impl<'a, P: Pixel> CheckedBand<'a, P> {
-    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn new(
         input: &'a ImageBuffer<P, Vec<P::Subpixel>>,
         index: u8,
@@ -39,7 +39,7 @@ impl<'a, P: Pixel> CheckedBand<'a, P> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn facts<P: Pixel>(
     input: &ImageBuffer<P, Vec<P::Subpixel>>,
     index: u8,
@@ -53,7 +53,7 @@ pub(crate) fn facts<P: Pixel>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) const fn output_mode(mode: Mode) -> Mode {
     match mode {
         Mode::ImageLumaA16 | Mode::ImageRgb16 | Mode::ImageRgba16 => Mode::ImageI16,
@@ -81,6 +81,7 @@ pub(crate) const fn output_mode(mode: Mode) -> Mode {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) const fn output_bytes_per_pixel(mode: Mode) -> u8 {
     match output_mode(mode) {
         Mode::ImageI16 => 2,
@@ -89,7 +90,7 @@ pub(crate) const fn output_bytes_per_pixel(mode: Mode) -> u8 {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) const fn support(
     mode: Mode,
     inputs: &'static [InputContract],
@@ -139,6 +140,7 @@ pub(crate) const fn support(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn finish_bytes(width: u32, height: u32, samples: Vec<u8>) -> Result<DynamicImage, PilError> {
     if samples.capacity() != 0 {
         crate::compute::record_pipeline_allocation(samples.capacity());
@@ -146,7 +148,7 @@ fn finish_bytes(width: u32, height: u32, samples: Vec<u8>) -> Result<DynamicImag
     crate::image_utils::raw_bytes_to_image_allow_empty(width, height, samples, 1)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn gray(width: u32, height: u32) -> Result<GrayImage, PilError> {
     let output = GrayImage::try_new(width, height)?;
     if output.as_raw().capacity() != 0 {
@@ -155,7 +157,7 @@ fn gray(width: u32, height: u32) -> Result<GrayImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn luma(input: CheckedBand<'_, Luma<u8>>) -> Result<DynamicImage, PilError> {
     let pixel_count = input.dimensions.total_pixels();
     let samples = if input.index < 3 {
@@ -169,7 +171,7 @@ pub(crate) fn luma(input: CheckedBand<'_, Luma<u8>>) -> Result<DynamicImage, Pil
 }
 
 // TODO(pillow-rs#3ptb): Rerun LAB GetBand parity with direct stored A/B bytes.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn rgb(input: CheckedBand<'_, Rgb<u8>>) -> Result<DynamicImage, PilError> {
     let channel = input.index.min(3);
     let pixel_count = input.dimensions.total_pixels();
@@ -190,7 +192,7 @@ pub(crate) fn rgb(input: CheckedBand<'_, Rgb<u8>>) -> Result<DynamicImage, PilEr
     finish_bytes(input.input.width(), input.input.height(), samples)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Copies the stored LAB channel selected by Pillow's `Image.getchannel`.
 pub(crate) fn lab(input: CheckedBand<'_, Rgb<u8>>) -> Result<DynamicImage, PilError> {
     let channel = input.index.min(3);
@@ -213,7 +215,7 @@ pub(crate) fn lab(input: CheckedBand<'_, Rgb<u8>>) -> Result<DynamicImage, PilEr
 }
 
 /// LA and RGBA retain their original four-pixel unrolling and logical tail.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn grouped<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     input: CheckedBand<'_, P>,
 ) -> Result<DynamicImage, PilError> {
@@ -245,6 +247,7 @@ pub(crate) fn grouped<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
 
 /// Writes an already validated byte-band request directly to its final slice.
 /// Missing source pixels retain the zero fill of the image-producing default.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn grouped_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     input: CheckedBand<'_, P>,
     output: &mut [u8],
@@ -288,7 +291,7 @@ pub(crate) fn grouped_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
 
 /// Extracts one CoreOnly high-depth band as a native unsigned 16-bit image.
 /// None supplies the mode's opaque maximum for defensive RGB band requests.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn native_u16<P: Pixel<Subpixel = u16>>(
     input: CheckedBand<'_, P>,
     selected: Option<usize>,
@@ -318,18 +321,19 @@ pub(crate) fn native_u16<P: Pixel<Subpixel = u16>>(
             samples.capacity() * core::mem::size_of::<u16>(),
         );
     }
-    let image = ImageBuffer::<Luma<u16>, Vec<u16>>::from_raw(
-        input.input.width(),
-        input.input.height(),
-        samples,
-    )
-    .ok_or_else(|| PilError::InternalError("ExtractBand u16 buffer shape mismatch".into()))?;
+    finish_native_u16(input.input.width(), input.input.height(), samples)
+}
+
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
+fn finish_native_u16(width: u32, height: u32, samples: Vec<u16>) -> Result<DynamicImage, PilError> {
+    let image = ImageBuffer::<Luma<u16>, Vec<u16>>::from_raw(width, height, samples)
+        .ok_or_else(|| PilError::InternalError("ExtractBand u16 buffer shape mismatch".into()))?;
     Ok(DynamicImage::ImageI16(image))
 }
 
 /// Extracts one CoreOnly high-depth band as the native F32 scalar carrier.
 /// None supplies 1.0 for defensive RGB band requests.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn native_f32<P: Pixel<Subpixel = f32>>(
     input: CheckedBand<'_, P>,
     selected: Option<usize>,
@@ -357,12 +361,147 @@ pub(crate) fn native_f32<P: Pixel<Subpixel = f32>>(
     if bytes.capacity() != 0 {
         crate::compute::record_pipeline_allocation(bytes.capacity());
     }
-    let image = RgbaImage::from_raw(input.input.width(), input.input.height(), bytes)
+    finish_native_f32(input.input.width(), input.input.height(), bytes)
+}
+
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
+fn finish_native_f32(width: u32, height: u32, bytes: Vec<u8>) -> Result<DynamicImage, PilError> {
+    let image = RgbaImage::from_raw(width, height, bytes)
         .ok_or_else(|| PilError::InternalError("ExtractBand f32 buffer shape mismatch".into()))?;
     Ok(DynamicImage::ImageF32(image))
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+/// Extracts a native u16 band with AVX-512F after operation-level admission.
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible-propagated; parity=pending; benchmark=pending
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub(crate) fn native_u16_avx512f<P: Pixel<Subpixel = u16>>(
+    input: CheckedBand<'_, P>,
+    selected: Option<usize>,
+    selection: &crate::compute::registry::support::StrategySelection,
+) -> Result<DynamicImage, PilError> {
+    let channels = usize::from(P::CHANNEL_COUNT);
+    let pixels = input.dimensions.total_pixels();
+    let required_samples = pixels
+        .checked_mul(channels)
+        .ok_or_else(|| PilError::InternalError("ExtractBand source length overflow".into()))?;
+    validate_avx512f_input(
+        pixels,
+        required_samples,
+        input.input.as_raw().len(),
+        selected,
+        channels,
+        2,
+        selection,
+    )?;
+    let channel = selected.filter(|&index| index < channels);
+    let mut samples = try_buffer_with_capacity(pixels)?;
+    samples.resize(pixels, 0_u16);
+    // SAFETY: the validation above proves the host feature, exact input shape,
+    // valid selected channel, and bounded gather indexes.
+    #[allow(unsafe_code)]
+    let (blocks, tail) = unsafe {
+        super::extract_band_avx512f::u16_into(input.input.as_raw(), &mut samples, channels, channel)
+    };
+    if samples.capacity() != 0 {
+        crate::compute::record_pipeline_allocation(
+            samples.capacity() * core::mem::size_of::<u16>(),
+        );
+    }
+    record_native_avx512f_path(blocks, tail, channel.is_some());
+    finish_native_u16(input.input.width(), input.input.height(), samples)
+}
+
+/// Extracts native f32 bit patterns with AVX-512F after operation-level admission.
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible-propagated; parity=pending; benchmark=pending
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub(crate) fn native_f32_avx512f<P: Pixel<Subpixel = f32>>(
+    input: CheckedBand<'_, P>,
+    selected: Option<usize>,
+    selection: &crate::compute::registry::support::StrategySelection,
+) -> Result<DynamicImage, PilError> {
+    let channels = usize::from(P::CHANNEL_COUNT);
+    let pixels = input.dimensions.total_pixels();
+    let required_samples = pixels
+        .checked_mul(channels)
+        .ok_or_else(|| PilError::InternalError("ExtractBand source length overflow".into()))?;
+    validate_avx512f_input(
+        pixels,
+        required_samples,
+        input.input.as_raw().len(),
+        selected,
+        channels,
+        3,
+        selection,
+    )?;
+    let channel = selected.filter(|&index| index < channels);
+    let mut bytes = CheckedDims::new_allow_empty(input.input.width(), input.input.height(), 4)?
+        .try_alloc_buffer()?;
+    // SAFETY: the validation above proves the host feature, exact input shape,
+    // valid selected channel, and bounded gather indexes.
+    #[allow(unsafe_code)]
+    let (blocks, tail) = unsafe {
+        super::extract_band_avx512f::f32_into(input.input.as_raw(), &mut bytes, channels, channel)
+    };
+    if bytes.capacity() != 0 {
+        crate::compute::record_pipeline_allocation(bytes.capacity());
+    }
+    record_native_avx512f_path(blocks, tail, channel.is_some());
+    finish_native_f32(input.input.width(), input.input.height(), bytes)
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+fn validate_avx512f_input(
+    pixels: usize,
+    required_samples: usize,
+    actual_samples: usize,
+    channel: Option<usize>,
+    channels: usize,
+    minimum_channels: usize,
+    selection: &crate::compute::registry::support::StrategySelection,
+) -> Result<(), PilError> {
+    if !selection.selects_available_architecture(crate::compute::Architecture::Avx512F) {
+        return Err(PilError::InternalError(
+            "AVX-512F ExtractBand strategy is unavailable on this CPU".into(),
+        ));
+    }
+    if channels < minimum_channels
+        || channels > 4
+        || pixels < 16
+        || actual_samples != required_samples
+        || required_samples > i32::MAX as usize
+    {
+        return Err(PilError::InternalError(
+            "AVX-512F ExtractBand received an unsupported native layout".into(),
+        ));
+    }
+    if channel.is_some_and(|index| index >= channels) {
+        return Err(PilError::InternalError(
+            "AVX-512F ExtractBand channel is outside the native layout".into(),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+fn record_native_avx512f_path(blocks: u64, tail: u64, gathers_samples: bool) {
+    if blocks != 0 {
+        crate::compute::record_pipeline_operation_vector_blocks(blocks);
+    }
+    if tail != 0 {
+        crate::compute::record_pipeline_operation_scalar_tail(tail);
+    }
+    crate::compute::record_pipeline_operation_path(if blocks == 0 {
+        "scalar-gather"
+    } else if gathers_samples {
+        "avx512f-gather"
+    } else {
+        "avx512f-opaque-fill"
+    });
+}
+
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn clipped_luma16(input: CheckedBand<'_, Luma<u16>>) -> Result<DynamicImage, PilError> {
     let pixel_count = input.dimensions.total_pixels();
     let samples = if input.index < 3 {
@@ -391,6 +530,7 @@ pub(crate) fn clipped_luma16(input: CheckedBand<'_, Luma<u16>>) -> Result<Dynami
     all(target_arch = "wasm32", target_feature = "simd128"),
     all(target_arch = "aarch64", target_feature = "neon"),
 ))]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn vector_output(
     width: u32,
     height: u32,

@@ -1,4 +1,4 @@
-//! Shared portable-vector byte kernel used by declared CPU ISA strategies.
+//! Shared native-byte kernels used by declared CPU ISA strategies.
 
 use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;

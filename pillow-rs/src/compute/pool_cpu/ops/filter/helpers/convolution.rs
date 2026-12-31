@@ -20,7 +20,7 @@ pub(super) fn clip8_filter(v: f32) -> u8 {
 /// returns 89 for the center sample while the pinned arm64 build returns 90.
 /// Keeping this compile-time choice explicit avoids target-feature checks in
 /// pixel loops and preserves each architecture's Pillow output.
-// VERIFY: source=reviewed@2026-11-28; parity=pass@filter-architecture-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pass@filter-architecture-closure-20261128; benchmark=pending
 #[inline]
 pub(crate) fn pillow_kernel_row_3(pixels: [f32; 3], kernel: &[f32]) -> f32 {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
@@ -41,7 +41,7 @@ pub(crate) fn pillow_kernel_row_3(pixels: [f32; 3], kernel: &[f32]) -> f32 {
 /// The x86 Pillow kernel uses its C expression's left-associated multiply and
 /// add sequence. Other targets retain the fused order observed in Pillow's
 /// arm64 build.
-// VERIFY: source=reviewed@2026-11-28; parity=pass@filter-architecture-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pass@filter-architecture-closure-20261128; benchmark=pending
 #[inline]
 pub(crate) fn pillow_kernel_row_5(pixels: [f32; 5], kernel: &[f32]) -> f32 {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]

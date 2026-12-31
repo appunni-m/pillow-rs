@@ -1,9 +1,11 @@
 //! AVX-512F byte inversion leaf shared by exact-mode CPU operation adapters.
 
-#![allow(unsafe_code)] // The prepared ImageOps or Chops strategy establishes AVX-512F.
+#![allow(unsafe_code)] // Prepared selection and the safe-entry guard protect the AVX-512F leaf.
 
 use super::NativeInvertOutput;
 use crate::checked_dims::CheckedDims;
+use crate::compute::Architecture;
+use crate::compute::registry::support::StrategySelection;
 use crate::error::PilError;
 
 #[cfg(target_arch = "x86")]
@@ -13,21 +15,28 @@ use std::arch::x86_64 as x86_arch;
 
 const VECTOR_BYTES: usize = 64;
 
-// TODO(pillow-rs#3ptb): confirm exact-mode ImageOps and Chops outputs, 63/64-byte
-// row routing, fallback receipts, and per-mode latency on the frozen CPU matrix.
+// Source review of Rust Invert and Chops AVX-512F routes completed 2026-12-10.
+// TODO(pillow-rs#3ptb): verify output/fault parity, 63/64-byte row routing,
+// selected/fallback receipts, and per-mode latency on the frozen CPU matrix.
 /// Invert the declared native byte prefix using AVX-512F dword XOR blocks.
 ///
 /// The prepared operation strategy establishes AVX-512F before reaching this
 /// leaf. Partial rows retain the same per-channel behavior as the shared
 /// native-byte implementation.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn invert(
     source: &[u8],
     width: u32,
     height: u32,
     channels: usize,
     invert_alpha: bool,
+    selection: &StrategySelection,
 ) -> Result<NativeInvertOutput, PilError> {
+    if !selection.selects_available_architecture(Architecture::Avx512F) {
+        return Err(PilError::InternalError(
+            "Invert AVX-512F strategy is unavailable on this CPU".into(),
+        ));
+    }
     let dimensions = CheckedDims::new_allow_empty(width, height, channels as u8)?;
     let expected_bytes = dimensions.total_bytes();
     if source.len() < expected_bytes {
@@ -68,7 +77,7 @@ pub(crate) fn invert(
     Ok(output_kind(output, expected_bytes, source.len()))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn output_kind(output: Vec<u8>, expected_bytes: usize, source_bytes: usize) -> NativeInvertOutput {
     if source_bytes == expected_bytes {
         NativeInvertOutput::Exact(output)
@@ -77,7 +86,7 @@ fn output_kind(output: Vec<u8>, expected_bytes: usize, source_bytes: usize) -> N
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn dword_mask(channels: usize, invert_alpha: bool) -> Result<i32, PilError> {
     match (channels, invert_alpha) {
         (1 | 3, _) | (2 | 4, true) => Ok(-1),
@@ -89,7 +98,7 @@ fn dword_mask(channels: usize, invert_alpha: bool) -> Result<i32, PilError> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn invert_rows(
     source: &[u8],
     output: &mut [u8],
@@ -109,7 +118,8 @@ fn invert_rows(
         let full_bytes = source_row.len() / VECTOR_BYTES * VECTOR_BYTES;
         if full_bytes != 0 {
             // SAFETY: the prepared mode strategy selects this leaf only when
-            // AVX-512F is available and both slices contain complete 64-byte blocks.
+            // the admitted selection carries AVX-512F host support, and both
+            // slices contain complete 64-byte blocks.
             unsafe {
                 invert_full_blocks(
                     &source_row[..full_bytes],
@@ -135,7 +145,7 @@ fn invert_rows(
     (vector_blocks, scalar_tail)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn invert_channel(index: usize, channels: usize, invert_alpha: bool) -> bool {
     match channels {
         1 | 3 => true,
@@ -145,7 +155,7 @@ fn invert_channel(index: usize, channels: usize, invert_alpha: bool) -> bool {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 #[allow(unsafe_code)] // The prepared ImageOps or Chops strategy establishes AVX-512F.
 unsafe fn invert_full_blocks(source: &[u8], output: &mut [u8], mask: i32) {

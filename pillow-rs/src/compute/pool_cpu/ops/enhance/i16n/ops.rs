@@ -65,14 +65,22 @@ const SHARPNESS_INPUTS: &[crate::compute::registry::support::InputContract] = &[
         mismatch_reason: "Sharpness source bytes did not match its dimensions",
     },
 ];
+const SHARPNESS_ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 1] =
+    crate::compute::pool_cpu::ops::enhance::helpers::strategy::sharpness_avx512f_architecture(
+        crate::compute::registry::support::OperationId::Sharpness,
+        crate::raster::Mode::ImageI16N,
+        2,
+        18,
+    );
 // NO_PILLOW_SUPPORT: this exact-mode Sharpness route is a native core extension.
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) const SHARPNESS_SUPPORT: crate::compute::registry::support::ModeSupport =
     crate::compute::registry::support::ModeSupport::cpu_core_only(
         crate::compute::registry::support::OperationId::Sharpness,
         crate::raster::Mode::ImageI16N,
         crate::compute::registry::support::OutputModeRule::Preserve,
         SHARPNESS_INPUTS,
-        &[],
+        &SHARPNESS_ARCHITECTURES,
         "native Sharpness extension has no Pillow parity contract",
     );
 
@@ -82,7 +90,7 @@ pub(crate) type SharpnessStrategy<'a> =
         f64,
     )>;
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) fn prepare_sharpness<'a>(
     source: &'a crate::raster::ImageBuffer<crate::raster::Luma<u16>, Vec<u16>>,
     facts: crate::compute::registry::support::StrategyInputs,
@@ -102,15 +110,21 @@ pub(crate) fn prepare_sharpness<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_sharpness(
     strategy: SharpnessStrategy<'_>,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
-    let architecture = strategy.selection().implementation.architecture;
+    let selection = *strategy.selection();
+    let architecture = selection.implementation.architecture;
     let (source, factor) = strategy.implementation;
     match architecture {
         crate::compute::Architecture::Default => {
             super::default::sharpness_impl::execute(source, factor)
+                .map(crate::raster::DynamicImage::ImageI16N)
+        }
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        crate::compute::Architecture::Avx512F => {
+            super::avx512f::sharpness_impl::execute(source, factor, &selection)
                 .map(crate::raster::DynamicImage::ImageI16N)
         }
         architecture => Err(crate::error::PilError::InternalError(format!(

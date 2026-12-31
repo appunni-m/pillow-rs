@@ -11,44 +11,45 @@ use crate::error::PilError;
 /// Apply one row of the byte 3x3 convolution while preserving Pillow's
 /// per-pixel contraction order.
 #[inline]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn filter_3x3_byte_row(
     raw: &[u8],
     row: &mut [u8],
-    y: i32,
-    width: i32,
-    height: i32,
+    y: usize,
+    width: usize,
+    height: usize,
     channels: usize,
+    row_stride: usize,
     kernel: &[f32; 9],
     rounding_bias: f32,
 ) {
-    if y < 1 || y >= height - 1 || width < 3 {
+    if y == 0 || y >= height - 1 || width < 3 {
         return;
     }
     for x in 1..width - 1 {
-        let base =
-            |dx: i32, dy: i32| -> usize { ((y + dy) * width + (x + dx)) as usize * channels };
+        let center = y * row_stride + x * channels;
         for c in 0..channels {
             let row_b = pillow_kernel_row_3(
                 [
-                    raw[base(-1, 1) + c] as f32,
-                    raw[base(0, 1) + c] as f32,
-                    raw[base(1, 1) + c] as f32,
+                    raw[center + row_stride - channels + c] as f32,
+                    raw[center + row_stride + c] as f32,
+                    raw[center + row_stride + channels + c] as f32,
                 ],
                 &kernel[0..3],
             );
             let row_c = pillow_kernel_row_3(
                 [
-                    raw[base(-1, 0) + c] as f32,
-                    raw[base(0, 0) + c] as f32,
-                    raw[base(1, 0) + c] as f32,
+                    raw[center - channels + c] as f32,
+                    raw[center + c] as f32,
+                    raw[center + channels + c] as f32,
                 ],
                 &kernel[3..6],
             );
             let row_t = pillow_kernel_row_3(
                 [
-                    raw[base(-1, -1) + c] as f32,
-                    raw[base(0, -1) + c] as f32,
-                    raw[base(1, -1) + c] as f32,
+                    raw[center - row_stride - channels + c] as f32,
+                    raw[center - row_stride + c] as f32,
+                    raw[center - row_stride + channels + c] as f32,
                 ],
                 &kernel[6..9],
             );
@@ -56,7 +57,7 @@ fn filter_3x3_byte_row(
             ss += row_b;
             ss += row_c;
             ss += row_t;
-            row[x as usize * channels + c] = clip8_filter(ss);
+            row[x * channels + c] = clip8_filter(ss);
         }
     }
 }
@@ -128,22 +129,23 @@ fn filter_3x3_binomial_la_rows(raw: &[u8], out: &mut [u8], width: usize, height:
     true
 }
 
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn filter_3x3_byte_rows(
     raw: &[u8],
     out: &mut [u8],
-    width: i32,
-    height: i32,
+    width: usize,
+    height: usize,
     channels: usize,
     kernel: &[f32; 9],
     rounding_bias: f32,
 ) {
-    let row_stride = width.max(0) as usize * channels;
-    if row_stride == 0 || height <= 0 {
+    let row_stride = width * channels;
+    if row_stride == 0 {
         return;
     }
 
     for y in 0..height {
-        let row_start = y.max(0) as usize * row_stride;
+        let row_start = y * row_stride;
         filter_3x3_byte_row(
             raw,
             &mut out[row_start..row_start + row_stride],
@@ -151,6 +153,7 @@ fn filter_3x3_byte_rows(
             width,
             height,
             channels,
+            row_stride,
             kernel,
             rounding_bias,
         );
@@ -247,7 +250,7 @@ pub(crate) fn execute_filter3x3_la_binomial_vector_bytes(
 /// The caller supplies the exact channel count and whether the archived small
 /// uniform-image shortcut applies to its mode. This helper does not infer mode
 /// from the raster carrier or choose an output identity.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_filter3x3_native_bytes(
     raw: &[u8],
     width: u32,
@@ -258,7 +261,6 @@ pub(crate) fn execute_filter3x3_native_bytes(
     offset: f32,
     uniform_shortcut: bool,
 ) -> Result<Vec<u8>, PilError> {
-    let (width_i32, height_i32) = (width as i32, height as i32);
     let normalized_kernel: [f32; 9] = std::array::from_fn(|index| kernel[index] / scale);
     let rounding_bias = offset + 0.5;
     let mut output = try_copy_bytes(raw)?;
@@ -278,8 +280,8 @@ pub(crate) fn execute_filter3x3_native_bytes(
         filter_3x3_byte_rows(
             raw,
             &mut output,
-            width_i32,
-            height_i32,
+            width as usize,
+            height as usize,
             channels,
             &normalized_kernel,
             rounding_bias,

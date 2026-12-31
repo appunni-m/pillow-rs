@@ -4,8 +4,8 @@
 //! Codec translation is delegated to the Pillow-owned image I/O adapters.
 
 use super::buffer::{
-    ConvertBuffer, GrayAlphaImage, GrayImage, HiddenPixelLanes, ImageBuffer, Rgb32FImage, RgbImage,
-    Rgba32FImage, RgbaImage,
+    ConvertBuffer, GrayAlphaImage, GrayImage, HiddenPixelLanes, ImageBuffer, Luma16Image,
+    Rgb32FImage, RgbImage, Rgba32FImage, RgbaImage,
 };
 use super::color::{self, ColorType, Luma, LumaA, Rgb, Rgba};
 use super::mode::Mode;
@@ -19,12 +19,11 @@ mod mode;
 mod pixel_projection;
 mod transform;
 
-type Luma16Image = ImageBuffer<Luma<u16>, Vec<u16>>;
 type LumaA16Image = ImageBuffer<LumaA<u16>, Vec<u16>>;
 type Rgb16Image = ImageBuffer<Rgb<u16>, Vec<u16>>;
 type Rgba16Image = ImageBuffer<Rgba<u16>, Vec<u16>>;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 macro_rules! define_dynamic_image {
     (default; $( $(#[$attribute:meta])* $variant:ident($image:ty), )+) => {
         /// A materialized image whose variant preserves its exact Pillow mode.
@@ -41,7 +40,7 @@ macro_rules! define_dynamic_image {
 
 for_each_raster_identity!(define_dynamic_image);
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 macro_rules! dynamic_image_mode {
     ($image:expr; $( $(#[$attribute:meta])* $variant:ident($image_ty:ty), )+) => {
         match $image {
@@ -124,14 +123,14 @@ fn luma16_to_u8(sample: u16) -> u8 {
 macro_rules! impl_dynamic_clone {
     (default; $( $(#[$attribute:meta])* $variant:ident($image:ty), )+) => {
         impl Clone for DynamicImage {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn clone(&self) -> Self {
         match self {
             $( Self::$variant(image) => Self::$variant(image.clone()), )+
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn clone_from(&mut self, source: &Self) {
         match (self, source) {
             $( (Self::$variant(p1), Self::$variant(p2)) => p1.clone_from(p2), )+
@@ -179,13 +178,13 @@ pub(crate) fn crop_buffer<P: Pixel>(
 
 impl DynamicImage {
     /// Clones this exact mode and its backing samples with fallible allocation.
-    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn try_clone_owned(&self) -> Result<Self, PilError> {
         for_each_raster_identity!(dynamic_try_clone_owned_dispatch, self)
     }
 
     /// Returns the exact raster identity from this image's existing variant tag.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     #[must_use]
     pub const fn mode(&self) -> Mode {
         for_each_raster_identity!(dynamic_image_mode, self)
@@ -396,7 +395,7 @@ impl DynamicImage {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     /// Replaces omitted lanes after validating their count against this mode.
     pub(crate) fn replace_hidden_pixel_lanes(&mut self, lanes: Option<HiddenPixelLanes>) -> bool {
         let expected_lane_count = self.mode().hidden_pixel_lane_count();

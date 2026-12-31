@@ -45,3 +45,22 @@ def database_dsn() -> str:
         user=os.environ.get("PARITY_STORE_USER", "parity"),
         password=password,
     )
+
+
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=n/a
+def source_database_dsn() -> str | None:
+    """Resolve an optional seed-source DSN or database on the target server."""
+
+    configured = os.environ.get("PARITY_STORE_SOURCE_DSN")
+    if configured:
+        return configured
+    source_database = os.environ.get("PARITY_STORE_SOURCE_DB")
+    if not source_database:
+        return None
+    try:
+        from psycopg.conninfo import conninfo_to_dict, make_conninfo
+    except ModuleNotFoundError as exc:
+        raise RuntimeError("install requirements-parity-store.txt first") from exc
+    parameters = conninfo_to_dict(database_dsn())
+    parameters["dbname"] = source_database
+    return make_conninfo(**parameters)

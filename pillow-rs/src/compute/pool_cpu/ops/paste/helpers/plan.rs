@@ -137,13 +137,20 @@ where
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn hidden_source_bytes(&self) -> Result<Cow<'_, [u8]>, PilError> {
         if let Some(bytes) = self.source_physical.as_deref() {
             return Ok(Cow::Borrowed(bytes));
         }
         if byte_carrier_pixel_width(self.source.mode()) == Some(4) {
-            return Ok(Cow::Borrowed(self.source.as_bytes()));
+            let pixels = checked_extent(self.source_size, "source pixels")?;
+            let length = checked_product(pixels, 4, "source physical bytes")?;
+            let bytes = self
+                .source
+                .as_bytes()
+                .get(..length)
+                .ok_or_else(|| paste_layout_error("source physical byte length"))?;
+            return Ok(Cow::Borrowed(bytes));
         }
         let bytes = physical_four_byte_source(&*self.source)?
             .ok_or_else(|| paste_layout_error("source physical pixel layout"))?;
@@ -450,7 +457,7 @@ pub(crate) fn composite_byte_plan<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn byte_plan_with_initialization<'a, I>(
     destination: &'a [u8],
     destination_size: (u32, u32),
@@ -502,14 +509,12 @@ where
         .as_deref()
         .unwrap_or_else(|| source.as_bytes());
     check_byte_len(source_bytes, source_size, source_channels, "source")?;
-    check_byte_len(
-        destination,
-        destination_size,
-        byte_carrier_pixel_width(destination_mode).ok_or_else(|| {
-            PilError::InternalError("Paste destination has no byte layout".into())
-        })?,
-        "destination",
-    )?;
+    let destination_channels = byte_carrier_pixel_width(destination_mode)
+        .ok_or_else(|| PilError::InternalError("Paste destination has no byte layout".into()))?;
+    let destination_length = sample_len(destination_size, destination_channels)?;
+    let destination = destination
+        .get(..destination_length)
+        .ok_or_else(|| paste_layout_error("destination byte length"))?;
 
     let mask_layout = mask
         .as_deref()
@@ -558,9 +563,9 @@ where
     })
 }
 
-/// TODO(pillow-rs#3ptb): Verify source/destination byte-order pairs, masks, and
-/// clipped regions in CPU parity; source strategy mapping is reviewed.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+/// TODO(pillow-rs#3ptb): Freeze all I;16 source/destination byte-order pairs,
+/// mask contracts, and clipped-region outputs in CPU parity.
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn luma16_plan<'a>(
     destination: &'a [u16],
     destination_size: (u32, u32),
@@ -572,6 +577,7 @@ pub(crate) fn luma16_plan<'a>(
     region_size: (u32, u32),
     selection: StrategySelection,
 ) -> Result<Luma16Plan<'a>, PilError> {
+    let destination = logical_samples(destination, destination_size, 1)?;
     let source_mode = source.mode();
     if !super::contracts::I16_PIXEL_SIZE_SOURCES.contains(&source_mode)
         || source.dimensions() != region_size
@@ -615,7 +621,7 @@ pub(crate) fn luma16_plan<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn native_u16_plan<'a>(
     destination: &'a [u16],
     destination_size: (u32, u32),
@@ -628,6 +634,7 @@ pub(crate) fn native_u16_plan<'a>(
     region_size: (u32, u32),
     selection: StrategySelection,
 ) -> Result<NativeU16Plan<'a>, PilError> {
+    let destination = logical_samples(destination, destination_size, channels)?;
     validate_native_source(
         source.as_ref(),
         mode,
@@ -647,7 +654,7 @@ pub(crate) fn native_u16_plan<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn native_f32_plan<'a>(
     destination: &'a [f32],
     destination_size: (u32, u32),
@@ -660,6 +667,7 @@ pub(crate) fn native_f32_plan<'a>(
     region_size: (u32, u32),
     selection: StrategySelection,
 ) -> Result<NativeF32Plan<'a>, PilError> {
+    let destination = logical_samples(destination, destination_size, channels)?;
     validate_native_source(
         source.as_ref(),
         mode,
@@ -679,7 +687,7 @@ pub(crate) fn native_f32_plan<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 fn prepare_native_mask(
     mask: Option<&DynamicImage>,
     mask_alpha: bool,
@@ -708,7 +716,7 @@ fn prepare_native_mask(
     Ok(layout)
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn validate_native_source(
     source: &DynamicImage,
     mode: Mode,
@@ -721,7 +729,7 @@ fn validate_native_source(
         ));
     }
     let expected = sample_len(region_size, bytes_per_pixel)?;
-    if source.as_bytes().len() != expected {
+    if source.as_bytes().len() < expected {
         return Err(PilError::InternalError(
             "native Paste source storage did not match dimensions".into(),
         ));
@@ -736,7 +744,7 @@ fn checked_sample_bytes(channels: usize, bytes_per_sample: usize) -> Result<usiz
         .ok_or_else(|| PilError::OverflowError("Paste sample layout overflowed".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn check_byte_len(
     bytes: &[u8],
     dimensions: (u32, u32),
@@ -744,12 +752,24 @@ fn check_byte_len(
     role: &str,
 ) -> Result<(), PilError> {
     let expected = sample_len(dimensions, channels)?;
-    if bytes.len() != expected {
+    if bytes.len() < expected {
         return Err(PilError::InternalError(format!(
             "Paste {role} storage did not match dimensions"
         )));
     }
     Ok(())
+}
+
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+fn logical_samples<T>(
+    samples: &[T],
+    dimensions: (u32, u32),
+    channels: usize,
+) -> Result<&[T], PilError> {
+    let length = sample_len(dimensions, channels)?;
+    samples.get(..length).ok_or_else(|| {
+        PilError::InternalError("Paste sample storage is shorter than its dimensions".into())
+    })
 }
 
 // VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending

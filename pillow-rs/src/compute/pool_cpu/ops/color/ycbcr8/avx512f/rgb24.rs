@@ -23,7 +23,7 @@ const PIXELS_PER_BLOCK: usize = 16;
 
 /// Converts YCbCr table gathers to packed RGB24 bytes and repairs each masked
 /// lane scalarly.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbImage,
     selection: StrategySelection,
@@ -58,7 +58,7 @@ pub(crate) fn execute(
     Ok(DynamicImage::ImageRgb8(image))
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 fn validate_selection(selection: &StrategySelection) -> Result<(), PilError> {
     if selection.requested_backend != Backend::Cpu
         || selection.requested_architecture != Architecture::Avx512F
@@ -66,6 +66,7 @@ fn validate_selection(selection: &StrategySelection) -> Result<(), PilError> {
         || selection.implementation.mode != Mode::ImageYCbCr8
         || selection.implementation.backend != Backend::Cpu
         || selection.implementation.architecture != Architecture::Avx512F
+        || !selection.selects_available_architecture(Architecture::Avx512F)
         || selection.guard
             != (StrategyGuard::ConvertRgb24Avx512F {
                 target_mode: Mode::ImageRgb8,
@@ -83,7 +84,7 @@ fn validate_selection(selection: &StrategySelection) -> Result<(), PilError> {
 /// # Safety
 /// AVX-512F must be available. Every block must provide 48 input bytes and
 /// 48 output bytes; the masked sixteenth gather lane is repaired by the caller.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn convert_blocks(source: &[u8], output: &mut [u8], blocks: usize) {
     let offsets =
@@ -102,7 +103,7 @@ unsafe fn convert_blocks(source: &[u8], output: &mut [u8], blocks: usize) {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn write_scalar_pixel(source: &[u8], output: &mut [u8], pixel_index: usize) {
     let source_offset = pixel_index * 3;
     let [red, green, blue] = crate::color::ycbcr_pixel_to_rgb(

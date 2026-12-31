@@ -2,7 +2,7 @@
 from .image import Image, _BASE_IMAGE_COLOR_METHODS, _execution_context_scope
 
 
-# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 def _uses_core_only_strategy(image: Image, operation: str) -> bool:
     return type(image) is Image and image._rust_image._has_core_only_enhancement_strategy(operation)
 
@@ -38,7 +38,7 @@ class _Enhance:
     def __init__(self, image: Image):
         self.image = image
 
-    # VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def enhance(self, factor: float):
         with _execution_context_scope(self.image):
             rust_image = self._apply(factor)
@@ -49,7 +49,7 @@ class Brightness(_Enhance):
     """Adjust brightness. 1.0 = unchanged, 0.0 = black."""
     # TODO(pillow-rs#3ptb): verify constructor base/alpha snapshots, Blend
     # outputs, faults, and mode/architecture receipts in the frozen CPU matrix.
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def __init__(self, image: Image):
         super().__init__(image)
         with _execution_context_scope(image):
@@ -64,7 +64,7 @@ class Brightness(_Enhance):
             if "A" in image.getbands():
                 self.degenerate.putalpha(image.getchannel("A"))
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def _apply(self, factor):
         if _uses_core_only_strategy(self.image, "brightness"):
             execution_context = self.image._current_execution_context()
@@ -84,7 +84,7 @@ class Brightness(_Enhance):
 
 class Color(_Enhance):
     """Adjust color saturation. 1.0 = unchanged, 0.0 = grayscale."""
-    # VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def __init__(self, image: Image):
         super().__init__(image)
         # TODO(pillow-rs#3ptb): parity-check custom getbands/mode/convert/load
@@ -124,7 +124,7 @@ class Color(_Enhance):
 
     # TODO(pillow-rs#3ptb): verify eager Blend validation, endpoint and
     # same-object output, metadata, and route receipts for callback and inputs.
-    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def enhance(self, factor: float):
         from .operations import _image_blend_with_context
 
@@ -139,10 +139,10 @@ class Color(_Enhance):
 
 class Contrast(_Enhance):
     """Adjust contrast. 1.0 = unchanged, 0.0 = solid gray."""
-    # TODO(pillow-rs#3ptb): verify retained-base pixels, callback faults,
-    # metadata, and mode/architecture receipts; keep Pillow's LAB-to-L error
-    # separate from the direct Rust LAB Contrast extension.
-    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    # TODO(pillow-rs#3ptb): this wrapper uses public Blend and does not exercise
+    # the direct Rust Contrast strategy; also verify retained-base pixels,
+    # callback faults, metadata, and mode/architecture receipts.
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def __init__(self, image: Image):
         super().__init__(image)
         with _execution_context_scope(image):
@@ -167,7 +167,7 @@ class Contrast(_Enhance):
             if "A" in self.image.getbands():
                 self.degenerate.putalpha(self.image.getchannel("A"))
 
-    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def _apply(self, factor):
         from .operations import _image_blend_with_context
 
@@ -183,7 +183,7 @@ class Sharpness(_Enhance):
     """Adjust sharpness. 1.0 = unchanged, <1.0 = blur, >1.0 = sharpen."""
     # TODO(pillow-rs#3ptb): verify retained filter/alpha snapshots, source
     # mutation, Blend faults, and mode/architecture receipts in CPU parity.
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def __init__(self, image: Image):
         super().__init__(image)
         with _execution_context_scope(image):
@@ -201,7 +201,7 @@ class Sharpness(_Enhance):
             if image.mode != "LAB" and "A" in image.getbands():
                 self.degenerate.putalpha(image.getchannel("A"))
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def _apply(self, factor):
         if _uses_core_only_strategy(self.image, "sharpness"):
             execution_context = self.image._current_execution_context()

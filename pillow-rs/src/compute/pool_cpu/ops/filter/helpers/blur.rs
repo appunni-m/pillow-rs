@@ -538,7 +538,7 @@ pub(crate) fn execute_gaussian_blur_native_bytes(
 }
 
 /// Copy an identity blur result in native byte layout and publish its path.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn copy_native_byte_blur_input(
     image: &crate::raster::DynamicImage,
     mode: crate::raster::Mode,
@@ -550,15 +550,16 @@ pub(in crate::compute::pool_cpu::ops::filter) fn copy_native_byte_blur_input(
         ));
     }
     let dimensions = CheckedDims::new_allow_empty(image.width(), image.height(), channels as u8)?;
-    if image.as_bytes().len() != dimensions.total_bytes() {
-        return Err(PilError::InternalError(
-            "native-byte blur identity input does not match its dimensions".into(),
-        ));
-    }
+    let source = image
+        .as_bytes()
+        .get(..dimensions.total_bytes())
+        .ok_or_else(|| {
+            PilError::InternalError("native-byte blur identity input is too short".into())
+        })?;
     let mut output = dimensions.try_alloc_buffer()?;
     let (vector_blocks, scalar_tail) =
         crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes(
-            image.as_bytes(),
+            source,
             &mut output,
         )
         .ok_or_else(|| PilError::InternalError("native-byte blur copy shape mismatch".into()))?;
@@ -594,14 +595,15 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute_native_byte_blur<const 
     vector::execute::<CHANNELS>(image, mode, request, selection, context)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn validate_native_byte_blur_selection(
     selection: &crate::compute::registry::support::StrategySelection,
     mode: crate::raster::Mode,
+    channels: u8,
     request: super::super::ops::FilterRequest,
     context: &crate::compute::ExecutionContext,
 ) -> Result<(), PilError> {
-    use crate::compute::registry::support::OperationId;
+    use crate::compute::registry::support::{OperationId, StrategyGuard};
     let implementation = selection.implementation;
     let operation = match request {
         super::super::ops::FilterRequest::GaussianBlur { .. } => OperationId::GaussianBlur,
@@ -614,7 +616,39 @@ pub(in crate::compute::pool_cpu::ops::filter) fn validate_native_byte_blur_selec
         }
     };
     let architecture = implementation.architecture;
-    if implementation.operation != operation
+    let guard_matches_strategy = match selection.guard {
+        StrategyGuard::FilterNativeByteBlur {
+            channels: declared_channels,
+        } => {
+            declared_channels == channels
+                && matches!(
+                    architecture,
+                    crate::compute::Architecture::Avx2
+                        | crate::compute::Architecture::Avx
+                        | crate::compute::Architecture::Sse2
+                        | crate::compute::Architecture::Neon
+                        | crate::compute::Architecture::WasmSimd128
+                )
+        }
+        StrategyGuard::FilterRgbaGaussianBlurRadiusSeven => {
+            mode == crate::raster::Mode::ImageRgba8
+                && channels == 4
+                && operation == OperationId::GaussianBlur
+                && matches!(
+                    architecture,
+                    crate::compute::Architecture::Avx2 | crate::compute::Architecture::Neon
+                )
+        }
+        StrategyGuard::FilterRgbaGaussianBlurRadiusSevenAvx512F => {
+            mode == crate::raster::Mode::ImageRgba8
+                && channels == 4
+                && operation == OperationId::GaussianBlur
+                && architecture == crate::compute::Architecture::Avx512F
+        }
+        _ => false,
+    };
+    if !(1..=4).contains(&channels)
+        || implementation.operation != operation
         || implementation.mode != mode
         || implementation.backend != crate::compute::Backend::Cpu
         || selection.requested_backend != context.backend()
@@ -630,9 +664,10 @@ pub(in crate::compute::pool_cpu::ops::filter) fn validate_native_byte_blur_selec
                 | crate::compute::Architecture::Neon
                 | crate::compute::Architecture::WasmSimd128
         )
+        || !guard_matches_strategy
     {
         return Err(PilError::InternalError(
-            "native-byte blur strategy is outside the injected backend or architecture".into(),
+            "native-byte blur selection violates its declared strategy contract".into(),
         ));
     }
     Ok(())

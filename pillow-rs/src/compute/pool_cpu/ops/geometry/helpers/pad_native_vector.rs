@@ -7,7 +7,7 @@ use crate::raster::{ImageBuffer, Pixel};
 use wide::u8x16;
 
 /// Fills border spans and copies the resized source in its exact byte carrier.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) fn pad<P>(
     source: &ImageBuffer<P, Vec<u8>>,
     frame: super::pad_dimensions::PadFrame,
@@ -85,7 +85,7 @@ where
 }
 
 /// Appends full-width native-byte content with the archived fill-row strategy.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) fn pad_vertical_append<P, const VECTOR_FILL_ROW: bool>(
     source: &ImageBuffer<P, Vec<u8>>,
     frame: super::pad_dimensions::PadFrame,

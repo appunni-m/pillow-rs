@@ -7,7 +7,7 @@ use crate::raster::{ImageBuffer, Mode, Pixel};
 // TODO(pillow-rs#3ptb): freeze output/fault behavior for overlong carriers,
 // including empty extents, across direct analysis reads.
 /// Borrow the declared native samples, excluding any backing suffix.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn logical_samples<P>(
     image: &ImageBuffer<P, Vec<P::Subpixel>>,
     mode: Mode,
@@ -23,7 +23,7 @@ where
 }
 
 /// Borrow the declared byte-backed pixels, excluding any backing suffix.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn logical_byte_storage<P>(
     image: &ImageBuffer<P, Vec<u8>>,
     mode: Mode,
@@ -35,7 +35,7 @@ where
 }
 
 /// Copy the logical byte-backed pixels into the operation's returned buffer.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn copy_logical_byte_storage<P>(
     image: &ImageBuffer<P, Vec<u8>>,
     mode: Mode,
@@ -47,7 +47,7 @@ where
 }
 
 /// Borrow the logical byte prefix for a carrier without a typed pixel wrapper.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn logical_byte_slice(
     samples: &[u8],
     width: u32,
@@ -61,7 +61,7 @@ pub(crate) fn logical_byte_slice(
         .ok_or_else(|| carrier_mismatch(mode))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn logical_sample_count(
     width: u32,
     height: u32,
@@ -79,7 +79,7 @@ fn logical_sample_count(
         .ok_or_else(|| carrier_mismatch(mode))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn carrier_mismatch(mode: Mode) -> PilError {
     PilError::InternalError(format!(
         "{} image storage does not cover its logical extent",

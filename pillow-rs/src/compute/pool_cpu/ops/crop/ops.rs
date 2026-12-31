@@ -5,7 +5,10 @@
 //! fallbacks, I;16 vector-copy tails, and CropBorder empty/error cases. Also
 //! verify crop load/error order and P/PA palette plus metadata preservation for
 //! empty, full-box, and out-of-bounds results. Source
-//! review found the archived ordinary-byte SIMD route only copied row spans;
+//! review also found direct public `Image::push_op` crop requests can contain
+//! invalid bounds; `CropRegion::new` now rejects out-of-bounds and empty raw
+//! regions consistently before mode selection. Freeze those fault cases in
+//! CPU parity. The archived ordinary-byte SIMD route only copied row spans;
 //! it admitted 1/L/P, LA/PA, RGB/HSV/YCbCr, and RGBA/CMYK/RGBa/RGBX/I/F when
 //! storage matched. The active Default `ByteCrop` preserves the same native
 //! byte layout for all exact byte modes. The archived direct I;16 route copied
@@ -15,6 +18,9 @@
 //! and preserved width-before-height errors. The maintained owner preserves
 //! that public validation order and uses a typed Default for empty outputs;
 //! its nonempty I;16 vector route is a native extension.
+//! TODO(pillow-rs#61zk): assess a 64-byte I;16 row-copy kernel only if full-call
+//! measurements can beat the current native-copy route without moving work off
+//! the memory-bandwidth limit or changing byte tails.
 
 // NO_PILLOW_SUPPORT: The five internal high-depth raster identities below use
 // exact typed sample-copy strategies even though Pillow has no mode spellings
@@ -43,7 +49,7 @@ pub(crate) struct CropRequest {
 }
 
 impl CropRequest {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     fn region(self, size: (u32, u32)) -> Result<CropRegion, PilError> {
         CropRegion::new(size.0, size.1, self.left, self.top, self.right, self.bottom)
     }
@@ -55,7 +61,7 @@ macro_rules! declare_crop_modes {
             $($mode(super::$module::ops::Strategy<'a>),)+
         }
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
         fn classify_mode(mode: Mode) -> ModeSupport {
             match mode {
                 $(Mode::$mode => super::$module::ops::SUPPORT,)+
@@ -63,7 +69,7 @@ macro_rules! declare_crop_modes {
         }
 
 
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
         fn prepare_mode<'a>(
             image: &'a DynamicImage,
             region: CropRegion,
@@ -76,14 +82,14 @@ macro_rules! declare_crop_modes {
         }
 
         impl PreparedCrop<'_> {
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self {
                     $(Self::$mode(strategy) => strategy.selection(),)+
                 }
             }
 
-            // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self {
                     $(Self::$mode(strategy) => super::$module::ops::execute(strategy),)+
@@ -128,7 +134,7 @@ pub(crate) static SUPPORT: OperationSupport = OperationSupport::new(
     classify_mode,
 );
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,
     request: CropRequest,
@@ -137,7 +143,7 @@ pub(crate) fn prepare<'a>(
     prepare_mode(image, request.region((image.width(), image.height()))?, ctx)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

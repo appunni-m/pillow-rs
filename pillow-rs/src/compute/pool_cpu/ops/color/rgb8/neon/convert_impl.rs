@@ -13,7 +13,7 @@ use crate::raster::{DynamicImage, Mode, RgbImage};
     unsafe_code,
     reason = "the caller's strategy selection validates the NEON feature precondition"
 )]
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) unsafe fn execute(source: &RgbImage, target: Mode) -> Result<DynamicImage, PilError> {
     match target {
         Mode::ImageLuma8 => luma8(source),

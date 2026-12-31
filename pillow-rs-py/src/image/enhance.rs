@@ -5,9 +5,17 @@ use crate::{Bound, Py, PyAny, PyResult, Python, map_error};
 use pyo3::pymethods;
 use pyo3::types::PyAnyMethods;
 
+#[cfg(feature = "test-api")]
+enum DirectEnhancement {
+    Brightness,
+    Contrast,
+    ColorSaturation,
+    Sharpness,
+}
+
 #[pymethods]
 impl PyImage {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn _has_core_only_enhancement_strategy(&self, operation: &str) -> PyResult<bool> {
         let operation = match operation {
             "brightness" => pillow_rs::OperationId::Brightness,
@@ -25,7 +33,7 @@ impl PyImage {
         ))
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[pyo3(signature = (factor, execution_context=None))]
     fn enhance_brightness(
         &self,
@@ -49,7 +57,7 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-26; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[pyo3(signature = (factor, execution_context=None))]
     fn enhance_sharpness(
         &self,
@@ -73,7 +81,64 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    /// Run the direct Rust enhancement APIs for mode-by-architecture parity.
+    /// Rust-only mode cases require `NO_PILLOW_SUPPORT` expected-output records.
+    // TODO(pillow-rs#3ptb): compare Pillow-defined outcomes, record expected
+    // outputs for Rust-only modes, and verify selected/fallback receipts.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=n/a
+    #[cfg(feature = "test-api")]
+    #[pyo3(signature = (operation, factor, execution_context=None))]
+    fn _migration_direct_enhance(
+        &self,
+        operation: &str,
+        factor: f64,
+        execution_context: Option<pyo3::PyRef<'_, PyExecutionContext>>,
+        py: Python<'_>,
+    ) -> PyResult<PyImage> {
+        let operation = match operation {
+            "brightness" => DirectEnhancement::Brightness,
+            "contrast" => DirectEnhancement::Contrast,
+            "color" => DirectEnhancement::ColorSaturation,
+            "sharpness" => DirectEnhancement::Sharpness,
+            _ => {
+                return Err(pyo3::exceptions::PyValueError::new_err(
+                    "unknown enhancement operation",
+                ));
+            }
+        };
+        let route = route_from_context(execution_context, py);
+        let context = route.map(|route| route.context);
+        let inner = route_pending_image(self.inner.clone(), route);
+        let result = py
+            .detach(move || {
+                let output = match operation {
+                    DirectEnhancement::Brightness => inner.enhance_brightness(factor),
+                    DirectEnhancement::Contrast => match context {
+                        Some(context) => {
+                            inner.enhance_contrast_with_execution_context(factor, context)
+                        }
+                        None => inner.enhance_contrast(factor),
+                    },
+                    DirectEnhancement::ColorSaturation => match context {
+                        Some(context) => {
+                            inner.enhance_color_with_execution_context(factor, context)
+                        }
+                        None => inner.enhance_color(factor),
+                    },
+                    DirectEnhancement::Sharpness => inner.enhance_sharpness(factor),
+                };
+                output.map(|output| match context {
+                    Some(context) => output.with_execution_context(context),
+                    None => output,
+                })
+            })
+            .map_err(map_error)?;
+        Ok(PyImage {
+            inner: route_pending_image(result, route),
+        })
+    }
+
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[pyo3(signature = (execution_context=None))]
     fn color_degenerate(
         &self,

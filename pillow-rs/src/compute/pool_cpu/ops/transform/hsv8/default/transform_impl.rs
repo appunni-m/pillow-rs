@@ -12,4 +12,4 @@ byte_mode_default!(
     "transform ImageHsv8 output buffer shape mismatch"
 );
 
-byte_mode_mesh_record!(ImageHsv8, 3, false, "ImageHsv8");
+byte_mode_mesh_record!(crate::raster::RgbImage, 3, false);

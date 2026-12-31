@@ -16,8 +16,9 @@ use crate::raster::{DynamicImage, GenericImageView};
 mod rounded_rect;
 pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) use rounded_rect::simd_draw_rounded_rect_native;
 
-fn simd_write_ellipse_spans(
-    writer: &mut SimdDrawSpanWriter,
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+fn simd_write_ellipse_spans<const VECTOR_BYTES: usize>(
+    writer: &mut SimdDrawSpanWriter<VECTOR_BYTES>,
     x0: i32,
     y0: i32,
     x1: i32,
@@ -43,8 +44,9 @@ fn simd_write_ellipse_spans(
     first_error.map_or(Ok(()), Err)
 }
 
-fn simd_write_clipped_ellipse_spans(
-    writer: &mut SimdDrawSpanWriter,
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+fn simd_write_clipped_ellipse_spans<const VECTOR_BYTES: usize>(
+    writer: &mut SimdDrawSpanWriter<VECTOR_BYTES>,
     x0: i32,
     y0: i32,
     a: i32,
@@ -67,8 +69,10 @@ fn simd_write_clipped_ellipse_spans(
 /// byte SIMD span writes.  The geometry helper emits the same ordered spans
 /// as the CPU canvas; this adapter owns the destination buffer and therefore
 /// preserves repeated-span blending without entering a CPU pixel loop.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
-pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_ellipse_native(
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_ellipse_native<
+    const VECTOR_BYTES: usize,
+>(
     img: &DynamicImage,
     x0: i32,
     y0: i32,
@@ -89,17 +93,25 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_ellipse_
         return Ok(None);
     }
 
-    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
+    let mut writer = SimdDrawSpanWriter::<VECTOR_BYTES>::try_new(img, layout, alpha_blend_rgb)?;
 
     if let Some(fill) = fill {
         let geometry_width = x1
             .checked_sub(x0)
             .and_then(|a| y1.checked_sub(y0).map(|b| a.saturating_add(b)))
             .unwrap_or(i32::MAX);
-        simd_write_ellipse_spans(&mut writer, x0, y0, x1, y1, geometry_width, fill)?;
+        simd_write_ellipse_spans::<VECTOR_BYTES>(
+            &mut writer,
+            x0,
+            y0,
+            x1,
+            y1,
+            geometry_width,
+            fill,
+        )?;
     }
     if let Some(outline) = outline.filter(|color| Some(*color) != fill && width != 0) {
-        simd_write_ellipse_spans(
+        simd_write_ellipse_spans::<VECTOR_BYTES>(
             &mut writer,
             x0,
             y0,
@@ -124,8 +136,10 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_ellipse_
     writer.into_image().map(Some)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
-pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_arc_native(
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_arc_native<
+    const VECTOR_BYTES: usize,
+>(
     img: &DynamicImage,
     x0: i32,
     y0: i32,
@@ -146,11 +160,11 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_arc_nati
     if row_bytes < 16 {
         return Ok(None);
     }
-    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
+    let mut writer = SimdDrawSpanWriter::<VECTOR_BYTES>::try_new(img, layout, alpha_blend_rgb)?;
     let (start, end) = normalize_angles(start as f32, end as f32);
     if start + 360.0 == end {
         if let Some(fill) = fill {
-            simd_write_ellipse_spans(
+            simd_write_ellipse_spans::<VECTOR_BYTES>(
                 &mut writer,
                 x0,
                 y0,
@@ -167,7 +181,15 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_arc_nati
     {
         let state = arc_clip_state(a, b, i32::try_from(width).unwrap_or(i32::MAX), start, end);
         if let Some(fill) = fill {
-            simd_write_clipped_ellipse_spans(&mut writer, x0, y0, a, b, state, fill)?;
+            simd_write_clipped_ellipse_spans::<VECTOR_BYTES>(
+                &mut writer,
+                x0,
+                y0,
+                a,
+                b,
+                state,
+                fill,
+            )?;
         }
     }
 
@@ -183,8 +205,10 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_arc_nati
     writer.into_image().map(Some)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
-pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_chord_native(
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_chord_native<
+    const VECTOR_BYTES: usize,
+>(
     img: &DynamicImage,
     x0: i32,
     y0: i32,
@@ -206,7 +230,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_chord_na
     if row_bytes < 16 {
         return Ok(None);
     }
-    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
+    let mut writer = SimdDrawSpanWriter::<VECTOR_BYTES>::try_new(img, layout, alpha_blend_rgb)?;
     let (start, end) = normalize_angles(start as f32, end as f32);
     let dimensions = x1
         .checked_sub(x0)
@@ -218,10 +242,18 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_chord_na
                 .checked_sub(x0)
                 .and_then(|a| y1.checked_sub(y0).map(|b| a.saturating_add(b)))
                 .unwrap_or(i32::MAX);
-            simd_write_ellipse_spans(&mut writer, x0, y0, x1, y1, geometry_width, fill)?;
+            simd_write_ellipse_spans::<VECTOR_BYTES>(
+                &mut writer,
+                x0,
+                y0,
+                x1,
+                y1,
+                geometry_width,
+                fill,
+            )?;
         }
         if let Some(outline) = outline.filter(|color| Some(*color) != fill && width != 0) {
-            simd_write_ellipse_spans(
+            simd_write_ellipse_spans::<VECTOR_BYTES>(
                 &mut writer,
                 x0,
                 y0,
@@ -236,14 +268,38 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_chord_na
     {
         if let Some(fill) = fill {
             let state = chord_clip_state(a, b, a.saturating_add(b).saturating_add(1), start, end);
-            simd_write_clipped_ellipse_spans(&mut writer, x0, y0, a, b, state, fill)?;
+            simd_write_clipped_ellipse_spans::<VECTOR_BYTES>(
+                &mut writer,
+                x0,
+                y0,
+                a,
+                b,
+                state,
+                fill,
+            )?;
         }
         if let Some(outline) = outline.filter(|color| Some(*color) != fill && width != 0) {
             let width = i32::try_from(width).unwrap_or(i32::MAX);
             let line_state = chord_line_clip_state(a, b, width, start, end);
-            simd_write_clipped_ellipse_spans(&mut writer, x0, y0, a, b, line_state, outline)?;
+            simd_write_clipped_ellipse_spans::<VECTOR_BYTES>(
+                &mut writer,
+                x0,
+                y0,
+                a,
+                b,
+                line_state,
+                outline,
+            )?;
             let arc_state = chord_clip_state(a, b, width, start, end);
-            simd_write_clipped_ellipse_spans(&mut writer, x0, y0, a, b, arc_state, outline)?;
+            simd_write_clipped_ellipse_spans::<VECTOR_BYTES>(
+                &mut writer,
+                x0,
+                y0,
+                a,
+                b,
+                arc_state,
+                outline,
+            )?;
         }
     }
 
@@ -259,8 +315,10 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_chord_na
     writer.into_image().map(Some)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
-pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_pieslice_native(
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_pieslice_native<
+    const VECTOR_BYTES: usize,
+>(
     img: &DynamicImage,
     x0: i32,
     y0: i32,
@@ -282,7 +340,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_pieslice
     if row_bytes < 16 {
         return Ok(None);
     }
-    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
+    let mut writer = SimdDrawSpanWriter::<VECTOR_BYTES>::try_new(img, layout, alpha_blend_rgb)?;
     let (start, end) = normalize_angles(start as f32, end as f32);
     let dimensions = x1
         .checked_sub(x0)
@@ -294,10 +352,18 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_pieslice
                 .checked_sub(x0)
                 .and_then(|a| y1.checked_sub(y0).map(|b| a.saturating_add(b)))
                 .unwrap_or(i32::MAX);
-            simd_write_ellipse_spans(&mut writer, x0, y0, x1, y1, geometry_width, fill)?;
+            simd_write_ellipse_spans::<VECTOR_BYTES>(
+                &mut writer,
+                x0,
+                y0,
+                x1,
+                y1,
+                geometry_width,
+                fill,
+            )?;
         }
         if let Some(outline) = outline.filter(|color| Some(*color) != fill && width != 0) {
-            simd_write_ellipse_spans(
+            simd_write_ellipse_spans::<VECTOR_BYTES>(
                 &mut writer,
                 x0,
                 y0,
@@ -312,29 +378,25 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_pieslice
     {
         if let Some(fill) = fill {
             let state = pie_clip_state(a, b, a.saturating_add(b), start, end);
-            simd_write_clipped_ellipse_spans(&mut writer, x0, y0, a, b, state, fill)?;
+            simd_write_clipped_ellipse_spans::<VECTOR_BYTES>(
+                &mut writer,
+                x0,
+                y0,
+                a,
+                b,
+                state,
+                fill,
+            )?;
         }
         if let Some(outline) = outline.filter(|color| Some(*color) != fill && width != 0) {
-            let width = i32::try_from(width).unwrap_or(i32::MAX);
-            for angle in [start, end] {
-                let state = pie_side_clip_state(a, b, width, angle);
-                simd_write_clipped_ellipse_spans(&mut writer, x0, y0, a, b, state, outline)?;
-            }
-            let center_x =
-                ((f64::from(x0) + f64::from(x1) - f64::from(width)) / 2.0).round() as i32;
-            let center_y =
-                ((f64::from(y0) + f64::from(y1) - f64::from(width)) / 2.0).round() as i32;
-            simd_write_ellipse_spans(
+            simd_write_pieslice_outline::<VECTOR_BYTES>(
                 &mut writer,
-                center_x,
-                center_y,
-                center_x.saturating_add(width - 1),
-                center_y.saturating_add(width - 1),
-                width.saturating_mul(2).saturating_sub(2),
+                (x0, y0, x1, y1),
+                (a, b),
+                (start, end),
+                width,
                 outline,
             )?;
-            let state = pie_clip_state(a, b, width, start, end);
-            simd_write_clipped_ellipse_spans(&mut writer, x0, y0, a, b, state, outline)?;
         }
     }
 
@@ -350,9 +412,42 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_pieslice
     writer.into_image().map(Some)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
-fn simd_write_rect_spans(
-    writer: &mut SimdDrawSpanWriter,
+// VERIFY: source=reviewed@2026-12-15; allocation=stack-only; parity=pending; benchmark=pending
+fn simd_write_pieslice_outline<const VECTOR_BYTES: usize>(
+    writer: &mut SimdDrawSpanWriter<VECTOR_BYTES>,
+    bounds: (i32, i32, i32, i32),
+    dimensions: (i32, i32),
+    angles: (f32, f32),
+    width: u32,
+    outline: (u8, u8, u8, u8),
+) -> Result<(), PilError> {
+    let (x0, y0, x1, y1) = bounds;
+    let (a, b) = dimensions;
+    let (start, end) = angles;
+    let width = i32::try_from(width).unwrap_or(i32::MAX);
+    for angle in [start, end] {
+        let state = pie_side_clip_state(a, b, width, angle);
+        simd_write_clipped_ellipse_spans::<VECTOR_BYTES>(writer, x0, y0, a, b, state, outline)?;
+    }
+    let center_x = ((f64::from(x0) + f64::from(x1) - f64::from(width)) / 2.0).round() as i32;
+    let center_y = ((f64::from(y0) + f64::from(y1) - f64::from(width)) / 2.0).round() as i32;
+    simd_write_ellipse_spans::<VECTOR_BYTES>(
+        writer,
+        center_x,
+        center_y,
+        center_x.saturating_add(width - 1),
+        center_y.saturating_add(width - 1),
+        width.saturating_mul(2).saturating_sub(2),
+        outline,
+    )?;
+    let state = pie_clip_state(a, b, width, start, end);
+    simd_write_clipped_ellipse_spans::<VECTOR_BYTES>(writer, x0, y0, a, b, state, outline)?;
+    Ok(())
+}
+
+// VERIFY: source=reviewed@2026-12-12; allocation=stack-only; parity=pending; benchmark=pending
+fn simd_write_rect_spans<const VECTOR_BYTES: usize>(
+    writer: &mut SimdDrawSpanWriter<VECTOR_BYTES>,
     x0: i32,
     y0: i32,
     x1: i32,
@@ -435,8 +530,10 @@ fn polygon_fill_intervals(
     PolygonFillIntervals::try_new(points, image_width, image_height)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
-pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_polygon_native(
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_polygon_native<
+    const VECTOR_BYTES: usize,
+>(
     img: &DynamicImage,
     points: &[(i32, i32)],
     fill: Option<(u8, u8, u8, u8)>,
@@ -455,7 +552,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_polygon_
         return Ok(None);
     }
 
-    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
+    let mut writer = SimdDrawSpanWriter::<VECTOR_BYTES>::try_new(img, layout, alpha_blend_rgb)?;
     let mut first_error = None;
     if let Some(fill) = fill {
         for_each_polygon_fill_span(points, image_width, image_height, |x0, x1, y| {

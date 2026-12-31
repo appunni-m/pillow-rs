@@ -5,7 +5,7 @@ use crate::compute::registry::support::{
     StrategySelection,
 };
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, Mode, RgbaImage};
 
 pub(super) const MODE: Mode = Mode::ImageRgba8;
 
@@ -190,14 +190,16 @@ pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId)
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_architecture_blur(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
     selection: &StrategySelection,
     context: &crate::compute::ExecutionContext,
 ) -> Result<DynamicImage, PilError> {
-    super::super::helpers::validate_native_byte_blur_selection(selection, MODE, request, context)?;
+    super::super::helpers::validate_native_byte_blur_selection(
+        selection, MODE, 4, request, context,
+    )?;
     if !matches!(image, DynamicImage::ImageRgba8(_)) {
         return Err(PilError::InternalError(
             "RGBA blur strategy received a mismatched raster variant".into(),
@@ -313,7 +315,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute(
     super::default::execute(image, request)
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@radius-seven-fullblock-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn execute_gaussian_blur(
     image: &DynamicImage,
     sigma: f32,
@@ -328,7 +330,11 @@ fn execute_gaussian_blur(
         Architecture::Avx2 => {
             #[cfg(target_arch = "x86_64")]
             {
-                super::avx2::execute_gaussian_blur_radius_seven(image, sigma, _context)
+                super::avx2::execute_gaussian_blur_radius_seven(
+                    gaussian_blur_source(image)?,
+                    sigma,
+                    _context,
+                )
             }
             #[cfg(not(target_arch = "x86_64"))]
             {
@@ -340,7 +346,11 @@ fn execute_gaussian_blur(
         Architecture::Avx512F => {
             #[cfg(target_arch = "x86_64")]
             {
-                super::avx512f::execute_gaussian_blur_radius_seven(image, sigma, _context)
+                super::avx512f::execute_gaussian_blur_radius_seven(
+                    gaussian_blur_source(image)?,
+                    sigma,
+                    _context,
+                )
             }
             #[cfg(not(target_arch = "x86_64"))]
             {
@@ -352,7 +362,11 @@ fn execute_gaussian_blur(
         Architecture::Neon => {
             #[cfg(target_arch = "aarch64")]
             {
-                super::neon::execute_gaussian_blur_radius_seven(image, sigma, _context)
+                super::neon::execute_gaussian_blur_radius_seven(
+                    gaussian_blur_source(image)?,
+                    sigma,
+                    _context,
+                )
             }
             #[cfg(not(target_arch = "aarch64"))]
             {
@@ -367,14 +381,30 @@ fn execute_gaussian_blur(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+fn gaussian_blur_source(image: &DynamicImage) -> Result<&RgbaImage, PilError> {
+    match image {
+        DynamicImage::ImageRgba8(image) => Ok(image),
+        _ => Err(PilError::InternalError(
+            "RGBA GaussianBlur strategy received a mismatched raster".into(),
+        )),
+    }
+}
+
 pub(in crate::compute::pool_cpu::ops::filter) fn mode_filter_support()
 -> crate::compute::registry::support::ModeSupport {
     super::super::ops::serial_mode_filter(MODE)
 }
 
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_mode_filter(
     image: &crate::raster::DynamicImage,
     size: u32,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
+    let DynamicImage::ImageRgba8(image) = image else {
+        return Err(crate::error::PilError::InternalError(
+            "ModeFilter mode strategy received a mismatched raster variant".into(),
+        ));
+    };
     super::default::execute_mode_filter(image, size)
 }

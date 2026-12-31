@@ -383,7 +383,7 @@ impl Image {
     /// Selects Convert after its wrapper-visible transparency value is staged.
     // TODO(pillow-rs#3ptb): parity-check P-to-alpha, transparent-alpha, and
     // matrix-transparency outputs and fault ordering.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_convert_input_plan_with_transparency_preflight(
         &self,
@@ -547,8 +547,10 @@ impl Image {
         requested_backend: Option<crate::compute::Backend>,
         pinned_backend: Option<crate::compute::Backend>,
     ) -> Result<ConvertInputOutput, PilError> {
-        let execution_route = context
-            .map(|context| crate::compute::CpuExecutionRoute::new(requested_backend, context));
+        let execution_route = context.map(|context| {
+            crate::compute::CpuExecutionRoute::new(requested_backend, context)
+                .with_pinned_backend(pinned_backend)
+        });
         match plan {
             ConvertInputPlan::Copy => Ok(ConvertInputOutput {
                 image: copy_with_context(self, context),
@@ -583,6 +585,7 @@ impl Image {
                         colors,
                         context,
                         requested_backend,
+                        pinned_backend,
                         ConvertQuantizePath::RgbaToPalette,
                     )?,
                     transparency_info: ConvertTransparencyInfoDelta::Preserve,
@@ -605,6 +608,7 @@ impl Image {
                     colors,
                     context,
                     requested_backend,
+                    pinned_backend,
                     ConvertQuantizePath::AdaptivePalette,
                 )?;
                 self.finish_convert_transparency(image, target_mode, transparency, true)
@@ -694,12 +698,13 @@ impl Image {
         Ok(source)
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     fn execute_convert_quantize(
         &self,
         colors: Option<i64>,
         context: Option<crate::compute::ExecutionContext>,
         requested_backend: Option<crate::compute::Backend>,
+        pinned_backend: Option<crate::compute::Backend>,
         path: ConvertQuantizePath,
     ) -> Result<Image, PilError> {
         let colors = i32::try_from(colors.unwrap_or(256)).map_err(|_| {
@@ -716,7 +721,8 @@ impl Image {
                 crate::ops::quantize::QuantizePalette::None,
                 None,
                 None,
-                crate::compute::CpuExecutionRoute::new(requested_backend, context),
+                crate::compute::CpuExecutionRoute::new(requested_backend, context)
+                    .with_pinned_backend(pinned_backend),
             ),
             None => self.quantize_with_visible_mode_and_context(
                 Some(colors),

@@ -1,4 +1,4 @@
-//! Native histogram reduction and scalar I/F statistics shared by exact modes.
+//! Histogram-bin reduction and scalar I/F statistics shared by exact modes.
 
 use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
@@ -6,16 +6,20 @@ use crate::raster::RgbaImage;
 
 pub(crate) type StatOutput = Vec<Vec<f64>>;
 
+// CoreOnly Stat reduces the mode's native-sample Histogram bins directly.
+// Its units are the 0..255 bin indices, matching ImageStat's documented
+// histogram-based contract without converting or staging the source raster.
+
 /// Input selected by the operation-level Stat preparation.
 pub(crate) enum StatRequest<'a> {
-    /// The prepared Histogram child for the native Stat reducer.
+    /// The prepared per-band Histogram result for Stat reduction.
     Histogram(&'a [u32]),
     /// Native scalar I/F samples, whose Pillow scaling needs an exact path.
     Scalar,
 }
 
 /// Reduces the prepared 256-bin bands without materializing converted rasters.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn histogram(request: StatRequest<'_>) -> Result<StatOutput, PilError> {
     match request {
         StatRequest::Histogram(histogram) => stat_from_byte_histogram(histogram),
@@ -26,18 +30,18 @@ pub(crate) fn histogram(request: StatRequest<'_>) -> Result<StatOutput, PilError
 }
 
 /// Computes Pillow's scaled I-mode statistics from native four-byte samples.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn scalar_i32(image: &RgbaImage) -> Result<StatOutput, PilError> {
     scalar_native_samples(image, false)
 }
 
 /// Computes Pillow's scaled F-mode statistics from native four-byte samples.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn scalar_f32(image: &RgbaImage) -> Result<StatOutput, PilError> {
     scalar_native_samples(image, true)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn scalar_native_samples(image: &RgbaImage, is_f: bool) -> Result<StatOutput, PilError> {
     let mode = if is_f {
         crate::raster::Mode::ImageF32
@@ -48,7 +52,7 @@ fn scalar_native_samples(image: &RgbaImage, is_f: bool) -> Result<StatOutput, Pi
     scalar_materialized(logical_bytes, is_f)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn scalar_materialized(rgba: &[u8], is_f: bool) -> Result<StatOutput, PilError> {
     let n_pixels = rgba.len() / 4;
     if n_pixels == 0 {
@@ -81,7 +85,7 @@ fn scalar_materialized(rgba: &[u8], is_f: bool) -> Result<StatOutput, PilError> 
     one_stat_output(stat_from_histogram_band(&histogram)?)
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn scalar_histogram(rgba: &[u8], is_f: bool, min_val: f64, max_val: f64) -> [u64; 256] {
     let mut histogram = [0u64; 256];
     if is_f {
@@ -114,7 +118,7 @@ fn scalar_histogram(rgba: &[u8], is_f: bool, min_val: f64, max_val: f64) -> [u64
     histogram
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn stat_from_byte_histogram(histogram: &[u32]) -> Result<StatOutput, PilError> {
     let bands = histogram.chunks_exact(256);
     let mut statistics = try_buffer_with_capacity(bands.len())?;
@@ -124,7 +128,7 @@ fn stat_from_byte_histogram(histogram: &[u32]) -> Result<StatOutput, PilError> {
     Ok(statistics)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn stat_from_histogram_band<T: Copy + Into<u64>>(band: &[T]) -> Result<Vec<f64>, PilError> {
     let count_u64: u64 = band
         .iter()
@@ -192,19 +196,19 @@ fn stat_from_histogram_band<T: Copy + Into<u64>>(band: &[T]) -> Result<Vec<f64>,
     ])
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn empty_stat_values() -> Result<Vec<f64>, PilError> {
     stat_values([0.0, 0.0, 0.0, 0.0, 255.0, 0.0, 0.0, 0.0, 255.0, 0.0])
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn stat_values(values: [f64; 10]) -> Result<Vec<f64>, PilError> {
     let mut statistics = try_buffer_with_capacity(values.len())?;
     statistics.extend(values);
     Ok(statistics)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn one_stat_output(statistics: Vec<f64>) -> Result<StatOutput, PilError> {
     let mut output = try_buffer_with_capacity(1)?;
     output.push(statistics);
@@ -212,7 +216,7 @@ fn one_stat_output(statistics: Vec<f64>) -> Result<StatOutput, PilError> {
 }
 
 /// Converts an exact nonnegative integer ratio to its correctly rounded `f64`.
-// VERIFY: source=reviewed@2026-12-05; parity=pass@migration-parity-fd2dac291b8048e39dde660533387660 (13/13 ImageStat var/stddev, CPU/default); benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pass@migration-parity-fd2dac291b8048e39dde660533387660 (13/13 ImageStat var/stddev, CPU/default); benchmark=pending
 fn exact_integer_ratio_to_f64(numerator: u128, denominator: u64) -> f64 {
     if numerator == 0 {
         return 0.0;

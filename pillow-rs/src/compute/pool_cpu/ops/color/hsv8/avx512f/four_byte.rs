@@ -14,7 +14,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbImage,
     target: Mode,
@@ -31,7 +31,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn execute_four_byte<const CMYK: bool>(
     source: &RgbImage,
     target: Mode,
@@ -83,7 +83,7 @@ fn execute_four_byte<const CMYK: bool>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 fn validate_selection(selection: &StrategySelection, target: Mode) -> Result<(), PilError> {
     if selection.requested_backend != Backend::Cpu
         || selection.requested_architecture != Architecture::Avx512F
@@ -91,6 +91,7 @@ fn validate_selection(selection: &StrategySelection, target: Mode) -> Result<(),
         || selection.implementation.mode != Mode::ImageHsv8
         || selection.implementation.backend != Backend::Cpu
         || selection.implementation.architecture != Architecture::Avx512F
+        || !selection.selects_available_architecture(Architecture::Avx512F)
         || selection.guard
             != (StrategyGuard::ConvertFourByteAvx512F {
                 target_mode: target,
@@ -104,7 +105,7 @@ fn validate_selection(selection: &StrategySelection, target: Mode) -> Result<(),
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 /// Packs gathered RGB lanes and computes each block's last pixel scalarly.
 ///
 /// # Safety
@@ -154,7 +155,7 @@ unsafe fn convert_blocks<const CMYK: bool>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn store_pixel<const CMYK: bool>(destination: &mut [u8], [red, green, blue]: [u8; 3]) {
     let channels = if CMYK {
         [u8::MAX - red, u8::MAX - green, u8::MAX - blue, 0]

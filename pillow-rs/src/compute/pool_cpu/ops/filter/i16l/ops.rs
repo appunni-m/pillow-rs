@@ -19,11 +19,17 @@ pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId)
     }
 }
 
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute(
     image: &DynamicImage,
     request: FilterRequest,
     selection: &StrategySelection,
 ) -> Result<DynamicImage, PilError> {
+    let DynamicImage::ImageI16L(image) = image else {
+        return Err(PilError::InternalError(
+            "prepared I;16L filter strategy received a mismatched raster variant".into(),
+        ));
+    };
     if selection.implementation.architecture != Architecture::Default {
         return Err(PilError::InternalError(
             "I;16L selected an unowned architecture".into(),

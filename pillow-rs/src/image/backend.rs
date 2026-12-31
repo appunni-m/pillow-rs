@@ -36,7 +36,7 @@ impl Image {
     /// blend children on the context selected at the public operation boundary.
     // TODO(pillow-rs#3ptb): recursive graph updates can clone shared Image nodes
     // and rebuild operation vectors through infallible allocation APIs.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; allocation=TODO; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn with_execution_context(mut self, context: crate::compute::ExecutionContext) -> Image {
         if self.injected_execution_context() == Some(context) {
@@ -47,7 +47,7 @@ impl Image {
     }
 
     /// Returns the context attached to this pipeline node, if one was injected.
-    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(crate) fn injected_execution_context(&self) -> Option<crate::compute::ExecutionContext> {
         match self {
             Image::Pipeline { ops, .. } => ops.execution_context(),
@@ -56,7 +56,7 @@ impl Image {
     }
 
     /// Returns only an injected context that can govern CPU-owned work.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn injected_cpu_execution_context(&self) -> Option<crate::compute::ExecutionContext> {
         self.injected_execution_context()
             .filter(|context| context.backend() == crate::compute::Backend::Cpu)
@@ -64,7 +64,7 @@ impl Image {
 
     // TODO(pillow-rs#3ptb): `Arc::make_mut`, `to_vec`, pipeline reconstruction,
     // and cache creation cannot return allocation errors from this route.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; allocation=TODO; parity=pending; benchmark=pending
     fn inject_execution_context_recursive(&mut self, context: crate::compute::ExecutionContext) {
         // New operands are bound before insertion, so an identical recursive
         // context already covers this graph and its cached results stay valid.
@@ -105,7 +105,7 @@ impl Image {
     }
 
     // TODO(pillow-rs#3ptb): Arc copy-on-write may clone nested graph nodes.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; allocation=TODO; parity=pending; benchmark=pending
     pub(super) fn inject_op_execution_context_recursive(
         operation: &mut PipelineOp,
         context: crate::compute::ExecutionContext,
@@ -163,7 +163,7 @@ impl Image {
     /// images are returned unchanged because there is no deferred work to route.
     // TODO(pillow-rs#3ptb): recursive backend updates use infallible Arc/Vec
     // allocations while rebuilding shared pipeline nodes.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; allocation=TODO; parity=pending; benchmark=pending
     pub fn use_backend(mut self, b: crate::compute::Backend) -> Image {
         self.lock_backend_recursive(b);
         self
@@ -172,7 +172,7 @@ impl Image {
     /// Applies a caller-selected pipeline backend and architecture together.
     // TODO(pillow-rs#3ptb): this composition inherits the infallible graph
     // allocations in `use_backend` and `with_execution_context`.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn with_backend_and_execution_context(
         self,
         backend: Option<crate::compute::Backend>,
@@ -190,7 +190,7 @@ impl Image {
 
     // TODO(pillow-rs#3ptb): Arc copy-on-write, operation vectors, pipeline
     // reconstruction, and materialization-cache creation are infallible here.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; allocation=TODO; parity=pending; benchmark=pending
     fn lock_backend_recursive(&mut self, b: crate::compute::Backend) {
         // An identical recursive pin is already applied to nested operands;
         // keep their valid materialized results and prefix caches.
@@ -243,7 +243,7 @@ impl Image {
     }
 
     // TODO(pillow-rs#3ptb): Arc copy-on-write may clone nested graph nodes.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; allocation=TODO; parity=pending; benchmark=pending
     pub(super) fn lock_op_backend_recursive(op: &mut PipelineOp, b: crate::compute::Backend) {
         match op {
             PipelineOp::Add { other, .. }
@@ -311,7 +311,7 @@ impl Image {
     // where use_backend follows an injected architecture context; composed
     // wrappers must re-inject their captured context after relocking. This
     // source audit is not runtime evidence.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(crate) fn cpu_arch_execution_route(
         &self,
     ) -> Result<
@@ -330,7 +330,7 @@ impl Image {
     /// Host adapters use this only after Pillow's wrapper validation reaches
     /// the first public child call. Passing the result into that call keeps
     /// nested work on the parent's selected architecture.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn capture_cpu_execution_context(
         &self,
@@ -339,7 +339,7 @@ impl Image {
     }
 
     /// Captures the requested CPU backend and architecture for a composed call.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn capture_cpu_execution_route(
         &self,
@@ -355,7 +355,7 @@ impl Image {
 
     /// Resolves one CPU-owned operation's route and whether its backend is an
     /// explicit request rather than an automatic preference.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(crate) fn cpu_arch_execution_route_with_policy(
         &self,
     ) -> Result<
@@ -398,7 +398,7 @@ impl Image {
             .map(|(requested_backend, _, _)| requested_backend)
     }
 
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn backend_request_policy(
         &self,
     ) -> Result<
@@ -434,7 +434,7 @@ impl Image {
     /// when routing policy cannot be inspected.
     // TODO(pillow-rs#3ptb): add a target-only fault contract for policy lookup
     // failure with an injected non-Default CPU architecture.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(crate) fn cpu_arch_execution_route_advisory(
         &self,
     ) -> (
@@ -446,7 +446,7 @@ impl Image {
     }
 
     /// Captures the route without moving its existing advisory error boundary.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     pub(crate) fn cpu_execution_route_advisory(&self) -> crate::compute::CpuExecutionRoute {
         let (requested_backend, context) = self.cpu_arch_execution_route_advisory();
         crate::compute::CpuExecutionRoute::new(requested_backend, context)
@@ -454,7 +454,7 @@ impl Image {
 
     /// Advisory CPU route that also retains whether the route is explicitly
     /// pinned or is the only active backend.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(crate) fn cpu_arch_execution_route_advisory_with_policy(
         &self,
     ) -> (
@@ -476,10 +476,13 @@ impl Image {
 
 impl Image {
     /// Try applying ImageOps.grayscale immediately for the bounded native-RGB
-    /// CPU/SIMD path. Other inputs keep the ordinary lazy pipeline semantics.
+    /// CPU/SIMD path. Other inputs keep the ordinary lazy pipeline semantics;
+    /// a GPU request retains this route's CPU context for any later fallback.
     // TODO(pillow-rs#3ptb): ImageInfo and EXIF clones remain infallible; ICC
     // profile bytes now share their existing Arc.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // TODO(pillow-rs#brg0): add a direct-Rust GPU-to-CPU Grayscale case that
+    // asserts output and the injected architecture/fallback receipt.
+    // VERIFY: source=reviewed@2026-12-15; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn try_grayscale_eager_rgb(&self) -> Result<Option<Image>, PilError> {
         let Image::Loaded(data) = self else {
             return Ok(None);
@@ -529,7 +532,10 @@ impl Image {
                     },
                 )?
             }
-            crate::compute::Backend::Gpu => return Ok(None),
+            crate::compute::Backend::Gpu => {
+                let output = Image::push_op(self, operation).with_execution_context(context);
+                return Ok(Some(output));
+            }
         };
 
         let mut result = Image::from_dynamic(grayscale);

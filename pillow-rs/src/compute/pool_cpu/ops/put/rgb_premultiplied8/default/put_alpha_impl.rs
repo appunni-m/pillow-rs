@@ -9,13 +9,13 @@ pub(crate) type Input = crate::raster::RgbaImage;
 pub(crate) type Kernel<'a> = AlphaInput<'a, crate::raster::Rgba<u8>>;
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare(image: &Input, alpha: u8) -> Kernel<'_> {
     AlphaInput { image, alpha }
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     // Pillow converts RGBa to straight RGBA before replacing its alpha band.
     // Fuse the conversion with alpha replacement. Output dimensions bound both

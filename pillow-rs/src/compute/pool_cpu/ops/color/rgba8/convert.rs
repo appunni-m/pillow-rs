@@ -51,6 +51,10 @@ macro_rules! architecture_catalog {
     };
 }
 
+// TODO(pillow-rs#3ptb): verify RGBA mode-by-architecture outputs/faults,
+// fallback receipts, native architecture routes, complete-call latency, and
+// exact ISA isolation for shared `wide` helpers under wider target features.
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 static ARCHITECTURES: [ImplementationSupport; 34] = architecture_catalog!(
     ImageRgba8,
     singles [
@@ -220,6 +224,7 @@ const INPUTS: &[InputContract] = &[InputContract::ConvertTarget {
     rejection_reason: "image has wrong mode",
 }];
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Convert,
     Mode::ImageRgba8,
@@ -228,6 +233,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbaImage,
     target: Mode,
@@ -253,7 +259,7 @@ pub(crate) fn execute_palette_target(
     unsafe_code,
     reason = "architecture dispatch relies on the validated Convert strategy selection"
 )]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) unsafe fn execute(
     source: &RgbaImage,
     target: Mode,

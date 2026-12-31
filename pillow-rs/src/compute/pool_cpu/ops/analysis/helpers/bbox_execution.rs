@@ -19,12 +19,12 @@ pub(crate) struct PreparedGetBBox<'a> {
 }
 
 impl PreparedGetBBox<'_> {
-    // VERIFY: source=reviewed@2026-12-03; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<BBox, PilError> {
         if self.image.mode() != self.mode {
             return Err(PilError::InternalError(
@@ -114,7 +114,7 @@ impl PreparedGetBBox<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn execute_alpha_getbbox(
     mode: Mode,
     image: &GrayAlphaImage,
@@ -144,7 +144,7 @@ fn execute_alpha_getbbox(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 /// Selects GetBBox from the injected CPU context before any scan is performed.
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,

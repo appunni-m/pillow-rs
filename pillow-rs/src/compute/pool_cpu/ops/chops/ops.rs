@@ -11,6 +11,13 @@
 //! state starts from the same canonical per-mode fallback as Paste; Invert
 //! retains a changed fallback byte. Offset remaps lanes and Invert transforms
 //! every retained byte.
+// TODO(pillow-rs#fvsp): AVX-512F Offset now has exact-mode row-copy strategies
+// across Pillow and CoreOnly modes. Byte carriers require 128-byte rows and
+// I;16 aliases require 64 samples per row; narrower requests keep their native
+// Default/lower-architecture routes. Selected/fallback parity, receipts, and
+// native x86 full-call latency remain pending. Binary kernels still need
+// widening/repacking because AVX-512F has no byte-lane arithmetic; keep that
+// assessment separate until an implementation shows a benefit.
 
 use crate::raster::GenericImageView;
 use std::sync::Arc;
@@ -115,7 +122,7 @@ operation_support!(OFFSET_SUPPORT, ChopsOffset, NO_INPUTS);
 operation_support!(DUPLICATE_SUPPORT, ChopsDuplicate, NO_INPUTS);
 operation_support!(INVERT_SUPPORT, ChopsInvert, NO_INPUTS);
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn support_for_mode(operation: OperationId, mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::support(operation),
@@ -146,7 +153,7 @@ fn support_for_mode(operation: OperationId, mode: Mode) -> ModeSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 // Scope: mode-specific Chops contracts declare exact and fixed output identities.
 pub(super) fn mode_support_with_architectures(
     mode: Mode,
@@ -196,14 +203,16 @@ pub(super) fn mode_support_with_architectures(
             &[],
         ),
         // NO_PILLOW_SUPPORT: internal high-depth identities extend Offset and
-        // Duplicate beyond Pillow's ImageChops mode contract.
+        // Duplicate beyond Pillow's ImageChops mode contract. Preserve each
+        // operation's declared architecture strategies; internal Offset has a
+        // native AVX-512F route, while Duplicate passes an empty strategy list.
         OperationId::ChopsOffset | OperationId::ChopsDuplicate if internal_mode(mode) => {
             ModeSupport::cpu_core_only(
                 operation,
                 mode,
                 OutputModeRule::Preserve,
                 NO_INPUTS,
-                &[],
+                architectures,
                 "operation accepts an internal high-depth source mode",
             )
         }
@@ -214,6 +223,10 @@ pub(super) fn mode_support_with_architectures(
             NO_INPUTS,
             architectures,
         ),
+        // TODO(pillow-rs#3ptb): Reassess a named copy strategy only if it
+        // preserves ImageBuffer hidden lanes and improves full-call latency.
+        // The archived SIMD adapter rebuilt from visible bytes; the maintained
+        // Default clone also retains the hidden-lane sidecar.
         OperationId::ChopsDuplicate => {
             ModeSupport::cpu(operation, mode, OutputModeRule::Preserve, NO_INPUTS, &[])
         }
@@ -251,7 +264,7 @@ pub(super) fn mode_support_with_architectures(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn binary_inputs_for(operation: OperationId, mode: Mode) -> Option<&'static [InputContract]> {
     if !is_byte_binary(operation) {
         return None;
@@ -281,7 +294,7 @@ fn binary_inputs_for(operation: OperationId, mode: Mode) -> Option<&'static [Inp
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn is_byte_binary(operation: OperationId) -> bool {
     matches!(
         operation,
@@ -300,7 +313,7 @@ fn is_byte_binary(operation: OperationId) -> bool {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 fn internal_mode(mode: Mode) -> bool {
     matches!(
         mode,
@@ -312,7 +325,7 @@ fn internal_mode(mode: Mode) -> bool {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 fn rejected(mode: Mode, reason: &'static str) -> ModeSupport {
     ModeSupport::Rejected {
         mode,
@@ -479,7 +492,7 @@ impl ChopsExecutionPlan {
         bytes.len() % height == 0 && bytes.len() / height >= 8
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     // Scope: Chops binary out-of-place dispatch and hidden-lane propagation.
     pub(crate) fn execute(self, image: &DynamicImage) -> Result<DynamicImage, PilError> {
         let selection = &self.selection;
@@ -563,7 +576,7 @@ pub(crate) fn prepare_pipeline<'a>(
 // TODO(pillow-rs#3ptb): Define and freeze direct Rust lazy-Chops construction
 // versus first-materialization fault order. The Python adapter already loads
 // both inputs in Pillow order before invoking this prepared route.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn prepare_plan(
     input: OperationInputs<'_>,
     op: &PipelineOp,
@@ -808,27 +821,4 @@ fn request(op: &PipelineOp) -> Result<ChopsRequest, PilError> {
         _ => return Err(PilError::ValueError("expected ImageChops operation".into())),
     };
     Ok(request)
-}
-
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
-// Scope: Default-only Constant and Duplicate execute through shared typed behavior.
-pub(super) fn execute_shared(
-    image: &DynamicImage,
-    request: ChopsRequest,
-) -> Result<DynamicImage, PilError> {
-    match request {
-        ChopsRequest::Binary(_) => Err(PilError::InternalError(
-            "Chops binary request bypassed its exact-mode strategy".into(),
-        )),
-        ChopsRequest::Constant(value) => {
-            super::helpers::unary::constant(image.width(), image.height(), value)
-        }
-        ChopsRequest::Offset { .. } => Err(PilError::InternalError(
-            "Chops Offset bypassed its exact-mode Default strategy".into(),
-        )),
-        ChopsRequest::Duplicate => super::helpers::unary::duplicate(image),
-        ChopsRequest::Invert => Err(PilError::InternalError(
-            "Chops Invert bypassed its exact-mode Default strategy".into(),
-        )),
-    }
 }

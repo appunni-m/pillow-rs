@@ -10,11 +10,14 @@ definitions, then emitted as a strict ``migration-parity/benchmark-result@1``
 artifact.
 """
 
+# PostgreSQL stores immutable parity inputs only. Per-case comparison values
+# and parity run summaries stay transient; benchmark reports and receipts keep
+# their separate artifact policy.
+
 from __future__ import annotations
 
 import argparse
 import datetime as _dt
-import gzip
 import hashlib
 import json
 import math
@@ -33,11 +36,7 @@ try:
     from migration_parity.fixture_io import sha256 as fixture_sha256
     from migration_execution_attestation import (
         AttestationCollector,
-        merge_parity_attestations,
-        report_fingerprint as execution_report_fingerprint,
-        validate_attestation,
     )
-    from migration_producer_attestation import merge_backend_attestations
     from migration_benchmark_samples import RawSampleCollector
     from simd_evidence import (
         mapped_operation_owners,
@@ -56,7 +55,6 @@ try:
         TARGET_FEATURES,
         TIMED_SOURCE_FLAG,
         classify_pipeline_case,
-        ensure_generated_parity_inputs,
         git_dirty,
         git_revision,
         process_group_options,
@@ -68,11 +66,7 @@ except ModuleNotFoundError:  # imported as ``scripts.run_migration_benchmark`` i
     from scripts.migration_parity.fixture_io import sha256 as fixture_sha256
     from scripts.migration_execution_attestation import (
         AttestationCollector,
-        merge_parity_attestations,
-        report_fingerprint as execution_report_fingerprint,
-        validate_attestation,
     )
-    from scripts.migration_producer_attestation import merge_backend_attestations
     from scripts.migration_benchmark_samples import RawSampleCollector
     from scripts.simd_evidence import (
         mapped_operation_owners,
@@ -91,7 +85,6 @@ except ModuleNotFoundError:  # imported as ``scripts.run_migration_benchmark`` i
         TARGET_FEATURES,
         TIMED_SOURCE_FLAG,
         classify_pipeline_case,
-        ensure_generated_parity_inputs,
         git_dirty,
         git_revision,
         process_group_options,
@@ -103,7 +96,6 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_ROOT = ROOT / "pillow-rs" / "tests" / "fixtures"
 DEFAULT_MANIFEST = FIXTURE_ROOT / "manifest.yaml"
 DEFAULT_RESULT = ROOT / "build" / "migration-parity" / "benchmark-result.json"
-DEFAULT_PARITY_RESULT = ROOT / "build" / "migration-parity" / "parity-result.json"
 BENCHMARK_SOURCE_NAME = os.environ.get("MIGRATION_BENCHMARK_SOURCE_NAME", ORACLE_NAME)
 BENCHMARK_SOURCE_VERSION = os.environ.get(
     "MIGRATION_BENCHMARK_SOURCE_VERSION", ORACLE_VERSION
@@ -154,11 +146,6 @@ def target_profile_for_backend(backend: str) -> str:
 
 TARGET_PROFILES = tuple(target_profile_for_backend(backend) for backend in TARGET_BACKENDS)
 FROZEN_TARGET_PROFILES = ("python-cpu", "python-simd", "python-gpu")
-PARITY_RESULT_SCHEMAS = {
-    "migration-parity/parity-result@1",
-    "migration-parity/parity-result@2",
-    "migration-parity/parity-result@3",
-}
 FAULT_CONTRACT_TARGET_PROFILE = "python-gpu-fault-contract"
 FAULT_CONTRACT_TARGET_FEATURES = [
     "pillow-rs-py/default",
@@ -354,66 +341,6 @@ def run_process(
     return process.returncode, stdout, stderr
 
 
-def current_oracle_runtime_hash() -> str:
-    """Identify the currently configured Pillow oracle without running a case."""
-
-    if ORACLE_NAME != "Pillow":
-        raise ValueError("reusable parity currently requires the Pillow oracle")
-    python = os.environ.get("MIGRATION_ORACLE_PYTHON", sys.executable)
-    script = "\n".join(
-        (
-            "import json, sys",
-            f"sys.path.insert(0, {str(ROOT / 'scripts')!r})",
-            "from pathlib import Path",
-            "import PIL",
-            "from migration_execution_identity import capture_runtime_identity",
-            "version = str(getattr(PIL, '__version__', ''))",
-            "handshake = {'side': 'source', 'implementation': 'Pillow',",
-            "             'version': version, 'path': str(Path(PIL.__file__).resolve()),",
-            "             'public_module': 'PIL'}",
-            "print(json.dumps(capture_runtime_identity('source', handshake, 'pillow', []),",
-            "                  sort_keys=True, separators=(',', ':'))) ",
-        )
-    )
-    environment = os.environ.copy()
-    target_python = str((ROOT / "pillow-rs-py" / "python").resolve())
-    retained_pythonpath = [
-        item
-        for item in environment.get("PYTHONPATH", "").split(os.pathsep)
-        if item and str(Path(item).resolve()) != target_python
-    ]
-    if retained_pythonpath:
-        environment["PYTHONPATH"] = os.pathsep.join(retained_pythonpath)
-    else:
-        environment.pop("PYTHONPATH", None)
-    environment.pop(TIMED_SOURCE_FLAG, None)
-    environment["PYTHONDONTWRITEBYTECODE"] = "1"
-    returncode, stdout, stderr = run_process(
-        [python, "-c", script],
-        env=environment,
-        timeout=120,
-        label="Pillow oracle identity preflight",
-    )
-    if returncode != 0:
-        detail = stderr.strip().replace("\n", " ")[-800:]
-        raise RuntimeError(f"Pillow oracle identity preflight failed: {detail}")
-    try:
-        identity = json.loads(stdout)
-        stable = identity["stable"]
-        stable_sha256 = identity["stable_sha256"]
-    except (json.JSONDecodeError, KeyError, TypeError) as exc:
-        raise RuntimeError("Pillow oracle identity preflight emitted invalid JSON") from exc
-    if (
-        stable.get("profile") != "pillow"
-        or stable.get("implementation") != ORACLE_NAME
-        or stable.get("version") != ORACLE_VERSION
-        or not isinstance(stable_sha256, str)
-        or len(stable_sha256) != 64
-    ):
-        raise RuntimeError("Pillow oracle identity differs from the pinned oracle")
-    return stable_sha256
-
-
 def now() -> str:
     return _dt.datetime.now(_dt.timezone.utc).isoformat().replace("+00:00", "Z")
 
@@ -481,34 +408,57 @@ def sha256(path: Path) -> str:
 
 
 def load_manifest(path: Path) -> dict[str, Any]:
-    import yaml
+    del path  # Benchmark inputs are file-backed; parity contract is source-built.
+    from run_migration_parity import load_manifest as load_parity_manifest
 
-    from validate_migration_parity_contract import validate_manifest
-
-    manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
-    if path.resolve() == DEFAULT_MANIFEST.resolve():
-        ensure_generated_parity_inputs(manifest)
-    return validate_manifest(manifest, manifest_path=path)
+    return load_parity_manifest(input_store="postgres")
 
 
-# VERIFY: source=reviewed@2026-11-14; parity=pending; benchmark=pending
-def load_parity_cases(manifest: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
-    from validate_migration_parity_contract import validate_inputs
+# VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+def load_parity_cases(
+    manifest: dict[str, Any], case_ids: list[str]
+) -> tuple[dict[str, dict[str, Any]], dict[str, str], str]:
+    """Hydrate only selected parity cases from bounded PostgreSQL pages."""
 
-    ensure_generated_parity_inputs(manifest)
-    validate_inputs(manifest, FIXTURE_ROOT, retain_documents=False)
+    from run_migration_parity import open_postgres_snapshot
+    from scripts.migration_parity.pillow_fixture_adapter import (
+        PROJECT_ID,
+        record_to_runner_case,
+    )
+
+    if not case_ids:
+        return {}, {}, ""
+    expected = set(case_ids)
+    if len(expected) != len(case_ids):
+        raise ValueError("selected benchmark workloads repeat parity case IDs")
+    store, specification_digest, snapshot_validation = open_postgres_snapshot(
+        manifest
+    )
     cases: dict[str, dict[str, Any]] = {}
-    inputs: dict[str, str] = {}
-    for relative in manifest["input_index"]["parity"]:
-        payload = read_fixture_json(FIXTURE_ROOT / relative)
-        if payload.get("schema") != "migration-parity/parity-input@3":
-            raise ValueError(f"{relative}: invalid parity input schema")
-        for case in payload["cases"]:
-            if case["case_id"] in cases:
-                raise ValueError(f"duplicate parity case: {case['case_id']}")
-            cases[case["case_id"]] = case
-            inputs[case["case_id"]] = relative
-    return cases, inputs
+    case_digests: dict[str, str] = {}
+    try:
+        for records, _estimated_bytes in store.iter_case_batches(
+            PROJECT_ID,
+            specification_digest,
+            maximum_cases=100,
+            case_ids=sorted(expected),
+            snapshot_validation=snapshot_validation,
+        ):
+            for record in records:
+                if record.case_id in cases:
+                    raise ValueError(f"duplicate PostgreSQL parity case: {record.case_id}")
+                cases[record.case_id] = record_to_runner_case(record)
+                case_digests[record.case_id] = record.case_digest.hex()
+    finally:
+        store.close()
+    if cases.keys() != expected:
+        missing = sorted(expected - cases.keys())
+        unexpected = sorted(cases.keys() - expected)
+        raise ValueError(
+            f"PostgreSQL benchmark parity selection differs: "
+            f"missing={missing[:5]} unexpected={unexpected[:5]}"
+        )
+    return cases, case_digests, specification_digest.hex()
 
 
 # VERIFY: source=reviewed@2026-11-14; parity=pending; benchmark=pending
@@ -566,342 +516,47 @@ def benchmark_simd_source_contracts(
     return contracts
 
 
-def merge_parity_results(results: list[dict[str, Any]], timeout: int) -> dict[str, Any]:
-    """Join backend-specific parity evidence without collapsing target identity."""
-
-    first_identity = results[0]["identity"]
-
-    def unique_records(
-        records: list[dict[str, Any]], keys: tuple[str, ...]
-    ) -> list[dict[str, Any]]:
-        seen: set[tuple[Any, ...]] = set()
-        unique: list[dict[str, Any]] = []
-        for record in records:
-            key = tuple(record[item] for item in keys)
-            if key not in seen:
-                seen.add(key)
-                unique.append(record)
-        return unique
-
-    comparisons = []
-    for result in results:
-        for comparison in result["comparisons"]:
-            comparison = dict(comparison)
-            comparison.setdefault("verification", "parity")
-            comparisons.append(comparison)
-    summary_fields = ("selected", "executed", "passed", "failed", "not_run")
-    verification_kinds = ("parity_cases", "expected_output_cases", "fault_contracts")
-    kind_summaries = {
-        kind: {
-            field: sum(
-                result["summary"].get(kind, {}).get(field, 0)
-                if result.get("schema") != "migration-parity/parity-result@1"
-                else (result["summary"].get(field, 0) if kind == "parity_cases" else 0)
-                for result in results
-            )
-            for field in summary_fields
-        }
-        for kind in verification_kinds
-    }
-    infrastructure = [
-        error
-        for result in results
-        for error in result["infrastructure_errors"]
-    ]
-    identities = [result["identity"] for result in results]
-    identity = {
-        **first_identity,
-        "run_id": f"migration-parity-benchmark-gate-{uuid.uuid4().hex}",
-        "started_at": min(item["started_at"] for item in identities),
-        "finished_at": max(item["finished_at"] for item in identities),
-        "inputs": unique_records(
-            [item for identity in identities for item in identity["inputs"]],
-            ("path",),
-        ),
-        "assets": unique_records(
-            [item for identity in identities for item in identity["assets"]],
-            ("input_path", "item_id", "asset_id"),
-        ),
-        "targets": unique_records(
-            [item for identity in identities for item in identity["targets"]],
-            ("target_profile", "target_id"),
-        ),
-        "command": {
-            "command_id": "parity",
-            "argv": current_command_argv(),
-            "cwd": current_command_cwd(),
-            "timeout_seconds": timeout,
-        },
-    }
-    return {
-        "schema": "migration-parity/parity-result@3",
-        "identity": identity,
-        "status": "completed",
-        "summary": {
-            **{
-                field: sum(kind_summaries[kind][field] for kind in verification_kinds)
-                for field in summary_fields
-            },
-            "infrastructure_errors": len(infrastructure),
-            **kind_summaries,
-        },
-        "comparisons": comparisons,
-        "infrastructure_errors": infrastructure,
-    }
-
-
-def write_parity_artifact(output: Path, result: dict[str, Any]) -> None:
-    """Stream a merged parity receipt; use gzip when the path ends in `.gz`."""
-    output.parent.mkdir(parents=True, exist_ok=True)
-    opener = gzip.open if output.suffix == ".gz" else open
-    with opener(output, "wt", encoding="utf-8") as stream:
-        json.dump(result, stream, indent=2)
-        stream.write("\n")
-
-
-def read_and_remove_backend_parity(path: Path) -> dict[str, Any]:
-    """Load one completed backend receipt and free its temporary disk copy."""
-    try:
-        if path.name.endswith(".gz"):
-            with gzip.open(path, "rt", encoding="utf-8") as stream:
-                return json.load(stream)
-        return json.loads(path.read_text(encoding="utf-8"))
-    finally:
-        path.unlink(missing_ok=True)
-
-
-def read_parity_artifact(path: Path) -> dict[str, Any]:
-    """Read a parity receipt without consuming its source artifact."""
-
-    if path.name.endswith(".gz"):
-        with gzip.open(path, "rt", encoding="utf-8") as stream:
-            return json.load(stream)
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def validate_reused_parity(
-    parity: dict[str, Any],
-    manifest: Path,
-    cases: list[dict[str, Any]],
-    *,
-    selected_profiles_by_case: dict[str, set[str]] | None = None,
-    report_path: Path,
-    attestation: dict[str, Any],
-    expected_inputs: list[dict[str, str]],
-) -> dict[tuple[str, str], str]:
-    """Validate a report-bound parity superset and return its runtime hashes."""
-
-    if selected_profiles_by_case is None:
-        selected_profiles_by_case = selected_parity_profiles_by_case(cases)
-    summary = parity.get("summary", {})
-    comparisons = parity.get("comparisons", [])
-    schema = parity.get("schema")
-    parity_rows = (
-        [
-            row
-            for row in comparisons
-            if isinstance(row, dict)
-            and row.get("verification", "parity") == "parity"
-        ]
-        if isinstance(comparisons, list)
-        else []
-    )
-    if schema == "migration-parity/parity-result@1":
-        parity_counts = summary
-    elif schema == "migration-parity/parity-result@2":
-        parity_counts = summary.get("parity_cases", {}) if isinstance(summary, dict) else {}
-    elif schema == "migration-parity/parity-result@3":
-        parity_counts = summary.get("parity_cases", {}) if isinstance(summary, dict) else {}
-    else:
-        parity_counts = {}
-    if (
-        schema not in PARITY_RESULT_SCHEMAS
-        or parity.get("status") != "completed"
-        or not isinstance(summary, dict)
-        or any(
-            type(parity_counts.get(field)) is not int
-            or parity_counts[field] != expected
-            for field, expected in (
-                ("selected", len(parity_rows)),
-                ("executed", len(parity_rows)),
-                ("passed", len(parity_rows)),
-                ("failed", 0),
-                ("not_run", 0),
-            )
-        )
-        or type(summary.get("infrastructure_errors")) is not int
-        or summary["infrastructure_errors"] != 0
-        or parity.get("infrastructure_errors")
-        or any(row.get("outcome") != "pass" for row in parity_rows)
-    ):
-        raise ValueError("reused parity receipt is not a complete passing run")
-    identity = parity.get("identity", {})
-    if identity.get("manifest", {}).get("sha256") != sha256(manifest):
-        raise ValueError("reused parity receipt has a different manifest")
-    oracles = identity.get("oracles", [])
-    if not oracles or (
-        oracles[0].get("name"), oracles[0].get("version")
-    ) != (ORACLE_NAME, ORACLE_VERSION):
-        raise ValueError("reused parity receipt has a different oracle")
-
-    input_records = identity.get("inputs")
-    if not isinstance(input_records, list):
-        raise ValueError("reused parity receipt has no input identities")
-    inputs_by_path: dict[str, dict[str, Any]] = {}
-    for record in input_records:
-        if (
-            not isinstance(record, dict)
-            or set(record) != {"path", "schema", "sha256"}
-            or not isinstance(record.get("path"), str)
-            or record["path"] in inputs_by_path
-        ):
-            raise ValueError("reused parity receipt has invalid input identities")
-        inputs_by_path[record["path"]] = record
-    for expected_input in expected_inputs:
-        if inputs_by_path.get(expected_input.get("path")) != expected_input:
-            raise ValueError("reused parity receipt has different selected input bytes")
-
-    try:
-        validate_attestation(
-            attestation,
-            result=parity,
-            allow_duplicate_parity_sources=(
-                is_benchmark_runner_argv(
-                    identity.get("command", {}).get("argv")
-                )
-            ),
-        )
-        current_report = execution_report_fingerprint(report_path)
-    except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
-        raise ValueError(f"reused parity execution identity is invalid: {exc}") from exc
-    bound_report = attestation.get("report", {})
-    if any(
-        bound_report.get(field) != current_report[field]
-        for field in (
-            "canonical_sha256",
-            "canonical_bytes",
-            "container_sha256",
-            "container_bytes",
-        )
-    ):
-        raise ValueError("reused parity attestation does not bind the supplied report")
-
-    expected: set[tuple[str, str]] = set()
-    for case in cases:
-        for profile in TARGET_PROFILES:
-            if (
-                parity_profile_for_subject(profile)
-                in selected_profiles_by_case.get(case["case_id"], set())
-            ):
-                expected.add((case["case_id"], profile))
-    expected_profiles = {profile for _case_id, profile in expected}
-    targets = identity.get("targets", [])
-    target_profiles = {item.get("target_profile") for item in targets}
-    if not expected_profiles <= target_profiles or target_profiles - expected_profiles - {
-        FAULT_CONTRACT_TARGET_PROFILE
-    }:
-        raise ValueError("reused parity receipt has different target profiles")
-    for target in targets:
-        profile = target.get("target_profile")
-        expected_features = (
-            FAULT_CONTRACT_TARGET_FEATURES
-            if profile == FAULT_CONTRACT_TARGET_PROFILE
-            else TARGET_FEATURES
-        )
-        if (
-            target.get("target_id") != TARGET_ID
-            or target.get("revision") != git_revision()
-            or target.get("dirty") is not git_dirty()
-            or target.get("backend") != runtime_backend_for_profile(profile)
-            or target.get("features") != expected_features
-        ):
-            raise ValueError("reused parity receipt has different target identity")
-    actual_rows = parity_rows
-    actual = {
-        (item.get("case_id"), item.get("target_profile"))
-        for item in actual_rows
-    }
-    if len(actual) != len(actual_rows):
-        raise ValueError("reused parity receipt contains duplicate case/profile comparisons")
-    if not expected <= actual:
-        raise ValueError("reused parity receipt does not cover the selected cases/profiles")
-    if any(item.get("outcome") != "pass" for item in actual_rows):
-        raise ValueError("reused parity receipt contains a non-passing comparison")
-
-    runtime_hashes: dict[tuple[str, str], str] = {}
-    required_runtime_profiles = {("source", "pillow")} | {
-        ("target", profile) for profile in expected_profiles
-    }
-    for invocation in attestation.get("invocations", []):
-        key = (invocation.get("side"), invocation.get("profile"))
-        if (
-            key not in required_runtime_profiles
-            or invocation.get("role") != "parity"
-        ):
-            continue
-        receipt = invocation.get("receipt")
-        runtime = receipt.get("runtime") if isinstance(receipt, dict) else None
-        stable_sha256 = runtime.get("stable_sha256") if isinstance(runtime, dict) else None
-        if not isinstance(stable_sha256, str) or len(stable_sha256) != 64:
-            raise ValueError("reused parity attestation omits a selected runtime fingerprint")
-        previous = runtime_hashes.setdefault(key, stable_sha256)
-        if previous != stable_sha256:
-            raise ValueError("reused parity attestation changes runtime identity within a profile")
-    if set(runtime_hashes) != required_runtime_profiles:
-        raise ValueError("reused parity attestation omits a selected source or target profile")
-    return runtime_hashes
-
-
 def run_parity(
     manifest: Path,
-    output: Path,
     timeout: int,
     cases: list[dict[str, Any]],
     *,
     selected_profiles_by_case: dict[str, set[str]] | None = None,
-    attestation_output: Path | None = None,
-    producer_attestation_output: Path | None = None,
 ) -> dict[str, Any]:
-    if producer_attestation_output is not None and attestation_output is None:
-        raise ValueError("parity producer attestations require execution attestations")
+    """Run parity through PostgreSQL and keep per-case outcomes transient."""
+
+    del manifest
+    try:
+        from parity_store import MAX_CASES_PER_WINDOW
+    except ModuleNotFoundError:
+        from scripts.parity_store import MAX_CASES_PER_WINDOW
+
     if selected_profiles_by_case is None:
         selected_profiles_by_case = selected_parity_profiles_by_case(cases)
     script = ROOT / "scripts" / "run_migration_parity.py"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    backend_results: list[dict[str, Any]] = []
-    backend_attestations: list[
-        tuple[dict[str, Any], dict[str, Any], dict[str, Any]]
-    ] = []
-    backend_producer_artifacts: list[tuple[Path, Path, Path]] = []
-    with tempfile.TemporaryDirectory(prefix="migration-benchmark-parity-") as directory:
-        temporary = Path(directory)
-        for backend in TARGET_BACKENDS:
-            target_profile = target_profile_for_backend(backend)
-            backend_cases = [
-                case
-                for case in cases
-                if parity_profile_for_subject(target_profile)
-                in selected_profiles_by_case.get(case["case_id"], set())
-            ]
-            if not backend_cases:
-                continue
-            # Full parity receipts include image outputs and can exceed the
-            # available disk space as plain JSON. The parity runner streams
-            # gzip receipts, so keep its temporary backend artifact compressed
-            # too; only the decoded result remains in memory for aggregation.
-            backend_output = temporary / f"{backend}.json.gz"
-            backend_attestation = temporary / f"{backend}.attestation.json"
-            backend_producer_attestation = temporary / f"{backend}.producer.json"
-            backend_timeout = (
-                min(timeout, 300) if backend == "gpu" else timeout
-            )
-            parity_environment = os.environ.copy()
-            # The parity oracle is always the configured Pillow source. The
-            # timed benchmark may use a distinct source such as Pillow-SIMD;
-            # do not let its source-selection flag leak into this preflight.
-            parity_environment.pop(TIMED_SOURCE_FLAG, None)
-            parity_environment.update(
+    comparisons: list[dict[str, Any]] = []
+    target_profiles: list[str] = []
+    totals = {"selected": 0, "passed": 0, "failed": 0, "not_run": 0}
+
+    for backend in TARGET_BACKENDS:
+        target_profile = target_profile_for_backend(backend)
+        backend_cases = [
+            case
+            for case in cases
+            if parity_profile_for_subject(target_profile)
+            in selected_profiles_by_case.get(case["case_id"], set())
+        ]
+        if not backend_cases:
+            continue
+
+        backend_timeout = min(timeout, 300) if backend == "gpu" else timeout
+        for start in range(0, len(backend_cases), MAX_CASES_PER_WINDOW):
+            chunk = backend_cases[start : start + MAX_CASES_PER_WINDOW]
+            environment = os.environ.copy()
+            environment.pop(TIMED_SOURCE_FLAG, None)
+            environment.update(
                 {
+                    "MIGRATION_PARITY_INPUT_STORE": "postgres",
                     "MIGRATION_TARGET_BACKEND": backend,
                     "MIGRATION_STRICT_TARGET_BACKEND": "1",
                     "PYTHONPATH": str(ROOT / "pillow-rs-py" / "python")
@@ -913,132 +568,152 @@ def run_parity(
                 [
                     sys.executable,
                     str(script),
-                    "--manifest",
-                    str(manifest),
-                    "--output",
-                    str(backend_output),
                     "--timeout",
                     str(backend_timeout),
-                    *(
-                        ["--attestation-output", str(backend_attestation)]
-                        if attestation_output is not None
-                        else []
-                    ),
-                    *(
-                        [
-                            "--producer-attestation-output",
-                            str(backend_producer_attestation),
-                        ]
-                        if producer_attestation_output is not None
-                        else []
-                    ),
-                    *[
-                        argument
-                        for case in backend_cases
-                        for argument in ("--case-id", case["case_id"])
-                    ],
+                    "--case-ids-stdin",
                 ],
-                env=parity_environment,
+                env=environment,
                 timeout=backend_timeout,
                 label=f"{backend} parity preflight",
+                input_text=json.dumps(
+                    [case["case_id"] for case in chunk],
+                    separators=(",", ":"),
+                ),
             )
-            if not backend_output.is_file():
-                detail = stderr.strip().replace("\n", " ")[-800:]
-                raise RuntimeError(
-                    f"{backend} parity preflight did not emit a result: {detail}"
-                )
             try:
-                report_binding = (
-                    execution_report_fingerprint(backend_output)
-                    if attestation_output is not None
-                    else None
-                )
-                result = (
-                    read_parity_artifact(backend_output)
-                    if attestation_output is not None
-                    else read_and_remove_backend_parity(backend_output)
-                )
-            except (EOFError, OSError, json.JSONDecodeError) as exc:
-                detail = " ".join(
-                    part.strip().replace("\n", " ")[-800:]
-                    for part in (stdout, stderr)
-                    if part.strip()
-                )
-                raise RuntimeError(
-                    f"{backend} parity preflight emitted an invalid receipt "
-                    f"(exit {returncode}): {exc}; {detail}"
-                ) from exc
-            if result.get("status") != "completed":
-                details = result.get("infrastructure_errors", [])
-                detail = json.dumps(details, sort_keys=True)
-                raise RuntimeError(
-                    f"{backend} parity preflight failed infrastructure checks: {detail}"
-                )
-            if attestation_output is not None:
-                if not backend_attestation.is_file():
-                    raise RuntimeError(
-                        f"{backend} parity preflight did not emit an execution attestation"
-                    )
-                try:
-                    attestation_document = json.loads(
-                        backend_attestation.read_text(encoding="utf-8")
-                    )
-                except (OSError, json.JSONDecodeError) as exc:
-                    raise RuntimeError(
-                        f"{backend} parity preflight emitted an invalid execution attestation: {exc}"
-                    ) from exc
-                assert report_binding is not None
-                validate_attestation(
-                    attestation_document,
-                    result=result,
-                    report_binding=report_binding,
-                )
-                backend_attestations.append(
-                    (attestation_document, result, report_binding)
-                )
-                if producer_attestation_output is not None:
-                    producer_bundle = backend_producer_attestation.with_name(
-                        backend_producer_attestation.name + ".bundle.json"
-                    )
-                    if not backend_producer_attestation.is_file() or not producer_bundle.is_file():
-                        raise RuntimeError(
-                            f"{backend} parity preflight did not emit its producer closure"
-                        )
-                    backend_producer_artifacts.append(
-                        (
-                            backend_producer_attestation,
-                            backend_attestation,
-                            producer_bundle,
-                        )
-                    )
-            if returncode not in {0, 1}:
+                summary = json.loads(stdout)
+            except json.JSONDecodeError as exc:
                 detail = stderr.strip().replace("\n", " ")[-800:]
                 raise RuntimeError(
-                    f"{backend} parity preflight exited {returncode}: {detail}"
+                    f"{backend} parity preflight returned no transient summary "
+                    f"(exit {returncode}): {detail}"
+                ) from exc
+            if not isinstance(summary, dict):
+                raise RuntimeError(
+                    f"{backend} parity preflight returned an invalid summary"
                 )
-            if attestation_output is not None:
-                # The decoded result and report fingerprint are enough for
-                # aggregation; release the potentially large gzip receipt now.
-                backend_output.unlink(missing_ok=True)
-            backend_results.append(result)
-        merged = merge_parity_results(backend_results, timeout)
-        write_parity_artifact(output, merged)
-        if attestation_output is not None:
-            merge_parity_attestations(
-                attestation_output,
-                output,
-                merged,
-                backend_attestations,
+            infrastructure_errors = int(summary.get("infrastructure_errors", 0))
+            if infrastructure_errors:
+                detail = stderr.strip().replace("\n", " ")[-800:]
+                raise RuntimeError(
+                    f"{backend} parity preflight had {infrastructure_errors} "
+                    f"infrastructure errors: {detail}"
+                )
+            expected_returncode = (
+                0
+                if int(summary.get("failed", 0)) == 0
+                and int(summary.get("not_run", 0)) == 0
+                else 1
             )
-            if producer_attestation_output is not None:
-                merge_backend_attestations(
-                    producer_attestation_output,
-                    output,
-                    attestation_output,
-                    merged,
-                    backend_producer_artifacts,
+            if returncode != expected_returncode:
+                detail = stderr.strip().replace("\n", " ")[-800:]
+                raise RuntimeError(
+                    f"{backend} parity preflight exit {returncode} disagrees with "
+                    f"its transient summary: {detail}"
                 )
-    return merged
+            if int(summary.get("selected", -1)) != len(chunk):
+                raise RuntimeError(
+                    f"{backend} parity preflight selected "
+                    f"{summary.get('selected')} of {len(chunk)} requested cases"
+                )
+
+            failure_groups = summary.get("failures", [])
+            if not isinstance(failure_groups, list) or any(
+                not isinstance(group, dict)
+                or not isinstance(group.get("kind"), str)
+                or not isinstance(group.get("message"), str)
+                or not isinstance(group.get("case_ids"), list)
+                or any(
+                    not isinstance(case_id, str) or not case_id
+                    for case_id in group.get("case_ids", [])
+                )
+                for group in failure_groups
+            ):
+                raise RuntimeError(
+                    f"{backend} parity preflight returned malformed failure groups"
+                )
+            failure_case_ids = [
+                case_id
+                for group in failure_groups
+                for case_id in group["case_ids"]
+            ]
+            failed_ids = set(failure_case_ids)
+            if (
+                len(failed_ids) != len(failure_case_ids)
+                or len(failed_ids) != int(summary.get("failed", 0))
+            ):
+                raise RuntimeError(
+                    f"{backend} parity preflight failure IDs do not match its count"
+                )
+            chunk_ids = {case["case_id"] for case in chunk}
+            if not failed_ids <= chunk_ids:
+                raise RuntimeError(
+                    f"{backend} parity preflight returned an unknown failure ID"
+                )
+            not_run_ids = summary.get("not_run_case_ids", [])
+            if (
+                not isinstance(not_run_ids, list)
+                or any(not isinstance(case_id, str) for case_id in not_run_ids)
+                or len(not_run_ids) != len(set(not_run_ids))
+            ):
+                raise RuntimeError(
+                    f"{backend} parity preflight returned invalid not-run IDs"
+                )
+            not_run_case_ids = set(not_run_ids)
+            if len(not_run_case_ids) != int(summary.get("not_run", -1)):
+                raise RuntimeError(
+                    f"{backend} parity preflight not-run IDs do not match its count"
+                )
+            if not not_run_case_ids <= chunk_ids or failed_ids & not_run_case_ids:
+                raise RuntimeError(
+                    f"{backend} parity preflight returned an invalid case selection"
+                )
+            passed_ids = chunk_ids - failed_ids - not_run_case_ids
+            if len(passed_ids) != int(summary.get("passed", -1)):
+                raise RuntimeError(
+                    f"{backend} parity preflight pass count does not match its cases"
+                )
+            for case in chunk:
+                case_id = case["case_id"]
+                outcome = (
+                    "fail"
+                    if case_id in failed_ids
+                    else "not_run"
+                    if case_id in not_run_case_ids
+                    else "pass"
+                )
+                comparisons.append(
+                    {
+                        "case_id": case_id,
+                        "target_profile": target_profile,
+                        "outcome": outcome,
+                    }
+                )
+            totals["selected"] += int(summary["selected"])
+            totals["passed"] += int(summary.get("passed", 0))
+            totals["failed"] += int(summary.get("failed", 0))
+            totals["not_run"] += int(summary.get("not_run", 0))
+
+        target_profiles.append(target_profile)
+
+    identity = execution_identity(target_profiles)
+    identity.update(
+        {
+            "oracles": [
+                {
+                    "oracle_id": ORACLE_ID,
+                    "name": ORACLE_NAME,
+                    "version": ORACLE_VERSION,
+                    "runtime": "CPython 3.12",
+                }
+            ],
+        }
+    )
+    return {
+        "identity": identity,
+        "summary": totals,
+        "comparisons": comparisons,
+    }
 
 
 def run_timed_side(
@@ -1705,18 +1380,12 @@ def subject_result(
 def identity(
     manifest: Path,
     input_paths: list[str],
-    cases: list[dict[str, Any]],
     parity_identity: dict[str, Any],
     timeout: int,
     started_at: str,
     target_profiles: list[str] | tuple[str, ...] | None = None,
     source_subject_requested: bool = True,
 ) -> dict[str, Any]:
-    assets = [
-        item
-        for item in parity_identity.get("assets", [])
-        if item["item_id"] in {case["case_id"] for case in cases}
-    ]
     return {
         "run_id": f"migration-benchmark-{uuid.uuid4().hex}",
         "started_at": started_at,
@@ -1729,16 +1398,12 @@ def identity(
         "inputs": [
             {
                 "path": path,
-                "schema": (
-                    "migration-parity/benchmark-input@1"
-                    if "/benchmark/" in path
-                    else "migration-parity/parity-input@3"
-                ),
+                "schema": "migration-parity/benchmark-input@1",
                 "sha256": sha256(FIXTURE_ROOT / path),
             }
             for path in input_paths
         ],
-        "assets": assets,
+        "parity_input_snapshot": parity_identity.get("input_snapshot"),
         "oracles": (
             parity_identity["oracles"] if source_subject_requested else []
         ),
@@ -2160,68 +1825,31 @@ def validate_selected_workloads(
             )
 
 
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 def run(args: argparse.Namespace) -> int:
     GPU_ADAPTER_IDENTITIES.clear()
     benchmark_started_at = now()
     attestation_output = getattr(args, "attestation_output", None)
     producer_output = getattr(args, "producer_attestation_output", None)
     raw_samples_output = getattr(args, "raw_samples_output", None)
-    parity_attestation_output = getattr(args, "parity_attestation_output", None)
-    parity_producer_output = getattr(args, "parity_producer_attestation_output", None)
-    reuse_parity_path = getattr(args, "reuse_parity", None)
-    reuse_attestation_path = getattr(args, "reuse_parity_attestation", None)
-    if reuse_parity_path is not None:
-        if reuse_attestation_path is None:
-            raise ValueError("--reuse-parity requires --reuse-parity-attestation")
-        if attestation_output is None:
-            raise ValueError(
-                "--reuse-parity requires --attestation-output to compare the loaded target"
-            )
-    elif reuse_attestation_path is not None:
-        raise ValueError("--reuse-parity-attestation requires --reuse-parity")
-    if reuse_parity_path is not None and parity_attestation_output is not None:
-        raise ValueError(
-            "--parity-attestation-output is only available when parity runs in this process"
-        )
-    if reuse_parity_path is not None and parity_producer_output is not None:
-        raise ValueError(
-            "--parity-producer-attestation-output is only available when parity runs in this process"
-        )
-    if parity_producer_output is not None and parity_attestation_output is None:
-        raise ValueError(
-            "--parity-producer-attestation-output requires --parity-attestation-output"
-        )
     if producer_output is not None and attestation_output is None:
         raise ValueError("--producer-attestation-output requires --attestation-output")
-    output_paths = [Path(args.output).resolve(), Path(args.parity_output).resolve()]
+    output_paths = [Path(args.output).resolve()]
     output_paths.extend(
         Path(path).resolve()
         for path in (
             attestation_output,
             producer_output,
             raw_samples_output,
-            parity_attestation_output,
-            parity_producer_output,
         )
         if path is not None
     )
     if len(output_paths) != len(set(output_paths)):
         raise ValueError("benchmark output artifacts must use distinct paths")
-    input_paths = [
-        Path(path).resolve()
-        for path in (reuse_parity_path, reuse_attestation_path)
-        if path is not None
-    ]
-    if len(input_paths) != len(set(input_paths)) or set(output_paths) & set(input_paths):
-        raise ValueError("reused parity inputs must be distinct from output artifacts")
-    if parity_attestation_output is not None and parity_attestation_output.exists():
-        raise FileExistsError(
-            f"parity attestation artifact already exists: {parity_attestation_output}"
-        )
     raw_samples: RawSampleCollector | None = None
     if raw_samples_output is not None:
         raw_sample_path = Path(raw_samples_output).resolve()
-        conflicting_paths = [args.output, args.parity_output]
+        conflicting_paths = [args.output]
         if attestation_output is not None:
             conflicting_paths.append(Path(attestation_output))
         if producer_output is not None:
@@ -2237,7 +1865,6 @@ def run(args: argparse.Namespace) -> int:
     )
     manifest = args.manifest.resolve()
     manifest_data = load_manifest(manifest)
-    cases_by_id, case_inputs = load_parity_cases(manifest_data)
     workloads, suites_input, workload_inputs = load_benchmarks(manifest_data)
     selected_workloads = select_workloads(
         workloads,
@@ -2248,6 +1875,16 @@ def run(args: argparse.Namespace) -> int:
     original_subjects = frozen_workload_subjects(selected_workloads)
     selected_workloads = apply_profile_to_workloads(selected_workloads)
     validate_selected_workloads(selected_workloads, original_subjects)
+    requested_case_ids = list(
+        dict.fromkeys(
+            workload["input"]["case_id"]
+            for workload in selected_workloads
+            if workload["input"]["kind"] == "parity_case"
+        )
+    )
+    cases_by_id, case_digests, parity_snapshot_digest = load_parity_cases(
+        manifest_data, requested_case_ids
+    )
     simd_source_contracts = benchmark_simd_source_contracts(
         manifest_data, selected_workloads, cases_by_id
     )
@@ -2308,74 +1945,22 @@ def run(args: argparse.Namespace) -> int:
             workload_target_profiles(workload),
             workload_cases[workload_id],
         )
-    parity_output = args.parity_output.resolve()
-    reuse_runtime_hashes: dict[tuple[str, str], str] = {}
-    reuse_parity_proof: dict[str, str] | None = None
-    if reuse_parity_path is not None:
-        if not measured_cases:
-            raise ValueError("--reuse-parity is unused because no parity cases were selected")
-        resolved_reuse_path = reuse_parity_path.resolve()
-        resolved_reuse_attestation = reuse_attestation_path.resolve()
-        parity = read_parity_artifact(resolved_reuse_path)
-        parity_attestation = read_parity_artifact(resolved_reuse_attestation)
-        expected_inputs = [
-            {
-                "path": input_path,
-                "schema": "migration-parity/parity-input@3",
-                "sha256": sha256(FIXTURE_ROOT / input_path),
-            }
-            for input_path in sorted(
-                {case_inputs[case["case_id"]] for case in measured_cases}
-            )
-        ]
-        reuse_runtime_hashes = validate_reused_parity(
-            parity,
-            manifest,
-            measured_cases,
-            selected_profiles_by_case=requested_parity_profiles_by_case,
-            report_path=resolved_reuse_path,
-            attestation=parity_attestation,
-            expected_inputs=expected_inputs,
-        )
-        if reuse_runtime_hashes[("source", "pillow")] != current_oracle_runtime_hash():
-            raise ValueError("current Pillow oracle identity differs from reused parity")
-        reuse_parity_proof = {
-            "report_sha256": parity_attestation["report"]["canonical_sha256"],
-            "run_id": parity["identity"]["run_id"],
-            "attestation_sha256": sha256(resolved_reuse_attestation),
-        }
-        write_parity_artifact(parity_output, parity)
-    elif measured_cases:
+    if measured_cases:
         parity = run_parity(
             manifest,
-            parity_output,
             args.timeout,
             measured_cases,
             selected_profiles_by_case=requested_parity_profiles_by_case,
-            attestation_output=(
-                parity_attestation_output.resolve()
-                if parity_attestation_output is not None
-                else None
-            ),
-            producer_attestation_output=(
-                parity_producer_output.resolve()
-                if parity_producer_output is not None
-                else None
-            ),
         )
+        parity["identity"]["input_snapshot"] = parity_snapshot_digest
     else:
-        started = now()
         parity_identity = {
-            "run_id": f"migration-benchmark-no-parity-{uuid.uuid4().hex}",
-            "started_at": started,
-            "finished_at": now(),
             "manifest": {
                 "path": str(manifest.relative_to(ROOT)),
                 "schema": "migration-parity/manifest@3",
                 "sha256": sha256(manifest),
             },
-            "inputs": [],
-            "assets": [],
+            "input_snapshot": parity_snapshot_digest,
             **execution_identity(
                 [
                     profile
@@ -2386,17 +1971,9 @@ def run(args: argparse.Namespace) -> int:
                     )
                 ]
             ),
-            "command": {
-                "command_id": "benchmark",
-                "argv": current_command_argv(),
-                "cwd": current_command_cwd(),
-                "timeout_seconds": args.timeout,
-            },
         }
         parity = {
-            "schema": "migration-parity/parity-result@2",
             "identity": parity_identity,
-            "status": "completed",
             "summary": {
                 "selected": 0,
                 "executed": 0,
@@ -2404,25 +1981,9 @@ def run(args: argparse.Namespace) -> int:
                 "failed": 0,
                 "not_run": 0,
                 "infrastructure_errors": 0,
-                "parity_cases": {
-                    "selected": 0,
-                    "executed": 0,
-                    "passed": 0,
-                    "failed": 0,
-                    "not_run": 0,
-                },
-                "fault_contracts": {
-                    "selected": 0,
-                    "executed": 0,
-                    "passed": 0,
-                    "failed": 0,
-                    "not_run": 0,
-                },
             },
             "comparisons": [],
-            "infrastructure_errors": [],
         }
-        write_parity_artifact(parity_output, parity)
     parity_by_case = {
         (item["case_id"], item["target_profile"]): item
         for item in parity["comparisons"]
@@ -2746,11 +2307,7 @@ def run(args: argparse.Namespace) -> int:
                 if measured_pass
                 else "not_proven"
             ),
-            "evidence_id": (
-                parity["identity"]["run_id"]
-                if parity_pass or parity_fail
-                else None
-            ),
+            "evidence_id": None,
         }
         subjects: list[dict[str, Any]] = []
         benchmark_execution = workload["input"]["kind"] == "workflow"
@@ -3079,18 +2636,10 @@ def run(args: argparse.Namespace) -> int:
             workload_inputs[workload["workload_id"]]
             for workload in selected_workloads
         }
-        | {case_inputs[case_id] for case_id in parity_case_ids}
-    )
-    selected_cases = list(
-        {
-            case["case_id"]: case
-            for case in workload_cases.values()
-        }.values()
     )
     result_identity = identity(
         manifest,
         input_paths,
-        selected_cases,
         parity["identity"],
         args.timeout,
         started_at=benchmark_started_at,
@@ -3105,6 +2654,10 @@ def run(args: argparse.Namespace) -> int:
             for subject in workload["subjects"]
         ),
     )
+    result_identity["parity_case_digests"] = {
+        case_id: case_digests[case_id]
+        for case_id in sorted(parity_case_ids)
+    }
     result_identity["finished_at"] = now()
     measured = sum(
         1
@@ -3130,16 +2683,6 @@ def run(args: argparse.Namespace) -> int:
         "suites": suites,
         "infrastructure_errors": [],
     }
-    if reuse_runtime_hashes:
-        assert attestation is not None
-        attestation.require_runtime_identities(
-            {
-                key: fingerprint
-                for key, fingerprint in reuse_runtime_hashes.items()
-                if key[0] == "target"
-            },
-            role="benchmark_execution_proof",
-        )
     args.output.resolve().parent.mkdir(parents=True, exist_ok=True)
     result_path = args.output.resolve()
     if raw_samples is not None:
@@ -3173,7 +2716,6 @@ def run(args: argparse.Namespace) -> int:
                         for subject in workload["subjects"]
                     ],
                 },
-                parity_proof=reuse_parity_proof,
             )
         except Exception:
             # The raw benchmark report is authoritative. A sidecar write
@@ -3193,27 +2735,6 @@ def main() -> int:
         "--raw-samples-output",
         type=Path,
         help="retain ordered timing and phase samples in a separate sidecar",
-    )
-    parser.add_argument("--parity-output", type=Path, default=DEFAULT_PARITY_RESULT)
-    parser.add_argument(
-        "--reuse-parity",
-        type=Path,
-        help="reuse a passing Pillow parity report whose selected cases and runtime identities match",
-    )
-    parser.add_argument(
-        "--reuse-parity-attestation",
-        type=Path,
-        help="report-bound execution attestation for --reuse-parity",
-    )
-    parser.add_argument(
-        "--parity-attestation-output",
-        type=Path,
-        help="write a report-bound execution attestation for a fresh parity run",
-    )
-    parser.add_argument(
-        "--parity-producer-attestation-output",
-        type=Path,
-        help="write a producer receipt and bundle for a fresh parity run",
     )
     parser.add_argument("--limit", type=int)
     parser.add_argument("--workload-id", action="append")

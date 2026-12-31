@@ -47,7 +47,7 @@ const TO_LAB_PALETTE: &[OperationModeTransition] = &[OperationModeTransition {
     target: Mode::ImageLab8,
 }];
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn classify_target_composition(
     source: Mode,
     target: Mode,

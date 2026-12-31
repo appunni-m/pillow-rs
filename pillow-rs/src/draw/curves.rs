@@ -540,7 +540,7 @@ fn queue_partial_rounded_rect_fill(
     for &part in parts {
         queue_partial_pieslice(draw, part, color, alpha_blend_rgb);
     }
-    if x1 - radius - 1 >= x0 + radius + 1 {
+    if x1 - radius - 1 > x0 + radius {
         queue_partial_rectangle(
             draw,
             x0 + radius + 1,

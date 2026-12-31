@@ -59,6 +59,26 @@ pub(crate) fn try_copy_slice<T: Copy>(source: &[T]) -> Result<Vec<T>, PilError> 
     Ok(values)
 }
 
+/// Copies a slice a fixed number of times with fallible reservation.
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn try_repeat_slice<T: Copy>(
+    source: &[T],
+    repetitions: usize,
+) -> Result<Vec<T>, PilError> {
+    let total_len = source.len().checked_mul(repetitions).ok_or_else(|| {
+        PilError::DimensionError("repeated buffer length exceeds the addressable range".into())
+    })?;
+    let mut values = try_vec_with_capacity(total_len)?;
+    if total_len != 0 {
+        values.extend_from_slice(source);
+        while values.len() < total_len {
+            let copy_len = values.len().min(total_len - values.len());
+            values.extend_from_within(..copy_len);
+        }
+    }
+    Ok(values)
+}
+
 /// Copies UTF-8 text while reporting allocation failure.
 // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn try_copy_string(source: &str) -> Result<String, PilError> {
@@ -76,7 +96,9 @@ pub(crate) fn try_copy_string(source: &str) -> Result<String, PilError> {
 /// `268_435_456 pixels * 4 bytes = 1_073_741_824 bytes`.
 const DEFAULT_MAX_PIXELS: u64 = 268_435_456;
 
-/// Global maximum pixel count. Users can override via `set_max_pixels()`.
+/// Global maximum pixel count.
+// TODO(pillow-rs#3ptb): reconcile the stale set_max_pixels() references below
+// with the absent override API; preserve the public DimensionError contract.
 /// AS PER DESIGN: AtomicU64 so it's lock-free and thread-safe.
 /// PIL equivalent: `Image.MAX_IMAGE_PIXELS`
 static MAX_PIXELS: AtomicU64 = AtomicU64::new(DEFAULT_MAX_PIXELS);

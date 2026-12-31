@@ -21,7 +21,7 @@ pub(crate) const BASE_CMYK: u8 = 3;
 // infinite, and finite f64 factors that narrow to non-finite f32.
 // TODO(pillow-rs#3ptb): compare fused and unfused Blend results at byte
 // boundaries against the pinned Pillow build and all architecture fallbacks.
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute<P, const CHANNELS: u8, const BASE: u8>(
     source: &ImageBuffer<P, Vec<u8>>,
     factor: f64,
@@ -39,8 +39,9 @@ where
 
     let factor = factor as f32;
     if BASE == BASE_LUMA {
-        // Pillow keeps the same L/LA image as both Blend inputs, so Blend
-        // returns a copy before evaluating any factor.
+        // Pillow's Color enhancer uses the same L/LA object as both Blend
+        // inputs. Returning a copy is the source-level shortcut; parity for
+        // extreme finite and non-finite factors still needs pinned outputs.
         return source.try_clone_owned();
     }
 
@@ -154,7 +155,7 @@ const RGBA_COLOR_LANES: u8x16 = u8x16::new([
     255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0,
 ]);
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; allocation=fallible; parity=pending; benchmark=pending
 fn rgba_color_degenerate<P>(
     source: &ImageBuffer<P, Vec<u8>>,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError>
@@ -162,8 +163,8 @@ where
     P: Pixel<Subpixel = u8>,
 {
     // TODO(pillow-rs#3ptb): verify selected-strategy and actual-path receipts
-    // separately for RGBA factor zero; Default, AVX-512F, AVX-FMA, and NEON
-    // routes can reach this shared wide implementation.
+    // separately for RGBA factor zero. This shared shuffle path is reached by
+    // AVX-512F, AVX-FMA, and NEON; Default uses the scalar `execute` route.
     let dimensions = CheckedDims::new_allow_empty(source.width(), source.height(), 4)?;
     let source_bytes = source.as_raw();
     if source_bytes.len() != dimensions.total_bytes() {
@@ -224,7 +225,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn pixel_base<const BASE: u8>(pixel: &[u8]) -> [u8; 4] {
     match BASE {
         BASE_LUMA => [pixel[0], *pixel.get(1).unwrap_or(&0), 0, 0],

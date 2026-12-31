@@ -18,7 +18,7 @@ pub(crate) const BOXED_SUPPORT: ModeSupport = super::super::helpers::support::bo
     &RESIZE_BOXED_ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize(
     context: &ExecutionContext,
     selection: &StrategySelection,
@@ -74,4 +74,25 @@ pub(crate) fn resize(
             })
         },
     )
+}
+
+/// Executes Resize's straight-alpha reducing-gap route for native RGBA samples.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+pub(crate) fn resize_with_reducing_gap(
+    image: &RgbaImage,
+    destination: (u32, u32),
+    filter: ResampleFilter,
+    bounds: (f64, f64, f64, f64),
+    gap: f64,
+) -> Result<RgbaImage, PilError> {
+    let bytes = super::super::helpers::alpha_samples::resize_with_reducing_gap::<4>(
+        image.as_raw(),
+        image.dimensions(),
+        destination,
+        filter,
+        bounds,
+        gap,
+    )?;
+    RgbaImage::from_raw(destination.0, destination.1, bytes)
+        .ok_or_else(|| PilError::ValueError("resize_rgba: failed to create output buffer".into()))
 }

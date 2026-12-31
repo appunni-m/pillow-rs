@@ -10,7 +10,7 @@ use crate::raster::Mode;
 ///
 /// Each mode passes its exact storage width. The guard only admits a vector
 /// route after its destination bytes match that mode's declared layout.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) const fn cpu_architectures_for(mode: Mode, channels: u8) -> [ImplementationSupport; 3] {
     [
         ImplementationSupport::cpu(
@@ -149,7 +149,7 @@ pub(crate) use byte_architecture_impl;
 
 macro_rules! luma16_architecture_impl {
     ($variant:ident) => {
-        // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
         pub(crate) fn execute(
             strategy: $crate::compute::pool_cpu::ops::paste::helpers::plan::Luma16Plan<'_>,
         ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {

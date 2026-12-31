@@ -13,7 +13,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &RgbaImage,
     selection: StrategySelection,
@@ -49,7 +49,7 @@ pub(crate) fn execute_binary(
         .ok_or_else(|| PilError::InternalError("CMYK-to-One output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn threshold_blocks(source: &[u8], output: &mut [u8], pixels: usize) {
     let mask_byte = arch::_mm512_set1_epi32(0xff);

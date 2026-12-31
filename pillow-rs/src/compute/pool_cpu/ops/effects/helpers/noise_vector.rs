@@ -1,18 +1,18 @@
 //! SIMD data plane for deterministic EffectNoise sample generation.
 
-use crate::compute::helpers::effects::with_process_rng;
+use crate::compute::helpers::effects::{DarwinRand, with_process_rng};
 use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::raster::GrayImage;
 use wide::f64x8;
 
 pub(crate) struct Kernel {
-    width: u32,
-    height: u32,
-    sigma: f64,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) sigma: f64,
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare(width: u32, height: u32, sigma: f64) -> Kernel {
     Kernel {
         width,
@@ -21,22 +21,22 @@ pub(crate) fn prepare(width: u32, height: u32, sigma: f64) -> Kernel {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute_sse2(kernel: Kernel) -> Result<GrayImage, PilError> {
     execute_vector(kernel)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute_neon(kernel: Kernel) -> Result<GrayImage, PilError> {
     execute_vector(kernel)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute_wasm_simd128(kernel: Kernel) -> Result<GrayImage, PilError> {
     execute_vector(kernel)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn execute_vector(kernel: Kernel) -> Result<GrayImage, PilError> {
     let pixels = usize::try_from(kernel.width)
         .ok()
@@ -47,7 +47,6 @@ fn execute_vector(kernel: Kernel) -> Result<GrayImage, PilError> {
         })
         .ok_or_else(|| PilError::ValueError("SIMD EffectNoise pixel count overflow".into()))?;
     let sigma = f64::from(kernel.sigma as f32);
-    const RAND_MAX_F64: f64 = 2_147_483_647.0;
     let mut output = try_filled_buffer(pixels, 0u8)?;
 
     with_process_rng(|rng| {
@@ -55,17 +54,7 @@ fn execute_vector(kernel: Kernel) -> Result<GrayImage, PilError> {
         while pixel < pixels {
             let active = (pixels - pixel).min(8);
             let mut deviates = [0.0; 8];
-            for deviate in deviates.iter_mut().take(active) {
-                let (v1, radius) = loop {
-                    let v1 = rng.next() as f64 * (2.0 / RAND_MAX_F64) - 1.0;
-                    let v2 = rng.next() as f64 * (2.0 / RAND_MAX_F64) - 1.0;
-                    let radius = v1 * v1 + v2 * v2;
-                    if radius < 1.0 {
-                        break (v1, radius);
-                    }
-                };
-                *deviate = (-2.0 * radius.ln() / radius).sqrt() * v1;
-            }
+            fill_deviates(rng, &mut deviates, active);
             let values = f64x8::new(deviates) * f64x8::splat(sigma) + f64x8::splat(128.0);
             for (destination, value) in output[pixel..pixel + active]
                 .iter_mut()
@@ -85,8 +74,24 @@ fn execute_vector(kernel: Kernel) -> Result<GrayImage, PilError> {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-fn clamp_sample(value: f64) -> u8 {
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+pub(crate) fn fill_deviates(rng: &mut DarwinRand, deviates: &mut [f64; 8], active: usize) {
+    const RAND_MAX_F64: f64 = 2_147_483_647.0;
+    for deviate in deviates.iter_mut().take(active) {
+        let (v1, radius) = loop {
+            let v1 = rng.next() as f64 * (2.0 / RAND_MAX_F64) - 1.0;
+            let v2 = rng.next() as f64 * (2.0 / RAND_MAX_F64) - 1.0;
+            let radius = v1 * v1 + v2 * v2;
+            if radius < 1.0 {
+                break (v1, radius);
+            }
+        };
+        *deviate = (-2.0 * radius.ln() / radius).sqrt() * v1;
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+pub(crate) fn clamp_sample(value: f64) -> u8 {
     if value <= 0.0 {
         0
     } else if value >= 255.0 {

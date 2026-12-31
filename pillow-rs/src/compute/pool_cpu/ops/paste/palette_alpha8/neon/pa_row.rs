@@ -9,20 +9,18 @@ use crate::compute::pool_cpu::ops::paste::helpers::{
     vector::{blend_l_masked_block8, blend_l_masked_block16},
 };
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, GrayAlphaImage, GrayImage};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-pub(crate) fn execute<I>(plan: BytePlan<'_, I>) -> Result<Vec<u8>, PilError>
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+pub(crate) fn execute<I>(
+    plan: &BytePlan<'_, I>,
+    source: &GrayAlphaImage,
+    mask: &GrayImage,
+) -> Result<Vec<u8>, PilError>
 where
     I: Deref<Target = DynamicImage>,
 {
-    let source = plan.source.deref();
-    let mask = plan
-        .mask
-        .as_deref()
-        .ok_or_else(|| PilError::InternalError("PA NEON Paste strategy lost its L mask".into()))?;
-    if source.mode() != Mode::ImagePaletteAlpha8
-        || plan.source_layout != SourceLayout::Native
+    if plan.source_layout != SourceLayout::Native
         || plan.broadcast_source
         || plan.mask_layout != Some(luma_mask_layout())
     {
@@ -69,11 +67,13 @@ where
         )
         .ok_or_else(|| invalid_row("mask"))?;
         let source_row = source
-            .as_bytes()
+            .as_raw()
+            .as_slice()
             .get(source_range)
             .ok_or_else(|| invalid_row("source"))?;
         let mask_row = mask
-            .as_bytes()
+            .as_raw()
+            .as_slice()
             .get(mask_range)
             .ok_or_else(|| invalid_row("mask"))?;
         let destination_row = output

@@ -1,7 +1,9 @@
 //! Omitted physical-byte behavior for Pillow Reduce.
 //!
 //! Pillow writes zero to omitted lanes for complete blocks, then averages all
-//! four physical bytes for partial right, bottom, and corner blocks.
+//! four physical bytes for partial right, bottom, and corner blocks. The
+//! Pillow 13.0 source review confirmed this rule; public output and follow-on
+//! `Paste` parity remain pending.
 //! TODO(pillow-rs#3ptb): freeze Reduce hidden-lane edge cases and follow-on
 //! Paste parity through the public wrapper.
 
@@ -9,7 +11,7 @@ use crate::compute::pool_cpu::helpers::bytes::hidden_lanes::default_hidden_pixel
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 /// Preserves identity lanes and reproduces Pillow's reduced physical lanes.
 pub(crate) fn finish(
     source: &DynamicImage,

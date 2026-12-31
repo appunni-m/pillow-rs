@@ -4,7 +4,7 @@ use crate::error::PilError;
 use crate::pipeline::DitherMethod;
 use crate::raster::{DynamicImage, GrayAlphaImage, LumaA, Mode, Rgb, RgbImage, Rgba, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &RgbaImage,
     dither: Option<&DitherMethod>,
@@ -25,7 +25,7 @@ pub(crate) fn execute_binary(
     Ok(DynamicImage::One(output))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-target-allocations; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible-target-allocations; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(
@@ -115,6 +115,7 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
     }
 }
 
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbaImage,
     target: Mode,
@@ -140,7 +141,7 @@ pub(crate) fn execute_palette_target(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn unpremultiply_rgba(source: &RgbaImage, opaque_alpha: bool) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -154,7 +155,7 @@ fn unpremultiply_rgba(source: &RgbaImage, opaque_alpha: bool) -> Result<RgbaImag
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn rgb_to_cmyk(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -169,7 +170,7 @@ fn rgb_to_cmyk(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn scalar_i32(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -183,7 +184,7 @@ fn scalar_i32(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn scalar_f32(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {
@@ -197,13 +198,13 @@ fn scalar_f32(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[inline]
 fn unpremultiply(value: u8, alpha: u8) -> u8 {
     crate::compute::pool_cpu::ops::color::helpers::convert::pixel::unpremultiply_byte(value, alpha)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[inline]
 fn straight_rgb(pixel: &Rgba<u8>) -> [u8; 3] {
     [

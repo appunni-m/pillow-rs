@@ -9,7 +9,7 @@ use crate::ops::pil_resize::{F64MulAdd, FilterCoeffsF64, try_i32_samples_from_le
 use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn reduce_source_row_pair(
     source: &[i32],
     source_width: usize,
@@ -25,7 +25,7 @@ fn reduce_source_row_pair(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn reduce_i32_sample(top: &[i32], bottom: &[i32], source_x: usize) -> i32 {
     let quartet = top[source_x]
@@ -35,7 +35,7 @@ pub(crate) fn reduce_i32_sample(top: &[i32], bottom: &[i32], source_x: usize) ->
     round_up(f64::from(quartet) / 4.0) as i32
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn horizontal_ring_row<F: F64MulAdd, R>(
     source: &[i32],
     source_width: usize,
@@ -57,7 +57,7 @@ fn horizontal_ring_row<F: F64MulAdd, R>(
     resize_streaming::horizontal_row(reduced_row, ring_row, horizontal, fixed_weights, fma);
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn vertical_output_row<F: F64MulAdd>(
     output: &mut [u8],
     output_y: usize,
@@ -94,7 +94,7 @@ fn vertical_output_row<F: F64MulAdd>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn execute_stream<F: F64MulAdd, R>(
     source: &[i32],
     source_dimensions: (u32, u32),
@@ -169,7 +169,7 @@ where
         .ok_or_else(|| PilError::ValueError("resize_i: failed to create output buffer".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute<F: F64MulAdd>(
     input: &RgbaImage,
     destination: (u32, u32),
@@ -179,7 +179,7 @@ pub(crate) fn execute<F: F64MulAdd>(
     execute_with_reducer(input, destination, filter, fma, reduce_source_row_pair)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_with_reducer<F: F64MulAdd, R>(
     input: &RgbaImage,
     destination: (u32, u32),

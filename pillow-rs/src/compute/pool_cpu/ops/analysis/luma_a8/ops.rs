@@ -27,7 +27,7 @@ pub(crate) fn execute_get_data(
         )),
     }
 }
-crate::compute::pool_cpu::ops::analysis::helpers::bbox::declare_getbbox_owner!(
+crate::compute::pool_cpu::ops::analysis::helpers::bbox_architecture::declare_getbbox_u8_pair_avx512f_owner!(
     luma_a8,
     ImageLumaA8,
     crate::raster::GrayAlphaImage,
@@ -35,7 +35,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::bbox::declare_getbbox_owner!(
     hidden_lanes,
 );
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema::declare_getextrema_owner!(
     ImageLumaA8,
     crate::raster::GrayAlphaImage,
@@ -58,7 +58,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_o
     crate::raster::GrayAlphaImage,
     crate::compute::pool_cpu::ops::analysis::luma_a8::default::stat_impl::execute,
 );
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_owner!(
     ImageLumaA8,
     crate::raster::GrayAlphaImage,
@@ -90,17 +90,17 @@ pub(crate) fn execute_get_pixel(
     )?;
     super::default::get_pixel_impl::execute(image, x, y)
 }
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_getcolors_support!(
     ImageLumaA8,
     pillow,
 );
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_support!(
     ImageLumaA8,
     pillow,
 );
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_execution::declare_getextrema_support!(
     ImageLumaA8,
     pillow,
@@ -142,3 +142,22 @@ crate::compute::pool_cpu::ops::analysis::helpers::projection_support::declare_pr
     ImageLumaA8,
     Pillow,
 );
+
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+pub(crate) fn execute_projection(
+    image: &crate::raster::GrayAlphaImage,
+    hidden_lanes: Option<&crate::raster::buffer::HiddenPixelLanes>,
+    selection: crate::compute::registry::support::StrategySelection,
+) -> Result<
+    crate::compute::pool_cpu::ops::analysis::helpers::projection::ProjectionOutput,
+    crate::error::PilError,
+> {
+    crate::compute::pool_cpu::ops::analysis::helpers::projection::execute_two_band_default(
+        image.as_raw().as_slice(),
+        image.width(),
+        image.height(),
+        hidden_lanes,
+        crate::raster::Mode::ImageLumaA8,
+        selection,
+    )
+}

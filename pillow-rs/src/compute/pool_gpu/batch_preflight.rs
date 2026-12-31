@@ -148,6 +148,7 @@ pub(super) fn gpu_batch_resize_proofs(
 }
 
 impl GpuPool {
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(super) fn preflight_packed_dispatches(
         &self,
         ops: &[PipelineOp],
@@ -156,12 +157,19 @@ impl GpuPool {
         allow_cpu_fallback: bool,
         max_workgroups_per_dimension: u32,
         mut plan: GpuPackedDispatchPlan,
+        cpu_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<BatchPackedDispatchPreflight, PilError> {
         if plan.packed_luma_pad_requested && !plan.packed_luma_pad {
             gpu_log!(
                 "[GPU] dispatch preflight routed packed-L Pad to CPU: adapter workgroup limit"
             );
-            return self.packed_dispatch_preflight_failure(ops, image, mode, allow_cpu_fallback);
+            return self.packed_dispatch_preflight_failure(
+                ops,
+                image,
+                mode,
+                allow_cpu_fallback,
+                cpu_context,
+            );
         }
         plan.packed_la_pad = plan.packed_la_pad_requested
             && matches!(ops, [op @ PipelineOp::Pad { .. }]
@@ -174,29 +182,49 @@ impl GpuPool {
             gpu_log!(
                 "[GPU] dispatch preflight routed packed-LA Pad to CPU: adapter workgroup limit"
             );
-            return self.packed_dispatch_preflight_failure(ops, image, mode, allow_cpu_fallback);
+            return self.packed_dispatch_preflight_failure(
+                ops,
+                image,
+                mode,
+                allow_cpu_fallback,
+                cpu_context,
+            );
         }
         if plan.packed_luma_order_statistic_requested && !plan.packed_luma_order_statistic {
             gpu_log!(
                 "[GPU] dispatch preflight routed packed L order statistic to CPU: adapter workgroup limit"
             );
-            return self.packed_dispatch_preflight_failure(ops, image, mode, allow_cpu_fallback);
+            return self.packed_dispatch_preflight_failure(
+                ops,
+                image,
+                mode,
+                allow_cpu_fallback,
+                cpu_context,
+            );
         }
         if plan.packed_native_byte_filter_requested && !plan.packed_native_byte_filter {
             gpu_log!(
                 "[GPU] dispatch preflight routed packed native blur to CPU: adapter workgroup limit"
             );
-            return self.packed_dispatch_preflight_failure(ops, image, mode, allow_cpu_fallback);
+            return self.packed_dispatch_preflight_failure(
+                ops,
+                image,
+                mode,
+                allow_cpu_fallback,
+                cpu_context,
+            );
         }
         Ok(BatchPackedDispatchPreflight::Continue(plan))
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn packed_dispatch_preflight_failure(
         &self,
         ops: &[PipelineOp],
         image: &DynamicImage,
         mode: Option<&str>,
         allow_cpu_fallback: bool,
+        cpu_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<BatchPackedDispatchPreflight, PilError> {
         self.preflight_failure(
             ops,
@@ -204,10 +232,12 @@ impl GpuPool {
             mode,
             allow_cpu_fallback,
             "adapter workgroup limit",
+            cpu_context,
         )
         .map(BatchPackedDispatchPreflight::Return)
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(super) fn preflight_resolved_batch_inputs(
         &self,
         ops: &[PipelineOp],
@@ -216,6 +246,7 @@ impl GpuPool {
         mode: Option<&str>,
         allow_cpu_fallback: bool,
         empty_two_input_noop: bool,
+        cpu_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<BatchResolvedInputPreflight, PilError> {
         if empty_two_input_noop {
             if !gpu_empty_two_input_inputs_are_safe(ops, image, auxiliary_images) {
@@ -229,6 +260,7 @@ impl GpuPool {
                         mode,
                         allow_cpu_fallback,
                         "unsafe or incomplete empty-image inputs",
+                        cpu_context,
                     )
                     .map(BatchResolvedInputPreflight::Return);
             }
@@ -248,6 +280,7 @@ impl GpuPool {
                     mode,
                     allow_cpu_fallback,
                     "unsafe or incomplete image dimensions",
+                    cpu_context,
                 )
                 .map(BatchResolvedInputPreflight::Return);
         }
@@ -258,7 +291,7 @@ impl GpuPool {
             .iter()
             .any(|op| matches!(op, PipelineOp::Contrast { .. }))
         {
-            match gpu_contrast_mean_after_exact_prefix(image, ops) {
+            match gpu_contrast_mean_after_exact_prefix(image, ops, cpu_context) {
                 Some(mean) => Some(mean),
                 None => {
                     let reason = if ops
@@ -271,7 +304,14 @@ impl GpuPool {
                         "Contrast midpoint requires the current host image"
                     };
                     return self
-                        .preflight_failure(ops, image, mode, allow_cpu_fallback, reason)
+                        .preflight_failure(
+                            ops,
+                            image,
+                            mode,
+                            allow_cpu_fallback,
+                            reason,
+                            cpu_context,
+                        )
                         .map(BatchResolvedInputPreflight::Return);
                 }
             }
@@ -282,6 +322,7 @@ impl GpuPool {
         Ok(BatchResolvedInputPreflight::Continue { contrast_mean })
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(super) fn preflight_batch_contract(
         &self,
         ops: &[PipelineOp],
@@ -290,6 +331,7 @@ impl GpuPool {
         allow_cpu_fallback: bool,
         f_resize_constant_bits: Option<u32>,
         f_pad_f64_is_exact: bool,
+        cpu_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<BatchContractPreflight, PilError> {
         if let Some(image) = self.preflight_batch_layout(
             ops,
@@ -298,13 +340,15 @@ impl GpuPool {
             allow_cpu_fallback,
             f_resize_constant_bits,
             f_pad_f64_is_exact,
+            cpu_context,
         )? {
             return Ok(BatchContractPreflight::Return(image));
         }
 
-        self.preflight_batch_operations(ops, image, mode, allow_cpu_fallback)
+        self.preflight_batch_operations(ops, image, mode, allow_cpu_fallback, cpu_context)
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn preflight_batch_layout(
         &self,
         ops: &[PipelineOp],
@@ -313,6 +357,7 @@ impl GpuPool {
         allow_cpu_fallback: bool,
         f_resize_constant_bits: Option<u32>,
         f_pad_f64_is_exact: bool,
+        cpu_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<Option<DynamicImage>, PilError> {
         // GPU shaders consume the packed L/LA/RGB/RGBA representation. P and
         // PA are safe for raw channel-wise Chops because the core exposes
@@ -342,6 +387,7 @@ impl GpuPool {
                     mode,
                     allow_cpu_fallback,
                     "GPU logical-mode operation contract is not proven",
+                    cpu_context,
                 )
                 .map(Some);
         }
@@ -366,6 +412,7 @@ impl GpuPool {
                     mode,
                     allow_cpu_fallback,
                     "palette index requires P logical mode",
+                    cpu_context,
                 )
                 .map(Some);
         }
@@ -384,6 +431,7 @@ impl GpuPool {
                     mode,
                     allow_cpu_fallback,
                     "non-terminal mode change",
+                    cpu_context,
                 )
                 .map(Some);
         }
@@ -403,6 +451,7 @@ impl GpuPool {
                     mode,
                     allow_cpu_fallback,
                     "unsupported native pixel layout",
+                    cpu_context,
                 )
                 .map(Some);
         }
@@ -410,12 +459,14 @@ impl GpuPool {
         Ok(None)
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn preflight_batch_operations(
         &self,
         ops: &[PipelineOp],
         image: &DynamicImage,
         mode: Option<&str>,
         allow_cpu_fallback: bool,
+        cpu_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<BatchContractPreflight, PilError> {
         for op in ops {
             let i_mode_filter = mode == Some("I")
@@ -433,6 +484,7 @@ impl GpuPool {
                         mode,
                         allow_cpu_fallback,
                         "no valid single-dispatch shader contract",
+                        cpu_context,
                     )
                     .map(BatchContractPreflight::Return);
             }
@@ -443,7 +495,7 @@ impl GpuPool {
         if let Err(error) = validate_gpu_operations(ops, image, mode) {
             let reason = error.to_string();
             return self
-                .preflight_failure(ops, image, mode, allow_cpu_fallback, &reason)
+                .preflight_failure(ops, image, mode, allow_cpu_fallback, &reason, cpu_context)
                 .map(BatchContractPreflight::Return);
         }
 
@@ -461,6 +513,7 @@ impl GpuPool {
                     mode,
                     allow_cpu_fallback,
                     "unsafe primary image dimensions",
+                    cpu_context,
                 )
                 .map(BatchContractPreflight::Return);
         }

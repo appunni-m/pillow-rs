@@ -12,4 +12,4 @@ byte_mode_default!(
     "transform One output buffer shape mismatch"
 );
 
-byte_mode_mesh_record!(One, 1, false, "One");
+byte_mode_mesh_record!(crate::raster::GrayImage, 1, false);

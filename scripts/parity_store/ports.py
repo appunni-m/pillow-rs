@@ -1,18 +1,36 @@
-"""Project-neutral immutable-input and historical evidence-store ports."""
+"""Project-neutral parity input and compact outcome store ports."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from typing import Protocol
 
 from .model import (
     CaseRecord,
-    ComparisonRecord,
+    CompactFailure,
+    CompactRunSummary,
     DimensionValue,
-    ExecutionRecord,
-    ImplementationIdentity,
 )
+
+# Upper bound for case rows materialized or flushed by one store request.
+MAX_CASE_BATCH_SIZE = 100
+# Maximum cases kept in one in-memory execution window.
+MAX_CASES_PER_WINDOW = 10_000
+SnapshotValidation = tuple[str, bytes, str, str]
+
+
+@dataclass(frozen=True, slots=True)
+class CaseIndexSummary:
+    """Small relational summary used without hydrating the case corpus."""
+
+    case_count: int
+    verification_counts: Mapping[str, int]
+    operation_counts: Mapping[tuple[str, str, str, str], int]
+    requirement_counts: Mapping[tuple[str, str, str], int]
+    source_document_counts: Mapping[str, int]
+    source_document_digests: Mapping[str, bytes]
 
 
 class InputCorpusStore(Protocol):
@@ -20,15 +38,14 @@ class InputCorpusStore(Protocol):
 
     Concrete stores keep their database connection, SQL dialect, transaction
     implementation, migrations, and physical input-table layout behind this
-    port. Importers can use the shared input catalog without depending on a
-    database driver or a run-results store.
+    port. Compact run-result persistence has a separate port.
     """
 
     def migrate(self) -> None:
         """Apply the store's ordered, checksummed schema migrations."""
 
     def transaction(self) -> AbstractContextManager[object]:
-        """Return a context manager that commits on success and rolls back on error."""
+        """Return a transaction context for catalog changes only."""
 
     def register_project(self, project_id: str, display_name: str) -> None:
         """Register a project namespace."""
@@ -50,30 +67,6 @@ class InputCorpusStore(Protocol):
     ) -> None:
         """Register source document names, schema IDs, and content digests."""
 
-    def specification_documents_match(
-        self,
-        project_id: str,
-        specification_digest: bytes,
-        documents: Sequence[tuple[str, str | None, bytes]],
-    ) -> bool:
-        """Check whether a specification digest has this exact source snapshot."""
-
-    def existing_case_ids(
-        self,
-        project_id: str,
-        specification_digest: bytes,
-        case_ids: Sequence[str],
-    ) -> set[str]:
-        """Return requested cases already imported for a snapshot."""
-
-    def existing_case_ordinals(
-        self,
-        project_id: str,
-        specification_digest: bytes,
-        source_document: str,
-    ) -> set[int]:
-        """Return imported source ordinals for one document in a snapshot."""
-
     def completed_case_import_count(
         self,
         project_id: str,
@@ -81,6 +74,35 @@ class InputCorpusStore(Protocol):
         importer_identity: str,
     ) -> int | None:
         """Return the verified full-import count for an exact snapshot and importer."""
+
+    # VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+    def load_latest_asset_index(
+        self,
+        project_id: str,
+        asset_kinds: Sequence[str],
+        locators: Sequence[str],
+    ) -> Mapping[str, bytes]:
+        """Resolve at most 100 requested asset locators to content digests."""
+
+    # VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+    def load_blob_contents(
+        self, content_sha256: Sequence[bytes]
+    ) -> Mapping[bytes, bytes]:
+        """Hydrate at most 100 requested blobs in one store request."""
+
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+    def store_blob_contents(
+        self, contents: Sequence[bytes]
+    ) -> Mapping[bytes, bool]:
+        """Store and verify at most 100 content-addressed blobs in one batch."""
+
+    def summarize_case_index(
+        self,
+        project_id: str,
+        specification_digest: bytes,
+        importer_identity: str,
+    ) -> CaseIndexSummary:
+        """Summarize case mappings in SQL without hydrating case payloads."""
 
     def record_completed_case_import(
         self,
@@ -140,105 +162,64 @@ class InputCorpusStore(Protocol):
         """Register declared support for an operation/profile/dimension tuple."""
 
     def insert_cases(self, cases: Sequence[CaseRecord]) -> int:
-        """Insert or verify a bounded set of typed cases and referenced assets."""
+        """Insert or verify at most 100 typed cases in one store request."""
 
-    def selected_case_digests(
-        self,
-        project_id: str,
-        specification_digest: bytes,
-        *,
-        profile_id: str | None = None,
-        case_ids: Sequence[str] | None = None,
-    ) -> list[tuple[str, bytes]]:
-        """Return the exact selected case IDs and immutable input digests."""
-
+    # VERIFY: source=pending; parity=pending; benchmark=pending
     def iter_case_batches(
         self,
         project_id: str,
         specification_digest: bytes,
         *,
-        maximum_cases: int,
-        maximum_estimated_bytes: int,
-        profile_id: str,
-        case_ids: Sequence[str] | None,
+        maximum_cases: int = MAX_CASE_BATCH_SIZE,
+        profile_id: str | None = None,
+        surface_id: str | None = None,
+        verification_kind: str | None = None,
+        case_ids: Sequence[str] | None = None,
+        case_limit: int | None = None,
+        snapshot_validation: SnapshotValidation | None = None,
     ) -> Iterable[tuple[Sequence[CaseRecord], int]]:
-        """Yield bounded case batches with their estimated materialization size."""
+        """Yield at most 100 cases per read and their estimated materialization size."""
 
-
-class EvidenceStore(InputCorpusStore, Protocol):
-    """Historical execution-evidence extension of the input-corpus port.
-
-    The current PostgreSQL input workflow does not invoke these methods or
-    write execution results. They remain for compatibility with already
-    recorded local evidence and older campaign integrations.
-    """
-
-    def register_identity(self, identity: ImplementationIdentity) -> None:
-        """Persist or verify an immutable implementation identity."""
-
-    def create_run(
+    def iter_case_pages(
         self,
-        run_id: str,
         project_id: str,
         specification_digest: bytes,
-        case_set_digest: bytes,
-        host_description: str,
-        identities: Sequence[bytes],
-        comparator_identity_digest: bytes,
-        case_ids: Sequence[str],
-        source_identity_digest: bytes | None = None,
-    ) -> None:
-        """Freeze a campaign's selected cases and execution identities."""
-
-    def start_batch(
-        self,
-        run_id: str,
-        identity_digest: bytes,
-        batch_number: int,
-        case_ids: Sequence[str],
-        estimated_bytes: int,
-    ) -> int:
-        """Record a batch and its exact membership before execution."""
-
-    def finish_batch(
-        self,
-        batch_id: int,
         *,
-        error_kind: str | None = None,
-        error_message: str | None = None,
-    ) -> None:
-        """Record batch completion or the harness failure that stopped it."""
+        maximum_cases: int = MAX_CASE_BATCH_SIZE,
+        profile_id: str | None = None,
+        surface_id: str | None = None,
+        verification_kind: str | None = None,
+        case_ids: Sequence[str] | None = None,
+        case_limit: int | None = None,
+        snapshot_validation: SnapshotValidation | None = None,
+    ) -> Iterable[tuple[Sequence[CaseRecord], int, bool]]:
+        """Yield bounded pages with a flag indicating whether more cases remain."""
 
-    def set_run_state(self, run_id: str, run_state: str) -> None:
-        """Set the terminal run state after execution or failure."""
 
-    def verify_run_profile_complete(self, run_id: str, identity_digest: bytes) -> int:
-        """Require complete, unique evidence for the frozen run selection."""
+class CompactOutcomeStore(Protocol):
+    """Persist completed-window counts, selection identity, and failures."""
 
-    def find_execution(
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+    def record_completed_run(
         self,
-        identity_digest: bytes,
         project_id: str,
         specification_digest: bytes,
-        case_id: str,
-        case_digest: bytes,
-    ) -> tuple[int, ExecutionRecord] | None:
-        """Find evidence only for the exact implementation and case identity."""
+        target_profile: str,
+        execution_selector: str,
+        selection_sha256: bytes,
+        selected_count: int,
+        success_count: int,
+        failures: Sequence[CompactFailure],
+    ) -> str:
+        """Store one complete run window without retaining successful cases."""
 
-    def record_execution(self, record: ExecutionRecord) -> int:
-        """Persist an execution and return its stable store-local ID."""
+    def get_compact_run(self, run_id: str) -> CompactRunSummary | None:
+        """Return the small run identity and count row, if it exists."""
 
-    def record_comparison(self, record: ComparisonRecord) -> bytes:
-        """Persist one comparator decision and return its result digest."""
-
-    def record_run_error(
+    def iter_compact_failure_pages(
         self,
         run_id: str,
         *,
-        scope: str,
-        error_kind: str,
-        message: str,
-        external_id: str | None = None,
-        batch_id: int | None = None,
-    ) -> int:
-        """Persist a harness or infrastructure error separately from parity."""
+        maximum_cases: int = MAX_CASE_BATCH_SIZE,
+    ) -> Iterable[Sequence[CompactFailure]]:
+        """Yield failed case IDs and deduplicated errors in pages of at most 100."""

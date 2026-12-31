@@ -131,6 +131,7 @@ pub enum ReduceBox {
     InvalidType(String),
 }
 
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn reduce_c_int(value: i64) -> Result<i32, PilError> {
     i32::try_from(value).map_err(|_| {
         PilError::OverflowError(if value < 0 {
@@ -141,7 +142,7 @@ fn reduce_c_int(value: i64) -> Result<i32, PilError> {
     })
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=removed; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=removed; parity=pending; benchmark=pending
 fn parse_reduce_factors(factor: ReduceFactor) -> Result<(i32, i32), PilError> {
     match factor {
         ReduceFactor::Scalar(value) => {
@@ -169,6 +170,7 @@ fn parse_reduce_factors(factor: ReduceFactor) -> Result<(i32, i32), PilError> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn validate_reduce_factors(x_factor: i32, y_factor: i32) -> Result<(u32, u32), PilError> {
     if x_factor <= 0 || y_factor <= 0 {
         return Err(PilError::ValueError("scale must be > 0".into()));
@@ -176,6 +178,7 @@ fn validate_reduce_factors(x_factor: i32, y_factor: i32) -> Result<(u32, u32), P
     Ok((x_factor as u32, y_factor as u32))
 }
 
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn parse_reduce_box_coordinates(
     box_coords: Option<ReduceBox>,
     width: i32,
@@ -183,33 +186,39 @@ fn parse_reduce_box_coordinates(
 ) -> Result<(i32, i32, i32, i32), PilError> {
     match box_coords {
         None => Ok((0, 0, width, height)),
-        Some(ReduceBox::Sequence(values)) if values.len() == 4 => {
-            let mut coordinates = [0; 4];
-            for (slot, value) in coordinates.iter_mut().zip(values) {
-                *slot = reduce_c_int(value)?;
-            }
+        Some(box_coords) => {
+            let (left, upper, right, lower) = parse_reduce_box_values(box_coords)?;
             Ok((
-                coordinates[0],
-                coordinates[1],
-                coordinates[2],
-                coordinates[3],
+                reduce_c_int(left)?,
+                reduce_c_int(upper)?,
+                reduce_c_int(right)?,
+                reduce_c_int(lower)?,
             ))
         }
-        Some(ReduceBox::Sequence(values)) => {
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+fn parse_reduce_box_values(box_coords: ReduceBox) -> Result<(i64, i64, i64, i64), PilError> {
+    match box_coords {
+        ReduceBox::Sequence(values) if values.len() == 4 => {
+            Ok((values[0], values[1], values[2], values[3]))
+        }
+        ReduceBox::Sequence(values) => {
             return Err(PilError::TypeError(format!(
                 "argument 2 must be sequence of length 4, not {}",
                 values.len()
             )));
         }
-        Some(ReduceBox::SequenceLength { length }) => {
+        ReduceBox::SequenceLength { length } => {
             return Err(PilError::TypeError(format!(
                 "argument 2 must be sequence of length 4, not {length}"
             )));
         }
-        Some(ReduceBox::Invalid) => {
+        ReduceBox::Invalid => {
             return Err(PilError::TypeError("box must be a 4-item sequence".into()));
         }
-        Some(ReduceBox::InvalidType(type_name)) => {
+        ReduceBox::InvalidType(type_name) => {
             return Err(PilError::TypeError(format!(
                 "argument 2 must be 4-item sequence, not {type_name}"
             )));
@@ -217,6 +226,7 @@ fn parse_reduce_box_coordinates(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn validate_reduce_box(
     coordinates: (i32, i32, i32, i32),
     width: i32,
@@ -271,23 +281,64 @@ impl Image {
     /// Reduces an image using Pillow's public scalar/sequence contract.
     ///
     /// Bindings preserve sequence arity and convert integer items through their
-    /// host protocol. The core owns scale positivity, box bounds, mode support,
-    /// and the optional crop.
-    // VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=pending
+    /// host protocol. Factor `(1, 1)` delegates to Crop, including its padded
+    /// and empty-box behavior; non-identity reductions require an in-bounds box.
+    /// The core owns scale positivity, mode support, and optional cropping.
+    // TODO(pillow-rs#3ptb): add target-only direct-Rust parity contracts for
+    // factor-one padded/empty boxes; the Python wrapper sends these to Crop.
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub fn reduce_public(
         &self,
         factor: ReduceFactor,
         box_coords: Option<ReduceBox>,
     ) -> Result<Image, PilError> {
         let (x_scale, y_scale) = parse_reduce_factors(factor)?;
+        if (x_scale, y_scale) == (1, 1) {
+            // Pillow handles factor one through public Crop before Reduce's
+            // mode and in-bounds checks. Keep coordinates wide through Crop's
+            // ordering and extent checks instead of narrowing them here.
+            return match box_coords {
+                None => Ok(self.copy()),
+                Some(box_coords) => {
+                    let coordinates = parse_reduce_box_values(box_coords)?;
+                    self.crop_signed_with_default_limit(coordinates)
+                }
+            };
+        }
+        self.reduce_core_request(x_scale, y_scale, box_coords)
+    }
+
+    /// Executes Reduce after a host wrapper has chosen whether to use its
+    /// factor-one Crop shortcut.
+    ///
+    /// Identity sequences that reach this method follow Reduce's strict
+    /// nonempty, in-bounds box contract. This keeps wrapper-specific shortcut
+    /// decisions outside the pixel operation while sharing typed validation.
+    #[doc(hidden)]
+    // TODO(pillow-rs#3ptb): verify Python list-factor identity boxes and
+    // LA/RGBA virtual conversion behavior in the frozen CPU parity matrix.
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+    pub fn reduce_core_contract(
+        &self,
+        factor: ReduceFactor,
+        box_coords: Option<ReduceBox>,
+    ) -> Result<Image, PilError> {
+        let (x_scale, y_scale) = parse_reduce_factors(factor)?;
+        self.reduce_core_request(x_scale, y_scale, box_coords)
+    }
+
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+    fn reduce_core_request(
+        &self,
+        x_scale: i32,
+        y_scale: i32,
+        box_coords: Option<ReduceBox>,
+    ) -> Result<Image, PilError> {
         let box_was_supplied = box_coords.is_some();
         let validated_factors = if box_was_supplied {
             None
         } else {
             let factors = validate_reduce_factors(x_scale, y_scale)?;
-            if factors == (1, 1) {
-                return Ok(self.copy());
-            }
             Some(factors)
         };
         let (width, height) = self.size()?;
@@ -330,7 +381,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     fn reduce_validated(
         &self,
         x_factor: u32,

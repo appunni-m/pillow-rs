@@ -26,7 +26,7 @@ const PIXELS_PER_BLOCK: usize = 16;
 /// # Safety
 /// The selection must be admitted for this source and target by Convert after
 /// the injected execution context confirms AVX-512F on the host.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) unsafe fn execute(
     source: &RgbImage,
     target: Mode,
@@ -63,7 +63,7 @@ pub(crate) unsafe fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn execute_luma8(
     source: &RgbImage,
     factors: &[[f32; 3]],
@@ -83,7 +83,7 @@ fn execute_luma8(
     Ok(DynamicImage::ImageLuma8(image))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn execute_luma_alpha8(
     source: &RgbImage,
     target: Mode,
@@ -110,7 +110,7 @@ fn execute_luma_alpha8(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn execute_i16(
     source: &RgbImage,
     target: Mode,
@@ -139,7 +139,7 @@ fn execute_i16(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 fn validate_selection(target: Mode, selection: &StrategySelection) -> Result<(), PilError> {
     if !matches!(
         target,
@@ -156,6 +156,7 @@ fn validate_selection(target: Mode, selection: &StrategySelection) -> Result<(),
         || selection.implementation.mode != Mode::ImageHsv8
         || selection.implementation.backend != Backend::Cpu
         || selection.implementation.architecture != Architecture::Avx512F
+        || !selection.selects_available_architecture(Architecture::Avx512F)
         || selection.guard
             != (StrategyGuard::ConvertRgb24Avx512F {
                 target_mode: target,
@@ -168,14 +169,14 @@ fn validate_selection(target: Mode, selection: &StrategySelection) -> Result<(),
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn record_execution(blocks: usize, vector_pixels: usize, pixels: usize) {
     crate::compute::record_pipeline_operation_path("avx512f");
     crate::compute::record_pipeline_operation_vector_blocks(blocks as u64);
     crate::compute::record_pipeline_operation_scalar_tail((blocks + pixels - vector_pixels) as u64);
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn write_scalar_bytes(
     source: &[u8],
     output: &mut [u8],
@@ -192,7 +193,7 @@ fn write_scalar_bytes(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn scalar_luma(source: &[u8], pixel: usize) -> u8 {
     let offset = pixel * 3;
     let [red, green, blue] =
@@ -205,7 +206,7 @@ fn scalar_luma(source: &[u8], pixel: usize) -> u8 {
 /// # Safety
 /// AVX-512F must be available; source, factor table, and target-sized output
 /// must cover all `blocks` complete sixteen-pixel blocks.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn store_luma_blocks<const WITH_ALPHA: bool>(
     source: &[u8],
@@ -245,7 +246,7 @@ unsafe fn store_luma_blocks<const WITH_ALPHA: bool>(
 /// # Safety
 /// AVX-512F must be available; source, factor table, and output must cover all
 /// `blocks` complete sixteen-pixel blocks.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn store_i16_blocks(source: &[u8], factors: &[[f32; 3]], output: &mut [u16], blocks: usize) {
     for block in 0..blocks {
@@ -269,7 +270,7 @@ unsafe fn store_i16_blocks(source: &[u8], factors: &[[f32; 3]], output: &mut [u1
 /// # Safety
 /// AVX-512F must be available. `byte_offset` must address a complete 48-byte
 /// HSV block in `source`, and `factors` must contain 65,536 entries.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn luma_lanes(source: &[u8], factors: &[[f32; 3]], byte_offset: usize) -> arch::__m512i {
     // SAFETY: caller guarantees one complete packed block; its gather masks

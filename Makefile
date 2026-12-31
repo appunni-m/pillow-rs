@@ -40,18 +40,12 @@ IMAGE_SLASH_STAR_SRC := $(abspath ../image-slash-star)
 FIXTURES_DIR := pillow-rs/tests/fixtures
 REPORT       := /tmp/report.json
 TIMEOUT      := 300
-MIGRATION_PARITY_OUTPUT ?= build/migration-parity/parity-result.json
 PARITY_STORE_ENV_FILE ?= build/parity-store/local.env
 PARITY_STORE_COMPOSE_FILE ?= scripts/parity_store/compose.yaml
 DOCKER ?= $(shell command -v docker 2>/dev/null || { if [ -x '/Applications/Rancher Desktop.app/Contents/Resources/resources/darwin/bin/docker' ]; then printf '%s' '/Applications/Rancher Desktop.app/Contents/Resources/resources/darwin/bin/docker'; else printf '%s' docker; fi; })
-MIGRATION_PARITY_STORE_CASE_IDS ?=
-MIGRATION_PARITY_STORE_CASE_ID_LIST = $(strip $(subst $(MIGRATION_COMMA),$(MIGRATION_SPACE),$(MIGRATION_PARITY_STORE_CASE_IDS)))
-MIGRATION_PARITY_STORE_CASE_ARGS = $(foreach case_id,$(MIGRATION_PARITY_STORE_CASE_ID_LIST),--case-id '$(case_id)')
-MIGRATION_PARITY_INPUT_STORE ?= fixtures
+MIGRATION_PARITY_INPUT_STORE ?= postgres
 MIGRATION_PARITY_INPUT_SPECIFICATION_DIGEST ?=
-MIGRATION_PARITY_OUTPUTS ?= $(MIGRATION_PARITY_OUTPUT)
-MIGRATION_PARITY_AGGREGATE_ARGS = $(foreach output,$(MIGRATION_PARITY_OUTPUTS),--parity $(output))
-MIGRATION_CPU_ARCHITECTURES ?= default aarch64 x86_64 neon wasm_simd128 \
+MIGRATION_CPU_ARCHITECTURES ?= default aarch64 x86_64 x86 neon \
 	sse2 sse3 ssse3 avx avx2 avx_fma avx2_fma avx512f
 MIGRATION_CPU_ARCH_PARITY_DIR ?= build/migration-parity/cpu-architecture
 MIGRATION_CPU_ARCH_BENCHMARK_DIR ?= build/migration-parity/cpu-architecture-benchmark
@@ -59,15 +53,11 @@ MIGRATION_CPU_BENCHMARK_ARCHITECTURES ?= $(MIGRATION_CPU_ARCHITECTURES)
 MIGRATION_GPU_ADAPTER_INDICES ?= auto
 MIGRATION_GPU_ADAPTER_PARITY_DIR ?= build/migration-parity/gpu-adapter
 MIGRATION_GPU_ADAPTER_BENCHMARK_DIR ?= build/migration-parity/gpu-adapter-benchmark
-MIGRATION_PARALLEL_CPU_PARITY_OUTPUT ?= build/migration-parity/parity-result-parallel-cpu.json
 MIGRATION_PARITY_ARGS ?=
 MIGRATION_PARITY_CASE_IDS ?=
 MIGRATION_PARITY_CASE_ID_LIST = $(strip $(subst $(MIGRATION_COMMA),$(MIGRATION_SPACE),$(MIGRATION_PARITY_CASE_IDS)))
-MIGRATION_PARITY_CASE_ID_FILE ?=
-MIGRATION_PARITY_CASE_ARGS = $(foreach case_id,$(MIGRATION_PARITY_CASE_ID_LIST),--case-id '$(case_id)') $(if $(strip $(MIGRATION_PARITY_CASE_ID_FILE)),--case-id-file '$(MIGRATION_PARITY_CASE_ID_FILE)')
+MIGRATION_PARITY_CASE_ARGS = $(foreach case_id,$(MIGRATION_PARITY_CASE_ID_LIST),--case-id '$(case_id)')
 MIGRATION_PARITY_CASE ?= $(CASE_ID)
-MIGRATION_PARITY_CASE_OUTPUT ?= build/migration-parity/parity-case-result.json
-MIGRATION_GPU_FAULT_PARITY_OUTPUT ?= build/migration-parity/gpu-fault-contract-result.json
 MIGRATION_COVERAGE_OUTPUT ?= build/migration-parity/coverage-result.json
 MIGRATION_RUST_COVERAGE_OUTPUT ?= build/migration-parity/coverage-result-rust.json
 MIGRATION_COVERAGE_REPORT ?= target/coverage/migration-parity-python.json
@@ -91,32 +81,21 @@ MIGRATION_ALL_BACKENDS_CASE_IDS ?= $(MIGRATION_PARITY_CASE_IDS)
 MIGRATION_ALL_BACKENDS_CASE_ID_LIST := $(strip $(subst $(MIGRATION_COMMA),$(MIGRATION_SPACE),$(MIGRATION_ALL_BACKENDS_CASE_IDS)))
 MIGRATION_ALL_BACKENDS_CASE_ARGS := $(foreach case_id,$(MIGRATION_ALL_BACKENDS_CASE_ID_LIST),--case-id '$(case_id)')
 MIGRATION_TEST_CASE_IDS ?= $(MIGRATION_ALL_BACKENDS_CASE_IDS)
-MIGRATION_TEST_ALL_BACKENDS_OUTPUT ?= $(if $(strip $(MIGRATION_TEST_CASE_IDS)),build/migration-parity/incremental/all-backends-test-result.json,$(MIGRATION_ALL_BACKENDS_OUTPUT))
 MIGRATION_TEST_PILLOW_OUTPUT ?= $(if $(strip $(MIGRATION_TEST_CASE_IDS)),build/migration-parity/incremental/pillow-oracle-coverage-result.json,$(MIGRATION_PILLOW_COVERAGE_OUTPUT))
 MIGRATION_TEST_PILLOW_REPORT ?= $(if $(strip $(MIGRATION_TEST_CASE_IDS)),build/migration-parity/incremental/migration-parity-pillow.json,$(MIGRATION_PILLOW_COVERAGE_REPORT))
 MIGRATION_TEST_PILLOW_DATA ?= $(if $(strip $(MIGRATION_TEST_CASE_IDS)),build/migration-parity/incremental/.migration-parity-pillow,$(MIGRATION_PILLOW_COVERAGE_DATA))
 MIGRATION_TEST_MISSING_MANIFEST ?= $(if $(strip $(MIGRATION_TEST_CASE_IDS)),build/migration-parity/incremental/coverage-pillow-missing-feature-manifest.json,$(MIGRATION_PILLOW_MISSING_MANIFEST))
 MIGRATION_TEST_MISSING_MARKDOWN ?= $(if $(strip $(MIGRATION_TEST_CASE_IDS)),build/migration-parity/incremental/coverage-pillow-missing-feature-manifest.md,$(MIGRATION_PILLOW_MISSING_MARKDOWN))
-MIGRATION_ALL_BACKENDS_OUTPUT ?= build/migration-parity/all-backends-test-result.json
-MIGRATION_JS_PARITY_OUTPUT ?= build/migration-parity/js-wasm-parity-result.json
-MIGRATION_BROWSER_PARITY_OUTPUT ?= build/migration-parity/browser-wasm-parity-result.json
-MIGRATION_JS_PARITY_CHUNK_SIZE ?= 128
-MIGRATION_BROWSER_PARITY_CHUNK_SIZE ?= 512
-MIGRATION_JS_GAP_MANIFEST ?= build/migration-parity/js-wasm-gap-manifest.json
-MIGRATION_JS_GAP_MARKDOWN ?= build/migration-parity/coverage-js-wasm-gap-manifest.md
 MIGRATION_JS_PARITY_CASE_IDS ?= $(MIGRATION_PARITY_CASE_IDS)
 MIGRATION_JS_PARITY_CASE_ID_LIST := $(strip $(subst $(MIGRATION_COMMA),$(MIGRATION_SPACE),$(MIGRATION_JS_PARITY_CASE_IDS)))
 MIGRATION_JS_PARITY_CASE_ARGS := $(foreach case_id,$(MIGRATION_JS_PARITY_CASE_ID_LIST),--case-id '$(case_id)')
 MIGRATION_ALL_BACKENDS_TIMEOUT ?= 7200
 MIGRATION_GPU_FULL ?= 1
 MIGRATION_GPU_FULL_ARG := $(if $(filter 0 false no,$(MIGRATION_GPU_FULL)),--no-gpu-full,--gpu-full)
-MIGRATION_GPU_STRICT_OUTPUT ?= build/migration-parity/gpu-strict-parity-result.json
-MIGRATION_SIMD_STRICT_OUTPUT ?= build/migration-parity/simd-strict-parity-result.json
 MIGRATION_OPERATION_COVERAGE_OUTPUT ?= build/migration-parity/coverage-operation-rust.json
 MIGRATION_OPERATION_COVERAGE_REPORT ?= target/coverage/migration-parity-operation-python.json
 MIGRATION_OPERATION_LLVM_REPORT ?= target/coverage/migration-parity-operation-rust.json
 MIGRATION_BENCHMARK_OUTPUT ?= build/migration-parity/benchmark-result.json
-MIGRATION_BENCHMARK_PARITY_OUTPUT ?= build/migration-parity/benchmark-parity-result.json
 MIGRATION_BENCHMARK_ARGS ?=
 MIGRATION_BENCHMARK_COVERAGE_RESULT ?= $(MIGRATION_BENCHMARK_OUTPUT)
 MIGRATION_BENCHMARK_COVERAGE_OUTPUT ?= build/migration-parity/pipeline-benchmark-coverage.json
@@ -170,7 +149,6 @@ MIGRATION_BENCHMARK_PROFILE_ARGS_quick := $(foreach workload,$(MIGRATION_BENCHMA
 MIGRATION_BENCHMARK_PROFILE_ARGS_release := $(foreach workload,$(MIGRATION_BENCHMARK_RELEASE_WORKLOADS),--workload-id $(workload))
 MIGRATION_BENCHMARK_PROFILE_ARGS_pipeline := --pipeline
 MIGRATION_BENCHMARK_PROFILE_ARGS := $(MIGRATION_BENCHMARK_PROFILE_ARGS_$(MIGRATION_BENCHMARK_PROFILE))
-MIGRATION_STATUS_OUTPUT ?= build/migration-parity/status-report.json
 
 
 # Colors for help output
@@ -187,6 +165,8 @@ help: ## Show common contributor commands
 	  "  make setup-venv     Install pinned Python tools in this checkout" \
 	  "  make setup-parity-store  Install the optional PostgreSQL parity-store driver" \
 	  "  make parity-db-init      Initialize configured PostgreSQL; local Docker keeps a named volume" \
+	  "  make parity-store-create-db  Create the configured local parity database if needed" \
+	  "  make parity-store-seed-assets  Copy missing pinned parity seed blobs between PostgreSQL stores" \
 	  "  make parity-store-up     Start the local PostgreSQL store without replacing the data volume" \
 	  "  make build-parity   Build without replacing the Pillow oracle" \
 	  "  make build-parity-cpu-architecture   Build CPU architecture parity hooks" \
@@ -228,9 +208,7 @@ help-all: ## Show all specialized commands
 	@printf "  $(CYAN)make test-wasm$(NC)      Run the same public parity corpus through Node WASM and browser WASM\n"
 	@printf "  $(CYAN)make test-wasm-node$(NC) Run the public parity corpus through Node WASM\n"
 	@printf "  $(CYAN)make test-wasm-browser$(NC) Run the public parity corpus through browser WASM\n"
-	@printf "  $(CYAN)make migration-parity-js-gap-report$(NC)  Group actual Node/browser WASM failures; pending means summary.not_run\n"
 	@printf "  $(CYAN)make migration-parity-fixtures-check$(NC) Verify the fixed manifest and indexed inputs\n"
-	@printf "  $(CYAN)make migration-parity-crash-quarantine-check$(NC) Verify isolated crash inputs without executing them\n"
 	@printf "  $(CYAN)make migration-parity-evidence-check$(NC) Validate strict result interfaces\n"
 	@printf "  $(CYAN)make migration-parity-test-gpu-adapters$(NC) Replay the shared parity inputs across native WGPU adapters\n"
 	@printf "  $(CYAN)make migration-parity-benchmark$(NC) Compare Pillow vs CPU, SIMD, and GPU\n"
@@ -245,8 +223,10 @@ help-all: ## Show all specialized commands
 	@printf "  $(CYAN)make migration-parity-benchmark-pillow-simd$(NC) Compare matched x86 Pillow-SIMD workloads\n"
 	@printf "  $(CYAN)make test-all$(NC)       Run the all-backend public parity campaign\n"
 	@printf "  $(CYAN)make migration-parity-test$(NC) Run the canonical live-oracle migration parity suite\n"
-	@printf "  $(CYAN)make migration-parity-inputs-postgres$(NC) Import immutable parity inputs only; parity results remain local artifacts\n"
+	@printf "  $(CYAN)make migration-parity-inputs-postgres$(NC) Import immutable inputs in 100-case batches; raw run outputs stay transient\n"
 	@printf "  $(CYAN)make parity-db-init$(NC) Initialize configured PostgreSQL (local Docker uses a persistent volume)\n"
+	@printf "  $(CYAN)make parity-store-create-db$(NC) Create the configured local compact database without replacing the volume\n"
+	@printf "  $(CYAN)make parity-store-seed-assets$(NC) Copy missing pinned assets from the source PostgreSQL in 100-digest batches\n"
 	@printf "  $(CYAN)make parity-store-down$(NC) Stop PostgreSQL while retaining its named data volume\n"
 	@printf "  $(CYAN)make migration-parity-test-cpu-architectures$(NC) Run CPU parity for each architecture selector (no WASM)\n"
 	@printf "  $(CYAN)make migration-parity-test-parallel-cpu$(NC) Run parity with the opt-in Parallel CPU profile\n"
@@ -312,14 +292,14 @@ help-all: ## Show all specialized commands
 	@printf "\n$(BOLD)Fixtures$(NC)\n"
 	@printf "  $(CYAN)make fixtures$(NC)       Build the active manifest and input specifications\n"
 	@printf "  $(CYAN)make migration-parity-manifest$(NC) Build the fixed project-wide manifest from frozen authority\n"
-	@printf "  $(CYAN)make migration-parity-inputs$(NC) Build deterministic parity/coverage/benchmark inputs\n"
-	@printf "  $(CYAN)make migration-parity-fixtures$(NC) Compatibility alias for manifest and input builds\n"
-	@printf "  $(CYAN)make migration-parity-fixtures-check$(NC) Verify authority, manifest, and input regeneration\n"
+	@printf "  $(CYAN)make migration-parity-inputs$(NC) Import or reuse the immutable PostgreSQL parity snapshot\n"
+	@printf "  $(CYAN)make migration-parity-fixtures$(NC) Compatibility alias for manifest and PostgreSQL snapshot\n"
+	@printf "  $(CYAN)make migration-parity-fixtures-check$(NC) Verify authority, manifest, and PostgreSQL snapshot\n"
 	@printf "  $(CYAN)make migration-parity-evidence-check$(NC) Verify strict aggregate/result interfaces\n"
-	@printf "  $(CYAN)make migration-parity-inputs-check$(NC) Verify input corpus against its content lock\n"
-	@printf "  $(CYAN)make migration-parity-inputs-cache-check$(NC) Verify a restored cache inventory\n"
-	@printf "  $(CYAN)make migration-parity-inputs-lock-update$(NC) Regenerate and refresh the input lock\n"
-	@printf "  $(CYAN)make migration-parity-inputs-regenerate-check$(NC) Audit full generator determinism\n"
+	@printf "  $(CYAN)make migration-parity-inputs-check$(NC) Verify the PostgreSQL input snapshot\n"
+	@printf "  $(CYAN)make migration-parity-inputs-cache-check$(NC) Reject filesystem-backed parity case inputs\n"
+	@printf "  $(CYAN)make migration-parity-inputs-lock-update$(NC) Reject obsolete filesystem corpus lock updates\n"
+	@printf "  $(CYAN)make migration-parity-inputs-regenerate-check$(NC) Verify the PostgreSQL snapshot without file generation\n"
 	@printf "\n$(BOLD)Lint$(NC)\n"
 	@printf "  $(CYAN)make quality$(NC)       Run Rust, repository, and source-policy quality gates\n"
 	@printf "  $(CYAN)make large-files-check$(NC) Reject unapproved files at or above 1 MiB in the latest diff\n"
@@ -397,8 +377,8 @@ setup-ci: ## Install dev deps for CI
 build: ## Build Python package (release)
 	$(MATURIN) develop $(MATURIN_DEVELOP_FLAGS) --manifest-path $(PY_SRC)/Cargo.toml --release --locked
 
-build-parity: MATURIN_DEVELOP_FLAGS=--skip-install
-build-parity: build ## Build the checkout facade without installing the PIL namespace
+build-parity: MATURIN_DEVELOP_FLAGS=--skip-install --features test-api
+build-parity: build ## Build parity-only hooks without installing the PIL namespace
 
 build-parity-cpu-architecture: MATURIN_DEVELOP_FLAGS=--skip-install --features test-api
 build-parity-cpu-architecture: build ## Build test-only CPU architecture selection hooks without replacing Pillow
@@ -414,7 +394,7 @@ gpu-batch-benchmark: ## Print completed-work GPU batching throughput versus sequ
 	$(PYTHON) scripts/benchmark_gpu_batch.py
 
 
-build-parity-parallel-cpu: MATURIN_DEVELOP_FLAGS=--skip-install --features parallel
+build-parity-parallel-cpu: MATURIN_DEVELOP_FLAGS=--skip-install --features parallel,test-api
 build-parity-parallel-cpu: build ## Build with opt-in Rayon without replacing the Pillow oracle
 
 build-parity-gpu-fault-contract: MATURIN_DEVELOP_FLAGS=--skip-install --features test-api
@@ -438,13 +418,12 @@ python-compat-check: build-parity ## Import the public PIL facade under a select
 	PYTHONPATH="$(abspath $(PY_SRC)/python)" "$(PYTHON_COMPAT)" scripts/check_python_compatibility.py
 
 # ── Test ──────────────────────────────────────────────────────────────────────
-.PHONY: test test-wasm test-wasm-node test-wasm-browser test-all migration-parity-js-gap-report migration-parity-test-all-backends migration-parity-test-gpu-strict migration-parity-test-simd-strict
+.PHONY: test test-wasm test-wasm-node test-wasm-browser test-all migration-parity-test-all-backends migration-parity-test-gpu-strict migration-parity-test-simd-strict
 .PHONY: backend-support-matrix
 
-test: migration-parity-fixtures-check ## Run shared target parity, JS/WASM parity, and reverse Pillow coverage
+test: ## Run shared target parity, JS/WASM parity, and reverse Pillow coverage
 	set +e; \
 	$(MAKE) migration-parity-test-all-backends \
-		MIGRATION_ALL_BACKENDS_OUTPUT="$(MIGRATION_TEST_ALL_BACKENDS_OUTPUT)" \
 		MIGRATION_ALL_BACKENDS_CASE_IDS="$(MIGRATION_TEST_CASE_IDS)"; \
 	target_status=$$?; \
 	$(MAKE) migration-parity-pillow-coverage \
@@ -466,19 +445,15 @@ test: migration-parity-fixtures-check ## Run shared target parity, JS/WASM parit
 backend-support-matrix: ## Emit registry-derived CPU/SIMD/GPU support JSON
 	$(MAKE) -C $(CORE_SRC) backend-support-matrix
 
-test-wasm: build-wasm-core ## Build the single WASM package and run the same public corpus through Node and browser WASM
+test-wasm: build-wasm-core migration-parity-inputs-postgres ## Build the single WASM package and run the same public corpus through Node and browser WASM
 	cd $(JS_SRC) && NPM_CONFIG_CACHE="$(NPM_CONFIG_CACHE)" npm run test:package
 	set +e; \
 	$(PYTHON) scripts/run_migration_js_parity.py \
 		--host node \
-		--output "$(MIGRATION_JS_PARITY_OUTPUT)" \
-		--chunk-size "$(MIGRATION_JS_PARITY_CHUNK_SIZE)" \
 		$(MIGRATION_JS_PARITY_CASE_ARGS) & \
 	node_pid=$$!; \
 	$(PYTHON) scripts/run_migration_js_parity.py \
 		--host browser \
-		--output "$(MIGRATION_BROWSER_PARITY_OUTPUT)" \
-		--chunk-size "$(MIGRATION_BROWSER_PARITY_CHUNK_SIZE)" \
 		$(MIGRATION_JS_PARITY_CASE_ARGS) & \
 	browser_pid=$$!; \
 	wait $$node_pid; node_status=$$?; \
@@ -486,28 +461,17 @@ test-wasm: build-wasm-core ## Build the single WASM package and run the same pub
 	if [ $$node_status -ne 0 ]; then exit $$node_status; fi; \
 	exit $$browser_status
 
-test-wasm-node: build-wasm-core ## Build the single WASM package and run the public corpus through Node WASM
+test-wasm-node: build-wasm-core migration-parity-inputs-postgres ## Build the single WASM package and run the public corpus through Node WASM
 	cd $(JS_SRC) && NPM_CONFIG_CACHE="$(NPM_CONFIG_CACHE)" npm run test:package
 	$(PYTHON) scripts/run_migration_js_parity.py \
 		--host node \
-		--output "$(MIGRATION_JS_PARITY_OUTPUT)" \
-		--chunk-size "$(MIGRATION_JS_PARITY_CHUNK_SIZE)" \
 		$(MIGRATION_JS_PARITY_CASE_ARGS)
 
-test-wasm-browser: build-wasm-core ## Build the single WASM package and run the public corpus through browser WASM
+test-wasm-browser: build-wasm-core migration-parity-inputs-postgres ## Build the single WASM package and run the public corpus through browser WASM
 	cd $(JS_SRC) && NPM_CONFIG_CACHE="$(NPM_CONFIG_CACHE)" npm run test:package
 	$(PYTHON) scripts/run_migration_js_parity.py \
 		--host browser \
-		--output "$(MIGRATION_BROWSER_PARITY_OUTPUT)" \
-		--chunk-size "$(MIGRATION_BROWSER_PARITY_CHUNK_SIZE)" \
 		$(MIGRATION_JS_PARITY_CASE_ARGS)
-
-migration-parity-js-gap-report: ## Group actual Node/browser WASM failures without loading 1+ GiB artifacts into memory
-	$(PYTHON) scripts/report_migration_js_parity_gaps.py \
-		--node "$(MIGRATION_JS_PARITY_OUTPUT)" \
-		--browser "$(MIGRATION_BROWSER_PARITY_OUTPUT)" \
-		--json-out "$(MIGRATION_JS_GAP_MANIFEST)" \
-		--markdown-out "$(MIGRATION_JS_GAP_MARKDOWN)"
 
 test-all: test ## Run the all-backend public parity campaign
 
@@ -532,7 +496,7 @@ parity: font-tests fontdone-parity ## Run pillow-rs Font + fontdone unified pari
 # ── pillow-rs / core crate ──────────────────────────────────────────────────
 .PHONY: pillow-rs-help pillow-rs-test
 .PHONY: migration-parity-test migration-parity-test-cpu-architectures migration-parity-test-parallel-cpu migration-parity-test-gpu-fault-contract migration-parity-case migration-parity-oracle-identity migration-parity-target-identity migration-parity-coverage migration-parity-pillow-coverage migration-parity-pillow-missing-manifest migration-parity-coverage-rust migration-parity-operation-coverage migration-parity-font-native-coverage migration-parity-region-coverage migration-parity-pipeline-benchmark-coverage migration-parity-pipeline-report migration-parity-pipeline-roadmap-status migration-parity-pipeline-budget-check migration-parity-profile migration-parity-profile-all migration-parity-benchmark migration-parity-benchmark-cpu-architectures migration-parity-benchmark-parallel-cpu migration-parity-benchmark-pillow-simd migration-parity-benchmark-low-load migration-parity-pipeline-core-benchmark migration-parity-aggregate migration-parity-docs pillow-rs-py-binding-benchmark
-.PHONY: parity-store-init parity-store-up parity-store-down parity-db-init setup-parity-store migration-parity-inputs-postgres
+.PHONY: parity-store-init parity-store-up parity-store-down parity-store-create-db parity-store-seed-assets parity-db-init setup-parity-store migration-parity-inputs-postgres
 .PHONY: migration-parity-test-gpu-adapters migration-parity-benchmark-gpu-adapters
 .PHONY: font-tests font-tests-release imagingft-tests imagingft-tests-release
 .PHONY: pillow-rs-public-api-boundary pillow-rs-fmt pillow-rs-fmt-fix pillow-rs-clippy pillow-rs-lint
@@ -546,17 +510,14 @@ pillow-rs-test: ## Run the public parity campaign for pillow-rs
 	$(MAKE) migration-parity-test-all-backends
 
 
-migration-parity-test: ## Run canonical input-only parity against live Pillow
-	set +e; \
+PARITY_INPUT_PREREQUISITE := migration-parity-inputs-postgres
+
+migration-parity-test: $(PARITY_INPUT_PREREQUISITE) ## Run canonical input-only parity against live Pillow
 	MIGRATION_PARITY_INPUT_STORE="$(MIGRATION_PARITY_INPUT_STORE)" \
 	MIGRATION_PARITY_INPUT_SPECIFICATION_DIGEST="$(MIGRATION_PARITY_INPUT_SPECIFICATION_DIGEST)" \
 	PARITY_STORE_ENV_FILE="$(PARITY_STORE_ENV_FILE)" \
-	$(PYTHON) scripts/run_migration_parity.py --output $(MIGRATION_PARITY_OUTPUT) $(MIGRATION_PARITY_ARGS) $(MIGRATION_PARITY_CASE_ARGS); \
-	status=$$?; \
-	$(PYTHON) scripts/validate_migration_parity_result.py parity $(MIGRATION_PARITY_OUTPUT); \
-	validator=$$?; \
-	if [ $$status -ne 0 ]; then exit $$status; fi; \
-	exit $$validator
+	$(PYTHON) scripts/run_migration_parity.py \
+		$(MIGRATION_PARITY_ARGS) $(MIGRATION_PARITY_CASE_ARGS)
 
 parity-store-init: ## Create local-only credentials for the PostgreSQL parity store
 	$(PYTHON) scripts/parity_store/initialize_local_env.py --output "$(PARITY_STORE_ENV_FILE)"
@@ -573,123 +534,100 @@ setup-parity-store: ## Install the optional PostgreSQL parity-store driver
 ifneq ($(strip $(PARITY_STORE_DSN)),)
 PARITY_DB_INIT_PREREQUISITES := setup-parity-store
 else
-PARITY_DB_INIT_PREREQUISITES := parity-store-up setup-parity-store
+PARITY_DB_INIT_PREREQUISITES := parity-store-create-db
 endif
 
 parity-db-init: $(PARITY_DB_INIT_PREREQUISITES) ## Initialize configured PostgreSQL; retain the local named volume when using Docker
 	$(PYTHON) -m scripts.initialize_parity_db --env-file "$(PARITY_STORE_ENV_FILE)"
 
-migration-parity-inputs-postgres: parity-db-init ## Import immutable parity inputs into PostgreSQL without executing cases
+parity-store-create-db: parity-store-up setup-parity-store ## Create the configured local parity database without replacing the Docker volume
+	$(PYTHON) -m scripts.ensure_parity_database \
+		--env-file "$(PARITY_STORE_ENV_FILE)"
+
+parity-store-seed-assets: parity-db-init ## Copy missing immutable seed blobs directly from the source PostgreSQL store
+	$(PYTHON) -m scripts.copy_parity_seed_assets_postgres \
+		--env-file "$(PARITY_STORE_ENV_FILE)"
+
+# TODO(pillow-rs#3cyj): add a fresh PostgreSQL volume-capacity preflight before
+# the full snapshot import.
+migration-parity-inputs-postgres: build-parity parity-store-seed-assets \
+	migration-parity-inputs-cache-check ## Import and verify the immutable PostgreSQL parity snapshot
 	$(PYTHON) -m scripts.import_parity_inputs_postgres \
-		--manifest "$(MANIFEST)" \
-		--env-file "$(PARITY_STORE_ENV_FILE)" \
-		$(MIGRATION_PARITY_STORE_CASE_ARGS)
+		--env-file "$(PARITY_STORE_ENV_FILE)"
+	$(PYTHON) scripts/check_migration_parity_snapshot.py --verify-postgres
 
 migration-parity-test-cpu-architectures: build-parity-cpu-architecture ## Run CPU parity once for each declared non-WASM architecture selector
+	$(MAKE) $(PARITY_INPUT_PREREQUISITE)
 	@set -eu; \
-	mkdir -p "$(MIGRATION_CPU_ARCH_PARITY_DIR)"; \
 	failed=0; \
 	for architecture in $(MIGRATION_CPU_ARCHITECTURES); do \
 		printf "CPU architecture parity: %s\n" "$$architecture"; \
-		parity_artifact="$(MIGRATION_CPU_ARCH_PARITY_DIR)/$$architecture.parity.json"; \
-		execution_artifact="$(MIGRATION_CPU_ARCH_PARITY_DIR)/$$architecture.execution.json"; \
 		if MIGRATION_TARGET_BACKEND=cpu \
 			MIGRATION_TARGET_ARCHITECTURE="$$architecture" \
-			MIGRATION_PARITY_EXECUTION_OUTPUT="$$execution_artifact" \
-			$(MAKE) migration-parity-test \
-				MIGRATION_PARITY_OUTPUT="$$parity_artifact"; then \
+			MIGRATION_PARITY_INPUT_STORE="$(MIGRATION_PARITY_INPUT_STORE)" \
+			MIGRATION_PARITY_INPUT_SPECIFICATION_DIGEST="$(MIGRATION_PARITY_INPUT_SPECIFICATION_DIGEST)" \
+			PARITY_STORE_ENV_FILE="$(PARITY_STORE_ENV_FILE)" \
+			$(PYTHON) scripts/run_migration_parity.py \
+				$(MIGRATION_PARITY_ARGS) $(MIGRATION_PARITY_CASE_ARGS); then \
 			:; \
 		else \
 			status=$$?; \
 			printf "CPU architecture parity failed for %s (exit %s); continuing matrix.\n" "$$architecture" "$$status"; \
 			failed=1; \
 		fi; \
-		for artifact in "$$parity_artifact" "$$execution_artifact"; do \
-			if [ -f "$$artifact" ]; then gzip -1 -f "$$artifact"; fi; \
-		done; \
 	done; \
 	exit $$failed
 
 migration-parity-test-gpu-adapters: build-parity ## Run parity once for every available WGPU adapter
 	@set -eu; \
-	mkdir -p "$(MIGRATION_GPU_ADAPTER_PARITY_DIR)"; \
 	indices="$(MIGRATION_GPU_ADAPTER_INDICES)"; \
 	if [ "$$indices" = auto ]; then indices="$$($(PYTHON) scripts/list_migration_gpu_adapters.py --indices)"; fi; \
-	$(PYTHON) scripts/list_migration_gpu_adapters.py > "$(MIGRATION_GPU_ADAPTER_PARITY_DIR)/adapters.json"; \
 	[ -n "$$indices" ] || { printf "No GPU adapter indices selected.\n" >&2; exit 2; }; \
 	for adapter_index in $$indices; do \
 		printf "GPU adapter parity: %s\n" "$$adapter_index"; \
-		parity_artifact="$(MIGRATION_GPU_ADAPTER_PARITY_DIR)/adapter-$$adapter_index.parity.json"; \
-		execution_artifact="$(MIGRATION_GPU_ADAPTER_PARITY_DIR)/adapter-$$adapter_index.execution.json"; \
 		env -u MIGRATION_TARGET_ARCHITECTURE \
 			MIGRATION_TARGET_BACKEND=gpu \
 			MIGRATION_TARGET_PROFILE= \
 			MIGRATION_TARGET_GPU_ADAPTER_INDEX="$$adapter_index" \
-			MIGRATION_PARITY_EXECUTION_OUTPUT="$$execution_artifact" \
-			$(MAKE) migration-parity-test MIGRATION_PARITY_OUTPUT="$$parity_artifact"; \
-		for artifact in "$$parity_artifact" "$$execution_artifact"; do \
-			if [ -f "$$artifact" ]; then gzip -1 -f "$$artifact"; fi; \
-		done; \
+			$(MAKE) migration-parity-test; \
 	done
 
 migration-parity-test-parallel-cpu: build-parity-parallel-cpu ## Run live Pillow parity through the opt-in Parallel CPU profile
 	MIGRATION_TARGET_BACKEND=cpu MIGRATION_TARGET_PROFILE=parallel-cpu \
-		$(MAKE) migration-parity-test \
-		MIGRATION_PARITY_OUTPUT="$(MIGRATION_PARALLEL_CPU_PARITY_OUTPUT)"
+		$(MAKE) migration-parity-test
 
-migration-parity-test-gpu-fault-contract: build-parity-gpu-fault-contract ## Run the one generated target-only GPU admission fault contract
-	set +e; \
+migration-parity-test-gpu-fault-contract: build-parity-gpu-fault-contract $(PARITY_INPUT_PREREQUISITE) ## Run the one generated target-only GPU admission fault contract
+	set -e; \
 	MIGRATION_TARGET_BACKEND=gpu MIGRATION_TARGET_PROFILE=gpu-fault-contract \
 	MIGRATION_STRICT_TARGET_BACKEND=1 \
 		$(PYTHON) scripts/run_migration_parity.py \
-		--output "$(MIGRATION_GPU_FAULT_PARITY_OUTPUT)" \
-		--case-id "PIL.GpuBatchExecutor.submit.fault-contract.device-failure-at-admission"; \
-	status=$$?; \
-	$(PYTHON) scripts/validate_migration_parity_result.py parity "$(MIGRATION_GPU_FAULT_PARITY_OUTPUT)"; \
-	validator=$$?; \
-	if [ $$status -ne 0 ]; then exit $$status; fi; \
-	exit $$validator
+		--case-id "PIL.GpuBatchExecutor.submit.fault-contract.device-failure-at-admission"
 
 migration-parity-test-gpu-strict: build-parity ## Audit GPU-only capability coverage without CPU fallback
 	$(MAKE) migration-parity-test \
 		MIGRATION_TARGET_BACKEND=gpu \
-		MIGRATION_STRICT_TARGET_BACKEND=1 \
-		MIGRATION_PARITY_OUTPUT="$(MIGRATION_GPU_STRICT_OUTPUT)"
+		MIGRATION_STRICT_TARGET_BACKEND=1
 
 migration-parity-test-simd-strict: build-parity ## Audit SIMD-only capability coverage without CPU fallback
 	$(MAKE) migration-parity-test \
 		MIGRATION_TARGET_BACKEND=simd \
-		MIGRATION_STRICT_TARGET_BACKEND=1 \
-		MIGRATION_PARITY_OUTPUT="$(MIGRATION_SIMD_STRICT_OUTPUT)"
+		MIGRATION_STRICT_TARGET_BACKEND=1
 
-migration-parity-test-all-backends: build-parity ## Build without replacing Pillow, then run CPU, SIMD, bounded GPU, and WASM parity lanes
-	set +e; \
+migration-parity-test-all-backends: build-parity $(PARITY_INPUT_PREREQUISITE) ## Build without replacing Pillow, then run CPU, SIMD, bounded GPU, and WASM parity lanes
 	$(PYTHON) scripts/run_all_backend_tests.py \
-		--output "$(MIGRATION_ALL_BACKENDS_OUTPUT)" \
 		--timeout "$(MIGRATION_ALL_BACKENDS_TIMEOUT)" \
 		$(MIGRATION_ALL_BACKENDS_CASE_ARGS) \
-		$(MIGRATION_GPU_FULL_ARG); \
-	status=$$?; \
-	$(PYTHON) scripts/validate_migration_parity_result.py all_backends "$(MIGRATION_ALL_BACKENDS_OUTPUT)"; \
-	validator=$$?; \
-	if [ $$status -ne 0 ]; then exit $$status; fi; \
-	exit $$validator
+		$(MIGRATION_GPU_FULL_ARG)
 
-migration-parity-case: ## Run one public parity case without replacing the full-suite artifact
+migration-parity-case: $(PARITY_INPUT_PREREQUISITE) ## Run one public parity case; retain only its compact outcome in PostgreSQL
 	@test -n "$(MIGRATION_PARITY_CASE)" || { \
 		printf "Set MIGRATION_PARITY_CASE to an active case_id.\n" >&2; \
 		exit 2; \
 	}
-	set +e; \
+	set -e; \
 	$(PYTHON) scripts/run_migration_parity.py \
-		--output $(MIGRATION_PARITY_CASE_OUTPUT) \
 		--case-id "$(MIGRATION_PARITY_CASE)" \
-		$(MIGRATION_PARITY_ARGS); \
-	status=$$?; \
-	$(PYTHON) scripts/validate_migration_parity_result.py parity $(MIGRATION_PARITY_CASE_OUTPUT); \
-	validator=$$?; \
-	if [ $$status -ne 0 ]; then exit $$status; fi; \
-	exit $$validator
+		$(MIGRATION_PARITY_ARGS)
 
 migration-parity-oracle-identity: ## Verify the pinned Pillow oracle identity
 	$(PYTHON) scripts/run_migration_parity.py --identity source
@@ -846,7 +784,6 @@ migration-parity-benchmark-run: ## Run correctness-gated benchmark workloads usi
 	set +e; \
 	$(PYTHON) scripts/run_migration_benchmark.py \
 		--output $(MIGRATION_BENCHMARK_OUTPUT) \
-		--parity-output $(MIGRATION_BENCHMARK_PARITY_OUTPUT) \
 		$(MIGRATION_BENCHMARK_PROFILE_ARGS) \
 		$(MIGRATION_BENCHMARK_ARGS); \
 	status=$$?; \
@@ -869,7 +806,6 @@ migration-parity-benchmark-cpu-architectures: build-parity-cpu-architecture ## B
 		MIGRATION_BENCHMARK_COHORT= \
 		$(MAKE) migration-parity-benchmark-run \
 			MIGRATION_BENCHMARK_OUTPUT="$(MIGRATION_CPU_ARCH_BENCHMARK_DIR)/$$architecture.benchmark-result.json" \
-			MIGRATION_BENCHMARK_PARITY_OUTPUT="$(MIGRATION_CPU_ARCH_BENCHMARK_DIR)/$$architecture.parity-result.json"; \
 	done
 
 migration-parity-benchmark-gpu-adapters: build-parity ## Benchmark the same workloads on each available WGPU adapter
@@ -889,16 +825,13 @@ migration-parity-benchmark-gpu-adapters: build-parity ## Benchmark the same work
 			MIGRATION_BENCHMARK_COHORT= \
 			$(MAKE) migration-parity-benchmark-run \
 				MIGRATION_BENCHMARK_OUTPUT="$(MIGRATION_GPU_ADAPTER_BENCHMARK_DIR)/adapter-$$adapter_index.benchmark-result.json" \
-				MIGRATION_BENCHMARK_PARITY_OUTPUT="$(MIGRATION_GPU_ADAPTER_BENCHMARK_DIR)/adapter-$$adapter_index.parity-result.json"; \
 	done
 
 migration-parity-benchmark-parallel-cpu: MIGRATION_BENCHMARK_OUTPUT=build/migration-parity/benchmark-result-parallel-cpu.json
-migration-parity-benchmark-parallel-cpu: MIGRATION_BENCHMARK_PARITY_OUTPUT=build/migration-parity/benchmark-parity-result-parallel-cpu.json
 migration-parity-benchmark-parallel-cpu: build-parity-parallel-cpu ## Benchmark opt-in Rayon separately as Parallel CPU
 	$(MAKE) migration-parity-benchmark-parallel-cpu-run
 
 migration-parity-benchmark-parallel-cpu-run: MIGRATION_BENCHMARK_OUTPUT=build/migration-parity/benchmark-result-parallel-cpu.json
-migration-parity-benchmark-parallel-cpu-run: MIGRATION_BENCHMARK_PARITY_OUTPUT=build/migration-parity/benchmark-parity-result-parallel-cpu.json
 migration-parity-benchmark-parallel-cpu-run: ## Run the Parallel CPU workload using the already-built checkout facade
 	@test "$(MIGRATION_BENCHMARK_PROFILE)" = standard -o "$(MIGRATION_BENCHMARK_PROFILE)" = quick -o "$(MIGRATION_BENCHMARK_PROFILE)" = release -o "$(MIGRATION_BENCHMARK_PROFILE)" = pipeline || { \
 		printf "MIGRATION_BENCHMARK_PROFILE must be 'standard', 'quick', 'release', or 'pipeline'.\n" >&2; \
@@ -907,7 +840,6 @@ migration-parity-benchmark-parallel-cpu-run: ## Run the Parallel CPU workload us
 	set +e; \
 	MIGRATION_TARGET_PROFILE=parallel-cpu $(PYTHON) scripts/run_migration_benchmark.py \
 		--output $(MIGRATION_BENCHMARK_OUTPUT) \
-		--parity-output $(MIGRATION_BENCHMARK_PARITY_OUTPUT) \
 		$(MIGRATION_BENCHMARK_PROFILE_ARGS) \
 		$(MIGRATION_BENCHMARK_ARGS); \
 	status=$$?; \
@@ -944,19 +876,17 @@ pillow-rs-py-binding-benchmark: build-parity ## Run the release-only PyO3 bounda
 migration-parity-aggregate: ## Join compatible parity, coverage, and benchmark evidence
 	@coverage_evidence="$(MIGRATION_COVERAGE_OUTPUT)"; \
 	if [ -f "$(MIGRATION_RUST_COVERAGE_OUTPUT)" ]; then coverage_evidence="$(MIGRATION_RUST_COVERAGE_OUTPUT)"; fi; \
-	set +e; \
 	$(PYTHON) scripts/aggregate_migration_parity.py \
 		$(MIGRATION_PARITY_AGGREGATE_ARGS) \
 		--coverage "$$coverage_evidence" \
-		--benchmark $(MIGRATION_BENCHMARK_OUTPUT) \
-		--output $(MIGRATION_STATUS_OUTPUT); \
-	status=$$?; \
-	if [ $$status -ne 0 ]; then exit $$status; fi; \
-	$(PYTHON) scripts/validate_migration_parity_result.py status $(MIGRATION_STATUS_OUTPUT)
+		--benchmark $(MIGRATION_BENCHMARK_OUTPUT)
 
-migration-parity-docs: migration-parity-aggregate ## Generate specification and evidence documentation
+migration-parity-docs: ## Generate the specification and separate coverage/benchmark documentation
+	@coverage_evidence="$(MIGRATION_COVERAGE_OUTPUT)"; \
+	if [ -f "$(MIGRATION_RUST_COVERAGE_OUTPUT)" ]; then coverage_evidence="$(MIGRATION_RUST_COVERAGE_OUTPUT)"; fi; \
 	$(PYTHON) scripts/generate_migration_parity_docs.py \
-		--status $(MIGRATION_STATUS_OUTPUT)
+		--coverage "$$coverage_evidence" \
+		--benchmark $(MIGRATION_BENCHMARK_OUTPUT)
 
 font-tests font-tests-release imagingft-tests imagingft-tests-release:
 	$(MAKE) migration-parity-test
@@ -1125,10 +1055,10 @@ image-slash-star-full-test: ## Run image-slash-star all-feature coverage matrix
 image-slash-star-ci: image-slash-star-check image-slash-star-feature-test image-slash-star-test image-slash-star-lint ## Run maintained image-slash-star integration gates
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
-.PHONY: fixtures migration-parity-inventory migration-parity-inventory-check migration-parity-manifest migration-parity-inputs migration-parity-fixtures migration-parity-fixtures-check migration-parity-inputs-check migration-parity-inputs-cache-check migration-parity-inputs-recipe-check migration-parity-inputs-lock-update migration-parity-inputs-regenerate-check migration-parity-crash-quarantine-check migration-parity-evidence-check
+.PHONY: fixtures migration-parity-inventory migration-parity-inventory-check migration-parity-manifest migration-parity-inputs migration-parity-fixtures migration-parity-fixtures-check migration-parity-inputs-check migration-parity-inputs-cache-check migration-parity-inputs-recipe-check migration-parity-inputs-lock-update migration-parity-inputs-regenerate-check migration-parity-evidence-check
 .PHONY: operation-source-crosswalk implementation-structure-audit implementation-structure-inventory
 
-fixtures: migration-parity-fixtures ## Build the active manifest and input specifications
+fixtures: migration-parity-fixtures ## Import the active parity input snapshot into PostgreSQL
 
 migration-parity-inventory: ## Print canonical selected-scope endpoint inventory
 	$(PYTHON) scripts/migration_parity_inventory.py
@@ -1145,16 +1075,17 @@ implementation-structure-audit: ## Generate review-only path findings for added 
 implementation-structure-inventory: ## Inventory every maintained path against the shared file-structure standard
 	$(PYTHON) scripts/check_implementation_structure.py --scope tree --fail-on-unclassified --output target/implementation-structure-inventory.json
 
+# TODO(pillow-rs#3cyj): Retire YAML manifest generation after downstream
+# specification and documentation consumers read the in-memory contract.
 migration-parity-manifest: ## Build fixed project-wide manifest from frozen authority
 	$(PYTHON) scripts/build_migration_parity_manifest.py
 
-migration-parity-inputs: ## Build deterministic parity, coverage, and benchmark inputs
-	$(PYTHON) scripts/build_migration_parity_inputs.py
+migration-parity-inputs: migration-parity-inputs-postgres ## Generate and reuse the immutable PostgreSQL parity snapshot
 
-migration-parity-fixtures: migration-parity-manifest migration-parity-inputs ## Compatibility alias during migration
+migration-parity-fixtures: migration-parity-inputs-postgres ## Database-only input snapshot alias
 
 
-migration-parity-fixtures-check: migration-parity-inventory-check ## Verify authority and manifest regeneration
+migration-parity-fixtures-check: migration-parity-inventory-check ## Verify authority, manifest, and PostgreSQL snapshot
 	@set -e; \
 	tmp="$$(mktemp -d)"; \
 	trap 'rm -rf "$$tmp"' EXIT; \
@@ -1163,39 +1094,25 @@ migration-parity-fixtures-check: migration-parity-inventory-check ## Verify auth
 	$(MAKE) migration-parity-inputs-check
 
 .PHONY: migration-parity-inputs-check
-migration-parity-inputs-check: ## Verify the complete generated input corpus against its version lock
-	$(PYTHON) scripts/check_migration_parity_snapshot.py
-	$(PYTHON) scripts/check_migration_parity_inputs.py --active-only
+migration-parity-inputs-check: migration-parity-inputs-postgres ## Verify or create the versioned PostgreSQL input snapshot
 
-migration-parity-inputs-cache-check: ## Verify a restored input cache by recipe, paths, and sizes
-	$(PYTHON) scripts/check_migration_parity_snapshot.py --metadata-only
+migration-parity-inputs-cache-check: ## Reject filesystem-backed parity case inputs
+	$(PYTHON) scripts/check_parity_filesystem_boundary.py
 
-migration-parity-inputs-recipe-check: ## Verify the input generator recipe matches the corpus lock
+migration-parity-inputs-recipe-check: ## Print the source-derived parity snapshot identity
 	$(PYTHON) scripts/check_migration_parity_snapshot.py --recipe-only
 	$(PYTHON) scripts/validate_migration_parity_contract.py --manifest-only --manifest "$(MANIFEST)"
 
-migration-parity-inputs-lock-update: ## Regenerate, validate, and lock the current input corpus
-	$(MAKE) migration-parity-inputs
-	$(PYTHON) scripts/check_migration_parity_inputs.py --active-only
-	$(PYTHON) scripts/check_migration_parity_snapshot.py --write-lock
+migration-parity-inputs-lock-update: ## Reject obsolete filesystem corpus lock updates
+	@printf "Input corpus lock files are retired; version the generator and PostgreSQL snapshot instead.\n" >&2
+	@false
 
-migration-parity-inputs-regenerate-check: ## Expensively rebuild all inputs and compare deterministic output
-	$(PYTHON) scripts/check_migration_parity_inputs.py
-	$(PYTHON) scripts/check_migration_parity_snapshot.py
-
-migration-parity-crash-quarantine-check: ## Verify isolated crash inputs without executing them
-	$(PYTHON) scripts/check_migration_parity_inputs.py --quarantine-only
+migration-parity-inputs-regenerate-check: migration-parity-inputs-postgres ## Verify the immutable PostgreSQL snapshot without writing files
 
 migration-parity-evidence-check: ## Verify strict aggregate/result interfaces
-	$(PYTHON) scripts/validate_migration_parity_contract.py --manifest "$(MANIFEST)"
-	@if test -f "$(MIGRATION_PARITY_OUTPUT)"; then \
-		$(PYTHON) scripts/validate_migration_parity_result.py parity "$(MIGRATION_PARITY_OUTPUT)"; \
-	fi
+	$(PYTHON) scripts/validate_migration_parity_contract.py --manifest-only --manifest "$(MANIFEST)"
 	@if test -f "$(MIGRATION_COVERAGE_OUTPUT)"; then \
 		$(PYTHON) scripts/validate_migration_parity_result.py coverage "$(MIGRATION_COVERAGE_OUTPUT)"; \
-	fi
-	@if test -f "$(MIGRATION_ALL_BACKENDS_OUTPUT)"; then \
-		$(PYTHON) scripts/validate_migration_parity_result.py all_backends "$(MIGRATION_ALL_BACKENDS_OUTPUT)"; \
 	fi
 
 .PHONY: migration-parity-reduction
@@ -1295,7 +1212,7 @@ migration-parity-pipeline-roadmap-check: ## Validate all 64 public roadmap IDs w
 # ── CI ────────────────────────────────────────────────────────────────────────
 .PHONY: ci verify
 
-ci: quality migration-parity-fixtures-check migration-parity-test-all-backends migration-parity-coverage ## Full CI pipeline
+ci: quality migration-parity-test-all-backends migration-parity-coverage ## Full CI pipeline
 	@echo "=== done ==="
 
 verify: ci fontdone-parity ## Full workspace CI plus FreeType parity

@@ -28,15 +28,17 @@ pub(crate) fn execute_get_data(
         )),
     }
 }
-crate::compute::pool_cpu::ops::analysis::helpers::bbox::declare_getbbox_owner!(
+// NO_PILLOW_SUPPORT: native u16 GetBBox is a CoreOnly strategy extension.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+crate::compute::pool_cpu::ops::analysis::helpers::bbox_architecture::declare_getbbox_u16_avx512f_owner!(
     luma_a16,
     ImageLumaA16,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::LumaA16Image,
-    CoreOnly,
+    2,
 );
 
 // NO_PILLOW_SUPPORT: native-width multiband extrema are a core extension.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema::declare_getextrema_owner!(
     ImageLumaA16,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::LumaA16Image,
@@ -44,7 +46,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::extrema::declare_getextrema_ow
 );
 
 // NO_PILLOW_SUPPORT: native-width multiband histograms extend the core API.
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_histogram_owner!(
     ImageLumaA16,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::LumaA16Image,
@@ -61,7 +63,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_o
     crate::compute::pool_cpu::ops::analysis::luma_a16::default::stat_impl::execute,
 );
 // NO_PILLOW_SUPPORT: the Rust/JS byte-valued extrema API exposes a compatibility projection.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_owner!(
     ImageLumaA16,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::LumaA16Image,
@@ -95,28 +97,28 @@ pub(crate) fn execute_get_pixel(
 }
 // NO_PILLOW_SUPPORT: native high-depth GetColors returns native-width tuples.
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_getcolors_support!(
     ImageLumaA16,
     core_only,
 );
 // NO_PILLOW_SUPPORT: Rust/JS exposes byte-valued extrema for this typed mode.
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_support!(
     ImageLumaA16,
     core_only,
 );
 // NO_PILLOW_SUPPORT: native-width multiband GetExtrema extends Pillow.
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_execution::declare_getextrema_support!(
     ImageLumaA16,
     core_only,
 );
 // NO_PILLOW_SUPPORT: native high-depth Histogram and Entropy extend Pillow.
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::declare_histogram_support!(
     ImageLumaA16,
     2,
@@ -156,8 +158,38 @@ crate::compute::pool_cpu::ops::analysis::helpers::get_data_support::declare_get_
 );
 
 // NO_PILLOW_SUPPORT: native high-depth projection extends the Pillow mode contract.
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-crate::compute::pool_cpu::ops::analysis::helpers::projection_support::declare_projection_support!(
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+crate::compute::pool_cpu::ops::analysis::helpers::projection_support::declare_avx512f_projection_support!(
     ImageLumaA16,
     CoreOnly,
+    4,
 );
+
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+pub(crate) fn execute_projection(
+    image: &crate::raster::ImageBuffer<crate::raster::LumaA<u16>, Vec<u16>>,
+    selection: crate::compute::registry::support::StrategySelection,
+) -> Result<
+    crate::compute::pool_cpu::ops::analysis::helpers::projection::ProjectionOutput,
+    crate::error::PilError,
+> {
+    match selection.implementation.architecture {
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        crate::compute::Architecture::Avx512F => {
+            super::avx512f::projection_impl::execute(image, &selection)
+        }
+        crate::compute::Architecture::Default => {
+            crate::compute::pool_cpu::ops::analysis::helpers::projection::execute_native_default(
+                image.as_raw().as_slice(),
+                image.width(),
+                image.height(),
+                crate::raster::Mode::ImageLumaA16,
+                4,
+                selection,
+            )
+        }
+        architecture => Err(crate::error::PilError::InternalError(format!(
+            "GetProjection has no LumaA16 {architecture:?} strategy"
+        ))),
+    }
+}

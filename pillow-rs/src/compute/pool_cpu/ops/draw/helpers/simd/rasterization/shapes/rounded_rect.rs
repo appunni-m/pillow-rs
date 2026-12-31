@@ -30,9 +30,9 @@ enum RoundedRectGeometry {
     Spans(RoundedRectSpanGeometry),
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=stack-only; parity=pending; benchmark=pending
-fn write_rounded_rect_fill(
-    writer: &mut SimdDrawSpanWriter,
+// VERIFY: source=reviewed@2026-12-12; allocation=stack-only; parity=pending; benchmark=pending
+fn write_rounded_rect_fill<const VECTOR_BYTES: usize>(
+    writer: &mut SimdDrawSpanWriter<VECTOR_BYTES>,
     geometry: &RoundedRectSpanGeometry,
     fill: (u8, u8, u8, u8),
 ) -> Result<(), PilError> {
@@ -40,10 +40,10 @@ fn write_rounded_rect_fill(
         let a = right.saturating_sub(left);
         let b = bottom.saturating_sub(top);
         let state = pie_clip_state(a, b, a.saturating_add(b), start, end);
-        simd_write_clipped_ellipse_spans(writer, left, top, a, b, state, fill)?;
+        simd_write_clipped_ellipse_spans::<VECTOR_BYTES>(writer, left, top, a, b, state, fill)?;
     }
     if geometry.full_x {
-        simd_write_rect_spans(
+        simd_write_rect_spans::<VECTOR_BYTES>(
             writer,
             geometry.x0,
             geometry.y0.saturating_add(geometry.radius + 1),
@@ -52,7 +52,7 @@ fn write_rounded_rect_fill(
             fill,
         )?;
     } else if geometry.x1 - geometry.radius - 1 > geometry.x0 + geometry.radius {
-        simd_write_rect_spans(
+        simd_write_rect_spans::<VECTOR_BYTES>(
             writer,
             geometry.x0.saturating_add(geometry.radius + 1),
             geometry.y0,
@@ -62,7 +62,7 @@ fn write_rounded_rect_fill(
         )?;
     }
     if !geometry.full_x && !geometry.full_y {
-        simd_write_rect_spans(
+        simd_write_rect_spans::<VECTOR_BYTES>(
             writer,
             geometry.x0,
             geometry.y0.saturating_add(geometry.radius + 1),
@@ -70,7 +70,7 @@ fn write_rounded_rect_fill(
             geometry.y1.saturating_sub(geometry.radius + 1),
             fill,
         )?;
-        simd_write_rect_spans(
+        simd_write_rect_spans::<VECTOR_BYTES>(
             writer,
             geometry.x1.saturating_sub(geometry.radius),
             geometry.y0.saturating_add(geometry.radius + 1),
@@ -82,8 +82,9 @@ fn write_rounded_rect_fill(
     Ok(())
 }
 
-fn write_rounded_rect_outline(
-    writer: &mut SimdDrawSpanWriter,
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+fn write_rounded_rect_outline<const VECTOR_BYTES: usize>(
+    writer: &mut SimdDrawSpanWriter<VECTOR_BYTES>,
     geometry: &RoundedRectSpanGeometry,
     width: i32,
     outline: (u8, u8, u8, u8),
@@ -92,10 +93,10 @@ fn write_rounded_rect_outline(
         let a = right.saturating_sub(left);
         let b = bottom.saturating_sub(top);
         let state = arc_clip_state(a, b, width, start, end);
-        simd_write_clipped_ellipse_spans(writer, left, top, a, b, state, outline)?;
+        simd_write_clipped_ellipse_spans::<VECTOR_BYTES>(writer, left, top, a, b, state, outline)?;
     }
     if !geometry.full_x {
-        simd_write_rect_spans(
+        simd_write_rect_spans::<VECTOR_BYTES>(
             writer,
             geometry.x0.saturating_add(geometry.radius + 1),
             geometry.y0,
@@ -103,7 +104,7 @@ fn write_rounded_rect_outline(
             geometry.y0.saturating_add(width - 1),
             outline,
         )?;
-        simd_write_rect_spans(
+        simd_write_rect_spans::<VECTOR_BYTES>(
             writer,
             geometry.x0.saturating_add(geometry.radius + 1),
             geometry.y1.saturating_sub(width - 1),
@@ -113,7 +114,7 @@ fn write_rounded_rect_outline(
         )?;
     }
     if !geometry.full_y {
-        simd_write_rect_spans(
+        simd_write_rect_spans::<VECTOR_BYTES>(
             writer,
             geometry.x0,
             geometry.y0.saturating_add(geometry.radius + 1),
@@ -121,7 +122,7 @@ fn write_rounded_rect_outline(
             geometry.y1.saturating_sub(geometry.radius + 1),
             outline,
         )?;
-        simd_write_rect_spans(
+        simd_write_rect_spans::<VECTOR_BYTES>(
             writer,
             geometry.x1.saturating_sub(width - 1),
             geometry.y0.saturating_add(geometry.radius + 1),
@@ -266,8 +267,8 @@ fn rounded_rect_geometry(x0: i32, y0: i32, x1: i32, y1: i32, radius: f64) -> Rou
     })
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
-fn draw_rounded_rect_spans(
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
+fn draw_rounded_rect_spans<const VECTOR_BYTES: usize>(
     img: &DynamicImage,
     layout: DrawLayout,
     geometry: &RoundedRectSpanGeometry,
@@ -276,13 +277,13 @@ fn draw_rounded_rect_spans(
     width: u32,
     alpha_blend_rgb: bool,
 ) -> Result<Option<DynamicImage>, PilError> {
-    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
+    let mut writer = SimdDrawSpanWriter::<VECTOR_BYTES>::try_new(img, layout, alpha_blend_rgb)?;
     if let Some(fill) = fill {
-        write_rounded_rect_fill(&mut writer, geometry, fill)?;
+        write_rounded_rect_fill::<VECTOR_BYTES>(&mut writer, geometry, fill)?;
     }
     if let Some(outline) = outline.filter(|color| Some(*color) != fill && width != 0) {
         let width = i32::try_from(width).unwrap_or(i32::MAX);
-        write_rounded_rect_outline(&mut writer, geometry, width, outline)?;
+        write_rounded_rect_outline::<VECTOR_BYTES>(&mut writer, geometry, width, outline)?;
     }
     if writer.vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");
@@ -294,8 +295,10 @@ fn draw_rounded_rect_spans(
     writer.into_image().map(Some)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
-pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_rounded_rect_native(
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_rounded_rect_native<
+    const VECTOR_BYTES: usize,
+>(
     img: &DynamicImage,
     x0: i32,
     y0: i32,
@@ -320,7 +323,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_rounded_
     }
 
     match rounded_rect_geometry(x0, y0, x1, y1, radius) {
-        RoundedRectGeometry::Ellipse => simd_draw_ellipse_native(
+        RoundedRectGeometry::Ellipse => simd_draw_ellipse_native::<VECTOR_BYTES>(
             img,
             x0,
             y0,
@@ -332,7 +335,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_rounded_
             alpha_blend_rgb,
             layout,
         ),
-        RoundedRectGeometry::Rectangle => simd_draw_rectangle_native(
+        RoundedRectGeometry::Rectangle => simd_draw_rectangle_native::<VECTOR_BYTES>(
             img,
             x0,
             y0,
@@ -344,7 +347,7 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_rounded_
             alpha_blend_rgb,
             layout,
         ),
-        RoundedRectGeometry::Spans(geometry) => draw_rounded_rect_spans(
+        RoundedRectGeometry::Spans(geometry) => draw_rounded_rect_spans::<VECTOR_BYTES>(
             img,
             layout,
             &geometry,

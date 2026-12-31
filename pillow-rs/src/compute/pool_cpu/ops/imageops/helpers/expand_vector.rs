@@ -6,7 +6,10 @@ use crate::pipeline::ExpandMargins;
 use crate::raster::{ImageBuffer, Pixel};
 use wide::u8x16;
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub(crate) mod avx512f;
+
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn expand_buffer<P>(
     input: &ImageBuffer<P, Vec<u8>>,
     border: ExpandMargins,
@@ -83,7 +86,7 @@ where
     Ok((output, vector_blocks, scalar_tail))
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn expand_luma(
     source: &[u8],
     source_width: u32,
@@ -126,7 +129,7 @@ fn expand_luma(
     Ok((output, vector_blocks, scalar_tail))
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn expand_luma_alpha(
     source: &[u8],
     source_width: u32,
@@ -189,7 +192,7 @@ fn expand_luma_alpha(
     Ok((output, vector_blocks, scalar_tail))
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn fill_vector_row(
     row: &mut [u8],
     fill: (u8, u8, u8, u8),
@@ -233,7 +236,7 @@ fn fill_vector_row(
     Ok((vector_blocks, scalar_tail as u64))
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn expand_fill_sample(fill: (u8, u8, u8, u8), index: usize) -> u8 {
     if index.is_multiple_of(2) {
         fill.0
@@ -242,20 +245,20 @@ fn expand_fill_sample(fill: (u8, u8, u8, u8), index: usize) -> u8 {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn copy_bytes(source: &[u8], output: &mut [u8]) -> Result<(u64, u64), PilError> {
     crate::compute::pool_cpu::helpers::bytes::vector_copy::copy_native_bytes(source, output)
         .ok_or_else(|| PilError::InternalError("SIMD expand copy shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn vector_copy(source: &[u8]) -> Result<(Vec<u8>, u64, u64), PilError> {
     let mut output = try_filled_buffer(source.len(), 0u8)?;
     let (vector_blocks, scalar_tail) = copy_bytes(source, &mut output)?;
     Ok((output, vector_blocks, scalar_tail))
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn add_counts(total: &mut u64, tail: &mut u64, next: (u64, u64)) {
     *total = total.saturating_add(next.0);
     *tail = tail.saturating_add(next.1);

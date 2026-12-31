@@ -95,7 +95,7 @@ impl PreparedQuantize<'_, '_> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     /// Executes the selected source-mode route and constructs the P result.
     pub(crate) fn execute(self) -> Result<Image, PilError> {
         self.validate_selection()?;
@@ -128,7 +128,7 @@ impl PreparedQuantize<'_, '_> {
         build_paletted_image(width, height, quantized)
     }
 
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     fn validate_selection(&self) -> Result<(), PilError> {
         if self.image.mode() != self.mode {
             return Err(PilError::InternalError(
@@ -153,7 +153,7 @@ impl PreparedQuantize<'_, '_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 /// Selects the exact mode's serial implementation before running the algorithm.
 pub(crate) fn prepare<'image, 'palette>(
     image: &'image DynamicImage,
@@ -188,7 +188,7 @@ pub(crate) fn prepare<'image, 'palette>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 /// Maps a wrapper-admitted source carrier through supplied or mode-default P metadata.
 pub(crate) fn execute_with_palette(
     image: &DynamicImage,
@@ -294,7 +294,7 @@ pub(crate) fn execute_with_palette(
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 /// Borrows or builds Pillow's default palette bytes from the source mode.
 fn default_palette_rgb(source_mode: Mode) -> Result<Cow<'static, [u8]>, PilError> {
     match quantize_mode_strategy(source_mode).source {
@@ -313,7 +313,7 @@ fn default_palette_rgb(source_mode: Mode) -> Result<Cow<'static, [u8]>, PilError
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pass@quantize-supplied-palette-20261112-cpu-default; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pass@quantize-supplied-palette-20261112-cpu-default; benchmark=pending
 fn select_quantize_request(
     image: &DynamicImage,
     source_palette: PaletteKnowledge,
@@ -356,7 +356,7 @@ struct QuantizedColors {
     alpha: Option<Vec<u8>>,
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn quantize_by_method(
     image: &DynamicImage,
     palette: PaletteInput<'_>,
@@ -442,7 +442,7 @@ fn quantize_by_method(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 /// Quantizes RGBX without interpreting its padding byte as alpha.
 fn quantize_rgbx_source(
     image: &DynamicImage,
@@ -474,7 +474,7 @@ fn quantize_rgbx_source(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 /// Quantizes CoreOnly exact modes through their native mode strategies.
 fn quantize_native_source(
     image: &DynamicImage,
@@ -579,7 +579,7 @@ fn quantize_native_source(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 /// Quantizes Rust-only four-byte modes with the established alpha-aware octree.
 fn quantize_rgb_premultiplied_source(
     image: &DynamicImage,
@@ -613,9 +613,10 @@ fn quantize_rgb_premultiplied_source(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=arc-control-block-todo; parity=pending; benchmark=pending
 // TODO(pillow-rs#3ptb): use a fallible Arc control-block constructor if stable
-// Rust provides one; `Arc::new` currently has no stable MemoryError route.
+// Rust provides one; `Arc::try_new` is currently nightly-only and `Arc::new`
+// has no stable MemoryError route.
+// VERIFY: source=reviewed@2026-12-14; allocation=arc-control-block-todo; parity=pending; benchmark=pending
 fn build_paletted_image(
     width: u32,
     height: u32,

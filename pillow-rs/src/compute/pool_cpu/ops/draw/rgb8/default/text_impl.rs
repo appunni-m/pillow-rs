@@ -5,6 +5,7 @@ use crate::compute::pool_cpu::ops::draw::{TextComposeResult, text_coords};
 use crate::draw::blend_u8;
 use crate::raster::DynamicImage;
 
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn apply<const RGBA_MASK: bool>(
     image: DynamicImage,
     x: i32,
@@ -24,7 +25,9 @@ pub(crate) fn apply<const RGBA_MASK: bool>(
     let mut hidden_lanes = canvas.take_hidden_pixel_lanes();
     for text_y in 0..height {
         for text_x in 0..width {
-            let pixel_index = (text_y * width + text_x) as usize;
+            let pixel_index = crate::compute::pool_cpu::ops::draw::helpers::text_mask::pixel_index(
+                width, text_x, text_y,
+            );
             let coverage = crate::compute::pool_cpu::ops::draw::helpers::text_mask::coverage::<
                 RGBA_MASK,
             >(mask, pixel_index);

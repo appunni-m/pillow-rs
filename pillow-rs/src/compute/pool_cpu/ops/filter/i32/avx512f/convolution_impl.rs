@@ -18,6 +18,7 @@ use std::arch::x86_64 as arch;
 
 const LANES: usize = 16;
 
+// VERIFY: source=reviewed@2026-12-14; parity=n/a; benchmark=n/a
 const fn make_tap_indices() -> [[i32; LANES]; 5] {
     let mut indices = [[0; LANES]; 5];
     let mut tap = 0;
@@ -39,7 +40,7 @@ const fn make_tap_indices() -> [[i32; LANES]; 5] {
 
 const TAP_INDICES: [[i32; LANES]; 5] = make_tap_indices();
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &RgbaImage,
     request: FilterRequest,
@@ -62,7 +63,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn execute_3x3(
     input: &RgbaImage,
     kernel: &[f32; 9],
@@ -121,7 +122,7 @@ fn execute_3x3(
     image_result(input, output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn execute_5x5(
     input: &RgbaImage,
     kernel: &[f32; 25],
@@ -141,12 +142,13 @@ fn execute_5x5(
     let rounding_bias = offset + 0.5;
     let width = input.width() as usize;
     let height = input.height() as usize;
-    if super::super::default::filter5x5_impl::uniform_i32_filter5x5_is_identity(
+    if super::super::helpers::uniform_i32_filter5x5_is_identity_with_arithmetic(
         input.as_raw(),
         width,
         height,
         &kernel,
         rounding_bias,
+        &super::super::helpers::X86SeparateMulAdd,
     ) {
         crate::compute::record_pipeline_operation_path("scalar-control");
         return Ok(DynamicImage::ImageI32(input.try_clone_owned()?));
@@ -191,7 +193,7 @@ fn execute_5x5(
     image_result(input, output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn validate(
     input: &RgbaImage,
     operation: OperationId,
@@ -204,6 +206,7 @@ fn validate(
     if selection.implementation.backend != Backend::Cpu
         || selection.requested_backend != Backend::Cpu
         || selection.requested_architecture != Architecture::Avx512F
+        || !selection.selects_available_architecture(Architecture::Avx512F)
         || selection.implementation.architecture != Architecture::Avx512F
         || selection.implementation.operation != operation
         || selection.implementation.mode != Mode::ImageI32
@@ -219,21 +222,21 @@ fn validate(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn record_execution(vector_blocks: u64, scalar_tail: u64) {
     crate::compute::record_pipeline_operation_path("avx512f");
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
     crate::compute::record_pipeline_operation_scalar_tail(scalar_tail);
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn image_result(input: &RgbaImage, output: Vec<u8>) -> Result<DynamicImage, PilError> {
     let output = RgbaImage::from_raw(input.width(), input.height(), output)
         .ok_or_else(|| PilError::InternalError("I AVX-512F filter output shape mismatch".into()))?;
     Ok(DynamicImage::ImageI32(output))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn copy_samples(source: &[u8]) -> Result<Vec<u8>, PilError> {
     let mut output = Vec::new();
     output
@@ -243,22 +246,30 @@ fn copy_samples(source: &[u8]) -> Result<Vec<u8>, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn write_sample(output: &mut [u8], pixel: usize, value: i32) {
     let start = pixel * 4;
     output[start..start + 4].copy_from_slice(&value.to_le_bytes());
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+/// # Safety
+/// AVX-512F must be enabled and `raw` must contain sixteen complete I32
+/// samples beginning at `first_pixel`.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn load_i32x16(raw: &[u8], first_pixel: usize) -> arch::__m512 {
     let start = first_pixel * 4;
+    // SAFETY: the caller proves the 64-byte sample window lies in `raw`.
     let pointer = unsafe { raw.as_ptr().add(start).cast::<arch::__m512i>() };
     let samples = unsafe { arch::_mm512_loadu_si512(pointer) };
     arch::_mm512_cvtepi32_ps(samples)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+/// # Safety
+/// AVX-512F must be enabled. `raw` and `output` must hold the same checked
+/// four-byte image layout; `y` and the 16-pixel `x` block must be interior,
+/// leaving one readable neighbor on each side and a complete output block.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn filter_3x3_block(
     raw: &[u8],
@@ -269,6 +280,8 @@ unsafe fn filter_3x3_block(
     kernel: &[f32; 9],
     rounding_bias: f32,
 ) {
+    // SAFETY: caller guarantees an interior row/block; offsets x-1 through
+    // x+16 stay in the row and the kernel starts are 0, 3, and 6.
     let row = |dy: isize, kernel_start: usize| {
         let source_y = (y as isize + dy) as usize;
         let left = unsafe { load_i32x16(raw, source_y * width + x - 1) };
@@ -287,13 +300,20 @@ unsafe fn filter_3x3_block(
     unsafe { store_i32x16(output, y * width + x, truncate_nonnegative(total)) };
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+/// # Safety
+/// AVX-512F must be enabled and `tap` must be less than the five-row tap table.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn load_tap_indices(tap: usize) -> arch::__m512i {
+    // SAFETY: callers use only the five fixed tap rows.
     unsafe { arch::_mm512_loadu_si512(TAP_INDICES[tap].as_ptr().cast()) }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+/// # Safety
+/// AVX-512F must be enabled; `source_y` must identify a valid row, `x` must
+/// leave two pixels on each side and a full 16-output neighborhood, and the
+/// five selected kernel coefficients must be in bounds.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn filter_5x5_row(
     raw: &[u8],
@@ -306,11 +326,13 @@ unsafe fn filter_5x5_row(
     let first_pixel = source_y * width + x - 2;
     let first_start = first_pixel * 4;
     let second_start = (first_pixel + 4) * 4;
+    // SAFETY: caller guarantees x-2 through x+17 are inside this source row.
     let first_pointer = unsafe { raw.as_ptr().add(first_start).cast::<arch::__m512i>() };
     let second_pointer = unsafe { raw.as_ptr().add(second_start).cast::<arch::__m512i>() };
     let first = unsafe { arch::_mm512_loadu_si512(first_pointer) };
     let second = unsafe { arch::_mm512_loadu_si512(second_pointer) };
     let tap = |index: usize| unsafe {
+        // SAFETY: each caller passes one of the five rows in TAP_INDICES.
         arch::_mm512_cvtepi32_ps(arch::_mm512_permutex2var_epi32(
             first,
             load_tap_indices(index),
@@ -328,7 +350,11 @@ unsafe fn filter_5x5_row(
     arch::_mm512_add_ps(sum, tap4)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+/// # Safety
+/// AVX-512F must be enabled; `raw` and `output` must hold the same checked
+/// four-byte image layout, `y` must have two rows of margin, and `x` must have
+/// a two-pixel margin plus a complete 16-pixel output block.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn filter_5x5_block(
     raw: &[u8],
@@ -340,6 +366,7 @@ unsafe fn filter_5x5_block(
     rounding_bias: f32,
 ) {
     let mut total = { arch::_mm512_set1_ps(rounding_bias) };
+    // SAFETY: caller guarantees rows y-2..=y+2 and columns x-2..=x+17 exist.
     total = unsafe { arch::_mm512_add_ps(total, filter_5x5_row(raw, width, y + 2, x, kernel, 0)) };
     total = unsafe { arch::_mm512_add_ps(total, filter_5x5_row(raw, width, y + 1, x, kernel, 5)) };
     total = unsafe { arch::_mm512_add_ps(total, filter_5x5_row(raw, width, y, x, kernel, 10)) };
@@ -348,7 +375,9 @@ unsafe fn filter_5x5_block(
     unsafe { store_i32x16(output, y * width + x, truncate_nonnegative(total)) };
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+/// # Safety
+/// AVX-512F must be enabled.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn truncate_nonnegative(value: arch::__m512) -> arch::__m512i {
     let zero = { arch::_mm512_setzero_ps() };
@@ -360,10 +389,14 @@ unsafe fn truncate_nonnegative(value: arch::__m512) -> arch::__m512i {
     arch::_mm512_mask_mov_epi32(converted, overflow, arch::_mm512_set1_epi32(i32::MAX))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+/// # Safety
+/// AVX-512F must be enabled and `output` must contain sixteen writable
+/// four-byte pixels beginning at `first_pixel`.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn store_i32x16(output: &mut [u8], first_pixel: usize, values: arch::__m512i) {
     let start = first_pixel * 4;
+    // SAFETY: callers pass a full interior block in the checked output row.
     let pointer = unsafe { output.as_mut_ptr().add(start).cast::<arch::__m512i>() };
     unsafe { arch::_mm512_storeu_si512(pointer, values) };
 }

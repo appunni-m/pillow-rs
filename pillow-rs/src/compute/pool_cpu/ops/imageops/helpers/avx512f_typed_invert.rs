@@ -1,6 +1,8 @@
 //! AVX-512F complements for exact typed high-depth Invert strategies.
+// TODO(pillow-rs#3ptb): verify each declared high-depth mode's output, faults,
+// selected/fallback receipts, and latency on the frozen CPU matrix.
 
-#![allow(unsafe_code)] // Exact-mode strategy selection and guards admit these leaves.
+#![allow(unsafe_code)] // Safe entries validate the admitted AVX-512F selection.
 
 use crate::checked_dims::CheckedDims;
 use crate::compute::pool_cpu::helpers::sample::copy::try_copy_samples;
@@ -16,7 +18,7 @@ use core::arch::x86_64 as arch;
 const VECTOR_BYTES: usize = 64;
 const F32_LANES: usize = VECTOR_BYTES / 4;
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn invert_u16<P: Pixel<Subpixel = u16>>(
     image: &ImageBuffer<P, Vec<u16>>,
     mode: Mode,
@@ -24,10 +26,10 @@ pub(crate) fn invert_u16<P: Pixel<Subpixel = u16>>(
     selection: &StrategySelection,
 ) -> Result<ImageBuffer<P, Vec<u16>>, PilError> {
     validate(image, mode, bytes_per_pixel, 2, selection)?;
-    crate::compute::pool_cpu::helpers::sample::avx512f_invert::invert_u16(image)
+    crate::compute::pool_cpu::helpers::sample::avx512f_invert::invert_u16(image, selection)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn invert_f32<P: Pixel<Subpixel = f32>>(
     image: &ImageBuffer<P, Vec<f32>>,
     mode: Mode,
@@ -35,10 +37,15 @@ pub(crate) fn invert_f32<P: Pixel<Subpixel = f32>>(
     selection: &StrategySelection,
 ) -> Result<ImageBuffer<P, Vec<f32>>, PilError> {
     let samples = validate(image, mode, bytes_per_pixel, 4, selection)?;
+    if !selection.selects_available_architecture(crate::compute::Architecture::Avx512F) {
+        return Err(PilError::InternalError(
+            "AVX-512F typed Invert strategy is unavailable on this CPU".into(),
+        ));
+    }
     let vector_samples = samples / F32_LANES * F32_LANES;
     let mut output = try_copy_samples(image.as_raw())?;
-    // SAFETY: the prepared resolver admitted AVX-512F on this CPU; validation checks the exact
-    // mode and layout, and this loop processes only complete 64-byte blocks in a separate output.
+    // SAFETY: the selection carries the captured AVX-512F capability proof;
+    // validation checks the exact mode/layout and the loop uses full blocks.
     unsafe { invert_f32_blocks(image.as_raw(), &mut output, vector_samples) };
     for (destination, &sample) in output[vector_samples..samples]
         .iter_mut()
@@ -51,7 +58,7 @@ pub(crate) fn invert_f32<P: Pixel<Subpixel = f32>>(
         .ok_or_else(|| PilError::InternalError("AVX-512F f32 Invert output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn validate<P, T>(
     image: &ImageBuffer<P, Vec<T>>,
     mode: Mode,
@@ -78,6 +85,7 @@ where
         || selection.implementation.mode != mode
         || selection.implementation.backend != Backend::Cpu
         || selection.implementation.architecture != crate::compute::Architecture::Avx512F
+        || !selection.selects_available_architecture(crate::compute::Architecture::Avx512F)
         || selection.guard
             != (StrategyGuard::NativeTypedAvx512Invert {
                 bytes_per_pixel,
@@ -91,14 +99,14 @@ where
     Ok(expected / usize::from(sample_bytes))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn record_execution(vector_blocks: usize, scalar_samples: usize) {
     crate::compute::record_pipeline_operation_path("avx512f");
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks as u64);
     crate::compute::record_pipeline_operation_scalar_tail(scalar_samples as u64);
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn invert_f32_blocks(source: &[f32], output: &mut [f32], samples: usize) {
     let one = arch::_mm512_set1_ps(1.0);

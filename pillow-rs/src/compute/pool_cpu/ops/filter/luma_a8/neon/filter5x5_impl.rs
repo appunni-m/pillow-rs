@@ -7,16 +7,11 @@ use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute(
-    image: &DynamicImage,
+    source: &GrayAlphaImage,
     request: super::super::super::ops::FilterRequest,
 ) -> Result<DynamicImage, PilError> {
-    let DynamicImage::ImageLumaA8(source) = image else {
-        return Err(PilError::InternalError(
-            "NEON Filter5x5 strategy received a non-LA raster".into(),
-        ));
-    };
     let super::super::super::ops::FilterRequest::Filter5x5 {
         kernel,
         scale,
@@ -28,8 +23,8 @@ pub(crate) fn execute(
         ));
     };
     if source.width() < 5 || source.height() < 5 {
-        return super::super::ops::execute_filter5x5_vectorized(
-            image,
+        return super::super::ops::execute_filter5x5_vectorized_typed(
+            source,
             super::super::super::ops::FilterRequest::Filter5x5 {
                 kernel,
                 scale,
@@ -54,8 +49,8 @@ pub(crate) fn execute(
             dimensions.1,
         )
     } else {
-        return super::super::ops::execute_filter5x5_vectorized(
-            image,
+        return super::super::ops::execute_filter5x5_vectorized_typed(
+            source,
             super::super::super::ops::FilterRequest::Filter5x5 {
                 kernel,
                 scale,
@@ -64,8 +59,8 @@ pub(crate) fn execute(
         );
     };
     let Some((vector_blocks, scalar_tail)) = result else {
-        return super::super::ops::execute_filter5x5_vectorized(
-            image,
+        return super::super::ops::execute_filter5x5_vectorized_typed(
+            source,
             super::super::super::ops::FilterRequest::Filter5x5 {
                 kernel,
                 scale,

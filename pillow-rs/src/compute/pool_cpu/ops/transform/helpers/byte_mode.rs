@@ -2,21 +2,18 @@
 
 macro_rules! byte_mode_default {
     ($variant:ident, $image:ty, $channels:literal, $force_nearest:literal, $alpha:literal, $kernel:ident, $shape_error:literal) => {
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute(
-            input: &$crate::raster::DynamicImage,
+            source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
         ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {
-            let $crate::raster::DynamicImage::$variant(_) = input else {
-                return Err($crate::error::PilError::InternalError(
-                    "Transform mode strategy received a different raster identity".into(),
-                ));
-            };
             let bytes = $crate::compute::pool_cpu::ops::transform::helpers::byte::execute::<
                 $channels,
                 $force_nearest,
                 $alpha,
             >(
-                input,
+                source.as_raw(),
+                source.dimensions(),
                 request,
                 $crate::compute::pool_cpu::ops::transform::helpers::byte::AffineNearestKernel::$kernel,
             )?;
@@ -26,66 +23,42 @@ macro_rules! byte_mode_default {
             Ok($crate::raster::DynamicImage::$variant(output))
         }
 
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute_into(
-            input: &$crate::raster::DynamicImage,
+            source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
-            output: &mut $crate::raster::DynamicImage,
+            destination: &mut $image,
         ) -> Result<(), $crate::error::PilError> {
-            let (
-                $crate::raster::DynamicImage::$variant(_),
-                $crate::raster::DynamicImage::$variant(_),
-            ) = (input, &*output)
-            else {
-                return Err($crate::error::PilError::InternalError(
-                    "Transform mode strategy received a different destination raster identity".into(),
-                ));
-            };
-            let destination = output.as_bytes_mut().ok_or_else(|| {
-                $crate::error::PilError::InternalError(
-                    "Transform destination does not expose byte storage".into(),
-                )
-            })?;
             $crate::compute::pool_cpu::ops::transform::helpers::byte::execute_into::<
                 $channels,
                 $force_nearest,
                 $alpha,
             >(
-                input,
+                source.as_raw(),
+                source.dimensions(),
                 request,
                 $crate::compute::pool_cpu::ops::transform::helpers::byte::AffineNearestKernel::$kernel,
-                destination,
+                destination.as_mut(),
             )
         }
 
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute_into_with_validity(
-            input: &$crate::raster::DynamicImage,
+            source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
-            output: &mut $crate::raster::DynamicImage,
+            destination: &mut $image,
             validity: &mut [u8],
         ) -> Result<(), $crate::error::PilError> {
-            let (
-                $crate::raster::DynamicImage::$variant(_),
-                $crate::raster::DynamicImage::$variant(_),
-            ) = (input, &*output)
-            else {
-                return Err($crate::error::PilError::InternalError(
-                    "Transform mode strategy received a different destination raster identity".into(),
-                ));
-            };
-            let destination = output.as_bytes_mut().ok_or_else(|| {
-                $crate::error::PilError::InternalError(
-                    "Transform destination does not expose byte storage".into(),
-                )
-            })?;
             $crate::compute::pool_cpu::ops::transform::helpers::byte::execute_into_with_validity::<
                 $channels,
                 $force_nearest,
                 $alpha,
             >(
-                input,
+                source.as_raw(),
+                source.dimensions(),
                 request,
                 $crate::compute::pool_cpu::ops::transform::helpers::byte::AffineNearestKernel::$kernel,
-                destination,
+                destination.as_mut(),
                 Some(validity),
             )
         }
@@ -96,29 +69,16 @@ macro_rules! byte_mode_default {
 pub(crate) use byte_mode_default;
 
 macro_rules! byte_mode_mesh_record {
-    ($variant:ident, $channels:literal, $alpha:literal, $mode_name:literal) => {
+    ($image:ty, $channels:literal, $alpha:literal) => {
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn apply_mesh_record(
-            input: &$crate::raster::DynamicImage,
-            output: &mut $crate::raster::DynamicImage,
+            source: &$image,
+            destination: &mut $image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
             box_coordinates: (i64, i64, i64, i64),
             coefficients: [f64; 8],
             source_scratch: &mut Vec<u8>,
         ) -> Result<(), $crate::error::PilError> {
-            let (
-                $crate::raster::DynamicImage::$variant(source),
-                $crate::raster::DynamicImage::$variant(destination),
-            ) = (input, &mut *output)
-            else {
-                return Err($crate::error::PilError::InternalError(
-                    concat!(
-                        "Transform MESH expected exact ",
-                        $mode_name,
-                        " source and destination modes"
-                    )
-                    .into(),
-                ));
-            };
             $crate::compute::pool_cpu::ops::transform::helpers::byte::apply_mesh_record::<
                 $channels,
                 $alpha,
@@ -132,18 +92,8 @@ macro_rules! byte_mode_mesh_record {
                 source_scratch,
             )?;
             if $alpha && !matches!(request.filter, $crate::pipeline::ResampleFilter::Nearest) {
-                let $crate::raster::DynamicImage::$variant(image) = output else {
-                    return Err($crate::error::PilError::InternalError(
-                        concat!(
-                            "Transform MESH alpha output expected exact ",
-                            $mode_name,
-                            " mode"
-                        )
-                        .into(),
-                    ));
-                };
                 $crate::compute::pool_cpu::ops::transform::helpers::alpha::unpremultiply_region(
-                    image.as_mut(),
+                    destination.as_mut(),
                     $channels,
                     (request.width, request.height),
                     box_coordinates,
@@ -158,15 +108,11 @@ pub(crate) use byte_mode_mesh_record;
 
 macro_rules! byte_mode_nearest {
     ($variant:ident, $image:ty, $channels:literal, $mode_name:literal, $shape_error:literal) => {
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute(
-            input: &$crate::raster::DynamicImage,
+            source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
         ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {
-            let $crate::raster::DynamicImage::$variant(source) = input else {
-                return Err($crate::error::PilError::InternalError(
-                    concat!("Transform mode strategy expected ", $mode_name).into(),
-                ));
-            };
             let bytes = $crate::compute::pool_cpu::ops::transform::helpers::byte_nearest::execute::<
                 $channels,
             >(source.as_raw(), source.dimensions(), request)?;
@@ -175,58 +121,38 @@ macro_rules! byte_mode_nearest {
             Ok($crate::raster::DynamicImage::$variant(output))
         }
 
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute_into(
-            input: &$crate::raster::DynamicImage,
+            source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
-            output: &mut $crate::raster::DynamicImage,
+            destination: &mut $image,
         ) -> Result<(), $crate::error::PilError> {
-            let (
-                $crate::raster::DynamicImage::$variant(source),
-                $crate::raster::DynamicImage::$variant(_),
-            ) = (input, &*output)
-            else {
-                return Err($crate::error::PilError::InternalError(
-                    concat!(
-                        "Transform mode strategy expected exact ",
-                        $mode_name,
-                        " buffers"
-                    )
-                    .into(),
-                ));
-            };
-            let destination = output.as_bytes_mut().ok_or_else(|| {
-                $crate::error::PilError::InternalError(
-                    "Transform destination does not expose byte storage".into(),
-                )
-            })?;
             $crate::compute::pool_cpu::ops::transform::helpers::byte_nearest::execute_into::<
                 $channels,
-            >(source.as_raw(), source.dimensions(), request, destination)
+            >(
+                source.as_raw(),
+                source.dimensions(),
+                request,
+                destination.as_mut(),
+            )
         }
 
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute_into_with_validity(
-            input: &$crate::raster::DynamicImage,
+            source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
-            output: &mut $crate::raster::DynamicImage,
+            destination: &mut $image,
             validity: &mut [u8],
         ) -> Result<(), $crate::error::PilError> {
-            let (
-                $crate::raster::DynamicImage::$variant(source),
-                $crate::raster::DynamicImage::$variant(_),
-            ) = (input, &*output)
-            else {
-                return Err($crate::error::PilError::InternalError(
-                    concat!("Transform mode strategy expected exact ", $mode_name, " buffers").into(),
-                ));
-            };
-            let destination = output.as_bytes_mut().ok_or_else(|| {
-                $crate::error::PilError::InternalError(
-                    "Transform destination does not expose byte storage".into(),
-                )
-            })?;
             $crate::compute::pool_cpu::ops::transform::helpers::byte_nearest::execute_into_with_validity::<
                 $channels,
-            >(source.as_raw(), source.dimensions(), request, destination, validity)
+            >(
+                source.as_raw(),
+                source.dimensions(),
+                request,
+                destination.as_mut(),
+                validity,
+            )
         }
     };
 }
@@ -235,15 +161,11 @@ pub(crate) use byte_mode_nearest;
 
 macro_rules! byte_mode_vector {
     ($variant:ident, $image:ty, $channels:literal, $alpha:literal, $mode_name:literal, $shape_error:literal) => {
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute(
-            input: &$crate::raster::DynamicImage,
+            source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
         ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {
-            let $crate::raster::DynamicImage::$variant(source) = input else {
-                return Err($crate::error::PilError::InternalError(
-                    concat!("Transform mode strategy expected ", $mode_name).into(),
-                ));
-            };
             let bytes = if matches!(request.method, $crate::pipeline::TransformMethod::Affine)
                 && matches!(request.filter, $crate::pipeline::ResampleFilter::Bilinear)
             {
@@ -262,70 +184,66 @@ macro_rules! byte_mode_vector {
             Ok($crate::raster::DynamicImage::$variant(output))
         }
 
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute_into(
-            input: &$crate::raster::DynamicImage,
+            source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
-            output: &mut $crate::raster::DynamicImage,
+            destination: &mut $image,
         ) -> Result<(), $crate::error::PilError> {
-            let (
-                $crate::raster::DynamicImage::$variant(source),
-                $crate::raster::DynamicImage::$variant(_),
-            ) = (input, &*output)
-            else {
-                return Err($crate::error::PilError::InternalError(
-                    concat!("Transform mode strategy expected exact ", $mode_name, " buffers").into(),
-                ));
-            };
-            let destination = output.as_bytes_mut().ok_or_else(|| {
-                $crate::error::PilError::InternalError(
-                    "Transform destination does not expose byte storage".into(),
-                )
-            })?;
             if matches!(request.method, $crate::pipeline::TransformMethod::Affine)
                 && matches!(request.filter, $crate::pipeline::ResampleFilter::Bilinear)
             {
                 $crate::compute::pool_cpu::ops::transform::helpers::vector_affine_bilinear::execute_into::<
                     $channels,
                     $alpha,
-                >(source.as_raw(), source.dimensions(), request, destination)
+                >(
+                    source.as_raw(),
+                    source.dimensions(),
+                    request,
+                    destination.as_mut(),
+                )
             } else {
                 $crate::compute::pool_cpu::ops::transform::helpers::byte_nearest::execute_into::<
                     $channels,
-                >(source.as_raw(), source.dimensions(), request, destination)
+                >(
+                    source.as_raw(),
+                    source.dimensions(),
+                    request,
+                    destination.as_mut(),
+                )
             }
         }
 
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute_into_with_validity(
-            input: &$crate::raster::DynamicImage,
+            source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
-            output: &mut $crate::raster::DynamicImage,
+            destination: &mut $image,
             validity: &mut [u8],
         ) -> Result<(), $crate::error::PilError> {
-            let (
-                $crate::raster::DynamicImage::$variant(source),
-                $crate::raster::DynamicImage::$variant(_),
-            ) = (input, &*output)
-            else {
-                return Err($crate::error::PilError::InternalError(
-                    concat!("Transform mode strategy expected exact ", $mode_name, " buffers").into(),
-                ));
-            };
-            let destination = output.as_bytes_mut().ok_or_else(|| {
-                $crate::error::PilError::InternalError(
-                    "Transform destination does not expose byte storage".into(),
-                )
-            })?;
             if matches!(request.method, $crate::pipeline::TransformMethod::Affine)
                 && matches!(request.filter, $crate::pipeline::ResampleFilter::Bilinear)
             {
                 $crate::compute::pool_cpu::ops::transform::helpers::vector_affine_bilinear::execute_into_with_validity::<
                     $channels,
                     $alpha,
-                >(source.as_raw(), source.dimensions(), request, destination, validity)
+                >(
+                    source.as_raw(),
+                    source.dimensions(),
+                    request,
+                    destination.as_mut(),
+                    validity,
+                )
             } else {
                 $crate::compute::pool_cpu::ops::transform::helpers::byte_nearest::execute_into_with_validity::<
                     $channels,
-                >(source.as_raw(), source.dimensions(), request, destination, validity)
+                >(
+                    source.as_raw(),
+                    source.dimensions(),
+                    request,
+                    destination.as_mut(),
+                    validity,
+                )
             }
         }
 
@@ -334,27 +252,78 @@ macro_rules! byte_mode_vector {
 
 pub(crate) use byte_mode_vector;
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+macro_rules! byte_mode_vector_avx512f {
+    ($variant:ident, $image:ty, $channels:literal, $alpha:literal, $shape_error:literal) => {
+        // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+        pub(crate) fn execute(
+            source: &$image,
+            request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
+            selection: &$crate::compute::registry::support::StrategySelection,
+        ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {
+            let bytes = $crate::compute::pool_cpu::ops::transform::helpers::vector_affine_bilinear::execute_avx512f::<
+                $channels,
+                $alpha,
+            >(source.as_raw(), source.dimensions(), request, selection)?;
+            let output = <$image>::from_raw(request.width, request.height, bytes).ok_or_else(|| {
+                $crate::error::PilError::InternalError($shape_error.into())
+            })?;
+            Ok($crate::raster::DynamicImage::$variant(output))
+        }
+
+        // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+        pub(crate) fn execute_into(
+            source: &$image,
+            request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
+            destination: &mut $image,
+            selection: &$crate::compute::registry::support::StrategySelection,
+        ) -> Result<(), $crate::error::PilError> {
+            $crate::compute::pool_cpu::ops::transform::helpers::vector_affine_bilinear::execute_into_avx512f::<
+                $channels,
+                $alpha,
+            >(
+                source.as_raw(),
+                source.dimensions(),
+                request,
+                destination.as_mut(),
+                selection,
+            )
+        }
+
+        // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+        pub(crate) fn execute_into_with_validity(
+            source: &$image,
+            request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
+            destination: &mut $image,
+            validity: &mut [u8],
+            selection: &$crate::compute::registry::support::StrategySelection,
+        ) -> Result<(), $crate::error::PilError> {
+            $crate::compute::pool_cpu::ops::transform::helpers::vector_affine_bilinear::execute_into_with_validity_avx512f::<
+                $channels,
+                $alpha,
+            >(
+                source.as_raw(),
+                source.dimensions(),
+                request,
+                destination.as_mut(),
+                validity,
+                selection,
+            )
+        }
+    };
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub(crate) use byte_mode_vector_avx512f;
+
 macro_rules! luma16_mode_default_into {
     ($variant:ident, $order:ident, $mode_name:literal) => {
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute_into(
-            input: &$crate::raster::DynamicImage,
+            source: &$crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
-            output: &mut $crate::raster::DynamicImage,
+            destination: &mut $crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
         ) -> Result<(), $crate::error::PilError> {
-            let (
-                $crate::raster::DynamicImage::$variant(source),
-                $crate::raster::DynamicImage::$variant(destination),
-            ) = (input, output)
-            else {
-                return Err($crate::error::PilError::InternalError(
-                    concat!(
-                        "Transform mode strategy expected exact ",
-                        $mode_name,
-                        " buffers"
-                    )
-                    .into(),
-                ));
-            };
             $crate::compute::pool_cpu::ops::transform::helpers::luma16::execute_into(
                 source.as_raw(),
                 source.dimensions(),
@@ -364,26 +333,13 @@ macro_rules! luma16_mode_default_into {
             )
         }
 
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute_into_with_validity(
-            input: &$crate::raster::DynamicImage,
+            source: &$crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
-            output: &mut $crate::raster::DynamicImage,
+            destination: &mut $crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
             validity: &mut [u8],
         ) -> Result<(), $crate::error::PilError> {
-            let (
-                $crate::raster::DynamicImage::$variant(source),
-                $crate::raster::DynamicImage::$variant(destination),
-            ) = (input, output)
-            else {
-                return Err($crate::error::PilError::InternalError(
-                    concat!(
-                        "Transform mode strategy expected exact ",
-                        $mode_name,
-                        " buffers"
-                    )
-                    .into(),
-                ));
-            };
             $crate::compute::pool_cpu::ops::transform::helpers::luma16::execute_into_with_validity(
                 source.as_raw(),
                 source.dimensions(),
@@ -400,19 +356,15 @@ pub(crate) use luma16_mode_default_into;
 
 macro_rules! luma16_mode_vector {
     ($variant:ident, $order:ident, $mode_name:literal, $shape_error:literal) => {
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute(
-            input: &$crate::raster::DynamicImage,
+            input: &$crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
         ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {
-            let $crate::raster::DynamicImage::$variant(source) = input else {
-                return Err($crate::error::PilError::InternalError(
-                    concat!("Transform mode strategy expected ", $mode_name).into(),
-                ));
-            };
             let samples =
                 $crate::compute::pool_cpu::ops::transform::helpers::vector_luma16::execute(
-                    source.as_raw(),
-                    source.dimensions(),
+                    input.as_raw(),
+                    input.dimensions(),
                     request,
                     $crate::compute::pool_cpu::ops::transform::helpers::luma16::ByteOrder::$order,
                 )?;
@@ -422,25 +374,12 @@ macro_rules! luma16_mode_vector {
             Ok($crate::raster::DynamicImage::$variant(output))
         }
 
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute_into(
-            input: &$crate::raster::DynamicImage,
+            source: &$crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
-            output: &mut $crate::raster::DynamicImage,
+            destination: &mut $crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
         ) -> Result<(), $crate::error::PilError> {
-            let (
-                $crate::raster::DynamicImage::$variant(source),
-                $crate::raster::DynamicImage::$variant(destination),
-            ) = (input, &mut *output)
-            else {
-                return Err($crate::error::PilError::InternalError(
-                    concat!(
-                        "Transform mode strategy expected exact ",
-                        $mode_name,
-                        " buffers"
-                    )
-                    .into(),
-                ));
-            };
             $crate::compute::pool_cpu::ops::transform::helpers::vector_luma16::execute_into(
                 source.as_raw(),
                 source.dimensions(),
@@ -450,21 +389,13 @@ macro_rules! luma16_mode_vector {
             )
         }
 
+        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
         pub(crate) fn execute_into_with_validity(
-            input: &$crate::raster::DynamicImage,
+            source: &$crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
-            output: &mut $crate::raster::DynamicImage,
+            destination: &mut $crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
             validity: &mut [u8],
         ) -> Result<(), $crate::error::PilError> {
-            let (
-                $crate::raster::DynamicImage::$variant(source),
-                $crate::raster::DynamicImage::$variant(destination),
-            ) = (input, &mut *output)
-            else {
-                return Err($crate::error::PilError::InternalError(
-                    concat!("Transform mode strategy expected exact ", $mode_name, " buffers").into(),
-                ));
-            };
             $crate::compute::pool_cpu::ops::transform::helpers::vector_luma16::execute_into_with_validity(
                 source.as_raw(),
                 source.dimensions(),

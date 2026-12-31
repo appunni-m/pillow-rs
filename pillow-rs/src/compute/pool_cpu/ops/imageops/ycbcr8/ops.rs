@@ -1,14 +1,15 @@
 pub(crate) type Input = crate::raster::RgbImage;
-use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_mode;
+use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_byte_avx512_mode;
 
 // NO_PILLOW_SUPPORT: Pillow ImageOps.invert rejects `YCbCr`; this Rust
 // strategy applies bytewise inversion to the native YCbCr samples.
-declare_invert_mode!(
+declare_invert_byte_avx512_mode!(
     ImageYCbCr8,
     Input,
-    super::default::invert_impl::execute,
     3,
-    Some("Invert extends Pillow with native YCbCr inversion"),
+    3,
+    false,
+    "Invert extends Pillow with native YCbCr inversion",
 );
 
 use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_quantize_native_mode;

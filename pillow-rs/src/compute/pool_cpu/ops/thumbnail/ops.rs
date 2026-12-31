@@ -29,8 +29,9 @@
 //! mode and architecture in the operation × mode × architecture matrix.
 //! TODO(pillow-rs#3ptb): verify the PA filter/reducing-gap matrix against each
 //! declared architecture strategy, including fallback-selection receipts.
-//! TODO(pillow-rs#3ptb): add a direct-Rust parity case for overlong backing
-//! storage so reduced Resize preflight facts and strategy selection are fixed.
+//! TODO(pillow-rs#3ptb): add direct-Rust expected-output and child-selection
+//! receipts for overlong backing storage, covering both factor-one cloning and
+//! factor-based reduction before Resize.
 //! F32's even 2x2 vector reduction runs through its nested exact-mode Reduce
 //! strategy; general I32 reduction is scalar.
 //! Thumbnail's support contract links its conditional Reduce and Resize
@@ -61,7 +62,7 @@ const COMPOSED_OPERATIONS: &[OperationId] = &[
     OperationId::ResizeBoxed,
 ];
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn classify_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::SUPPORT,
@@ -324,7 +325,7 @@ impl PreparedThumbnail<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn select_mode(
     inputs: OperationInputs<'_>,
     mode: Mode,
@@ -349,7 +350,7 @@ fn select_mode(
 }
 
 /// Prepares a mode-preserving Thumbnail operation and its nested strategies.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     inputs: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -413,6 +414,7 @@ pub(crate) fn prepare_pipeline<'a>(
 }
 
 // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn prepare_composed_strategies<'a>(
     inputs: OperationInputs<'a>,
     mode: Mode,
@@ -493,7 +495,7 @@ fn prepare_composed_strategies<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn reduced_resize_facts(
     inputs: OperationInputs<'_>,
     mode: Mode,

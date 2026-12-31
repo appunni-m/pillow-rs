@@ -34,7 +34,7 @@ const SCALE_INPUTS: &[InputContract] = &[InputContract::ScaleParameters];
 const RESIZE_CHILD: &[OperationId] = &[OperationId::Resize];
 const BOXED_RESIZE_CHILD: &[OperationId] = &[OperationId::ResizeBoxed];
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn classify_mode(
     operation: OperationId,
     inputs: &'static [InputContract],
@@ -60,14 +60,22 @@ fn classify_mode(
         | Mode::ImageI16
         | Mode::ImageI16L
         | Mode::ImageI16B
-        | Mode::ImageI16N
-        | Mode::ImageLumaA16
+        | Mode::ImageI16N => {
+            ModeSupport::cpu(operation, mode, OutputModeRule::Preserve, inputs, &[])
+        }
+        // NO_PILLOW_SUPPORT: these internal identities compose native Resize.
+        Mode::ImageLumaA16
         | Mode::ImageRgb16
         | Mode::ImageRgba16
         | Mode::ImageRgb32F
-        | Mode::ImageRgba32F => {
-            ModeSupport::cpu(operation, mode, OutputModeRule::Preserve, inputs, &[])
-        }
+        | Mode::ImageRgba32F => ModeSupport::cpu_core_only(
+            operation,
+            mode,
+            OutputModeRule::Preserve,
+            inputs,
+            &[],
+            "native high-depth geometry extends the Pillow operation contract",
+        ),
     }
 }
 
@@ -252,7 +260,7 @@ fn select_fit(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 fn select_scale(
     inputs: OperationInputs<'_>,
     factor: f64,
@@ -361,7 +369,7 @@ fn prepare_fit<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 fn prepare_scale<'a>(
     inputs: OperationInputs<'a>,
     factor: f64,
@@ -453,7 +461,7 @@ pub(super) const NATIVE_F32_FILL_INPUTS: &[InputContract] = &[
 ];
 const PAD_RESIZE_CHILD: &[OperationId] = &[OperationId::Resize];
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn classify_pad_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::SUPPORT,
@@ -485,6 +493,9 @@ fn classify_pad_mode(mode: Mode) -> ModeSupport {
 }
 
 /// Exhaustive Pad support for all exact raster identities.
+// TODO(pillow-rs#3ptb): import and verify the full 20 Pillow-mode matrix and
+// five CoreOnly target-output contracts across size/input variants, every
+// declared CPU architecture, and actual Default fallback receipts.
 pub(crate) static PAD_SUPPORT: OperationSupport = OperationSupport::composed(
     OperationId::Pad,
     PAD_PARAMETERS_INPUTS,
@@ -502,19 +513,19 @@ pub(crate) struct PreparedPad<'a> {
 }
 
 impl PreparedPad<'_> {
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     pub(crate) fn composed_selections(&self) -> &[StrategySelection] {
         self.resize
             .as_ref()
             .map_or(&[], |resize| std::slice::from_ref(resize.selection()))
     }
 
-    // VERIFY: source=reviewed@2026-12-08; context=validated-before-dispatch; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; context=validated-before-dispatch; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let implementation = self.selection.implementation;
         if self.context.backend() != self.selection.requested_backend
@@ -578,7 +589,7 @@ impl PreparedPad<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn finish_pad(
     source: &DynamicImage,
     mut output: DynamicImage,
@@ -588,7 +599,7 @@ fn finish_pad(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn record_vector_work(vector_blocks: u64, scalar_tail: u64) {
     if vector_blocks != 0 || scalar_tail != 0 {
         crate::compute::record_pipeline_operation_path("vector");
@@ -597,7 +608,7 @@ fn record_vector_work(vector_blocks: u64, scalar_tail: u64) {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn try_vertical_append(
     image: &DynamicImage,
     frame: PadFrame,
@@ -648,7 +659,7 @@ fn try_vertical_append(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn try_direct_resize_into_canvas(
     image: &DynamicImage,
     frame: PadFrame,
@@ -694,7 +705,7 @@ fn try_direct_resize_into_canvas(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn select_pad(
     mode: Mode,
     facts: StrategyInputs,
@@ -709,7 +720,7 @@ fn select_pad(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn pad_mode(
     image: &DynamicImage,
     frame: PadFrame,
@@ -750,7 +761,7 @@ fn pad_mode(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; context=retained-for-execution; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; context=retained-for-execution; parity=pending; benchmark=pending
 pub(crate) fn prepare_pad_pipeline<'a>(
     inputs: OperationInputs<'a>,
     op: &'a PipelineOp,

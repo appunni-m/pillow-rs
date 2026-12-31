@@ -2,6 +2,7 @@
 
 use crate::compute::Architecture;
 use crate::compute::ExecutionContext;
+use crate::compute::pool_cpu::helpers::bytes::native_lut::MINIMUM_VECTOR_BYTES;
 use crate::compute::registry::support::{
     ImplementationSupport, InputContract, ModeSupport, OperationId, PaletteKnowledge, RequestFacts,
     StrategyGuard, StrategyInputs, StrategySelection, SupportAssessment,
@@ -67,18 +68,30 @@ pub(crate) fn select(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-pub(crate) const fn cpu_architectures_for(mode: Mode, channels: u8) -> [ImplementationSupport; 3] {
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+pub(crate) const fn cpu_architectures_for(mode: Mode, channels: u8) -> [ImplementationSupport; 4] {
     cpu_architectures_for_operation(OperationId::Eval, mode, channels)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) const fn cpu_architectures_for_operation(
     operation: OperationId,
     mode: Mode,
     channels: u8,
-) -> [ImplementationSupport; 3] {
+) -> [ImplementationSupport; 4] {
+    let avx512f_guard = StrategyGuard::NativePointwiseBytesAtLeast {
+        channels,
+        minimum_bytes: MINIMUM_VECTOR_BYTES,
+    };
     [
+        ImplementationSupport::cpu(
+            operation,
+            mode,
+            Architecture::Avx512F,
+            cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+            &[Architecture::Avx512F],
+            avx512f_guard,
+        ),
         ImplementationSupport::cpu(
             operation,
             mode,
@@ -107,4 +120,25 @@ pub(crate) const fn cpu_architectures_for_operation(
             StrategyGuard::NativePointwiseBytes { channels },
         ),
     ]
+}
+
+/// Declares only the AVX-512F byte-LUT strategy for modes without another
+/// architecture-specific Eval implementation.
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+pub(crate) const fn avx512f_architecture_for(
+    operation: OperationId,
+    mode: Mode,
+    channels: u8,
+) -> [ImplementationSupport; 1] {
+    [ImplementationSupport::cpu(
+        operation,
+        mode,
+        Architecture::Avx512F,
+        cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+        &[Architecture::Avx512F],
+        StrategyGuard::NativePointwiseBytesAtLeast {
+            channels,
+            minimum_bytes: MINIMUM_VECTOR_BYTES,
+        },
+    )]
 }

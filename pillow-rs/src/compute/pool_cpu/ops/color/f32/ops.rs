@@ -27,6 +27,9 @@ use crate::raster::{DynamicImage, Mode, RgbaImage};
 // pack exact triplets in Rust; retain them only if complete-call latency wins.
 // F-to-LAB gathers a cached table built by the canonical tetrahedral RGB-to-LAB
 // converter; retain it only if complete-call latency wins.
+// This direct LAB strategy serves typed `PipelineOp::Convert` execution.
+// `Image::convert(LAB)` uses its declared F32→RGBA→ConvertLab wrapper route;
+// keep those wrapper and direct-pipeline cases distinct in parity receipts.
 // TODO(pillow-rs#3ptb): verify all 256 gray bytes, NaN/infinity/clamp inputs,
 // 16/17-pixel vector/tail boundaries, selected/fallback receipts, and latency.
 // No-dither F-to-One has a separate threshold route.
@@ -45,7 +48,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-12-07; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; matrix=source-reconciled; parity=pending; benchmark=pending
 static ARCHITECTURES: [ImplementationSupport; 17] = [
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -75,7 +78,7 @@ static ARCHITECTURES: [ImplementationSupport; 17] = [
     avx512f_packed16_target(Mode::ImagePaletteAlpha8),
 ];
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 const fn avx512f_four_byte_target(target_mode: Mode) -> ImplementationSupport {
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -90,7 +93,7 @@ const fn avx512f_four_byte_target(target_mode: Mode) -> ImplementationSupport {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 const fn avx512f_byte_projection_target(target_mode: Mode) -> ImplementationSupport {
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -102,7 +105,7 @@ const fn avx512f_byte_projection_target(target_mode: Mode) -> ImplementationSupp
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 const fn avx512f_lab_target() -> ImplementationSupport {
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -114,7 +117,7 @@ const fn avx512f_lab_target() -> ImplementationSupport {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 const fn avx512f_packed16_target(target_mode: Mode) -> ImplementationSupport {
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -126,7 +129,7 @@ const fn avx512f_packed16_target(target_mode: Mode) -> ImplementationSupport {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbaImage,
     target: Mode,
@@ -187,7 +190,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbaImage,
     target: Mode,

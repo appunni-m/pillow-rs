@@ -2,14 +2,14 @@
 
 use crate::compute::pool_cpu::ops::composite::ops::CompositeLayout;
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, Luma16Image, Mode};
 use std::sync::Arc;
 
 const MODE: Mode = Mode::ImageI16L;
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn merge(
-    source: &DynamicImage,
+    source: &Luma16Image,
     remaining: &[Arc<DynamicImage>],
 ) -> Result<DynamicImage, PilError> {
     if !remaining.is_empty() {
@@ -17,7 +17,7 @@ pub(crate) fn merge(
             "identity Merge received extra bands".into(),
         ));
     }
-    source.try_clone_owned()
+    source.try_clone_owned().map(DynamicImage::ImageI16L)
 }
 
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending

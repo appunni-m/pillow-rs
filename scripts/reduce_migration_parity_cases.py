@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Measure removal batches against fixed coverage; never edit the active corpus.
+"""Measure reviewed case removals against fixed coverage without storing parity data.
 
-Candidates are reviewed input pairs, not a claim that coverage proves equivalent
-behavior. Every accepted removal preserves the baseline's exact covered and
-instrumented locations separately for CPU, SIMD and GPU and both host languages.
+Candidates arrive on stdin and reduction outcomes stay in process memory.
+Coverage reports remain file-backed under their separate lane policy.
 """
 from __future__ import annotations
 
@@ -32,13 +31,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def read(path: Path):
     return read_fixture_json(path)
-
-
-def write(path: Path, value) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + '.tmp')
-    temporary.write_text(json.dumps(value, indent=2) + '\n')
-    temporary.replace(path)
 
 
 def digest(path: Path) -> str:
@@ -226,23 +218,57 @@ def measure(directory: Path, backend: str, excluded: list[str], selected: set[st
     return receipt, measured
 
 
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--candidates', type=Path, required=True, help='Reviewed JSON array of case_id/replacement_case_id objects')
+    parser.add_argument('--candidate-ids-stdin', action='store_true', required=True,
+                        help='read reviewed candidate/replacement IDs as a JSON array from stdin')
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--batch-size', type=int, default=100)
     args = parser.parse_args()
     if not 1 <= args.batch_size <= 100:
         parser.error('batch size must be between 1 and 100')
-    from run_migration_parity import load_cases, load_manifest
+    from run_migration_parity import load_manifest, open_postgres_snapshot
     from run_migration_coverage import load_coverage_plans, scope_coverage_plans, coverage_not_applicable_operations
+    from scripts.parity_store import MAX_CASE_BATCH_SIZE
+    from scripts.parity_store.case_metadata import iter_case_selector_metadata_batches
 
     manifest = load_manifest(ROOT / 'pillow-rs/tests/fixtures/manifest.yaml')
-    cases, _ = load_cases(manifest, case_ids=None, surface=None)
-    by_id = {case['case_id']: case for case in cases}
-    plans, _ = load_coverage_plans(manifest)
+    from scripts.migration_parity.pillow_fixture_adapter import PROJECT_ID
+
+    store, specification_digest, snapshot_validation = open_postgres_snapshot(manifest)
+    try:
+        by_id = {
+            case.case_id: {
+                "case_id": case.case_id,
+                "surface": case.surface_id,
+                "operation": case.operation_id,
+                "covers": case.requirements,
+            }
+            for batch in iter_case_selector_metadata_batches(
+                store,
+                PROJECT_ID,
+                specification_digest,
+                maximum_cases=MAX_CASE_BATCH_SIZE,
+                snapshot_validation=snapshot_validation,
+            )
+            for case in batch
+        }
+    finally:
+        store.close()
+    plans, _ = load_coverage_plans(manifest, parity_case_ids=set(by_id))
     _, selected = scope_coverage_plans(plans, by_id, excluded_operations=coverage_not_applicable_operations(manifest))
-    candidates = read(args.candidates)
+    candidates = json.load(sys.stdin)
+    if not isinstance(candidates, list) or any(not isinstance(item, dict) for item in candidates):
+        raise ValueError('stdin must contain an array of candidate mappings')
+    expected_fields = {'case_id', 'replacement_case_id'}
+    if any(
+        set(candidate) != expected_fields
+        or any(not isinstance(candidate[field], str) or not candidate[field]
+               for field in expected_fields)
+        for candidate in candidates
+    ):
+        raise ValueError('each candidate must name one case and one replacement case')
     ids = [c['case_id'] for c in candidates]
     if len(ids) != len(set(ids)) or not set(ids) <= selected:
         raise ValueError('candidates must be unique active coverage case IDs')
@@ -262,11 +288,11 @@ def main() -> None:
     if required != retained:
         raise ValueError('candidate removals would drop a requirement from the retained corpus')
     output = args.output_dir.resolve()
-    request = {'candidates_sha256': digest(args.candidates), 'batch_size': args.batch_size, 'backends': ['cpu', 'simd', 'gpu']}
-    request_path = output / 'request.json'
-    if request_path.exists() and read(request_path) != request:
-        raise ValueError('output directory belongs to a different reduction request')
-    write(request_path, request)
+    candidate_digest = hashlib.sha256(
+        json.dumps(candidates, sort_keys=True, separators=(',', ':')).encode('utf-8')
+    ).hexdigest()
+    request = {'candidate_sha256': candidate_digest, 'batch_size': args.batch_size,
+               'backends': ['cpu', 'simd', 'gpu']}
     baselines = {b: measure(output / 'baseline' / b, b, [], selected) for b in request['backends']}
     removed, kept, trials = [], [], []
     counter = 0
@@ -290,15 +316,19 @@ def main() -> None:
         if trial['accepted']:
             removed.extend(batch)
         trials.append(trial)
-        write(output / 'progress.json', {'removed': removed, 'kept': kept, 'trials': trials})
         print(f'trial {counter}: {"remove" if trial["accepted"] else "restore and bisect"} {len(batch)}; accepted total {len(removed)}', flush=True)
         return trial['accepted']
 
     for offset in range(0, len(ids), args.batch_size):
         _, retained = bisect_removals(ids[offset:offset + args.batch_size], accept)
         kept.extend(retained)
-    write(output / 'result.json', {'request': request, 'baseline_cases': len(selected), 'removed': removed, 'kept': kept, 'trials': trials})
-    print(f'Complete: {len(removed)} removable, {len(kept)} retained; active inputs were not edited.', flush=True)
+    print(json.dumps({
+        'candidate_sha256': candidate_digest,
+        'baseline_cases': len(selected),
+        'removable_cases': len(removed),
+        'retained_candidates': len(kept),
+        'trials': len(trials),
+    }, sort_keys=True), flush=True)
 
 
 if __name__ == '__main__':

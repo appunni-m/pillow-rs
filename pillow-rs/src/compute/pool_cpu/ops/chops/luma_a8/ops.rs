@@ -25,7 +25,7 @@ pub(crate) fn support(operation: OperationId) -> ModeSupport {
     super::super::ops::mode_support_with_architectures(MODE, operation, architectures)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &DynamicImage,
     request: super::super::ops::ChopsRequest,
@@ -36,7 +36,12 @@ pub(crate) fn execute(
     if let super::super::ops::ChopsRequest::Offset { x, y } = request {
         return match image {
             DynamicImage::ImageLumaA8(buffer) => match architecture {
-                Architecture::Default => super::default::ops::execute(image, request, other),
+                Architecture::Default => super::default::ops::execute(buffer, request, other),
+                #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+                Architecture::Avx512F => super::super::helpers::offset::execute_bytes_avx512f(
+                    buffer, x, y, MODE, selection,
+                )
+                .map(DynamicImage::ImageLumaA8),
                 Architecture::Sse2 => {
                     super::sse2::execute_offset(buffer, x, y).map(DynamicImage::ImageLumaA8)
                 }
@@ -59,7 +64,7 @@ pub(crate) fn execute(
     match image {
         DynamicImage::ImageLumaA8(buffer) => {
             if architecture == Architecture::Default {
-                return super::default::ops::execute(image, request, other);
+                return super::default::ops::execute(buffer, request, other);
             }
             let other = match other {
                 Some(
@@ -77,9 +82,8 @@ pub(crate) fn execute(
             };
             match architecture {
                 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-                Architecture::Avx512F => {
-                    super::avx512f::execute(buffer, request, other).map(DynamicImage::ImageLumaA8)
-                }
+                Architecture::Avx512F => super::avx512f::execute(buffer, request, other, selection)
+                    .map(DynamicImage::ImageLumaA8),
                 Architecture::Sse2 => {
                     super::sse2::execute(buffer, request, other).map(DynamicImage::ImageLumaA8)
                 }

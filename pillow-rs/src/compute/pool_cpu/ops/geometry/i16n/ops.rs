@@ -24,7 +24,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn pad(
     image: &crate::raster::ImageBuffer<crate::raster::Luma<u16>, Vec<u16>>,
     frame: PadFrame,

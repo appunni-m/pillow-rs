@@ -18,6 +18,7 @@ pub(super) fn try_u16_buffer(length: usize) -> Option<Vec<u16>> {
 }
 
 // VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallback; parity=pending; benchmark=pending
 pub(crate) fn try_u16_rows<const ROWS: usize>(row_length: usize) -> Option<[Vec<u16>; ROWS]> {
     let mut rows = std::array::from_fn(|_| Vec::new());
     for row in &mut rows {
@@ -29,70 +30,75 @@ pub(crate) fn try_u16_rows<const ROWS: usize>(row_length: usize) -> Option<[Vec<
 /// Apply one row of the byte 5x5 convolution. The arithmetic and tap order
 /// intentionally match the original scalar kernel exactly.
 #[inline]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn filter_5x5_byte_row(
     raw: &[u8],
     row: &mut [u8],
-    y: i32,
-    width: i32,
-    height: i32,
+    y: usize,
+    width: usize,
+    height: usize,
     channels: usize,
+    row_stride: usize,
     kernel: &[f32; 25],
     rounding_bias: f32,
 ) {
-    if y < 2 || y >= height - 2 || width < 5 {
+    if width < 5 || height < 5 || y < 2 || y >= height - 2 {
         return;
     }
     for x in 2..width - 2 {
-        let base =
-            |dx: i32, dy: i32| -> usize { ((y + dy) * width + (x + dx)) as usize * channels };
+        let center = y * row_stride + x * channels;
+        let row_above_two = center - 2 * row_stride;
+        let row_above_one = center - row_stride;
+        let row_below_one = center + row_stride;
+        let row_below_two = center + 2 * row_stride;
         for c in 0..channels {
             let row0 = pillow_kernel_row_5(
                 [
-                    raw[base(-2, 2) + c] as f32,
-                    raw[base(-1, 2) + c] as f32,
-                    raw[base(0, 2) + c] as f32,
-                    raw[base(1, 2) + c] as f32,
-                    raw[base(2, 2) + c] as f32,
+                    raw[row_below_two - 2 * channels + c] as f32,
+                    raw[row_below_two - channels + c] as f32,
+                    raw[row_below_two + c] as f32,
+                    raw[row_below_two + channels + c] as f32,
+                    raw[row_below_two + 2 * channels + c] as f32,
                 ],
                 &kernel[0..5],
             );
             let row1 = pillow_kernel_row_5(
                 [
-                    raw[base(-2, 1) + c] as f32,
-                    raw[base(-1, 1) + c] as f32,
-                    raw[base(0, 1) + c] as f32,
-                    raw[base(1, 1) + c] as f32,
-                    raw[base(2, 1) + c] as f32,
+                    raw[row_below_one - 2 * channels + c] as f32,
+                    raw[row_below_one - channels + c] as f32,
+                    raw[row_below_one + c] as f32,
+                    raw[row_below_one + channels + c] as f32,
+                    raw[row_below_one + 2 * channels + c] as f32,
                 ],
                 &kernel[5..10],
             );
             let row2 = pillow_kernel_row_5(
                 [
-                    raw[base(-2, 0) + c] as f32,
-                    raw[base(-1, 0) + c] as f32,
-                    raw[base(0, 0) + c] as f32,
-                    raw[base(1, 0) + c] as f32,
-                    raw[base(2, 0) + c] as f32,
+                    raw[center - 2 * channels + c] as f32,
+                    raw[center - channels + c] as f32,
+                    raw[center + c] as f32,
+                    raw[center + channels + c] as f32,
+                    raw[center + 2 * channels + c] as f32,
                 ],
                 &kernel[10..15],
             );
             let row3 = pillow_kernel_row_5(
                 [
-                    raw[base(-2, -1) + c] as f32,
-                    raw[base(-1, -1) + c] as f32,
-                    raw[base(0, -1) + c] as f32,
-                    raw[base(1, -1) + c] as f32,
-                    raw[base(2, -1) + c] as f32,
+                    raw[row_above_one - 2 * channels + c] as f32,
+                    raw[row_above_one - channels + c] as f32,
+                    raw[row_above_one + c] as f32,
+                    raw[row_above_one + channels + c] as f32,
+                    raw[row_above_one + 2 * channels + c] as f32,
                 ],
                 &kernel[15..20],
             );
             let row4 = pillow_kernel_row_5(
                 [
-                    raw[base(-2, -2) + c] as f32,
-                    raw[base(-1, -2) + c] as f32,
-                    raw[base(0, -2) + c] as f32,
-                    raw[base(1, -2) + c] as f32,
-                    raw[base(2, -2) + c] as f32,
+                    raw[row_above_two - 2 * channels + c] as f32,
+                    raw[row_above_two - channels + c] as f32,
+                    raw[row_above_two + c] as f32,
+                    raw[row_above_two + channels + c] as f32,
+                    raw[row_above_two + 2 * channels + c] as f32,
                 ],
                 &kernel[20..25],
             );
@@ -102,38 +108,31 @@ pub(crate) fn filter_5x5_byte_row(
             ss += row2;
             ss += row3;
             ss += row4;
-            row[x as usize * channels + c] = clip8_filter(ss);
+            row[x * channels + c] = clip8_filter(ss);
         }
     }
 }
 
 #[inline(never)]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn filter_5x5_byte_rows(
     raw: &[u8],
     out: &mut [u8],
-    width: i32,
-    height: i32,
+    width: usize,
+    height: usize,
     channels: usize,
     kernel: &[f32; 25],
     rounding_bias: f32,
 ) {
-    if uniform_box::apply_if_uniform(
-        raw,
-        out,
-        width.max(0) as usize,
-        height.max(0) as usize,
-        channels,
-        kernel,
-        rounding_bias,
-    ) {
+    if uniform_box::apply_if_uniform(raw, out, width, height, channels, kernel, rounding_bias) {
         return;
     }
-    let row_stride = width.max(0) as usize * channels;
-    if row_stride == 0 || height <= 0 {
+    let row_stride = width * channels;
+    if row_stride == 0 {
         return;
     }
     for y in 0..height {
-        let row_start = y.max(0) as usize * row_stride;
+        let row_start = y * row_stride;
         filter_5x5_byte_row(
             raw,
             &mut out[row_start..row_start + row_stride],
@@ -141,6 +140,7 @@ pub(crate) fn filter_5x5_byte_rows(
             width,
             height,
             channels,
+            row_stride,
             kernel,
             rounding_bias,
         );

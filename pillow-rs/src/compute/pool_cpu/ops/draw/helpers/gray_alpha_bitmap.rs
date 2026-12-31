@@ -4,10 +4,10 @@ use crate::compute::pool_cpu::helpers::bytes::hidden_lanes::{
 use crate::compute::pool_cpu::ops::draw::{BitmapMask, BitmapRegion};
 use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
-use crate::raster::{GrayAlphaImage, Pixel, Rgb};
+use crate::raster::{GrayAlphaImage, Pixel};
 
 /// Write a gray-alpha carrier without changing its exact mode identity.
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn apply(
     canvas: &mut GrayAlphaImage,
     x: i32,
@@ -65,7 +65,7 @@ fn blend_pixel(
     let red = mask.blend_byte(color.0, existing[0], luma_coverage);
     let green = mask.blend_byte(color.1, existing[0], luma_coverage);
     let blue = mask.blend_byte(color.2, existing[0], luma_coverage);
-    let luma = Rgb([red, green, blue]).to_luma().0[0];
+    let luma = crate::color::rgb_to_luma_u8(red, green, blue);
     let alpha = mask.blend_byte(color.3, existing[1], coverage);
     canvas.put_pixel(x, y, crate::raster::LumaA([luma, alpha]));
     update_hidden_lanes(

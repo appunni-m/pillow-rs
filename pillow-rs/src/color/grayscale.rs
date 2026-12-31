@@ -4,6 +4,7 @@ use crate::error::PilError;
 // TODO(pillow-rs#3ptb): if parallel scheduling is retained, move it into the
 // separate `pool_parallel` backend after CPU source closure.
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[inline]
 /// Converts one RGB pixel to a Pillow-compatible `L` value.
 ///
@@ -34,7 +35,7 @@ const GRAYSCALE_GREEN_CONTRIBUTIONS: [u32; 256] = grayscale_contribution_table(3
 #[cfg(target_arch = "x86_64")]
 const GRAYSCALE_BLUE_CONTRIBUTIONS: [u32; 256] = grayscale_contribution_table(7471);
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[inline(always)]
 pub(crate) fn grayscale_rgb_pixel(pixel: &[u8], rounding: u32) -> u8 {
     #[cfg(target_arch = "x86_64")]
@@ -75,7 +76,7 @@ pub(super) fn grayscale_rgb_pixel_lookup(pixel: &[u8], rounding: u32) -> u8 {
     (sum >> 16) as u8
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 /// Converts tightly packed RGB-like pixels to luma using a compile-time lane width.
 ///
 /// Mode-owned RGB, RGBA, and RGBX strategies share this scalar arithmetic; the
@@ -99,7 +100,7 @@ pub(crate) fn grayscale_rgb_bytes<const CHANNELS: usize>(
     Ok(gray)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[inline(always)]
 pub(crate) fn cmyk_muldiv255_byte(channel: u8, ink: u8) -> u8 {
     // For byte inputs, t <= 65,153 and t + (t >> 8) <= 65,407, so Pillow's

@@ -39,7 +39,7 @@ def _imageops_resize_call(image, method):
     return resize, method
 
 
-# VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 def _scale_native_types(image, factor):
     """Report host type facts for the core's native Scale strategy."""
     return (
@@ -84,7 +84,7 @@ def autocontrast(image: Image, cutoff: Union[float, Tuple[float, float]] = 0, ig
         )
 
 
-# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 def equalize(image: Image, mask=None) -> Image:
     with _execution_context_scope(image):
         return _core.ops_imageops_equalize_with_callbacks(image, mask)
@@ -118,7 +118,7 @@ def solarize(image: Image, threshold: int = 128) -> Image:
         return _core.ops_solarize(image, threshold)
 
 
-# VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 def grayscale(image: Image) -> Image:
     return image.convert("L")
 
@@ -135,18 +135,17 @@ def expand(image: Image, border=0, fill=0) -> Image:
         return _core.ops_expand_with_callbacks(image, border, fill, lambda: Image)
 
 
-# VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 def crop(image: Image, border: int = 0) -> Image:
     with _execution_context_scope(image):
         box = _core.ops_crop_box_with_route_callbacks(image, border)
-        # TODO(pillow-rs#3ptb): verify custom border protocol, public crop
-        # callback/fault/metadata order, and mode-by-architecture receipts in
-        # CPU parity, including the full-box copy versus deferred crop boundary
-        # and Pillow's ValueError for tuple borders whose length is not two or four.
+        # TODO(pillow-rs#3ptb): verify custom border protocols, public Crop
+        # pixels/metadata/fault order, and selected/fallback receipts, including
+        # full-box copies, empty extents, and malformed two/four-value borders.
         return image.crop(box)
 
 
-# VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 def scale(image: Image, factor: float, resample=Image.Resampling.BICUBIC) -> Image:
     with _execution_context_scope(image):
         # TODO(pillow-rs#3ptb): freeze custom factor arithmetic, copy/load behavior,

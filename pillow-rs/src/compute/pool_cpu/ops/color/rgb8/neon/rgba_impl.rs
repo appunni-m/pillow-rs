@@ -12,9 +12,9 @@ use crate::raster::{RgbImage, RgbaImage};
     unsafe_code,
     reason = "the selected architecture establishes the NEON feature precondition"
 )]
-// TODO(pillow-rs#3ptb): exercise the reserve-failure portable fallback and
-// verify the selected/executed strategy receipt.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): inject first/second reservation failures, verify the
+// portable retry's output, and add a receipt for this execution-local retry.
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) unsafe fn execute(source: &RgbImage) -> Result<RgbaImage, PilError> {
     let pixels = (source.width() as usize)
         .checked_mul(source.height() as usize)
@@ -33,8 +33,9 @@ pub(crate) unsafe fn execute(source: &RgbImage) -> Result<RgbaImage, PilError> {
     let vector_pixels = pixels / 16 * 16;
     let mut output = Vec::new();
     if output.try_reserve_exact(output_bytes).is_err() {
-        // The archived adapter falls through to the portable four-pixel
-        // layout kernel when the NEON-specific reservation fails.
+        // Keep the archived portable four-pixel retry. It makes the same
+        // fallible exact-capacity reservation, so persistent pressure returns
+        // MemoryError; a successful retry uses the shared wide-vector kernel.
         return super::super::helpers::rgba::execute(source);
     }
     // SAFETY: prepared selection establishes NEON; source length and output
@@ -64,7 +65,7 @@ pub(crate) unsafe fn execute(source: &RgbImage) -> Result<RgbaImage, PilError> {
 #[cfg(target_arch = "aarch64")]
 #[target_feature(enable = "neon")]
 #[allow(unsafe_code)]
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 unsafe fn rgb_to_rgba_neon(source: &[u8], vector_pixels: usize, output: &mut Vec<u8>) {
     use core::arch::aarch64 as neon;
 

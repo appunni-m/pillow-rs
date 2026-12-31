@@ -5,7 +5,7 @@ use crate::raster::{DynamicImage, ImageBuffer, Luma, Mode};
 
 type Samples = ImageBuffer<Luma<u16>, Vec<u16>>;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &Samples,
     dither: Option<&crate::pipeline::DitherMethod>,

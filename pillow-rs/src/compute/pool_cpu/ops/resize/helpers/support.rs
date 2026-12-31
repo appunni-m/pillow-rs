@@ -22,7 +22,7 @@ pub(in crate::compute::pool_cpu::ops::resize) const fn native_byte_architectures
     byte_architectures(OperationId::Resize, mode, guard)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::resize) const fn native_byte_avx512f_architectures(
     mode: Mode,
 ) -> [ImplementationSupport; 4] {
@@ -115,7 +115,7 @@ const fn byte_architecture(
     ImplementationSupport::cpu(operation, mode, architecture, supported, fallbacks, guard)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::resize) const fn luma16_architectures(
     mode: Mode,
 ) -> [ImplementationSupport; 5] {

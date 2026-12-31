@@ -5665,6 +5665,386 @@ input_index:
   - inputs/parity/pil-imagefont-transposedfont-mode-size-matrix.json
   - inputs/parity/pil-imageops.json
   - inputs/parity/pil-imageops-mode-size-matrix.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x19-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x19-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x19-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x19-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x19-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x19-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x19-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x19-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x19-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x19-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-33x25-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-33x25-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-33x25-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-33x25-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-33x25-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-33x25-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-33x25-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-33x25-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-33x25-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-33x25-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-256x192-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-256x192-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-256x192-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-256x192-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-256x192-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-256x192-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-256x192-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-256x192-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-256x192-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-256x192-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-257x193-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-257x193-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-257x193-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-257x193-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-257x193-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-257x193-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-257x193-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-257x193-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-257x193-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-257x193-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-5x7-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-5x7-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-5x7-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-5x7-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-5x7-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-5x7-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-5x7-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-5x7-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-5x7-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-5x7-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-65x47-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-65x47-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-65x47-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-65x47-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-65x47-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-65x47-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-65x47-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-65x47-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-65x47-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-65x47-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-512x384-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-512x384-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-512x384-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-512x384-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-512x384-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-512x384-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-512x384-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-512x384-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-512x384-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-512x384-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-513x385-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-513x385-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-513x385-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-513x385-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-513x385-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-513x385-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-513x385-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-513x385-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-513x385-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-513x385-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-64x64-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-64x64-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-64x64-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-64x64-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-64x64-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-64x64-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-64x64-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-64x64-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-64x64-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-64x64-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-128x128-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-128x128-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-128x128-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-128x128-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-128x128-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-128x128-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-128x128-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-128x128-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-128x128-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-128x128-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1024x768-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1024x768-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1024x768-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1024x768-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1024x768-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1024x768-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1024x768-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1024x768-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1024x768-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1024x768-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1025x769-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1025x769-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1025x769-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1025x769-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1025x769-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1025x769-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1025x769-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1025x769-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1025x769-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1025x769-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x1-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x1-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x1-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x1-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x1-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x1-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x1-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x1-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x1-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x1-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x17-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x17-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x17-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x17-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x17-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x17-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x17-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x17-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x17-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x17-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x1-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x1-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x1-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x1-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x1-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x1-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x1-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x1-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x1-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-17x1-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-15x17-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-15x17-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-15x17-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-15x17-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-15x17-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-15x17-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-15x17-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-15x17-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-15x17-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-15x17-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-31x33-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-31x33-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-31x33-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-31x33-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-31x33-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-31x33-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-31x33-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-31x33-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-31x33-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-31x33-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-32x32-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-32x32-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-32x32-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-32x32-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-32x32-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-32x32-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-32x32-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-32x32-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-32x32-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-32x32-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-63x65-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-63x65-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-63x65-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-63x65-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-63x65-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-63x65-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-63x65-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-63x65-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-63x65-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-63x65-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-127x129-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-127x129-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-127x129-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-127x129-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-127x129-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-127x129-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-127x129-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-127x129-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-127x129-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-127x129-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-255x257-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-255x257-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-255x257-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-255x257-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-255x257-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-255x257-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-255x257-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-255x257-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-255x257-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-255x257-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2x2-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2x2-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2x2-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2x2-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2x2-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2x2-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2x2-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2x2-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2x2-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2x2-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-3x5-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-3x5-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-3x5-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-3x5-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-3x5-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-3x5-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-3x5-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-3x5-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-3x5-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-3x5-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-8x8-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-8x8-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-8x8-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-8x8-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-8x8-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-8x8-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-8x8-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-8x8-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-8x8-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-8x8-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-16x16-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-16x16-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-16x16-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-16x16-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-16x16-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-16x16-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-16x16-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-16x16-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-16x16-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-16x16-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-48x33-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-48x33-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-48x33-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-48x33-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-48x33-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-48x33-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-48x33-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-48x33-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-48x33-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-48x33-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-129x65-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-129x65-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-129x65-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-129x65-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-129x65-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-129x65-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-129x65-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-129x65-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-129x65-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-129x65-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-320x240-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-320x240-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-320x240-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-320x240-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-320x240-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-320x240-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-320x240-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-320x240-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-320x240-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-320x240-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-640x480-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-640x480-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-640x480-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-640x480-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-640x480-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-640x480-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-640x480-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-640x480-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-640x480-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-640x480-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1280x720-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1280x720-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1280x720-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1280x720-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1280x720-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1280x720-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1280x720-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1280x720-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1280x720-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1280x720-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1600x900-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1600x900-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1600x900-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1600x900-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1600x900-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1600x900-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1600x900-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1600x900-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1600x900-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1600x900-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1920x1080-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1920x1080-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1920x1080-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1920x1080-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1920x1080-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1920x1080-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1920x1080-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1920x1080-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1920x1080-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1920x1080-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1080x1920-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1080x1920-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1080x1920-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1080x1920-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1080x1920-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1080x1920-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1080x1920-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1080x1920-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1080x1920-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1080x1920-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1921x1080-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1921x1080-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1921x1080-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1921x1080-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1921x1080-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1921x1080-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1921x1080-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1921x1080-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1921x1080-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1921x1080-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2048x1-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2048x1-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2048x1-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2048x1-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2048x1-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2048x1-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2048x1-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2048x1-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2048x1-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2048x1-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2049x1-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2049x1-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2049x1-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2049x1-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2049x1-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2049x1-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2049x1-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2049x1-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2049x1-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-2049x1-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2048-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2048-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2048-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2048-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2048-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2048-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2048-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2048-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2048-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2048-core-only-rgba32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2049-core-only-luma-a16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2049-core-only-rgb16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2049-core-only-rgba16-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2049-core-only-rgb32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2049-core-only-rgba32f-expand.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2049-core-only-luma-a16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2049-core-only-rgb16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2049-core-only-rgba16-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2049-core-only-rgb32f-pad.json
+  - inputs/parity/pil-imageops-mode-size-target-output-1x2049-core-only-rgba32f-pad.json
   - inputs/parity/pil-imagepalette.json
   - inputs/parity/pil-imagepalette-mode-size-matrix.json
   - inputs/parity/pil-imagepalette-imagepalette.json
@@ -8574,6 +8954,321 @@ surfaces:
     fault_contract:
       applicability: not_applicable
       reason: The direct Invert hook has no injected fault contract.
+  - id: _migration_direct_colorize
+    kind: method
+    classification: endpoint
+    lifecycle:
+      status: current
+    source:
+      oracle_id: null
+      path: PIL.Image.Image._migration_direct_colorize
+      signature: _migration_direct_colorize(self, /, black, white, mid, blackpoint, midpoint, whitepoint)
+      parameters:
+      - id: self
+        style: receiver
+        value_types:
+        - handle
+        omission:
+          kind: required
+      - id: black
+        style: positional_or_keyword
+        value_types:
+        - sequence
+        omission:
+          kind: required
+      - id: white
+        style: positional_or_keyword
+        value_types:
+        - sequence
+        omission:
+          kind: required
+      - id: mid
+        style: positional_or_keyword
+        value_types:
+        - 'null'
+        - sequence
+        omission:
+          kind: required
+      - id: blackpoint
+        style: positional_or_keyword
+        value_types:
+        - integer
+        omission:
+          kind: required
+      - id: midpoint
+        style: positional_or_keyword
+        value_types:
+        - integer
+        omission:
+          kind: required
+      - id: whitepoint
+        style: positional_or_keyword
+        value_types:
+        - integer
+        omission:
+          kind: required
+      result:
+        shape: image
+        observations:
+        - path: value
+          value_types:
+          - image
+          comparison:
+            kind: image
+            pixel_mode: exact
+            maximum_channel_delta: 0
+            metadata_mode: exact
+            reason: null
+        error:
+          fields:
+          - class
+          - kind
+          - message
+          - stage
+          - code
+          message:
+            mode: exact
+            transforms: []
+            reason: null
+    targets:
+    - target_id: pillow-rs-python
+      path: pillow_rs._core.Image._migration_direct_colorize
+      signature: _migration_direct_colorize(self, /, black, white, mid, blackpoint, midpoint, whitepoint)
+      support:
+        status: supported
+    requirements:
+    - id: PIL.Image.Image._migration_direct_colorize.behavior.default
+      dimension: success_path
+      description: Run the direct Rust PipelineOp::Colorize strategy on native L input.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_colorize.mode.l
+      dimension: mode
+      description: Direct Rust Colorize preserves the native L input contract and returns RGB.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_colorize.avx512f.fallback
+      dimension: boundary
+      description: AVX-512F requests below the 4096-byte guard produce the recorded Default output.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_colorize.avx512f.full-block
+      dimension: boundary
+      description: AVX-512F handles full 16-pixel blocks at the 4096-byte selection guard.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_colorize.avx512f.scalar-tail
+      dimension: boundary
+      description: AVX-512F handles full 16-pixel blocks and a scalar tail above the selection guard.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_colorize.avx512f.material
+      dimension: success_path
+      description: AVX-512F returns the recorded RGB output for a varied 1024x768 L image.
+      lanes:
+      - target_output
+      - benchmark
+    - id: PIL.Image.Image._migration_direct_colorize.performance.standard
+      dimension: performance
+      description: Measure the direct Rust L Colorize call and output materialization on its AVX-512F workload.
+      lanes:
+      - benchmark
+    parity:
+      applicability: not_applicable
+      reason: The public Pillow callback route composes Convert and Eval instead of invoking direct PipelineOp::Colorize.
+    coverage:
+      applicability: not_applicable
+      reason: This test-only direct Rust strategy hook is measured through target-output and benchmark lanes.
+    benchmark:
+      applicability: required
+      target_profiles:
+      - python-cpu
+      metrics:
+      - latency
+      - throughput
+    fault_contract:
+      applicability: not_applicable
+      reason: Direct Colorize has no injected fault contract.
+  - id: _migration_direct_expand
+    kind: method
+    classification: endpoint
+    lifecycle:
+      status: current
+    source:
+      oracle_id: null
+      path: PIL.Image.Image._migration_direct_expand
+      signature: _migration_direct_expand(self, /, border, fill)
+      parameters:
+      - id: self
+        style: receiver
+        value_types:
+        - handle
+        omission:
+          kind: required
+      - id: border
+        style: positional_or_keyword
+        value_types:
+        - integer
+        omission:
+          kind: required
+      - id: fill
+        style: positional_or_keyword
+        value_types:
+        - sequence
+        omission:
+          kind: required
+      result:
+        shape: image
+        observations:
+        - path: value
+          value_types:
+          - image
+          comparison:
+            kind: image
+            pixel_mode: exact
+            maximum_channel_delta: 0
+            metadata_mode: exact
+            reason: null
+        error:
+          fields:
+          - class
+          - kind
+          - message
+          - stage
+          - code
+          message:
+            mode: exact
+            transforms: []
+            reason: null
+    targets:
+    - target_id: pillow-rs-python
+      path: pillow_rs._core.Image._migration_direct_expand
+      signature: _migration_direct_expand(self, /, border, fill)
+      support:
+        status: supported
+    requirements:
+    - id: PIL.Image.Image._migration_direct_expand.behavior.default
+      dimension: success_path
+      description: Direct Rust PipelineOp::Expand preserves native byte samples under the Default CPU strategy.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.one
+      dimension: mode
+      description: Direct Expand preserves bilevel mode bytes and MSB-first packed rows.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.l
+      dimension: mode
+      description: Direct Expand preserves native L samples and the single-channel fill.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.la
+      dimension: mode
+      description: Direct Expand preserves native LA samples and both fill lanes.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.la-premultiplied
+      dimension: mode
+      description: Direct Expand preserves premultiplied La samples and both fill lanes.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.p
+      dimension: mode
+      description: Direct Expand preserves palette indices and the native P fill index.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.pa
+      dimension: mode
+      description: Direct Expand preserves palette-alpha sample bytes and both fill lanes.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.rgb
+      dimension: mode
+      description: Direct Expand preserves RGB samples for identity copies and applies padded RGB fills in Default.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.rgba
+      dimension: mode
+      description: Direct Expand preserves native RGBA bytes and all four fill lanes.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.rgba-premultiplied
+      dimension: mode
+      description: Direct Expand preserves premultiplied RGBa bytes and all four fill lanes.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.rgbx
+      dimension: mode
+      description: Direct Expand preserves RGBX padding bytes and the fourth fill lane.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.cmyk
+      dimension: mode
+      description: Direct Expand preserves CMYK samples including the K lane.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.ycbcr
+      dimension: mode
+      description: Direct Expand preserves YCbCr samples for identity copies and applies padded fills in Default.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.lab
+      dimension: mode
+      description: Direct Expand preserves LAB samples for identity copies and applies padded fills in Default.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.hsv
+      dimension: mode
+      description: Direct Expand preserves HSV samples for identity copies and applies padded fills in Default.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.mode.padded-three-channel-fill
+      dimension: mode
+      description: Three-channel Expand preserves native samples and applies per-channel fill around nonzero borders.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.avx512f.fallback
+      dimension: boundary
+      description: Guard-ineligible AVX-512F requests preserve exact mode output through the next eligible declared CPU strategy.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.avx512f.full-block
+      dimension: boundary
+      description: AVX-512F Expand returns exact mode output at or above its 4,096-byte output floor.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.avx512f.scalar-tail
+      dimension: boundary
+      description: AVX-512F Expand returns exact mode output when row fills or copies include scalar tails.
+      lanes:
+      - target_output
+    - id: PIL.Image.Image._migration_direct_expand.avx512f.material
+      dimension: success_path
+      description: AVX-512F Expand preserves varied native samples and hidden byte lanes on material images.
+      lanes:
+      - target_output
+      - benchmark
+    - id: PIL.Image.Image._migration_direct_expand.performance.standard
+      dimension: performance
+      description: Measure direct Rust Expand materialization for each AVX-512F-supported byte mode.
+      lanes:
+      - benchmark
+    parity:
+      applicability: not_applicable
+      reason: Pillow ImageOps.expand uses its public callback route and does not expose the direct Rust PipelineOp entry point.
+    coverage:
+      applicability: not_applicable
+      reason: This test-only direct Rust strategy hook is measured through target-output and benchmark lanes.
+    benchmark:
+      applicability: required
+      target_profiles:
+      - python-cpu
+      metrics:
+      - latency
+      - throughput
+    fault_contract:
+      applicability: not_applicable
+      reason: Direct Expand has no injected fault contract.
   - id: _migration_direct_posterize
     kind: method
     classification: endpoint
@@ -9862,6 +10557,95 @@ surfaces:
       description: Deprecated-authority edge case 'invalid_matrix_size'.
       lanes:
       - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.la-to-la.below-block-fallback
+      dimension: boundary
+      description: La-to-LA conversion below sixteen pixels uses the same-mode fallback because the AVX-512F
+        strategy requires one complete block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.la-to-la.full-block
+      dimension: boundary
+      description: La-to-LA conversion unpremultiplies all sixteen pixels in a complete AVX-512F block
+        with Pillow's exact integer arithmetic.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.la-to-la.scalar-tail
+      dimension: boundary
+      description: La-to-LA conversion preserves exact unpremultiplication for pixels after one or more
+        complete AVX-512F blocks.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.la-to-la.minimum-block-performance
+      dimension: performance
+      description: Measure the first complete 16-pixel La-to-LA AVX-512F block as a full public call including
+        materialization, against Default and SSE2.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.la-to-la.performance
+      dimension: performance
+      description: Measure 1024x768 La-to-LA full-call conversion plus materialization under AVX-512F,
+        Default, and SSE2 profiles.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.one-to-i16.empty-fallback
+      dimension: boundary
+      description: Empty One images converted to I;16, I;16L, I;16B, or I;16N preserve exact output mode
+        and remain on Default because the AVX-512F strategy requires nonempty input.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.one-to-i16.below-block-scalar
+      dimension: boundary
+      description: One-to-I;16 conversion below sixteen pixels maps nonzero source samples to 255 and
+        produces native u16 output with the AVX-512F strategy's scalar tail.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.one-to-i16.scalar-only-performance
+      dimension: performance
+      description: Measure 1x1 and 15x1 One-to-I;16 calls plus materialization under AVX-512F and Default;
+        neither workload contains a complete vector block.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.one-to-i16.full-block
+      dimension: boundary
+      description: One-to-I;16 conversion maps a complete sixteen-pixel block from expanded 0/255 One
+        samples into native u16 samples for all four I;16 byte-order identities.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.one-to-i16.scalar-tail
+      dimension: boundary
+      description: One-to-I;16 conversion preserves the same nonzero-to-255 rule for the pixels after
+        a complete AVX-512F block.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.one-to-i16.performance
+      dimension: performance
+      description: Measure 1024x768 One-to-I;16 conversion and materialization for I;16, I;16L, I;16B,
+        and I;16N under AVX-512F and Default profiles.
+      lanes:
+      - parity
+      - benchmark
+      - coverage
+    - id: PIL.Image.Image.convert.avx512f.one-to-i16.minimum-block-performance
+      dimension: performance
+      description: Measure One-to-I;16 AVX-512F full-call latency at the first complete sixteen-pixel
+        vector block for all four I;16 byte-order identities.
+      lanes:
+      - parity
+      - benchmark
       - coverage
     - id: PIL.Image.Image.convert.avx512f.no-dither.full-block
       dimension: boundary
@@ -11509,6 +12293,12 @@ surfaces:
       description: Public behavior for image mode 'RGBA'.
       lanes:
       - parity
+      - coverage
+    - id: PIL.Image.Image.filter.mode.i
+      dimension: mode
+      description: Native I32 Filter output; Pillow Kernel supports L and RGB only (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
       - coverage
     - id: PIL.Image.Image.filter.parameter-combination.legacy-001
       dimension: parameter_combination
@@ -35415,6 +36205,12 @@ surfaces:
       lanes:
       - parity
       - coverage
+    - id: PIL.ImageOps.expand.mode.1
+      dimension: mode
+      description: Public behavior for image mode '1'.
+      lanes:
+      - parity
+      - coverage
     - id: PIL.ImageOps.expand.mode.l
       dimension: mode
       description: Public behavior for image mode 'L'.
@@ -35424,6 +36220,24 @@ surfaces:
     - id: PIL.ImageOps.expand.mode.la
       dimension: mode
       description: Public behavior for image mode 'LA'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.la-premultiplied
+      dimension: mode
+      description: Public behavior for image mode 'La'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.p
+      dimension: mode
+      description: Public behavior for image mode 'P'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.pa
+      dimension: mode
+      description: Public behavior for image mode 'PA'.
       lanes:
       - parity
       - coverage
@@ -35438,6 +36252,113 @@ surfaces:
       description: Public behavior for image mode 'RGBA'.
       lanes:
       - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.rgba-premultiplied
+      dimension: mode
+      description: Public behavior for image mode 'RGBa'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.rgbx
+      dimension: mode
+      description: Public behavior for image mode 'RGBX'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.cmyk
+      dimension: mode
+      description: Public behavior for image mode 'CMYK'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.ycbcr
+      dimension: mode
+      description: Public behavior for image mode 'YCbCr'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.lab
+      dimension: mode
+      description: Public behavior for image mode 'LAB'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.hsv
+      dimension: mode
+      description: Public behavior for image mode 'HSV'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.i
+      dimension: mode
+      description: Public behavior for image mode 'I'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.f
+      dimension: mode
+      description: Public behavior for image mode 'F'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.i16
+      dimension: mode
+      description: Public behavior for image mode 'I;16'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.i16l
+      dimension: mode
+      description: Public behavior for image mode 'I;16L'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.i16b
+      dimension: mode
+      description: Public behavior for image mode 'I;16B'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.i16n
+      dimension: mode
+      description: Public behavior for image mode 'I;16N'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.expand.mode.core-only-luma-a16
+      dimension: mode
+      description: Native typed Expand output for core-only-luma-a16 (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.ImageOps.expand.mode.core-only-rgb16
+      dimension: mode
+      description: Native typed Expand output for core-only-rgb16 (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.ImageOps.expand.mode.core-only-rgba16
+      dimension: mode
+      description: Native typed Expand output for core-only-rgba16 (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.ImageOps.expand.mode.core-only-rgb32f
+      dimension: mode
+      description: Native typed Expand output for core-only-rgb32f (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.ImageOps.expand.mode.core-only-rgba32f
+      dimension: mode
+      description: Native typed Expand output for core-only-rgba32f (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
       - coverage
     - id: PIL.ImageOps.expand.performance.standard
       dimension: performance
@@ -36195,6 +37116,12 @@ surfaces:
       lanes:
       - parity
       - coverage
+    - id: PIL.ImageOps.pad.mode.1
+      dimension: mode
+      description: Public behavior for image mode '1'.
+      lanes:
+      - parity
+      - coverage
     - id: PIL.ImageOps.pad.mode.l
       dimension: mode
       description: Public behavior for image mode 'L'.
@@ -36204,6 +37131,24 @@ surfaces:
     - id: PIL.ImageOps.pad.mode.la
       dimension: mode
       description: Public behavior for image mode 'LA'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.la-premultiplied
+      dimension: mode
+      description: Public behavior for image mode 'La'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.p
+      dimension: mode
+      description: Public behavior for image mode 'P'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.pa
+      dimension: mode
+      description: Public behavior for image mode 'PA'.
       lanes:
       - parity
       - coverage
@@ -36218,6 +37163,113 @@ surfaces:
       description: Public behavior for image mode 'RGBA'.
       lanes:
       - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.rgba-premultiplied
+      dimension: mode
+      description: Public behavior for image mode 'RGBa'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.rgbx
+      dimension: mode
+      description: Public behavior for image mode 'RGBX'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.cmyk
+      dimension: mode
+      description: Public behavior for image mode 'CMYK'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.ycbcr
+      dimension: mode
+      description: Public behavior for image mode 'YCbCr'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.lab
+      dimension: mode
+      description: Public behavior for image mode 'LAB'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.hsv
+      dimension: mode
+      description: Public behavior for image mode 'HSV'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.i
+      dimension: mode
+      description: Public behavior for image mode 'I'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.f
+      dimension: mode
+      description: Public behavior for image mode 'F'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.i16
+      dimension: mode
+      description: Public behavior for image mode 'I;16'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.i16l
+      dimension: mode
+      description: Public behavior for image mode 'I;16L'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.i16b
+      dimension: mode
+      description: Public behavior for image mode 'I;16B'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.i16n
+      dimension: mode
+      description: Public behavior for image mode 'I;16N'.
+      lanes:
+      - parity
+      - coverage
+    - id: PIL.ImageOps.pad.mode.core-only-luma-a16
+      dimension: mode
+      description: Native typed Pad output for core-only-luma-a16 (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.ImageOps.pad.mode.core-only-rgb16
+      dimension: mode
+      description: Native typed Pad output for core-only-rgb16 (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.ImageOps.pad.mode.core-only-rgba16
+      dimension: mode
+      description: Native typed Pad output for core-only-rgba16 (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.ImageOps.pad.mode.core-only-rgb32f
+      dimension: mode
+      description: Native typed Pad output for core-only-rgb32f (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
+      - coverage
+    - id: PIL.ImageOps.pad.mode.core-only-rgba32f
+      dimension: mode
+      description: Native typed Pad output for core-only-rgba32f (NO_PILLOW_SUPPORT).
+      lanes:
+      - target_output
+      - benchmark
       - coverage
     - id: PIL.ImageOps.pad.performance.standard
       dimension: performance
@@ -38920,7 +39972,5 @@ documentation:
   specification_outputs:
   - docs/generated/migration-parity-public-contract.md
   evidence_outputs:
-  - docs/generated/migration-parity-status.md
-  - docs/generated/migration-parity-target-output-status.md
   - docs/generated/migration-coverage-status.md
   - docs/generated/migration-benchmark-status.md

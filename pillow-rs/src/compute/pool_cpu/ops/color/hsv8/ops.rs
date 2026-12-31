@@ -66,7 +66,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
 
 const AVX512F_AVAILABLE: bool = cfg!(any(target_arch = "x86", target_arch = "x86_64"));
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 const fn avx512f_rgb24_target(target_mode: Mode) -> ImplementationSupport {
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -78,7 +78,7 @@ const fn avx512f_rgb24_target(target_mode: Mode) -> ImplementationSupport {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 const fn avx512f_four_byte_target(target_mode: Mode) -> ImplementationSupport {
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -93,7 +93,7 @@ const fn avx512f_four_byte_target(target_mode: Mode) -> ImplementationSupport {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 static ARCHITECTURES: [ImplementationSupport; 16] = [
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -131,7 +131,7 @@ static ARCHITECTURES: [ImplementationSupport; 16] = [
     unsafe_code,
     reason = "the retained strategy selection proves architecture-specific Convert preconditions"
 )]
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) unsafe fn execute(
     source: &RgbImage,
     target: Mode,
@@ -207,7 +207,7 @@ pub(crate) unsafe fn execute(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbImage,
     target: Mode,

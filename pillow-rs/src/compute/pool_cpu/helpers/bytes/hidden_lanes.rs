@@ -3,7 +3,7 @@ use crate::raster::Mode;
 use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{ImageBuffer, Pixel};
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 // Scope: Reduce partial blocks and Chops byte binaries use mode fallbacks.
 /// Returns the canonical omitted bytes for a logical pixel when no producer
 /// state was retained for its compact carrier.

@@ -1,12 +1,14 @@
 use super::*;
 
 impl GpuPool {
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(super) fn execute_batch_segments_if_needed(
         &self,
         ops: &[PipelineOp],
         image: &DynamicImage,
         mode: Option<&str>,
         allow_cpu_fallback: bool,
+        cpu_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<Option<DynamicImage>, PilError> {
         // A packed dispatch has one logical layout uniform. Operations such
         // as Grayscale, ExtractBand, and PutAlpha change that layout for the
@@ -25,7 +27,7 @@ impl GpuPool {
 
         let (prefix, suffix) = ops.split_at(mode_index + 1);
         let prefix_result =
-            self.execute_batch_with_policy(prefix, image, mode, allow_cpu_fallback)?;
+            self.execute_batch_with_policy(prefix, image, mode, allow_cpu_fallback, cpu_context)?;
         // A recursive segment publishes its own receipt counters. Drain them
         // before executing the suffix so the outer benchmark sample can
         // retain one aggregate rather than only the final segment's counts.
@@ -49,6 +51,7 @@ impl GpuPool {
             &prefix_result,
             next_mode.as_deref(),
             allow_cpu_fallback,
+            cpu_context,
         )?;
         let suffix_override = crate::compute::take_pipeline_backend_override();
         let suffix_resource = crate::compute::take_pipeline_resource_telemetry();

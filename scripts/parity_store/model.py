@@ -27,6 +27,7 @@ class AssetRecord:
     media_type: str | None = None
     expected_sha256: bytes | None = None
     content: bytes | None = None
+    content_sha256: bytes | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,7 +91,7 @@ class CaseRecord:
     verification_kind: str
     source_document: str
     source_document_digest: bytes
-    source_ordinal: int
+    source_ordinal: int | None
     case_digest: bytes
     estimated_bytes: int
     dimensions: Mapping[str, DimensionValue]
@@ -160,23 +161,34 @@ class DifferenceRecord:
 
 
 @dataclass(frozen=True, slots=True)
-class ComparisonRecord:
-    run_id: str
-    target_identity_digest: bytes
-    comparator_identity_digest: bytes
-    project_id: str
-    specification_digest: bytes
-    case_id: str
-    source_execution_id: int | None
-    target_execution_id: int
-    outcome: str
-    differences: tuple[DifferenceRecord, ...]
-    compared_at: datetime
-
-
-@dataclass(frozen=True, slots=True)
 class ComparisonDecision:
-    """Project comparator output before it is bound to database run IDs."""
+    """Transient comparison output; only reduced failed-case errors may persist."""
 
     outcome: str
     differences: tuple[DifferenceRecord, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class CompactFailure:
+    """One failed case linked to a bounded, deduplicated public error."""
+
+    case_id: str
+    error_kind: str
+    error_message: str
+
+
+# TODO(pillow-rs#3cyj): a mixed-window success count cannot be split by
+# operation/mode; keep aggregate parity not_proven until runs carry that scope.
+@dataclass(frozen=True, slots=True)
+class CompactRunSummary:
+    """Run identity and counts; successful case IDs are not retained."""
+
+    run_id: str
+    project_id: str
+    specification_digest: bytes
+    target_profile: str
+    execution_selector: str | None
+    selection_sha256: bytes | None
+    selected_count: int
+    success_count: int
+    failed_count: int

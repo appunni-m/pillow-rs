@@ -33,7 +33,7 @@ const XYZ_TO_LINEAR_SRGB: [[f64; 3]; 3] = [
 static LAB_TO_SRGB_CLUT: OnceLock<Vec<[u16; 3]>> = OnceLock::new();
 
 /// Converts packed LAB8 samples through a cached 33³ sRGB lookup table.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible-retryable-init; parity=pending; benchmark=pending
 pub(crate) fn srgb_pixels(
     source: &RgbImage,
 ) -> Result<impl ExactSizeIterator<Item = [u8; 3]> + '_, PilError> {
@@ -43,7 +43,7 @@ pub(crate) fn srgb_pixels(
         .map(move |pixel| lab_to_srgb_pixel(pixel.0, clut)))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-retryable-init; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible-retryable-init; parity=pending; benchmark=pending
 fn lab_to_srgb_clut() -> Result<&'static [[u16; 3]], PilError> {
     if let Some(clut) = LAB_TO_SRGB_CLUT.get() {
         return Ok(clut.as_slice());
@@ -60,7 +60,7 @@ fn lab_to_srgb_clut() -> Result<&'static [[u16; 3]], PilError> {
         .ok_or_else(|| PilError::InternalError("LAB lookup cache initialization failed".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn build_clut() -> Result<Vec<[u16; 3]>, PilError> {
     let mut clut = try_buffer_with_capacity(CLUT_SIZE)?;
     for l in 0..GRID {
@@ -126,11 +126,13 @@ fn encode_srgb(linear: f32) -> u16 {
     (f64::from(encoded) * f64::from(u16::MAX) + 0.5).floor() as u16
 }
 
+// VERIFY: source=reviewed@2026-12-09; parity=pass@migration-parity-6a694a474760445ab5594a696a911f0d; benchmark=pending
 fn lab_to_srgb_pixel(lab: [u8; 3], clut: &[[u16; 3]]) -> [u8; 3] {
+    // Pillow's LAB-to-RGB path indexes with these stored channels directly.
     let encoded = [
         u16::from(lab[0]) * 257,
-        u16::from(lab[1] ^ 128) * 257,
-        u16::from(lab[2] ^ 128) * 257,
+        u16::from(lab[1]) * 257,
+        u16::from(lab[2]) * 257,
     ];
     let axes = encoded.map(grid_axis);
     let base = axes[0].cell * GRID * GRID + axes[1].cell * GRID + axes[2].cell;

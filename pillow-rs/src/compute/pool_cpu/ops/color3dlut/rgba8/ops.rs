@@ -104,7 +104,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,
     size: (u32, u32, u32),
@@ -125,11 +125,16 @@ pub(crate) fn prepare<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn execute(
     prepared: super::super::helpers::strategy::Strategy<'_>,
 ) -> Result<DynamicImage, PilError> {
     let (image, size, table, channels, target_mode, selection) = prepared.into_parts();
+    let DynamicImage::ImageRgba8(image) = image else {
+        return Err(PilError::InternalError(
+            "prepared Color3DLut source mode did not match its strategy".into(),
+        ));
+    };
     match selection.implementation.architecture {
         Architecture::Default => {
             color3dlut_impl::execute(image, size, table, channels, target_mode)

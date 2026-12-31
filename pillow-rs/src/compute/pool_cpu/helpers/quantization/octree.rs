@@ -82,7 +82,7 @@ struct OctreeCube {
 }
 
 impl OctreeCube {
-    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
     fn new(bits: [u32; 4]) -> Result<Self, PilError> {
         debug_assert!(bits.iter().all(|&value| value < usize::BITS));
         debug_assert!(bits.iter().copied().sum::<u32>() < usize::BITS);
@@ -158,7 +158,7 @@ impl OctreeCube {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn copy_octree_cube(cube: &OctreeCube, bits: [u32; 4]) -> Result<OctreeCube, PilError> {
     let mut result = OctreeCube::new(bits)?;
     let mut source_reduce = [0u32; 4];
@@ -434,7 +434,7 @@ fn scan_equal_right(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn sorted_octree_buckets(cube: &OctreeCube) -> Result<Vec<OctreeBucket>, PilError> {
     let mut buckets = try_buffer_with_capacity(cube.buckets.len())?;
     buckets.extend_from_slice(&cube.buckets);
@@ -465,7 +465,7 @@ fn add_octree_lookup(cube: &mut OctreeCube, palette: &[OctreeBucket], offset: us
 ///
 /// `pixels` is flat RGBA byte data (4 bytes per pixel).
 /// Returns (palette_indices, palette_bytes_rgba).
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn quantize_octree_rgba(
     pixels: &[u8],
     w: u32,
@@ -496,7 +496,7 @@ pub(crate) fn quantize_octree_rgba(
 }
 
 /// Quantizes an exact-mode RGBA view without materializing RGBA storage.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn quantize_octree_rgba_source<S>(
     source: &S,
     w: u32,
@@ -521,7 +521,7 @@ where
 }
 
 /// Quantize tightly packed RGB samples without widening them to RGBA.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn quantize_octree_rgb(
     pixels: &[u8],
     w: u32,
@@ -544,7 +544,7 @@ pub(crate) fn quantize_octree_rgb(
 }
 
 /// Quantizes an exact-mode RGB view without materializing RGB or RGBA storage.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn quantize_octree_rgb_source<S>(
     source: &S,
     w: u32,
@@ -573,7 +573,7 @@ where
 ///
 /// The accessor constructs one stack color at a time, so RGB callers do not
 /// allocate a four-byte-per-pixel staging image or a second color array.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn quantize_octree_pixels(
     pixel_count: usize,
     n_colors: usize,

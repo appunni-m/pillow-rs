@@ -585,16 +585,17 @@ native histogram/cutoff/remap path.
 Use `--operation grayscale` for fresh L/RGB inputs producing L output under
 the same window policy. GPU receipts check the full multichannel input upload
 and the smaller output readback separately. For exhaustive RGB arithmetic
-parity after `make build-parity`, run:
+parity, first import the versioned cases, then run the PostgreSQL selector:
 
 ```sh
-.venv/bin/python scripts/test_grayscale_rgb_domain.py \
-  --output-dir build/migration-parity/grayscale-rgb-domain
+make migration-parity-inputs-postgres
+.venv/bin/python scripts/test_grayscale_rgb_domain.py
 ```
 
-This diagnostic compares all 16,777,216 RGB triples with isolated live Pillow,
-requires native CPU/SIMD/GPU execution, and retains actual output bytes and
-binary identities. It does not measure throughput or collect coverage.
+The 256 stored cases cover all 16,777,216 RGB triples and run against the live
+Pillow oracle on CPU, SIMD, and GPU. Case inputs live in PostgreSQL; comparison
+outputs and run summaries remain transient. This is parity evidence, not a
+throughput measurement or coverage collection.
 
 For the fixed release-acceptance cohort:
 
@@ -3708,10 +3709,11 @@ earns no completed operation credit (commit/push batch remains 0/33).
 
 ## Optional execution identity receipts
 
-The parity and benchmark runners support `--attestation-output PATH` alongside
-their existing case/workload selectors. Capture happens after public calls,
-outside image timers, and leaves raw result schemas unchanged. Use fresh output
-paths and the affected case/profile scope. See
+The benchmark runner supports `--attestation-output PATH` alongside its
+existing workload selectors. Capture happens after public calls, outside image
+timers, and leaves benchmark result schemas unchanged. Ordinary parity runs do
+not write parity result or receipt files. Use fresh output paths and the
+affected workload/profile scope. See
 [execution identity capture](EXECUTION_ATTESTATION.md) for module ownership,
 native capture evidence, and the strict admission work that remains pending.
 

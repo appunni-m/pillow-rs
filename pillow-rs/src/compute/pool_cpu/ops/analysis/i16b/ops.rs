@@ -38,11 +38,12 @@ pub(crate) fn integer_samples(
         architecture => Err(helpers::missing_architecture(Mode::ImageI16B, architecture)),
     }
 }
-crate::compute::pool_cpu::ops::analysis::helpers::bbox::declare_getbbox_owner!(
+crate::compute::pool_cpu::ops::analysis::helpers::bbox_architecture::declare_getbbox_u16_packed_avx512f_owner!(
     i16b,
     ImageI16B,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::Luma16Image,
     Pillow,
+    1,
 );
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
@@ -57,7 +58,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_o
     crate::compute::pool_cpu::ops::analysis::i16b::default::stat_impl::execute,
 );
 // NO_PILLOW_SUPPORT: the Rust/JS byte-valued extrema API exposes a compatibility projection.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_owner!(
     ImageI16B,
     crate::compute::pool_cpu::ops::analysis::helpers::get_data::Luma16Image,
@@ -89,17 +90,17 @@ pub(crate) fn execute_get_pixel(
     )?;
     super::default::get_pixel_impl::execute(image, x, y)
 }
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_getcolors_support!(
     ImageI16B, rejected,
 );
 // NO_PILLOW_SUPPORT: Rust/JS exposes byte-valued extrema for this typed mode.
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_support!(
     ImageI16B, core_only,
 );
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_execution::declare_getextrema_support!(
     ImageI16B, rejected,
 );
@@ -130,3 +131,20 @@ crate::compute::pool_cpu::ops::analysis::helpers::get_data_support::declare_get_
 crate::compute::pool_cpu::ops::analysis::helpers::projection_support::declare_projection_support!(
     ImageI16B, Pillow,
 );
+
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+pub(crate) fn execute_projection(
+    image: &crate::raster::ImageBuffer<crate::raster::Luma<u16>, Vec<u16>>,
+    selection: crate::compute::registry::support::StrategySelection,
+) -> Result<
+    crate::compute::pool_cpu::ops::analysis::helpers::projection::ProjectionOutput,
+    crate::error::PilError,
+> {
+    crate::compute::pool_cpu::ops::analysis::helpers::projection::execute_l16_prefix_default::<true>(
+        image.as_raw().as_slice(),
+        image.width(),
+        image.height(),
+        crate::raster::Mode::ImageI16B,
+        selection,
+    )
+}

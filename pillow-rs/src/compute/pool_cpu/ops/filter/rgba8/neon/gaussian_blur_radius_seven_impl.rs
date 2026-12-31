@@ -8,18 +8,13 @@ use crate::raster::{DynamicImage, RgbaImage};
 
 use super::gaussian_blur_radius_seven::{NeonKernel, blur_vertical_rows};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn execute_gaussian_blur_radius_seven(
-    image: &DynamicImage,
+    input: &RgbaImage,
     sigma: f32,
     context: &ExecutionContext,
 ) -> Result<DynamicImage, PilError> {
     let kernel = super::super::helpers::require_kernel_architecture::<NeonKernel>(context)?;
-    let DynamicImage::ImageRgba8(input) = image else {
-        return Err(PilError::InternalError(
-            "RGBA GaussianBlur NEON strategy received a mismatched raster".into(),
-        ));
-    };
     if !sigma.is_finite() || sigma == 0.0 {
         return Err(PilError::InternalError(
             "RGBA GaussianBlur NEON strategy received invalid sigma".into(),

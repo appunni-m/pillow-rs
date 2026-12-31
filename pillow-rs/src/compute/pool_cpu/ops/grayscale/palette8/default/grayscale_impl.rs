@@ -28,12 +28,12 @@ pub(crate) fn prepare<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<GrayImage, PilError> {
     let source = input.input;
     let output = match input.palette.rgb {
         None => {
-            let raw = source.as_raw();
+            let raw = &source.as_raw()[..input.dimensions.total_pixels()];
             let mut output = try_buffer_with_capacity(raw.len())?;
             output.extend_from_slice(raw);
             output

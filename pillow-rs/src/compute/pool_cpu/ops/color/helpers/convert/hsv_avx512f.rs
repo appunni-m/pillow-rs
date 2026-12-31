@@ -25,7 +25,7 @@ pub(crate) struct HsvBlock {
 /// # Safety
 /// AVX-512F must be available. The first fifteen lanes must contain RGB byte
 /// values; callers handle lane 15 scalarly.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 pub(crate) unsafe fn calculate_hsv_lanes(
     red: arch::__m512i,
@@ -87,7 +87,7 @@ pub(crate) unsafe fn calculate_hsv_lanes(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn vector_pixel(block: &HsvBlock, lane: usize) -> [u8; 3] {
     let red = block.red[lane];
     let green = block.green[lane];

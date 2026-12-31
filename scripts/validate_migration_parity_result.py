@@ -4,10 +4,12 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import gzip
 import json
 import re
 from pathlib import Path
+import sys
 from typing import Any
 
 try:
@@ -1845,11 +1847,13 @@ class _JsonStreamReader:
             raise ValueError("trailing content after parity JSON object")
 
 
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=n/a
 def parity_stream(path: Path) -> None:
-    """Validate a parity result while retaining at most one comparison row."""
+    """Validate transient parity output from stdin, retaining one row at a time."""
 
-    opener = gzip.open if path.name.endswith(".gz") else open
-    with opener(path, "rt", encoding="utf-8") as stream:
+    if path != Path("-"):
+        raise ValueError("parity results are transient; pass '-' to read stdin")
+    with nullcontext(sys.stdin) as stream:
         reader = _JsonStreamReader(stream)
         reader.consume("{")
         fields: dict[str, Any] = {}
@@ -1932,7 +1936,10 @@ def main() -> int:
     parser.add_argument("result", type=Path)
     args = parser.parse_args()
     if args.lane == "parity":
-        parity_stream(args.result)
+        try:
+            parity_stream(args.result)
+        except ValueError as exc:
+            parser.error(str(exc))
         print("parity result schema valid")
         return 0
     if args.result.name.endswith(".gz"):

@@ -74,7 +74,7 @@ declare_architectures! {
                 // SAFETY: preparation checked SSE2 and SSSE3; the kernel bounds
                 // every load by complete source triples or its padded tail.
                 #[allow(unsafe_code)]
-                unsafe { super::ssse3::grayscale_impl::execute(input.as_raw()) }
+                unsafe { super::ssse3::grayscale_impl::execute(grayscale_impl::logical_source(input)?) }
             };
             #[cfg(target_arch = "x86")]
             let output = super::ssse3::grayscale_wide_impl::execute(input);
@@ -88,6 +88,6 @@ declare_architectures! {
         super::wasm_simd128::grayscale_impl::execute, "vector-gather";
     Neon, all(target_arch = "aarch64", target_feature = "neon"), &[Architecture::Neon], CheckedNativeBytes,
         |input: grayscale_impl::Kernel<'_>| {
-                    super::neon::grayscale_impl::execute(input.as_raw())
+                    super::neon::grayscale_impl::execute(grayscale_impl::logical_source(input)?)
         }, "neon-deinterleave";
 }

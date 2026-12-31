@@ -18,6 +18,8 @@ pub(crate) use super::helpers::stat_execution::prepare_stat;
 
 const NO_INPUTS: &[InputContract] = &[];
 const HISTOGRAM_MASK_MODES: &[Mode] = &[Mode::One, Mode::ImageLuma8];
+// Pillow's masked Histogram/Entropy rejects I/F source images; their unmasked
+// extrema routes remain separate.
 const HISTOGRAM_MASK_SOURCE_MODES: &[Mode] = &[
     Mode::One,
     Mode::ImageLuma8,
@@ -139,7 +141,7 @@ pub(crate) static GET_PIXEL_RGBA_SUPPORT: OperationSupport = OperationSupport::n
     classify_get_pixel_rgba_mode,
 );
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn classify_get_extrema_bytes_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::GET_EXTREMA_BYTES_SUPPORT,
@@ -171,15 +173,17 @@ fn classify_get_extrema_bytes_mode(mode: Mode) -> ModeSupport {
 }
 
 /// Exhaustive mode support for byte-valued Rust/JS compatibility extrema.
-/// TODO(pillow-rs#3ptb): freeze each mode's byte-result contract and Default
-/// fallback receipt for every non-Default Architecture request in CPU parity.
+/// TODO(pillow-rs#3ptb): record target-only outputs for all 25 byte-result
+/// modes (including I/F carrier-byte lanes, u16 clamp/scaling, LA16 projection,
+/// RGB32F alpha, and empty inputs), plus Default fallback receipts for each
+/// non-Default Architecture request.
 pub(crate) static GET_EXTREMA_BYTES_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::GetExtremaBytes,
     NO_INPUTS,
     classify_get_extrema_bytes_mode,
 );
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn classify_histogram_entropy_mode_support(mode: Mode) -> (ModeSupport, ModeSupport) {
     match mode {
         Mode::One => super::one::ops::histogram_entropy_support(),
@@ -210,12 +214,12 @@ fn classify_histogram_entropy_mode_support(mode: Mode) -> (ModeSupport, ModeSupp
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn classify_histogram_mode(mode: Mode) -> ModeSupport {
     classify_histogram_entropy_mode_support(mode).0
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn classify_entropy_mode(mode: Mode) -> ModeSupport {
     classify_histogram_entropy_mode_support(mode).1
 }
@@ -236,7 +240,7 @@ pub(crate) static ENTROPY_SUPPORT: OperationSupport = OperationSupport::composed
     &[OperationId::Histogram],
 );
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn classify_getcolors_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::GET_COLORS_SUPPORT,
@@ -270,7 +274,7 @@ fn classify_getcolors_mode(mode: Mode) -> ModeSupport {
 /// Exhaustive GetColors mode contract, including Pillow's I;16 rejection.
 /// TODO(pillow-rs#3ptb): freeze CPU parity and terminal-receipt cases for the
 /// 25-mode × Architecture matrix before marking this operation complete.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) static GET_COLORS_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::GetColors, NO_INPUTS, classify_getcolors_mode);
 
@@ -310,7 +314,7 @@ fn classify_stat_mode(mode: Mode) -> ModeSupport {
 /// feature-gated `_migration_direct_stat` route exercises this native strategy.
 /// TODO(pillow-rs#3ptb): freeze and run target-only outputs for all modes and
 /// architectures, including mask faults and selected/fallback receipts.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) static STAT_SUPPORT: OperationSupport = OperationSupport::composed(
     OperationId::Stat,
     ANALYSIS_MASK_INPUTS,
@@ -318,7 +322,7 @@ pub(crate) static STAT_SUPPORT: OperationSupport = OperationSupport::composed(
     &[OperationId::Histogram],
 );
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn classify_split_route(mode: Mode) -> OperationModeRoute {
     match mode {
         Mode::One => super::one::ops::split_mode_route(),
@@ -350,6 +354,7 @@ fn classify_split_route(mode: Mode) -> OperationModeRoute {
 }
 
 /// Exhaustive Split support; each mode exposes its exact copy or child route.
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) static SPLIT_SUPPORT: OperationSupport = OperationSupport::routed(
     OperationId::Split,
     NO_INPUTS,
@@ -357,7 +362,7 @@ pub(crate) static SPLIT_SUPPORT: OperationSupport = OperationSupport::routed(
     &[OperationId::ExtractBand],
 );
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn classify_get_extrema_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::GET_EXTREMA_SUPPORT,
@@ -389,14 +394,14 @@ fn classify_get_extrema_mode(mode: Mode) -> ModeSupport {
 }
 
 /// Exhaustive native-mode extrema support and architecture fallback contract.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) static GET_EXTREMA_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::GetExtrema,
     NO_INPUTS,
     classify_get_extrema_mode,
 );
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn classify_get_channel_route(mode: Mode) -> OperationModeRoute {
     match mode {
         Mode::One => super::one::ops::get_channel_mode_route(),
@@ -430,6 +435,7 @@ fn classify_get_channel_route(mode: Mode) -> OperationModeRoute {
 /// Exhaustive GetChannel contract aggregated from exact-mode owners.
 /// TODO(pillow-rs#3ptb): verify all 25 mode outputs, wrapper routes, and
 /// selected/fallback receipts in CPU parity.
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) static GET_CHANNEL_SUPPORT: OperationSupport = OperationSupport::routed(
     OperationId::GetChannel,
     NO_INPUTS,
@@ -673,7 +679,7 @@ pub(crate) use get_data_execution::{
     get_data_scalar_samples, supports_get_data_band_into, supports_get_data_band_terminal,
 };
 
-// VERIFY: source=reviewed@2026-12-08; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn classify_get_bbox_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::get_bbox_mode_support(),
@@ -705,19 +711,16 @@ fn classify_get_bbox_mode(mode: Mode) -> ModeSupport {
 }
 
 /// Exhaustive GetBBox support aggregated from exact-mode owners.
-/// Default parity passed 3,013 cases; all 12 non-default CPU selectors passed
-/// 25-mode fallback guards. Public fault contracts and CPU latency remain open.
+/// Historical parity covered 3,013 Default cases and 12 non-default CPU
+/// fallback guards before AVX-512F routes were added. Current outputs, faults,
+/// route receipts, and latency remain unverified.
 pub(crate) static GET_BBOX_SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::GetBBox, &[], classify_get_bbox_mode);
 
 // GetProjection's public support and execution are kept beside the analysis entry point.
 pub(crate) use super::helpers::projection::ProjectionOutput;
-use super::helpers::projection::{
-    native_pixel_bytes, project_native_bytes, project_stored_words, project_two_band_bytes,
-    storage_error,
-};
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 fn classify_mode(mode: Mode) -> ModeSupport {
     match mode {
         Mode::One => super::one::ops::get_projection_mode_support(),
@@ -751,8 +754,8 @@ fn classify_mode(mode: Mode) -> ModeSupport {
 }
 
 /// Exhaustive support declaration for direct materialized GetProjection.
-/// TODO(pillow-rs#3ptb): verify axes and selected/fallback receipts for all 25 modes,
-/// declared CPU architectures, and direct versus fused terminal routes.
+/// TODO(pillow-rs#3ptb): run the declared 25-mode cases through every CPU
+/// architecture selector, including fallback receipts and direct/fused routes.
 pub(crate) static SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::GetProjection, NO_INPUTS, classify_mode);
 
@@ -769,96 +772,103 @@ impl PreparedProjection<'_> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-08; support=25-modes; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; support=25-modes; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<ProjectionOutput, PilError> {
         if self.image.mode() != self.mode {
             return Err(PilError::InternalError(
                 "GetProjection prepared mode did not match its DynamicImage tag".into(),
             ));
         }
-        match self.mode {
-            Mode::ImageRgb8 => {
-                let DynamicImage::ImageRgb8(image) = self.image else {
-                    return Err(storage_error(self.mode));
-                };
-                super::rgb8::ops::execute(image, self.selection)
+        match self.image {
+            DynamicImage::One(image) => super::one::ops::execute_projection(image, self.selection),
+            DynamicImage::ImageLuma8(image) => {
+                super::luma8::ops::execute_projection(image, self.selection)
             }
-            Mode::ImageCmyk8 => {
-                let DynamicImage::ImageCmyk8(image) = self.image else {
-                    return Err(storage_error(self.mode));
-                };
-                super::cmyk8::ops::execute(image, self.selection)
+            DynamicImage::ImageLumaA8(image) => super::luma_a8::ops::execute_projection(
+                image,
+                image.hidden_pixel_lanes(),
+                self.selection,
+            ),
+            DynamicImage::ImageLaPremultiplied8(image) => {
+                super::la_premultiplied8::ops::execute_projection(
+                    image,
+                    image.hidden_pixel_lanes(),
+                    self.selection,
+                )
             }
-            Mode::ImageLab8 => {
-                let DynamicImage::ImageLab8(image) = self.image else {
-                    return Err(storage_error(self.mode));
-                };
-                Ok(ProjectionOutput::serial(project_native_bytes(
-                    image.as_raw(),
-                    self.image.width(),
-                    self.image.height(),
-                    native_pixel_bytes(self.mode),
-                )?))
+            DynamicImage::ImagePalette8(image) => {
+                super::palette8::ops::execute_projection(image, self.selection)
             }
-            Mode::ImageLumaA8 | Mode::ImageLaPremultiplied8 | Mode::ImagePaletteAlpha8 => {
-                Ok(ProjectionOutput::serial(project_two_band_bytes(
-                    self.image.as_bytes(),
-                    self.image.width(),
-                    self.image.height(),
-                    self.image.hidden_pixel_lanes(),
-                )?))
+            DynamicImage::ImagePaletteAlpha8(image) => {
+                super::palette_alpha8::ops::execute_projection(
+                    image,
+                    image.hidden_pixel_lanes(),
+                    self.selection,
+                )
             }
-            Mode::ImageI32 => {
-                let DynamicImage::ImageI32(image) = self.image else {
-                    return Err(storage_error(self.mode));
-                };
-                Ok(ProjectionOutput::serial(project_stored_words(
-                    image.as_raw(),
-                    self.image.width(),
-                    self.image.height(),
-                )?))
+            DynamicImage::ImageRgb8(image) => {
+                super::rgb8::ops::execute_projection(image, self.selection)
             }
-            Mode::ImageF32 => {
-                let DynamicImage::ImageF32(image) = self.image else {
-                    return Err(storage_error(self.mode));
-                };
-                Ok(ProjectionOutput::serial(project_stored_words(
-                    image.as_raw(),
-                    self.image.width(),
-                    self.image.height(),
-                )?))
+            DynamicImage::ImageRgba8(image) => {
+                super::rgba8::ops::execute_projection(image, self.selection)
             }
-            Mode::One
-            | Mode::ImageLuma8
-            | Mode::ImagePalette8
-            | Mode::ImageRgba8
-            | Mode::ImageRgbPremultiplied8
-            | Mode::ImageRgbx8
-            | Mode::ImageYCbCr8
-            | Mode::ImageHsv8
-            | Mode::ImageI16
-            | Mode::ImageI16L
-            | Mode::ImageI16B
-            | Mode::ImageI16N
-            | Mode::ImageLumaA16
-            | Mode::ImageRgb16
-            | Mode::ImageRgba16
-            | Mode::ImageRgb32F
-            | Mode::ImageRgba32F => {
-                let bytes_per_pixel = native_pixel_bytes(self.mode);
-                Ok(ProjectionOutput::serial(project_native_bytes(
-                    self.image.as_bytes(),
-                    self.image.width(),
-                    self.image.height(),
-                    bytes_per_pixel,
-                )?))
+            DynamicImage::ImageRgbPremultiplied8(image) => {
+                super::rgb_premultiplied8::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageRgbx8(image) => {
+                super::rgbx8::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageCmyk8(image) => {
+                super::cmyk8::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageYCbCr8(image) => {
+                super::ycbcr8::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageLab8(image) => {
+                super::lab8::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageHsv8(image) => {
+                super::hsv8::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageI32(image) => {
+                super::i32::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageF32(image) => {
+                super::f32::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageI16(image) => {
+                super::i16::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageI16L(image) => {
+                super::i16l::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageI16B(image) => {
+                super::i16b::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageI16N(image) => {
+                super::i16n::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageLumaA16(image) => {
+                super::luma_a16::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageRgb16(image) => {
+                super::rgb16::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageRgba16(image) => {
+                super::rgba16::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageRgb32F(image) => {
+                super::rgb32f::ops::execute_projection(image, self.selection)
+            }
+            DynamicImage::ImageRgba32F(image) => {
+                super::rgba32f::ops::execute_projection(image, self.selection)
             }
         }
     }
 }
 
 /// Resolve the exact mode declaration and architecture before scanning pixels.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,
     context: &ExecutionContext,

@@ -10,7 +10,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
 // NO_PILLOW_SUPPORT: Pad preserves this internal high-depth mode and f32 samples.
-// TODO(pillow-rs#3ptb): add target-only Pad outputs for native f32 casts.
+// TODO(pillow-rs#3ptb): verify recorded native f32 fill casts and AVX-512F selection outputs.
 const ARCHITECTURES: [ImplementationSupport; 1] =
     [super::super::helpers::pad_strategies::avx512f_architecture(
         Mode::ImageRgb32F,
@@ -27,7 +27,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     "native high-depth Pad extends the Pillow operation contract",
 );
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn pad(
     image: &crate::raster::Rgb32FImage,
     frame: PadFrame,

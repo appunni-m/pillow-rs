@@ -1,7 +1,7 @@
 """ImageFont — font loading and text rendering via the pure-Rust fontdone core."""
 from enum import IntEnum
 from io import BytesIO
-from os import PathLike
+from os import PathLike, fsdecode
 
 from . import _core
 
@@ -488,15 +488,16 @@ class TransposedFont:
         return self.font.getlength(text, *args, **kwargs)
 
 
+# VERIFY: source=reviewed@2026-12-16; parity=pass@4d569acd790f4540a2506b885acacd30; benchmark=n/a
 def load(filename):
     """Load a PILfont metrics file and its sibling glyph bitmap."""
-    return _wrap_pilfont(_core.PilFont.load(str(filename)))
+    return _wrap_pilfont(_core.PilFont.load(fsdecode(filename)))
 
 
+# VERIFY: source=reviewed@2026-12-16; parity=pass@4d569acd790f4540a2506b885acacd30; benchmark=n/a
 def load_path(filename):
     """Load a PILfont by searching for it along ``sys.path``."""
-    if not isinstance(filename, str):
-        filename = filename.decode("utf-8")
+    filename = fsdecode(filename)
     return _wrap_pilfont(_core.PilFont.load_path(filename))
 
 

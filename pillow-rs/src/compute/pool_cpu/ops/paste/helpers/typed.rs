@@ -14,7 +14,7 @@ pub(crate) fn execute_u16<const CHANNELS: usize>(
     let source_samples = sample_count(plan.source_size)?
         .checked_mul(CHANNELS)
         .ok_or_else(|| overflow("source sample count"))?;
-    if plan.destination.len() != destination_samples || source.len() != source_samples {
+    if plan.destination.len() != destination_samples || source.len() < source_samples {
         return Err(PilError::InternalError(
             "native u16 Paste storage did not match dimensions".into(),
         ));
@@ -87,7 +87,7 @@ pub(crate) fn execute_f32<const CHANNELS: usize>(
     let source_samples = sample_count(plan.source_size)?
         .checked_mul(CHANNELS)
         .ok_or_else(|| overflow("source sample count"))?;
-    if plan.destination.len() != destination_samples || source.len() != source_samples {
+    if plan.destination.len() != destination_samples || source.len() < source_samples {
         return Err(PilError::InternalError(
             "native f32 Paste storage did not match dimensions".into(),
         ));

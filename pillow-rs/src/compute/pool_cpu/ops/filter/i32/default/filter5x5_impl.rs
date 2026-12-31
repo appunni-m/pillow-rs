@@ -2,26 +2,9 @@
 
 use crate::error::PilError;
 
+use super::super::helpers::{F32MulAdd, uniform_i32_filter5x5_is_identity_with_arithmetic};
 use crate::ops::pil_resize::try_i32_samples_from_le_bytes;
-use crate::raster::DynamicImage;
-
-pub(in crate::compute::pool_cpu::ops::filter::i32) trait F32MulAdd {
-    fn mul_add(&self, sample: f32, weight: f32, accumulator: f32) -> f32;
-
-    #[inline(always)]
-    fn kernel_row_5(&self, pixels: [f32; 5], kernel: &[f32]) -> f32 {
-        let sum = pixels[1] * kernel[1];
-        let sum = self.mul_add(pixels[0], kernel[0], sum);
-        let sum = self.mul_add(pixels[2], kernel[2], sum);
-        let sum = self.mul_add(pixels[3], kernel[3], sum);
-        self.mul_add(pixels[4], kernel[4], sum)
-    }
-
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
-    fn supports_binomial_factorization(&self) -> bool {
-        true
-    }
-}
+use crate::raster::{DynamicImage, RgbaImage};
 
 struct PortableF32Fma;
 
@@ -32,10 +15,14 @@ impl F32MulAdd for PortableF32Fma {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 #[inline(always)]
-fn pillow_kernel_row_5_with_fma<F: F32MulAdd>(pixels: [f32; 5], kernel: &[f32], fma: &F) -> f32 {
-    fma.kernel_row_5(pixels, kernel)
+fn pillow_kernel_row_5_with_arithmetic<F: F32MulAdd>(
+    pixels: [f32; 5],
+    kernel: &[f32],
+    arithmetic: &F,
+) -> f32 {
+    arithmetic.kernel_row_5(pixels, kernel)
 }
 
 // ── 5x5 filter (I-mode) ──
@@ -43,21 +30,20 @@ fn pillow_kernel_row_5_with_fma<F: F32MulAdd>(pixels: [f32; 5], kernel: &[f32], 
 /// Apply a 5x5 kernel filter on I-mode (32-bit signed integer) data.
 /// Same approach as filter_3x3_i32 — f32, reversed Y-axis, +0.5 rounding.
 #[inline]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn filter_5x5_i32_row(
     raw: &[u8],
     row: &mut [u8],
-    y: i32,
-    width: i32,
-    height: i32,
+    y: usize,
+    width: usize,
+    height: usize,
     kernel: &[f32; 25],
     offset: f32,
     fma: &impl F32MulAdd,
 ) {
-    if y < 2 || y >= height - 2 || width < 5 {
+    if width < 5 || height < 5 || y < 2 || y >= height - 2 {
         return;
     }
-    let width = width as usize;
-    let y = y as usize;
     let source_row_starts = [
         (y + 2) * width,
         (y + 1) * width,
@@ -73,11 +59,11 @@ fn filter_5x5_i32_row(
     }
 
     for x in 2..width - 2 {
-        let bottom0 = pillow_kernel_row_5_with_fma(windows[0], &kernel[0..5], fma);
-        let bottom1 = pillow_kernel_row_5_with_fma(windows[1], &kernel[5..10], fma);
-        let middle = pillow_kernel_row_5_with_fma(windows[2], &kernel[10..15], fma);
-        let top1 = pillow_kernel_row_5_with_fma(windows[3], &kernel[15..20], fma);
-        let top0 = pillow_kernel_row_5_with_fma(windows[4], &kernel[20..25], fma);
+        let bottom0 = pillow_kernel_row_5_with_arithmetic(windows[0], &kernel[0..5], fma);
+        let bottom1 = pillow_kernel_row_5_with_arithmetic(windows[1], &kernel[5..10], fma);
+        let middle = pillow_kernel_row_5_with_arithmetic(windows[2], &kernel[10..15], fma);
+        let top1 = pillow_kernel_row_5_with_arithmetic(windows[3], &kernel[15..20], fma);
+        let top0 = pillow_kernel_row_5_with_arithmetic(windows[4], &kernel[20..25], fma);
         let mut value = offset + 0.5;
         value += bottom0;
         value += bottom1;
@@ -103,8 +89,6 @@ fn filter_5x5_i32_row(
 
 #[path = "filter5x5_bounded_binomial.rs"]
 mod bounded_binomial;
-use bounded_binomial::I32_UNIFORM_FILTER5X5_MAX_PIXELS;
-
 use bounded_binomial::{
     I32_BINOMIAL_FILTER5X5_MAX_ABS_SAMPLE, i32_filter5x5_binomial_kernel_is_applicable,
     i32_filter5x5_bounded_binomial_kernel_is_applicable,
@@ -187,9 +171,9 @@ fn filter_5x5_i32_f32_binomial_scaled_rows_ring_with_fma<F: F32MulAdd>(
         for x in 2..width - 2 {
             let index = ring_row_start + x;
             horizontal_one_rows[index] =
-                pillow_kernel_row_5_with_fma(window, horizontal_one_kernel, fma);
+                pillow_kernel_row_5_with_arithmetic(window, horizontal_one_kernel, fma);
             horizontal_three_rows[index] =
-                pillow_kernel_row_5_with_fma(window, &horizontal_three_kernel, fma);
+                pillow_kernel_row_5_with_arithmetic(window, &horizontal_three_kernel, fma);
 
             if x + 1 < width - 2 {
                 window = [
@@ -360,7 +344,7 @@ fn filter_5x5_i32_f32_equal_rows_ring_with_fma<F: F32MulAdd>(
 
         for x in 2..width - 2 {
             horizontal_rows[output_slot_start + x] =
-                pillow_kernel_row_5_with_fma(window, &kernel[0..5], fma);
+                pillow_kernel_row_5_with_arithmetic(window, &kernel[0..5], fma);
             if x + 1 < width - 2 {
                 window = [
                     window[1],
@@ -462,11 +446,11 @@ fn filter_5x5_i32_f32_ring_with_fma<F: F32MulAdd>(
         }
 
         for x in 2..width - 2 {
-            let bottom0 = pillow_kernel_row_5_with_fma(windows[0], &kernel[0..5], fma);
-            let bottom1 = pillow_kernel_row_5_with_fma(windows[1], &kernel[5..10], fma);
-            let middle = pillow_kernel_row_5_with_fma(windows[2], &kernel[10..15], fma);
-            let top1 = pillow_kernel_row_5_with_fma(windows[3], &kernel[15..20], fma);
-            let top0 = pillow_kernel_row_5_with_fma(windows[4], &kernel[20..25], fma);
+            let bottom0 = pillow_kernel_row_5_with_arithmetic(windows[0], &kernel[0..5], fma);
+            let bottom1 = pillow_kernel_row_5_with_arithmetic(windows[1], &kernel[5..10], fma);
+            let middle = pillow_kernel_row_5_with_arithmetic(windows[2], &kernel[10..15], fma);
+            let top1 = pillow_kernel_row_5_with_arithmetic(windows[3], &kernel[15..20], fma);
+            let top0 = pillow_kernel_row_5_with_arithmetic(windows[4], &kernel[20..25], fma);
             let mut value = offset + 0.5;
             value += bottom0;
             value += bottom1;
@@ -492,71 +476,7 @@ fn filter_5x5_i32_f32_ring_with_fma<F: F32MulAdd>(
     Some(output)
 }
 
-pub(crate) fn uniform_i32_filter5x5_is_identity(
-    raw: &[u8],
-    width: usize,
-    height: usize,
-    kernel: &[f32; 25],
-    rounding_bias: f32,
-) -> bool {
-    uniform_i32_filter5x5_is_identity_with_fma(
-        raw,
-        width,
-        height,
-        kernel,
-        rounding_bias,
-        &PortableF32Fma,
-    )
-}
-
-pub(in crate::compute::pool_cpu::ops::filter::i32) fn uniform_i32_filter5x5_is_identity_with_fma<
-    F: F32MulAdd,
->(
-    raw: &[u8],
-    width: usize,
-    height: usize,
-    kernel: &[f32; 25],
-    rounding_bias: f32,
-    fma: &F,
-) -> bool {
-    if width < 5 || height < 5 {
-        return false;
-    }
-    let Some(pixel_count) = width.checked_mul(height) else {
-        return false;
-    };
-    if pixel_count == 0 || pixel_count > I32_UNIFORM_FILTER5X5_MAX_PIXELS {
-        return false;
-    }
-    let Some(expected_len) = pixel_count.checked_mul(4) else {
-        return false;
-    };
-    if raw.len() != expected_len {
-        return false;
-    }
-    let first = &raw[..4];
-    if !raw.chunks_exact(4).skip(1).all(|pixel| pixel == first) {
-        return false;
-    }
-
-    let sample_i32 = i32::from_le_bytes([first[0], first[1], first[2], first[3]]);
-    let sample = sample_i32 as f32;
-    let row0 = pillow_kernel_row_5_with_fma([sample; 5], &kernel[0..5], fma);
-    let row1 = pillow_kernel_row_5_with_fma([sample; 5], &kernel[5..10], fma);
-    let row2 = pillow_kernel_row_5_with_fma([sample; 5], &kernel[10..15], fma);
-    let row3 = pillow_kernel_row_5_with_fma([sample; 5], &kernel[15..20], fma);
-    let row4 = pillow_kernel_row_5_with_fma([sample; 5], &kernel[20..25], fma);
-    let mut value = rounding_bias;
-    value += row0;
-    value += row1;
-    value += row2;
-    value += row3;
-    value += row4;
-    let filtered = if value >= 0.0 { value as i32 } else { 0 };
-    filtered == sample_i32
-}
-
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; fallback=default; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; fallback=default; parity=pending; benchmark=pending
 fn filter_5x5_i32_fast_path(
     raw: &[u8],
     width: usize,
@@ -565,7 +485,14 @@ fn filter_5x5_i32_fast_path(
     offset: f32,
     fma: &impl F32MulAdd,
 ) -> Option<(Vec<u8>, bool)> {
-    if uniform_i32_filter5x5_is_identity_with_fma(raw, width, height, kernel, offset + 0.5, fma) {
+    if uniform_i32_filter5x5_is_identity_with_arithmetic(
+        raw,
+        width,
+        height,
+        kernel,
+        offset + 0.5,
+        fma,
+    ) {
         return Some((
             crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(raw).ok()?,
             true,
@@ -604,33 +531,28 @@ fn filter_5x5_i32_image(width: u32, height: u32, raw: Vec<u8>) -> Result<Dynamic
         .ok_or_else(|| PilError::ValueError("filter_5x5_i32: buffer error".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::i32) fn execute(
-    img: &DynamicImage,
+    image: &RgbaImage,
     kernel: &[f32; 25],
     scale: f32,
     offset: f32,
 ) -> Result<DynamicImage, PilError> {
-    execute_with_fma(img, kernel, scale, offset, &PortableF32Fma).map(|(image, _)| image)
+    execute_with_fma(image, kernel, scale, offset, &PortableF32Fma).map(|(image, _)| image)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; fallback=default; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; fallback=default; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::i32) fn execute_with_fma(
-    img: &DynamicImage,
+    image: &RgbaImage,
     kernel: &[f32; 25],
     scale: f32,
     offset: f32,
     fma: &impl F32MulAdd,
 ) -> Result<(DynamicImage, bool), PilError> {
-    // Exact ImageI32 variants store one little-endian i32 word per four-byte pixel.
-    let (w_u32, h_u32) = (img.width(), img.height());
-    let DynamicImage::ImageI32(image) = img else {
-        return Err(PilError::InternalError(
-            "Filter5x5 I strategy received a non-I raster".into(),
-        ));
-    };
+    // ImageI32 stores one little-endian i32 word per four-byte pixel.
+    let (w_u32, h_u32) = (image.width(), image.height());
     let raw = image.as_raw();
-    let (w, h) = (w_u32 as i32, h_u32 as i32);
+    let (width, height) = (w_u32 as usize, h_u32 as usize);
 
     // See the 3x3 path: preserve the raw C f32 divisor, including zero,
     // negative, and non-finite values.
@@ -649,16 +571,16 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) fn execute_with_fma(
 
     let mut out = crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(raw)?;
 
-    let row_stride = w_u32 as usize * 4;
+    let row_stride = width * 4;
 
-    for y in 0..h {
-        let row_start = y as usize * row_stride;
+    for y in 0..height {
+        let row_start = y * row_stride;
         filter_5x5_i32_row(
             raw,
             &mut out[row_start..row_start + row_stride],
             y,
-            w,
-            h,
+            width,
+            height,
             &kd,
             offset,
             fma,

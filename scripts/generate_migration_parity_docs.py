@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Generate the specification and evidence views for migration parity.
+"""Generate the declared contract and separate coverage/benchmark views."""
 
-The specification page is derived only from the manifest and indexed inputs.
-The evidence pages consume the strict aggregate status report and label every
-statement as measured, declared, or not proven.  No generated page is an input
-to a lane producer.
-"""
+# Parity specification views may summarize the PostgreSQL input index. Keep
+# parity outcomes transient; coverage and benchmark evidence pages retain their
+# separate lane policies.
 
 from __future__ import annotations
 
@@ -19,18 +17,17 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_ROOT = ROOT / "pillow-rs" / "tests" / "fixtures"
 DEFAULT_MANIFEST = FIXTURE_ROOT / "manifest.yaml"
-DEFAULT_STATUS = ROOT / "build" / "migration-parity" / "status-report.json"
 DEFAULT_OUTPUT_DIR = ROOT / "docs" / "generated"
 GENERATOR = "scripts/generate_migration_parity_docs.py@1"
+DEFAULT_COVERAGE = ROOT / "build" / "migration-parity" / "coverage-result.json"
+DEFAULT_BENCHMARK = ROOT / "build" / "migration-parity" / "benchmark-result.json"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from aggregate_migration_parity import (  # noqa: E402
-    load_inputs,
     operation_records,
+    prepare_aggregate,
     sha256,
 )
-from run_migration_parity import load_manifest  # noqa: E402
-from validate_migration_parity_result import status_report as validate_status  # noqa: E402
 
 
 def relative(path: Path) -> str:
@@ -77,7 +74,7 @@ def specification(manifest: dict[str, Any], manifest_path: Path, inputs: dict[st
         f"- Public surfaces: {len(manifest['surfaces'])}",
         f"- Operations: {len(operations)}",
         f"- Requirements: {requirements}",
-        f"- Indexed parity cases: {len(inputs['cases'])}",
+        f"- Parity cases in PostgreSQL: {inputs['parity_case_count']}",
         f"- Indexed coverage plans: {len(inputs['plans'])}",
         f"- Indexed benchmark workloads: {len(inputs['workloads'])}",
         "",
@@ -101,11 +98,11 @@ def specification(manifest: dict[str, Any], manifest_path: Path, inputs: dict[st
             "",
             "## Lane inputs",
             "",
-            "The manifest index is closed: only the following indexed documents are",
-            "inputs to the corresponding lane. Results and documentation are not",
-            "accepted as input truth.",
+            "Parity payloads live in PostgreSQL. The parity entries below are",
+            "logical generator partitions; coverage and benchmark inputs retain",
+            "their separate file-based policy.",
             "",
-            "| Lane | Documents |",
+            "| Lane | Indexed inputs or partitions |",
             "| --- | ---: |",
             f"| parity | {len(manifest['input_index']['parity'])} |",
             f"| coverage | {len(manifest['input_index']['coverage'])} |",
@@ -124,12 +121,12 @@ def evidence_page(
     status: dict[str, Any],
 ) -> str:
     completeness = [item for item in status["completeness"] if item["dimension"].startswith(lane)]
-    if lane == "parity":
-        completeness = [item for item in status["completeness"] if item["dimension"] == "parity_outcome"]
-    elif lane == "coverage":
+    if lane == "coverage":
         completeness = [item for item in status["completeness"] if item["dimension"].endswith("_coverage") or item["dimension"] == "coverage_input_mapping"]
-    else:
+    elif lane == "benchmark":
         completeness = [item for item in status["completeness"] if item["dimension"] in {"benchmark_input_mapping", "benchmark_budget_outcome"}]
+    else:
+        raise ValueError("only coverage and benchmark evidence pages are persisted")
     operations = [item for item in status["operations"] if item[lane]["applicability"] != "not_applicable"]
     outcomes = Counter(item[lane]["outcome"] for item in operations)
     evidence_ids = sorted(
@@ -180,77 +177,15 @@ def evidence_page(
     return "\n".join(lines)
 
 
-def target_output_page(
-    manifest: dict[str, Any],
-    manifest_path: Path,
-    status: dict[str, Any],
-) -> str:
-    target_outputs = status["target_outputs"]
-    lines = [
-        "# Migration target-output status",
-        "",
-        "This is a generated record of Rust-only output and error contracts.",
-        "These cases are checked against recorded expectations and are kept",
-        "separate from Pillow parity and injected-fault results.",
-        "",
-        "```yaml",
-        marker(manifest, manifest_path),
-        "verification: expected_output",
-        "```",
-        "",
-        "## Backend target profiles",
-        "",
-        "| Target profile | Outcome | Cases | Passed | Failed | Evidence ID |",
-        "| --- | --- | ---: | ---: | ---: | --- |",
-    ]
-    for profile in target_outputs["profiles"]:
-        details = {}
-        for item in profile["details"]:
-            key, separator, value = item.partition("=")
-            if separator and value.isdigit():
-                details[key] = int(value)
-        lines.append(
-            f"| `{profile['target_profile']}` | {profile['outcome']} | "
-            f"{details.get('cases', len(profile['input_ids']))} | "
-            f"{details.get('passed', 0)} | {details.get('failed', 0)} | "
-            f"`{profile['evidence_id'] or 'not_proven'}` |"
-        )
-    lines.extend(
-        (
-            "",
-            "## Recorded expectations",
-            "",
-            "| Case ID | Operation | Mode | Size | Recorded target result |",
-            "| --- | --- | --- | --- | --- |",
-        )
-    )
-    for case in target_outputs["cases"]:
-        observations = case["target_expectation"].get("observations", [])
-        value = observations[0].get("value", {}) if observations else {}
-        expected = json.dumps(value, separators=(",", ":"), sort_keys=True)
-        mode = value.get("mode", "—") if isinstance(value, dict) else "—"
-        size = value.get("size", "—") if isinstance(value, dict) else "—"
-        lines.append(
-            f"| `{case['case_id']}` | `{case['surface']}.{case['operation']}` | "
-            f"`{mode}` | `{size}` | `{expected}` |"
-        )
-    return "\n".join(lines)
-
-
 def run(args: argparse.Namespace) -> int:
     manifest_path = args.manifest.resolve()
-    manifest = load_manifest(manifest_path)
-    inputs = load_inputs(manifest)
-    status = json.loads(args.status.resolve().read_text(encoding="utf-8"))
-    validate_status(status)
+    manifest, inputs, status = prepare_aggregate(args)
     if status["manifest"]["sha256"] != sha256(manifest_path):
         raise ValueError("status report does not match the active manifest")
     output_dir = args.output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     files = {
         output_dir / "migration-parity-public-contract.md": specification(manifest, manifest_path, inputs),
-        output_dir / "migration-parity-status.md": evidence_page("Migration parity status", "parity", manifest, manifest_path, status),
-        output_dir / "migration-parity-target-output-status.md": target_output_page(manifest, manifest_path, status),
         output_dir / "migration-coverage-status.md": evidence_page("Migration coverage status", "coverage", manifest, manifest_path, status),
         output_dir / "migration-benchmark-status.md": evidence_page("Migration benchmark status", "benchmark", manifest, manifest_path, status),
     }
@@ -263,7 +198,8 @@ def run(args: argparse.Namespace) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
-    parser.add_argument("--status", type=Path, default=DEFAULT_STATUS)
+    parser.add_argument("--coverage", type=Path, default=DEFAULT_COVERAGE)
+    parser.add_argument("--benchmark", type=Path, default=DEFAULT_BENCHMARK)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     return run(parser.parse_args())
 

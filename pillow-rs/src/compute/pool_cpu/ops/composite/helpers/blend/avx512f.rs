@@ -8,7 +8,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[allow(unsafe_code)]
 pub(crate) fn execute(
     source: &DynamicImage,
@@ -16,8 +16,9 @@ pub(crate) fn execute(
     mode: Mode,
     channels: u8,
     alpha: f64,
+    selection: &crate::compute::registry::support::StrategySelection,
 ) -> Result<DynamicImage, PilError> {
-    if !std::is_x86_feature_detected!("avx512f") {
+    if !selection.selects_available_architecture(crate::compute::Architecture::Avx512F) {
         return Err(PilError::InternalError(
             "Blend AVX-512F strategy is unavailable on this CPU".into(),
         ));

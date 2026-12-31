@@ -6,7 +6,7 @@ use crate::error::PilError;
 use crate::image::Image;
 
 impl Image {
-    // VERIFY: source=reviewed@2026-12-03; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     /// Returns the bounding box of non-zero image content.
     ///
     /// The result is a four-element tuple with right and bottom exclusive,
@@ -21,7 +21,7 @@ impl Image {
         self.getbbox_with_execution_context(alpha_only, None)
     }
 
-    // VERIFY: source=reviewed@2026-12-03; parity=pass@getbbox-default-3013-cpu-arch-guards-20261203; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     /// Returns a bounding box using a route captured by the Pillow wrapper.
     #[doc(hidden)]
     pub fn getbbox_with_execution_context(

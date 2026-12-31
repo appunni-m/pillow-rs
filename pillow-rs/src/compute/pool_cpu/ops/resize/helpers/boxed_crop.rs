@@ -2,7 +2,7 @@
 
 use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::DynamicImage;
 
 #[derive(Clone, Copy)]
 struct ExactCrop {
@@ -11,7 +11,7 @@ struct ExactCrop {
     full_source: bool,
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn narrow_valid_bounds(
     source_size: (u32, u32),
     bounds: (f64, f64, f64, f64),
@@ -26,7 +26,7 @@ pub(crate) fn narrow_valid_bounds(
 }
 
 /// Narrows and validates source-box coordinates at Pillow's float32 boundary.
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn validate_bounds(
     bounds: (f64, f64, f64, f64),
     source_size: (u32, u32),
@@ -51,7 +51,7 @@ pub(crate) fn validate_bounds(
     Ok(bounds)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn exact_crop(
     source_size: (u32, u32),
     destination_size: (u32, u32),
@@ -80,7 +80,7 @@ fn exact_crop(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn uses_default_shortcut(
     source_size: (u32, u32),
     destination_size: (u32, u32),
@@ -94,8 +94,9 @@ pub(crate) fn uses_default_shortcut(
     crop.full_source || !(straight_alpha_mode && !matches!(filter, ResampleFilter::Nearest))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_default(
+    filter_straight_alpha: bool,
     image: &DynamicImage,
     destination_size: (u32, u32),
     filter: ResampleFilter,
@@ -109,9 +110,7 @@ pub(crate) fn execute_default(
     }
     // Pillow's recursive alpha path still filters straight LA/RGBA crops so
     // premultiplication and unpremultiplication retain their rounding order.
-    if !matches!(filter, ResampleFilter::Nearest)
-        && matches!(image.mode(), Mode::ImageLumaA8 | Mode::ImageRgba8)
-    {
+    if !matches!(filter, ResampleFilter::Nearest) && filter_straight_alpha {
         return Ok(None);
     }
     image

@@ -121,7 +121,7 @@ where
         self.hidden_pixel_lanes.take()
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     /// Replaces hidden physical lanes after validating the image extent.
     pub(crate) fn replace_hidden_pixel_lanes(&mut self, lanes: Option<HiddenPixelLanes>) -> bool {
         let Some(pixel_count) = (self.width as usize).checked_mul(self.height as usize) else {
@@ -711,7 +711,7 @@ where
     P: Pixel,
     Container: Deref<Target = [P::Subpixel]> + Clone,
 {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn clone(&self) -> ImageBuffer<P, Container> {
         ImageBuffer {
             data: self.data.clone(),
@@ -722,7 +722,7 @@ where
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn clone_from(&mut self, source: &Self) {
         self.data.clone_from(&source.data);
         self.width = source.width;
@@ -738,7 +738,7 @@ where
     P::Subpixel: Copy,
 {
     /// Clones owned samples and hidden physical lanes with fallible allocation.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn try_clone_owned(&self) -> Result<Self, PilError> {
         let mut data = Vec::new();
         data.try_reserve_exact(self.data.len())
@@ -803,6 +803,9 @@ pub type GrayImage = ImageBuffer<Luma<u8>, Vec<u8>>;
 
 /// Sendable grayscale + alpha channel image buffer (8-bit).
 pub type GrayAlphaImage = ImageBuffer<LumaA<u8>, Vec<u8>>;
+
+/// Sendable native unsigned 16-bit grayscale image buffer.
+pub type Luma16Image = ImageBuffer<Luma<u16>, Vec<u16>>;
 
 /// Sendable 32-bit float RGB image buffer.
 pub type Rgb32FImage = ImageBuffer<Rgb<f32>, Vec<f32>>;

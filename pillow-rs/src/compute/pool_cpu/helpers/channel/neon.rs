@@ -8,6 +8,7 @@ use wide::u8x16;
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 fearless_simd::kernel!(
     #[inline(always)]
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     fn store_rgba_channel_neon(neon: Neon, channel: usize, source: &[u8], output: &mut [u8]) {
         let (source_blocks, source_tail) = source.as_chunks::<64>();
         let (output_blocks, output_tail) = output.as_chunks_mut::<16>();
@@ -31,6 +32,7 @@ fearless_simd::kernel!(
 /// vectors, and the scalar tail handles only the remaining pixels.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[inline]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn gather_rgb_channel_neon_into<const CHANNEL: usize>(
     source: &[u8],
     output: &mut [u8],
@@ -81,6 +83,7 @@ fn gather_rgb_channel_neon_into<const CHANNEL: usize>(
 /// contiguous source vectors.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[inline]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn gather_la_channel_neon_into<const CHANNEL: usize>(
     source: &[u8],
     output: &mut [u8],
@@ -128,6 +131,7 @@ fn gather_la_channel_neon_into<const CHANNEL: usize>(
 /// byte vectors, including CMYK and other four-byte native carriers.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[inline]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn gather_rgba_channel_neon_into<const CHANNEL: usize>(
     neon: Neon,
     source: &[u8],
@@ -157,6 +161,7 @@ fn gather_rgba_channel_neon_into<const CHANNEL: usize>(
     )
 }
 
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn extract_channel_into<const CHANNELS: usize>(
     source: &[u8],
     output: &mut [u8],

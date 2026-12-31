@@ -4,7 +4,7 @@ use super::{GuardAssessment, StrategyGuard, StrategyInputs, guards};
 use crate::raster::Mode;
 
 impl StrategyGuard {
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     pub(in crate::compute::registry::support) fn assess(
         self,
         input: StrategyInputs,
@@ -12,6 +12,28 @@ impl StrategyGuard {
         match self {
             Self::Always => GuardAssessment::Satisfied,
             Self::DrawNativeSpans => guards::draw_native_spans_guard(input),
+            Self::DrawAvx512Spans => guards::draw_avx512_spans_guard(input),
+            Self::ConvertTargetPixelsAvx512F {
+                target_mode,
+                source_bytes_per_pixel,
+                minimum_pixels,
+            } => guards::convert_target_pixels_avx512f_guard(
+                input,
+                target_mode,
+                source_bytes_per_pixel,
+                minimum_pixels,
+            ),
+            guard => guard.assess_grouped(input),
+        }
+    }
+
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+    fn assess_grouped(self, input: StrategyInputs) -> GuardAssessment {
+        match self {
+            Self::Always | Self::DrawNativeSpans | Self::DrawAvx512Spans => {
+                unreachable!("handled by assess")
+            }
+            Self::ConvertTargetPixelsAvx512F { .. } => unreachable!("handled by assess"),
             Self::ResizeFilteredFma
             | Self::ResizeFilteredAvx512F
             | Self::ResizeF32Vector
@@ -28,12 +50,15 @@ impl StrategyGuard {
             | Self::ContrastNativeBytesVectorizable { .. }
             | Self::ContrastAvx512F { .. }
             | Self::SharpnessNativeBytesVectorizable { .. }
+            | Self::SharpnessAvx512F { .. }
             | Self::ColorSaturationVector { .. }
             | Self::ColorSaturationAvx512F { .. }
             | Self::ChopsEqualDimensions { .. }
             | Self::ChopsAddSubtractVector { .. }
             | Self::ChopsOffsetNativeBytes { .. }
+            | Self::ChopsOffsetAvx512FBytes { .. }
             | Self::ChopsOffsetNativeI16
+            | Self::ChopsOffsetAvx512FI16
             | Self::Color3DLutVector { .. }
             | Self::BlendNativeAvx512F { .. } => self.assess_pointwise(input),
             Self::Filter3x3NativeBytesVectorizable { .. }
@@ -53,6 +78,13 @@ impl StrategyGuard {
             | Self::Filter3x3I32Vectorizable { .. }
             | Self::Filter3x3I32Avx512F
             | Self::Filter5x5I32Avx512F => self.assess_filter(input),
+            guard => guard.assess_remaining(input),
+        }
+    }
+
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+    fn assess_remaining(self, input: StrategyInputs) -> GuardAssessment {
+        match self {
             Self::ConvertTargetMode(_)
             | Self::ConvertTargetModeNonEmpty(_)
             | Self::ConvertBinaryAvx512F { .. }
@@ -65,8 +97,25 @@ impl StrategyGuard {
             | Self::PutAlphaMaskBytes { .. }
             | Self::PutAlphaBytes { .. }
             | Self::ExtractBandBytes { .. }
+            | Self::ExtractBandNativeAvx512F { .. }
+            | Self::GetBBoxDwordAvx512F { .. }
+            | Self::GetBBoxU16Avx512F { .. }
+            | Self::GetBBoxF32Avx512F { .. }
+            | Self::GetBBoxU8PairAvx512F { .. }
+            | Self::GetBBoxBytePixelsAvx512F { .. }
             | Self::RotateVectorBytes { .. }
+            | Self::RotateTypedAvx512F { .. }
             | Self::TransformByteKernels { .. }
+            | Self::TransformF32AffineBilinear { .. }
+            | Self::TransformF32ProjectiveBilinear { .. }
+            | Self::TransformF32MeshBilinear { .. }
+            | Self::TransformF32MeshNearest { .. }
+            | Self::TransformI32AffineBilinear { .. }
+            | Self::TransformI32AffineNearest { .. }
+            | Self::TransformI32ProjectiveBilinear { .. }
+            | Self::TransformI32ProjectiveNearest { .. }
+            | Self::TransformI32MeshBilinear { .. }
+            | Self::TransformI32MeshNearest { .. }
             | Self::TransformI16Affine { .. }
             | Self::PutPixelSpan { .. }
             | Self::RgbaPixelWriteRun
@@ -91,12 +140,15 @@ impl StrategyGuard {
             | Self::NativeCropBorderBytes { .. }
             | Self::ExactNativeRows { .. }
             | Self::GetExtremaI32Avx512F
+            | Self::GetProjectionVectorRow { .. }
             | Self::PutDataNative { .. }
+            | Self::PutDataNativeAtLeast { .. }
             | Self::EffectSpreadBytes { .. }
             | Self::EffectNoiseVector
             | Self::EffectMandelbrotVector
             | Self::NativeBytes { .. }
             | Self::ExpandVector { .. }
+            | Self::ExpandAvx512F { .. }
             | Self::CheckedNativeBytes { .. } => self.assess_native(input),
             Self::PasteLMaskNeon { .. }
             | Self::AlphaCompositeVector { .. }
@@ -107,6 +159,7 @@ impl StrategyGuard {
             | Self::BlendNativeVector { .. }
             | Self::CompositeNativeByteVector { .. }
             | Self::CompositeLMaskNeon { .. } => self.assess_composite(input),
+            _ => unreachable!("strategy guard was already assessed by another family"),
         }
     }
 
@@ -138,7 +191,7 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn assess_pointwise(self, input: StrategyInputs) -> GuardAssessment {
         match self {
             Self::BrightnessVector { channels } => guards::brightness_vector_guard(input, channels),
@@ -149,6 +202,10 @@ impl StrategyGuard {
             Self::SharpnessNativeBytesVectorizable { channels } => {
                 guards::sharpness_vector_guard(input, channels)
             }
+            Self::SharpnessAvx512F {
+                channels,
+                minimum_width,
+            } => guards::sharpness_avx512f_guard(input, channels, minimum_width),
             Self::ColorSaturationVector { channels } => {
                 guards::color_saturation_vector_guard(input, channels)
             }
@@ -164,7 +221,11 @@ impl StrategyGuard {
             Self::ChopsOffsetNativeBytes { channels } => {
                 guards::chops_offset_native_bytes_guard(input, channels)
             }
+            Self::ChopsOffsetAvx512FBytes { channels } => {
+                guards::chops_offset_avx512f_bytes_guard(input, channels)
+            }
             Self::ChopsOffsetNativeI16 => guards::chops_offset_native_i16_guard(input),
+            Self::ChopsOffsetAvx512FI16 => guards::chops_offset_avx512f_i16_guard(input),
             Self::Color3DLutVector { source_channels } => {
                 guards::color3dlut_guard(input, source_channels)
             }
@@ -236,8 +297,53 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     fn assess_mode_and_geometry(self, input: StrategyInputs) -> GuardAssessment {
+        match self {
+            Self::ConvertTargetMode(_)
+            | Self::ConvertTargetModeNonEmpty(_)
+            | Self::ConvertBinaryAvx512F { .. }
+            | Self::ConvertF32ByteProjectionAvx512F { .. }
+            | Self::ConvertF32LabAvx512F
+            | Self::ConvertF32Packed16Avx512F { .. }
+            | Self::ConvertI16Avx512F { .. }
+            | Self::ConvertFourByteAvx512F { .. }
+            | Self::ConvertRgb24Avx512F { .. }
+            | Self::PutAlphaMaskBytes { .. }
+            | Self::PutAlphaBytes { .. }
+            | Self::ExtractBandBytes { .. }
+            | Self::ExtractBandNativeAvx512F { .. } => self.assess_convert_and_extract(input),
+            Self::GetBBoxDwordAvx512F { .. }
+            | Self::GetBBoxU16Avx512F { .. }
+            | Self::GetBBoxF32Avx512F { .. }
+            | Self::GetBBoxU8PairAvx512F { .. }
+            | Self::GetBBoxBytePixelsAvx512F { .. }
+            | Self::RotateVectorBytes { .. }
+            | Self::RotateTypedAvx512F { .. } => self.assess_bbox_and_rotate(input),
+            Self::TransformByteKernels { .. }
+            | Self::TransformF32AffineBilinear { .. }
+            | Self::TransformF32ProjectiveBilinear { .. }
+            | Self::TransformF32MeshBilinear { .. }
+            | Self::TransformF32MeshNearest { .. }
+            | Self::TransformI32AffineBilinear { .. }
+            | Self::TransformI32AffineNearest { .. }
+            | Self::TransformI32ProjectiveBilinear { .. }
+            | Self::TransformI32ProjectiveNearest { .. }
+            | Self::TransformI32MeshBilinear { .. }
+            | Self::TransformI32MeshNearest { .. }
+            | Self::TransformI16Affine { .. } => self.assess_transform(input),
+            Self::PutPixelSpan { .. }
+            | Self::RgbaPixelWriteRun
+            | Self::TransposeRgbaAvx2
+            | Self::TransposeRgbaX86_64Tiled { .. }
+            | Self::TransposeAvx512FNative32 { .. }
+            | Self::TransposeNativeBytes { .. } => self.assess_pixel_and_transpose(input),
+            _ => unreachable!("mode or geometry assessment received another guard"),
+        }
+    }
+
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+    fn assess_convert_and_extract(self, input: StrategyInputs) -> GuardAssessment {
         match self {
             Self::ConvertTargetMode(target) => guards::convert_target_guard(input, target, false),
             Self::ConvertTargetModeNonEmpty(target) => {
@@ -276,26 +382,63 @@ impl StrategyGuard {
             Self::ExtractBandBytes { channels } => {
                 guards::extract_band_bytes_guard(input, channels)
             }
+            Self::ExtractBandNativeAvx512F {
+                channels,
+                sample_bytes,
+                bands,
+                minimum_pixels,
+            } => guards::extract_band_native_avx512f_guard(
+                input,
+                channels,
+                sample_bytes,
+                bands,
+                minimum_pixels,
+            ),
+            _ => unreachable!("convert and extraction assessment received another guard"),
+        }
+    }
+
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+    fn assess_bbox_and_rotate(self, input: StrategyInputs) -> GuardAssessment {
+        match self {
+            Self::GetBBoxDwordAvx512F {
+                bytes_per_pixel,
+                minimum_row_bytes,
+            } => guards::get_bbox_dword_avx512f_guard(input, bytes_per_pixel, minimum_row_bytes),
+            Self::GetBBoxU16Avx512F {
+                channels,
+                minimum_row_bytes,
+            } => guards::get_bbox_u16_avx512f_guard(input, channels, minimum_row_bytes),
+            Self::GetBBoxF32Avx512F {
+                channels,
+                minimum_row_bytes,
+            } => guards::get_bbox_f32_avx512f_guard(input, channels, minimum_row_bytes),
+            Self::GetBBoxU8PairAvx512F { minimum_row_bytes } => {
+                guards::get_bbox_u8_pair_avx512f_guard(input, minimum_row_bytes)
+            }
+            Self::GetBBoxBytePixelsAvx512F {
+                bytes_per_pixel,
+                minimum_row_bytes,
+            } => guards::get_bbox_byte_pixels_avx512f_guard(
+                input,
+                bytes_per_pixel,
+                minimum_row_bytes,
+            ),
             Self::RotateVectorBytes {
                 channels,
                 force_nearest,
                 bilinear,
             } => guards::rotate_vector_bytes_guard(input, channels, force_nearest, bilinear),
-            Self::TransformByteKernels {
-                channels,
-                affine_nearest,
-                affine_bilinear,
-                projective_nearest,
-            } => guards::transform_byte_kernels_guard(
-                input,
-                channels,
-                affine_nearest,
-                affine_bilinear,
-                projective_nearest,
-            ),
-            Self::TransformI16Affine { nearest, bilinear } => {
-                guards::transform_i16_affine_guard(input, nearest, bilinear)
+            Self::RotateTypedAvx512F { channels } => {
+                guards::rotate_typed_avx512f_guard(input, channels)
             }
+            _ => unreachable!("bounding-box and rotation assessment received another guard"),
+        }
+    }
+
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+    fn assess_pixel_and_transpose(self, input: StrategyInputs) -> GuardAssessment {
+        match self {
             Self::PutPixelSpan { channels } => guards::pixel_span_guard(input, channels),
             Self::RgbaPixelWriteRun => guards::pixel_write_run_guard(input),
             Self::TransposeRgbaAvx2 => guards::rgba_transpose_avx2_guard(input),
@@ -317,11 +460,65 @@ impl StrategyGuard {
                 channels,
                 allow_empty,
             } => guards::native_transpose_bytes_guard(input, channels, allow_empty),
-            _ => unreachable!("mode or geometry assessment received another guard"),
+            _ => unreachable!("pixel and transpose assessment received another guard"),
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+    fn assess_transform(self, input: StrategyInputs) -> GuardAssessment {
+        match self {
+            Self::TransformByteKernels {
+                channels,
+                minimum_output_width,
+                affine_nearest,
+                affine_bilinear,
+                projective_nearest,
+            } => guards::transform_byte_kernels_guard(
+                input,
+                channels,
+                minimum_output_width,
+                affine_nearest,
+                affine_bilinear,
+                projective_nearest,
+            ),
+            Self::TransformF32AffineBilinear {
+                minimum_output_width,
+            } => guards::transform_f32_affine_bilinear_guard(input, minimum_output_width),
+            Self::TransformF32ProjectiveBilinear {
+                minimum_output_width,
+            } => guards::transform_f32_projective_bilinear_guard(input, minimum_output_width),
+            Self::TransformF32MeshBilinear {
+                minimum_record_width,
+            } => guards::transform_f32_mesh_bilinear_guard(input, minimum_record_width),
+            Self::TransformF32MeshNearest {
+                minimum_record_width,
+            } => guards::transform_f32_mesh_nearest_guard(input, minimum_record_width),
+            Self::TransformI32AffineBilinear {
+                minimum_output_width,
+            } => guards::transform_i32_affine_bilinear_guard(input, minimum_output_width),
+            Self::TransformI32AffineNearest {
+                minimum_output_width,
+            } => guards::transform_i32_affine_nearest_guard(input, minimum_output_width),
+            Self::TransformI32ProjectiveBilinear {
+                minimum_output_width,
+            } => guards::transform_i32_projective_bilinear_guard(input, minimum_output_width),
+            Self::TransformI32ProjectiveNearest {
+                minimum_output_width,
+            } => guards::transform_i32_projective_nearest_guard(input, minimum_output_width),
+            Self::TransformI32MeshBilinear {
+                minimum_record_width,
+            } => guards::transform_i32_mesh_bilinear_guard(input, minimum_record_width),
+            Self::TransformI32MeshNearest {
+                minimum_record_width,
+            } => guards::transform_i32_mesh_nearest_guard(input, minimum_record_width),
+            Self::TransformI16Affine { nearest, bilinear } => {
+                guards::transform_i16_affine_guard(input, nearest, bilinear)
+            }
+            _ => unreachable!("Transform assessment received another guard"),
+        }
+    }
+
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     fn assess_native(self, input: StrategyInputs) -> GuardAssessment {
         match self {
             Self::ReduceNativeByteVector { channels } => {
@@ -368,9 +565,23 @@ impl StrategyGuard {
             }
             Self::ExactNativeRows { channels } => guards::exact_native_rows_guard(input, channels),
             Self::GetExtremaI32Avx512F => guards::get_extrema_i32_avx512f_guard(input),
+            Self::GetProjectionVectorRow {
+                bytes_per_pixel,
+                minimum_row_bytes,
+            } => guards::get_projection_vector_row_guard(input, bytes_per_pixel, minimum_row_bytes),
             Self::PutDataNative { channels, payloads } => {
                 guards::put_data_native_guard(input, channels, payloads)
             }
+            Self::PutDataNativeAtLeast {
+                channels,
+                payloads,
+                minimum_data_bytes,
+            } => guards::put_data_native_at_least_guard(
+                input,
+                channels,
+                payloads,
+                minimum_data_bytes,
+            ),
             Self::EffectSpreadBytes { channels } => {
                 guards::effect_spread_bytes_guard(input, channels)
             }
@@ -378,6 +589,10 @@ impl StrategyGuard {
             Self::EffectMandelbrotVector => guards::effect_mandelbrot_vector_guard(input),
             Self::NativeBytes { channels } => guards::native_bytes_guard(input, channels),
             Self::ExpandVector { channels } => guards::expand_vector_guard(input, channels),
+            Self::ExpandAvx512F {
+                channels,
+                minimum_output_bytes,
+            } => guards::expand_avx512f_guard(input, channels, minimum_output_bytes),
             Self::CheckedNativeBytes { channels } => {
                 guards::checked_native_bytes_guard(input, channels)
             }
@@ -428,7 +643,7 @@ impl StrategyGuard {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     pub(in crate::compute::registry::support) fn assess_for_mode(
         self,
         input: StrategyInputs,
@@ -446,7 +661,8 @@ impl StrategyGuard {
             | Self::ConvertF32Packed16Avx512F { target_mode }
             | Self::ConvertI16Avx512F { target_mode }
             | Self::ConvertFourByteAvx512F { target_mode, .. }
-            | Self::ConvertRgb24Avx512F { target_mode } => Some(target_mode),
+            | Self::ConvertRgb24Avx512F { target_mode }
+            | Self::ConvertTargetPixelsAvx512F { target_mode, .. } => Some(target_mode),
             _ => None,
         };
         if convert_target == Some(source_mode) {

@@ -53,6 +53,7 @@ pub(crate) fn normalized_kernel(kernel: &[f32; 25], scale: f32) -> [f32; 25] {
 
 /// Run the shared native-byte rows without changing per-pixel arithmetic order.
 #[inline(never)]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn apply_native_rows(
     raw: &[u8],
     output: &mut [u8],
@@ -62,19 +63,11 @@ pub(crate) fn apply_native_rows(
     kernel: &[f32; 25],
     rounding_bias: f32,
 ) {
-    filter_5x5_byte_rows(
-        raw,
-        output,
-        width as i32,
-        height as i32,
-        channels,
-        kernel,
-        rounding_bias,
-    );
+    filter_5x5_byte_rows(raw, output, width, height, channels, kernel, rounding_bias);
 }
 
 /// Run the shared native-byte convolution for modes without a specialized path.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_filter5x5_native_bytes(
     raw: &[u8],
     width: usize,

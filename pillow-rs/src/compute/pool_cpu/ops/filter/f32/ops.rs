@@ -5,7 +5,7 @@ use crate::compute::registry::support::{
     RejectionKind, StrategyGuard, StrategySelection,
 };
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, Mode, RgbaImage};
 
 const MODE: Mode = Mode::ImageF32;
 pub(in crate::compute::pool_cpu::ops::filter) const MAX_RANK_WINDOW: u32 =
@@ -113,6 +113,24 @@ rank_vector_architectures!(MAX_ARCHITECTURES, OperationId::MaxFilter);
 rank_vector_architectures!(MIN_ARCHITECTURES, OperationId::MinFilter);
 rank_vector_architectures!(RANK_ARCHITECTURES, OperationId::RankFilter);
 
+/// Reports whether a compiled F32 rank vector architecture is available to
+/// this CPU context.
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::filter) fn has_rank_vector_architecture(
+    context: &crate::compute::ExecutionContext,
+) -> bool {
+    MEDIAN_ARCHITECTURES.iter().any(|implementation| {
+        implementation.id.backend == context.backend()
+            && implementation.compiled
+            && context.permits_architecture(implementation.id.architecture)
+            && context.supports_architecture(implementation.id.architecture)
+            && implementation
+                .requires
+                .iter()
+                .all(|&architecture| context.supports_architecture(architecture))
+    })
+}
+
 fn rejected(mode: Mode) -> ModeSupport {
     ModeSupport::Rejected {
         mode,
@@ -165,52 +183,53 @@ pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId)
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
     selection: &StrategySelection,
 ) -> Result<DynamicImage, PilError> {
-    let (size, rank) = match request {
-        super::super::ops::FilterRequest::MedianFilter { size } => {
-            (size, size.saturating_mul(size) / 2)
+    let DynamicImage::ImageF32(image) = image else {
+        return Err(PilError::InternalError(
+            "prepared F32 filter strategy received a mismatched raster variant".into(),
+        ));
+    };
+    let (size, rank, _operation) = match request {
+        super::super::ops::FilterRequest::MedianFilter { size } => (
+            size,
+            size.saturating_mul(size) / 2,
+            OperationId::MedianFilter,
+        ),
+        super::super::ops::FilterRequest::MaxFilter { size } => (
+            size,
+            size.saturating_mul(size).saturating_sub(1),
+            OperationId::MaxFilter,
+        ),
+        super::super::ops::FilterRequest::MinFilter { size } => (size, 0, OperationId::MinFilter),
+        super::super::ops::FilterRequest::RankFilter { size, rank } => {
+            (size, rank, OperationId::RankFilter)
         }
-        super::super::ops::FilterRequest::MaxFilter { size } => {
-            (size, size.saturating_mul(size).saturating_sub(1))
-        }
-        super::super::ops::FilterRequest::MinFilter { size } => (size, 0),
-        super::super::ops::FilterRequest::RankFilter { size, rank } => (size, rank),
         _ => return super::default::execute(image, request),
     };
     match selection.implementation.architecture {
         Architecture::Default => super::default::execute(image, request),
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         Architecture::Avx512F => {
-            let DynamicImage::ImageF32(input) = image else {
-                return Err(PilError::InternalError(
-                    "F AVX-512F rank strategy received a mismatched raster variant".into(),
-                ));
-            };
-            super::avx512f::rank_impl::execute(input, size, rank, selection)
+            super::avx512f::rank_impl::execute(image, size, rank, _operation, selection)
         }
         Architecture::Avx2
         | Architecture::Avx
         | Architecture::Sse2
         | Architecture::Neon
         | Architecture::WasmSimd128 => {
-            let DynamicImage::ImageF32(input) = image else {
-                return Err(PilError::InternalError(
-                    "F rank strategy received a mismatched raster variant".into(),
-                ));
-            };
             let output = super::helpers::execute_rank_vector(
-                input.as_raw(),
-                input.width(),
-                input.height(),
+                image.as_raw(),
+                image.width(),
+                image.height(),
                 size,
                 rank,
             )?;
-            crate::raster::RgbaImage::from_raw(input.width(), input.height(), output)
+            RgbaImage::from_raw(image.width(), image.height(), output)
                 .map(DynamicImage::ImageF32)
                 .ok_or_else(|| {
                     PilError::ValueError("rank output buffer does not match F mode".into())

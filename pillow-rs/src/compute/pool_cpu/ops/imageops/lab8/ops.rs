@@ -1,14 +1,15 @@
 pub(crate) type Input = crate::raster::RgbImage;
-use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_mode;
+use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_byte_avx512_mode;
 
 // NO_PILLOW_SUPPORT: Pillow ImageOps.invert rejects `LAB`; this Rust strategy
 // applies bytewise inversion to the native LAB samples.
-declare_invert_mode!(
+declare_invert_byte_avx512_mode!(
     ImageLab8,
     Input,
-    super::default::invert_impl::execute,
     3,
-    Some("Invert extends Pillow with native LAB inversion"),
+    3,
+    false,
+    "Invert extends Pillow with native LAB inversion",
 );
 
 use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_quantize_native_mode;

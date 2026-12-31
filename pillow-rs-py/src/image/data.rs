@@ -233,7 +233,7 @@ fn validate_imaging_core_palette_ink(
     Err(pyo3::exceptions::PyTypeError::new_err(message))
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn putpixel_imaging_core(
     slf: Py<PyImage>,
     xy: &Bound<'_, PyAny>,
@@ -282,7 +282,7 @@ fn getpixel_at(
     formatted_pixel_to_python(py, value)
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn putpixel_value_with_route(
     image: &mut pillow_rs::Image,
     x: u32,
@@ -401,7 +401,7 @@ impl PyImage {
     }
 
     /// Return getdata formatted as PIL expects.
-    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     #[pyo3(signature = (band=None, execution_context=None))]
     fn getdata_formatted(
         slf: Py<Self>,
@@ -612,7 +612,7 @@ impl PyImage {
         putpixel_imaging_core(slf, xy, value, py)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[pyo3(signature = (data, scale=1.0, offset=0.0, execution_context=None))]
     fn putdata_formatted(
         slf: &Bound<'_, Self>,
@@ -658,7 +658,7 @@ impl PyImage {
 
     /// Mode-aware putpixel: expands values according to PIL's per-mode semantics.
     #[pyo3(signature = (xy, value, info=None, execution_context=None))]
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     fn putpixel_mode(
         slf: Py<Self>,
         xy: &Bound<'_, PyAny>,

@@ -12,7 +12,7 @@ const BLOCK_BYTES: usize = 64;
 const MAX_PIXEL_BYTES: usize = 16;
 
 /// Native scalar samples whose object bytes can be copied without normalization.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 ///
 /// # Safety
 /// Implementors must have no padding and must accept every possible bit pattern.
@@ -31,6 +31,7 @@ macro_rules! impl_pad_avx512_sample {
     ($sample:ty) => {
         // SAFETY: these primitive types have no padding, and every bit pattern is valid.
         unsafe impl PadAvx512Sample for $sample {
+            // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
             fn bytes(samples: &[Self]) -> Result<&[u8], PilError> {
                 let length = samples
@@ -41,6 +42,7 @@ macro_rules! impl_pad_avx512_sample {
                 Ok(unsafe { std::slice::from_raw_parts(samples.as_ptr().cast(), length) })
             }
 
+            // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
             fn bytes_mut(samples: &mut [Self]) -> Result<&mut [u8], PilError> {
                 let length = samples
@@ -51,6 +53,7 @@ macro_rules! impl_pad_avx512_sample {
                 Ok(unsafe { std::slice::from_raw_parts_mut(samples.as_mut_ptr().cast(), length) })
             }
 
+            // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
             fn uninit_bytes_mut(
                 samples: &mut [std::mem::MaybeUninit<Self>],
@@ -72,7 +75,7 @@ impl_pad_avx512_sample!(u16);
 impl_pad_avx512_sample!(f32);
 
 /// Reuses Pad's checked clipping and output construction with AVX-512F kernels.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn pad<P, T>(
     image: &ImageBuffer<P, Vec<T>>,
     frame: super::pad_dimensions::PadFrame,
@@ -87,11 +90,6 @@ where
     validate(image, frame, mode, selection)?;
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
-        if !std::is_x86_feature_detected!("avx512f") {
-            return Err(PilError::InternalError(
-                "Pad AVX-512F strategy is unavailable on this CPU".into(),
-            ));
-        }
         // SAFETY: the fill closure initializes all slots with valid primitive representations;
         // its byte view is limited to those carriers, and output is separate from the source.
         return unsafe {
@@ -104,13 +102,13 @@ where
                     let pattern = T::bytes(pattern)?;
                     // SAFETY: the selected CPU strategy was admitted for AVX-512F; fill writes
                     // every byte of the output, including the scalar tail.
-                    Ok(unsafe { fill_avx512f(output, pattern) })
+                    Ok(fill_avx512f(output, pattern))
                 },
                 |destination, source| {
                     let destination = T::bytes_mut(destination)?;
                     let source = T::bytes(source)?;
                     // SAFETY: the selected CPU strategy was admitted for AVX-512F.
-                    Ok(unsafe { copy_avx512f(destination, source) })
+                    Ok(copy_avx512f(destination, source))
                 },
             )
         };
@@ -124,7 +122,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn validate<P, T>(
     image: &ImageBuffer<P, Vec<T>>,
     frame: super::pad_dimensions::PadFrame,
@@ -151,6 +149,7 @@ where
     };
     if !(1..=4).contains(&channels)
         || !matches!(sample_bytes, 1 | 2 | 4)
+        || !selection.selects_available_architecture(Architecture::Avx512F)
         || selection.requested_backend != Backend::Cpu
         || selection.requested_architecture != Architecture::Avx512F
         || implementation.backend != Backend::Cpu
@@ -168,13 +167,13 @@ where
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[target_feature(enable = "avx512f")]
 /// Fills every output byte with the repeating sample pattern.
 ///
 /// # Safety
 /// The current CPU must support AVX-512F; `pattern` must be nonempty and at most 16 bytes.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 unsafe fn fill_avx512f(output: &mut [std::mem::MaybeUninit<u8>], pattern: &[u8]) -> (u64, u64) {
     #[cfg(target_arch = "x86")]
     use core::arch::x86 as arch;
@@ -207,13 +206,13 @@ unsafe fn fill_avx512f(output: &mut [std::mem::MaybeUninit<u8>], pattern: &[u8])
     )
 }
 
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[target_feature(enable = "avx512f")]
 /// Copies the source prefix into a same-length output slice.
 ///
 /// # Safety
 /// The current CPU must support AVX-512F, and both slices must have the same length.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 unsafe fn copy_avx512f(destination: &mut [u8], source: &[u8]) -> (u64, u64) {
     #[cfg(target_arch = "x86")]
     use core::arch::x86 as arch;

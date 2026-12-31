@@ -69,7 +69,7 @@ struct MaxCoverageHash<'a, S: RgbPixelSource + ?Sized> {
 }
 
 impl<'a, S: RgbPixelSource + ?Sized> MaxCoverageHash<'a, S> {
-    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
     fn try_new(pixels: &'a S) -> Result<Self, PilError> {
         Ok(Self {
             table: empty_bucket_table(11)?,
@@ -106,7 +106,7 @@ impl<'a, S: RgbPixelSource + ?Sized> MaxCoverageHash<'a, S> {
 
     /// QuantHash.c `_hashtable_insert` with sorted-chain insertion and
     /// Pillow's resize rules.
-    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
     fn insert(&mut self, v: u32, val: u32) -> Result<(), PilError> {
         let hash = self.hash_of(v);
         if self.chain_insert(hash as usize, v, val)? {
@@ -118,7 +118,7 @@ impl<'a, S: RgbPixelSource + ?Sized> MaxCoverageHash<'a, S> {
 
     /// Inserts into the sorted chain; returns true when an existing key was
     /// updated in place (no count change).
-    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
     fn chain_insert(&mut self, bucket: usize, v: u32, val: u32) -> Result<bool, PilError> {
         let p = self.pixels.rgb_at(v as usize);
         let chain = &mut self.table[bucket];
@@ -150,7 +150,7 @@ impl<'a, S: RgbPixelSource + ?Sized> MaxCoverageHash<'a, S> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
     fn resize(&mut self) -> Result<(), PilError> {
         let mut new_size = self.length;
         if self.count * 3 < self.length {
@@ -178,7 +178,7 @@ impl<'a, S: RgbPixelSource + ?Sized> MaxCoverageHash<'a, S> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn empty_bucket_table<T>(bucket_count: usize) -> Result<Vec<Vec<T>>, PilError> {
     let mut table = try_buffer_with_capacity(bucket_count)?;
     table.resize_with(bucket_count, Vec::new);
@@ -198,7 +198,7 @@ pub(crate) fn maxcoverage_quantize_rgb(
 }
 
 /// Quantizes a statically dispatched mode-specific RGB source.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn maxcoverage_quantize_source<S>(
     source: &S,
     n_colors: usize,
@@ -232,7 +232,7 @@ where
     Ok((indices, palette))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn maxcoverage_palette<S>(pixel_list: &S, n_quant: usize) -> Result<Vec<[u8; 3]>, PilError>
 where
     S: RgbPixelSource + ?Sized,
@@ -281,7 +281,7 @@ where
     Ok(palette)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn maxcoverage_distance_order(
     palette: &[[u8; 3]],
 ) -> Result<(Vec<u32>, Vec<Vec<usize>>), PilError> {
@@ -445,7 +445,7 @@ where
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn build_distance_tables(
     palette: &[[u8; 3]],
     avg_dist: &mut [u32],

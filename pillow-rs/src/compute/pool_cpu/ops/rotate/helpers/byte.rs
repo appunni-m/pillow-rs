@@ -119,6 +119,7 @@ fn rotate_discrete<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     }
     crate::image_utils::typed_bytes_to_buffer::<P>(dimensions, output)
 }
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 
 fn copy_pixel<const CHANNELS: usize>(
     source: &[u8],
@@ -130,8 +131,8 @@ fn copy_pixel<const CHANNELS: usize>(
     output_x: u32,
     output_y: u32,
 ) {
-    let source_start = ((source_y * source_width + source_x) as usize) * CHANNELS;
-    let output_start = ((output_y * output_width + output_x) as usize) * CHANNELS;
+    let source_start = (source_y as usize * source_width as usize + source_x as usize) * CHANNELS;
+    let output_start = (output_y as usize * output_width as usize + output_x as usize) * CHANNELS;
     output[output_start..output_start + CHANNELS]
         .copy_from_slice(&source[source_start..source_start + CHANNELS]);
 }
@@ -205,6 +206,7 @@ fn affine_nearest_generic_rows<const CHANNELS: usize>(
         affine_nearest_generic_row::<CHANNELS>(source, source_size, fill, fixed, y as u32, row);
     }
 }
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 
 fn affine_nearest_generic_row<const CHANNELS: usize>(
     source: &[u8],
@@ -228,7 +230,7 @@ fn affine_nearest_generic_row<const CHANNELS: usize>(
             && source_y >= 0
             && source_y < i64::from(source_height)
         {
-            let start = (source_y as u32 * source_width + source_x as u32) as usize * CHANNELS;
+            let start = (source_y as usize * source_width as usize + source_x as usize) * CHANNELS;
             pixel.copy_from_slice(&source[start..start + CHANNELS]);
         } else {
             for (channel, sample) in pixel.iter_mut().enumerate() {
@@ -435,6 +437,7 @@ fn copy_rgba_pixel(
     destination[destination_offset..destination_offset + 4]
         .copy_from_slice(&source[source_start..source_start + 4]);
 }
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 
 fn affine_filter<const CHANNELS: usize>(
     source: &[u8],
@@ -449,7 +452,7 @@ fn affine_filter<const CHANNELS: usize>(
     for y in 0..geometry.height {
         for x in 0..geometry.width {
             let (sx, sy) = sample_coordinates(a, b, c, d, e, f, x, y);
-            let start = (y * geometry.width + x) as usize * CHANNELS;
+            let start = (y as usize * geometry.width as usize + x as usize) * CHANNELS;
             if !in_filter_support(sx, sy, width, height) {
                 write_fill::<CHANNELS>(output, start, fill);
             } else if matches!(filter, ResampleFilter::Bicubic) {
@@ -535,10 +538,11 @@ fn sample_bicubic<const CHANNELS: usize>(
         output[start + channel] = value.clamp(0.0, 255.0) as u8;
     }
 }
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 
 #[inline(always)]
 fn sample<const CHANNELS: usize>(source: &[u8], width: u32, x: u32, y: u32, channel: usize) -> u8 {
-    source[(y * width + x) as usize * CHANNELS + channel]
+    source[(y as usize * width as usize + x as usize) * CHANNELS + channel]
 }
 
 fn write_fill<const CHANNELS: usize>(output: &mut [u8], start: usize, fill: (u8, u8, u8, u8)) {

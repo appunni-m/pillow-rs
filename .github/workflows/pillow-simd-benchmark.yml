@@ -44,19 +44,12 @@ jobs:
     name: version-matched Pillow-SIMD x86 benchmark
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    env:
+      PARITY_STORE_DSN: ${{ secrets.PARITY_STORE_DSN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: restore the versioned parity corpus
-        id: parity-input-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            pillow-rs/tests/fixtures/inputs
-            pillow-rs/tests/fixtures/assets/generated
-          key: parity-inputs-v1-${{ hashFiles('pillow-rs/tests/fixtures/input-corpus.lock') }}
-          enableCrossOsArchive: true
       - name: install the locked Rust toolchain
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt --component clippy
@@ -72,27 +65,22 @@ jobs:
             libfreetype6-dev liblcms2-dev libwebp-dev tcl8.6-dev tk8.6-dev \
             python3-tk libharfbuzz-dev libfribidi-dev libxcb1-dev
       - name: install project benchmark tools
-        run: make setup-venv PYTHON=python
+        env:
+          VIRTUAL_ENV: ${{ github.workspace }}/.venv
+          PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
+        run: |
+          make setup-venv PYTHON=python
+          .venv/bin/python -m pip install --requirement requirements-parity-store.txt
+          make PYTHON=.venv/bin/python build-parity
+      - name: require the persistent PostgreSQL connection
+        run: test -n "$PARITY_STORE_DSN"
       - name: verify the input recipe
         run: make PYTHON=.venv/bin/python migration-parity-inputs-recipe-check
-      - name: generate inputs after a cache miss
-        if: steps.parity-input-cache.outputs.cache-hit != 'true'
-        run: make PYTHON=.venv/bin/python migration-parity-inputs
-      - name: verify the restored input cache
-        if: steps.parity-input-cache.outputs.cache-hit == 'true'
-        run: make PYTHON=.venv/bin/python migration-parity-inputs-cache-check
-      - name: verify newly generated corpus contents
-        if: steps.parity-input-cache.outputs.cache-hit != 'true'
-        run: make PYTHON=.venv/bin/python migration-parity-inputs-check
-      - name: save the versioned parity corpus
-        if: success() && steps.parity-input-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            pillow-rs/tests/fixtures/inputs
-            pillow-rs/tests/fixtures/assets/generated
-          key: parity-inputs-v1-${{ hashFiles('pillow-rs/tests/fixtures/input-corpus.lock') }}
-          enableCrossOsArchive: true
+      - name: import or reuse parity inputs in PostgreSQL
+        env:
+          VIRTUAL_ENV: ${{ github.workspace }}/.venv
+          PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
+        run: make PYTHON=.venv/bin/python migration-parity-inputs-postgres
       - name: verify runner architecture and record hardware identity
         id: runner
         shell: bash
@@ -138,13 +126,5 @@ jobs:
             build/migration-parity/benchmark-source-compatibility-python-cpu.json.gz
             build/migration-parity/benchmark-source-compatibility-python-simd.json.gz
             build/migration-parity/pillow-simd-public-snapshot.json
-          if-no-files-found: ignore
-          retention-days: 3
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: failure()
-        with:
-          name: pillow-simd-parity-diagnostics-${{ github.run_id }}
-          path: |
-            build/migration-parity/pillow-simd-parity-failure-*.json
           if-no-files-found: ignore
           retention-days: 3

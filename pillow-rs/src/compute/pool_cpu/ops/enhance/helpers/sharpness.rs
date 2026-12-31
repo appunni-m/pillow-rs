@@ -27,6 +27,13 @@ fn checked_shape(width: u32, height: u32, channels: usize) -> Result<(usize, usi
     ))
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+fn logical_samples<T>(source: &[T], expected: usize) -> Result<&[T], PilError> {
+    source
+        .get(..expected)
+        .ok_or_else(|| PilError::ValueError(BUFFER_ERROR.into()))
+}
+
 // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn check_channels<const CHANNELS: usize, const ACTIVE: usize>() -> Result<(), PilError> {
     if CHANNELS == 0 || ACTIVE == 0 || ACTIVE > CHANNELS {
@@ -185,7 +192,7 @@ fn replace_sharpness_lanes(
 }
 
 /// Apply the archived byte filter and blend without converting the raster mode.
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_u8<const CHANNELS: usize, const ACTIVE: usize>(
     source: &[u8],
     width: u32,
@@ -193,12 +200,10 @@ pub(crate) fn execute_u8<const CHANNELS: usize, const ACTIVE: usize>(
     factor: f64,
 ) -> Result<Vec<u8>, PilError> {
     check_channels::<CHANNELS, ACTIVE>()?;
+    let (expected, row_stride) = checked_shape(width, height, CHANNELS)?;
+    let source = logical_samples(source, expected)?;
     if factor == 1.0 {
         return try_copy_bytes(source);
-    }
-    let (expected, row_stride) = checked_shape(width, height, CHANNELS)?;
-    if source.len() != expected {
-        return Err(PilError::ValueError(BUFFER_ERROR.into()));
     }
     let (width, height, alpha) = (width as usize, height as usize, factor as f32);
     let mut output = try_copy_bytes(source)?;
@@ -253,7 +258,7 @@ where
 }
 
 /// Apply the same neighborhood and blend to native unsigned 16-bit samples.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_u16<const CHANNELS: usize, const ACTIVE: usize>(
     source: &[u16],
     width: u32,
@@ -261,12 +266,10 @@ pub(crate) fn execute_u16<const CHANNELS: usize, const ACTIVE: usize>(
     factor: f64,
 ) -> Result<Vec<u16>, PilError> {
     check_channels::<CHANNELS, ACTIVE>()?;
+    let (expected, row_stride) = checked_shape(width, height, CHANNELS)?;
+    let source = logical_samples(source, expected)?;
     if factor == 1.0 {
         return try_copy_samples(source);
-    }
-    let (expected, row_stride) = checked_shape(width, height, CHANNELS)?;
-    if source.len() != expected {
-        return Err(PilError::ValueError(BUFFER_ERROR.into()));
     }
     let (width, height, alpha) = (width as usize, height as usize, factor as f32);
     let mut output = try_copy_samples(source)?;
@@ -321,7 +324,7 @@ where
 }
 
 /// Apply the neighborhood blend to native f32 samples without clipping values.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_f32<const CHANNELS: usize, const ACTIVE: usize>(
     source: &[f32],
     width: u32,
@@ -329,12 +332,10 @@ pub(crate) fn execute_f32<const CHANNELS: usize, const ACTIVE: usize>(
     factor: f64,
 ) -> Result<Vec<f32>, PilError> {
     check_channels::<CHANNELS, ACTIVE>()?;
+    let (expected, row_stride) = checked_shape(width, height, CHANNELS)?;
+    let source = logical_samples(source, expected)?;
     if factor == 1.0 {
         return try_copy_samples(source);
-    }
-    let (expected, row_stride) = checked_shape(width, height, CHANNELS)?;
-    if source.len() != expected {
-        return Err(PilError::ValueError(BUFFER_ERROR.into()));
     }
     let (width, height, alpha) = (width as usize, height as usize, factor as f32);
     let mut output = try_copy_samples(source)?;
@@ -396,7 +397,7 @@ pub(crate) fn execute_i32_carrier_image(
         .ok_or_else(|| PilError::ValueError(BUFFER_ERROR.into()))
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn execute_i32_carrier(
     source: &[u8],
     width: u32,
@@ -407,11 +408,9 @@ fn execute_i32_carrier(
     let expected_bytes = samples
         .checked_mul(4)
         .ok_or_else(|| PilError::ValueError(BUFFER_ERROR.into()))?;
+    let source = logical_samples(source, expected_bytes)?;
     if factor == 1.0 {
         return try_copy_bytes(source);
-    }
-    if source.len() != expected_bytes {
-        return Err(PilError::ValueError(BUFFER_ERROR.into()));
     }
     let (width, height) = (width as usize, height as usize);
     let mut output = try_copy_bytes(source)?;
@@ -455,7 +454,7 @@ pub(crate) fn execute_f32_carrier_image(
         .ok_or_else(|| PilError::ValueError(BUFFER_ERROR.into()))
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn execute_f32_carrier(
     source: &[u8],
     width: u32,
@@ -466,11 +465,9 @@ fn execute_f32_carrier(
     let expected_bytes = samples
         .checked_mul(4)
         .ok_or_else(|| PilError::ValueError(BUFFER_ERROR.into()))?;
+    let source = logical_samples(source, expected_bytes)?;
     if factor == 1.0 {
         return try_copy_bytes(source);
-    }
-    if source.len() != expected_bytes {
-        return Err(PilError::ValueError(BUFFER_ERROR.into()));
     }
     let (width, height, alpha) = (width as usize, height as usize, factor as f32);
     let mut output = try_copy_bytes(source)?;
@@ -500,8 +497,8 @@ fn execute_f32_carrier(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn read_i32(source: &[u8], sample: usize) -> i32 {
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+pub(crate) fn read_i32(source: &[u8], sample: usize) -> i32 {
     let start = sample * 4;
     i32::from_le_bytes([
         source[start],
@@ -511,14 +508,14 @@ fn read_i32(source: &[u8], sample: usize) -> i32 {
     ])
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn write_i32(output: &mut [u8], sample: usize, value: i32) {
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+pub(crate) fn write_i32(output: &mut [u8], sample: usize, value: i32) {
     let start = sample * 4;
     output[start..start + 4].copy_from_slice(&value.to_le_bytes());
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn read_f32(source: &[u8], sample: usize) -> f32 {
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+pub(crate) fn read_f32(source: &[u8], sample: usize) -> f32 {
     let start = sample * 4;
     f32::from_le_bytes([
         source[start],
@@ -528,8 +525,8 @@ fn read_f32(source: &[u8], sample: usize) -> f32 {
     ])
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn write_f32(output: &mut [u8], sample: usize, value: f32) {
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+pub(crate) fn write_f32(output: &mut [u8], sample: usize, value: f32) {
     let start = sample * 4;
     output[start..start + 4].copy_from_slice(&value.to_le_bytes());
 }

@@ -74,7 +74,7 @@ type PutAlphaExecutionRoute = (
 
 // NO_PILLOW_SUPPORT: the operation declaration includes native high-depth
 // alpha routes that extend Pillow's operation contract.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn validate_putalpha_mode(operation: OperationId, mode: Mode) -> Result<(), PilError> {
     operation.support().for_mode(mode).validate_mode()
 }
@@ -83,7 +83,7 @@ fn validate_putalpha_mode(operation: OperationId, mode: Mode) -> Result<(), PilE
 // getmodebase(mode) + "A" before it inspects or converts the alpha input. This
 // converts La/RGBa to straight-alpha LA/RGBA before the callback-visible mode
 // change; RGBX replaces its fourth lane during its separate setalpha route.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn promote_putalpha_destination(image: &mut Image, mode: Mode) -> Result<(), PilError> {
     if !matches!(
         mode,
@@ -110,7 +110,7 @@ fn validated_putalpha_mask(image: &Image, mask: &Image) -> Result<DynamicImage, 
     Ok(mask_image)
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn getchannel_band_count(support: ModeSupport) -> usize {
     let ModeSupport::Supported { inputs, .. } = support else {
         unreachable!("GetChannel mode is validated before reading its band contract")
@@ -124,7 +124,7 @@ fn getchannel_band_count(support: ModeSupport) -> usize {
         .expect("GetChannel support must declare the exact source-mode band count")
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[inline(always)]
 fn eager_getchannel_tiny_rgb(
     image: &DynamicImage,
@@ -162,7 +162,7 @@ fn eager_getchannel_tiny_rgb(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn eager_getchannel_identity_copy(
     image: &Image,
     channel: i32,
@@ -185,7 +185,7 @@ fn eager_getchannel_identity_copy(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn checked_channel_index(channel: i32, bands: usize) -> Result<usize, PilError> {
     usize::try_from(channel)
         .ok()
@@ -193,7 +193,7 @@ fn checked_channel_index(channel: i32, bands: usize) -> Result<usize, PilError> 
         .ok_or_else(|| PilError::ValueError("band index out of range".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn eager_getchannel_shared_buffer_identity(
     image: &Image,
     route: OperationModeRoute,
@@ -233,7 +233,7 @@ fn eager_getchannel_shared_buffer_identity(
 
 // TODO(pillow-rs#3ptb): ImageInfo and EXIF clones remain infallible while the
 // immutable ICC profile is now shared without copying.
-// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=TODO; parity=pending; benchmark=pending
 fn eager_getchannel_tiny_rgb_child(
     image: &Image,
     route: OperationModeRoute,
@@ -286,7 +286,7 @@ fn eager_getchannel_tiny_rgb_child(
     Ok(Some(result))
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn concrete_identity_source(image: &Image, cached_at_entry: bool) -> Option<(&DynamicImage, bool)> {
     match image {
         Image::Loaded(data) => Some((data.image.as_ref(), true)),
@@ -301,7 +301,7 @@ fn concrete_identity_source(image: &Image, cached_at_entry: bool) -> Option<(&Dy
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn eager_route_guards_pass(
     guards: &[OperationRouteGuard],
     loaded_image: bool,
@@ -340,13 +340,13 @@ impl Image {
     ///
     /// Returns [`PilError::ValueError`] when `channel` is out of range, or
     /// another [`PilError`] when materialization fails.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn getchannel(&self, channel: i32) -> Result<Image, PilError> {
         self.getchannel_with_context_inner(channel, None)
     }
 
     /// Extracts a channel using a context captured by a composed operation.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(crate) fn getchannel_with_context(
         &self,
         channel: i32,
@@ -362,7 +362,7 @@ impl Image {
         source.getchannel_with_context_inner(channel, Some(context))
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn getchannel_with_context_inner(
         &self,
         channel: i32,
@@ -387,7 +387,7 @@ impl Image {
         self.getchannel_materialized_child(route, channel, bands, context)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn getchannel_identity_copy(
         &self,
         channel: i32,
@@ -419,7 +419,7 @@ impl Image {
         eager_getchannel_identity_copy(self, channel, bands)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn getchannel_materialized_child(
         &self,
         route: OperationModeRoute,
@@ -461,7 +461,7 @@ impl Image {
         self.queue_getchannel_child(route, backend_channel, context)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn queue_getchannel_child(
         &self,
         route: OperationModeRoute,
@@ -497,13 +497,13 @@ impl Image {
     }
 
     /// Resolves a numeric or named public channel selector before extraction.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn getchannel_selector(&self, selector: ChannelSelector) -> Result<Image, PilError> {
         self.getchannel(self.getchannel_selector_index(selector)?)
     }
 
     /// Resolves a channel selector and retains a composed caller's CPU route.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn getchannel_selector_with_context(
         &self,
@@ -513,7 +513,7 @@ impl Image {
         self.getchannel_with_context(self.getchannel_selector_index(selector)?, context)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn getchannel_selector_index(&self, selector: ChannelSelector) -> Result<i32, PilError> {
         match selector {
             ChannelSelector::Index(channel) => Ok(channel),
@@ -548,7 +548,7 @@ impl Image {
     ///
     /// Returns an error when the source mode has no declared PutAlpha
     /// strategy. Deferred pixel-execution errors are reported on materialize.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     pub fn putalpha(&mut self, alpha: u8) -> Result<(), PilError> {
         let image_mode = self.mode_identity()?;
         validate_putalpha_mode(OperationId::PutAlpha, image_mode)?;
@@ -604,7 +604,7 @@ impl Image {
         self.prepare_putalpha_data_input_with_route(Some((pinned_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn prepare_putalpha_data_input_with_route(
         &mut self,
         route: Option<PutAlphaExecutionRoute>,
@@ -652,7 +652,7 @@ impl Image {
         self.prepare_putalpha_input_with_route(Some((pinned_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn prepare_putalpha_input_with_route(
         &mut self,
         route: Option<PutAlphaExecutionRoute>,
@@ -692,7 +692,7 @@ impl Image {
         self.putalpha_with_input_and_route(input, Some((pinned_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn putalpha_with_input_and_route(
         &mut self,
         input: PutAlphaInput,
@@ -733,14 +733,14 @@ impl Image {
     /// Replaces the alpha channel from a `1` or `L` mask image, matching Pillow's
     /// image-backed ``Image.putalpha``. Native-width Rust modes use their
     /// declared CoreOnly strategies without a Pillow parity claim.
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn putalpha_data(&mut self, mask: &Image) -> Result<(), PilError> {
         self.putalpha_data_with_route(mask, None)
     }
 
     // TODO(pillow-rs#3ptb): retained mask Arc allocation is infallible before
     // the lazy PutAlphaData node is queued.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; allocation=TODO; parity=pending; benchmark=pending
     fn putalpha_data_with_route(
         &mut self,
         mask: &Image,
@@ -783,7 +783,7 @@ impl Image {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn apply_putalpha_execution_route(&mut self, route: Option<PutAlphaExecutionRoute>) {
         if let Some((pinned_backend, context)) = route {
             *self = self

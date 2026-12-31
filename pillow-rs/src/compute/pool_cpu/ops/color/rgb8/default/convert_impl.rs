@@ -5,7 +5,7 @@ use crate::error::PilError;
 use crate::pipeline::DitherMethod;
 use crate::raster::{DynamicImage, GrayAlphaImage, Mode, RgbImage, Rgba, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &RgbImage,
     dither: Option<&DitherMethod>,
@@ -18,7 +18,7 @@ pub(crate) fn execute_binary(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible-target-allocations; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible-target-allocations; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbImage, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(
@@ -90,7 +90,7 @@ pub(crate) fn execute(source: &RgbImage, target: Mode) -> Result<DynamicImage, P
 
 // TODO(pillow-rs#3ptb): freeze RGB8-to-P/PA palette pixels, palette bytes,
 // wrapper metadata, dither faults, and allocation-failure contracts.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbImage,
     target: Mode,
@@ -111,7 +111,7 @@ pub(crate) fn execute_palette_target(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn convert_luma_alpha_from_rgb(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let dimensions =
         crate::checked_dims::CheckedDims::new_allow_empty(source.width(), source.height(), 1)?;
@@ -141,7 +141,7 @@ fn convert_luma_alpha_from_rgb(source: &RgbImage) -> Result<DynamicImage, PilErr
     Ok(DynamicImage::ImageLumaA8(output))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn convert_luma_alpha_direct_to_la(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let source_dims =
         crate::checked_dims::CheckedDims::new_allow_empty(source.width(), source.height(), 3)?;
@@ -180,7 +180,7 @@ fn convert_luma_alpha_direct_to_la(source: &RgbImage) -> Result<DynamicImage, Pi
     Ok(DynamicImage::ImageLaPremultiplied8(output))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn rgb_to_opaque_four_byte(source: &RgbImage) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use image_slash_star::EncodedImage;
 
-use crate::checked_dims::{CheckedDims, try_vec_with_capacity};
+use crate::checked_dims::{CheckedDims, try_copy_slice, try_vec_with_capacity};
 use crate::error::PilError;
 use crate::format::parse_format_str;
 use crate::raster::buffer::HiddenPixelLanes;
@@ -34,6 +34,14 @@ const MODE1_BYTE_PIXELS: [[u8; 8]; 256] = {
     }
     table
 };
+
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
+fn try_cow_into_owned(data: Cow<'_, [u8]>) -> Result<Vec<u8>, PilError> {
+    match data {
+        Cow::Borrowed(data) => try_copy_slice(data),
+        Cow::Owned(data) => Ok(data),
+    }
+}
 
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 fn initialize_new_hidden_lanes(
@@ -311,11 +319,12 @@ impl Image {
     // block for the owned raster.
     // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=n/a
     pub(crate) fn from_dynamic(image: DynamicImage) -> Self {
+        let indexed = matches!(image.mode(), Mode::ImagePalette8 | Mode::ImagePaletteAlpha8);
         Self::Loaded(LoadedData {
             image: Arc::new(image),
             known_zero_fill: false,
-            palette: None,
-            palette_data: None,
+            palette: indexed.then(Vec::new),
+            palette_data: indexed.then_some(crate::image::PaletteData::Rgb),
             palette_alpha: None,
             source_format: None,
             info: None,
@@ -371,7 +380,7 @@ impl Image {
             };
             return Ok(Self::Paletted(PalettedData {
                 indices: DynamicImage::ImagePalette8(indices),
-                palette_attached: false,
+                palette_attached: true,
                 palette: Vec::new(),
                 palette_data: crate::image::PaletteData::Rgb,
                 palette_alpha: Vec::new(),
@@ -527,11 +536,9 @@ impl Image {
         Self::new_with_color_presence(width, height, mode, color, input.provided)
     }
 
-    /// Creates a `P` image filled with one raw palette index and no palette.
+    /// Creates a `P` image filled with one raw palette index.
     ///
-    /// Pillow distinguishes a scalar `Image.new("P", ..., index)` argument
-    /// from a tuple color: the scalar is stored directly in every pixel and
-    /// no palette object is attached.
+    /// The initial palette is empty until colors are attached.
     // VERIFY: source=reviewed@2026-12-07; allocation=infallible-wrapper; parity=pending; benchmark=pending
     pub fn new_palette_index(width: u32, height: u32, index: u8) -> Self {
         Self::try_new_palette_index(width, height, index).unwrap_or_else(|error| panic!("{error}"))
@@ -551,7 +558,7 @@ impl Image {
             index,
             Vec::new(),
             Vec::new(),
-            false,
+            true,
             None,
             None,
         )
@@ -652,7 +659,7 @@ impl Image {
         Self::frombytes_with_data(mode, size, Cow::Owned(data))
     }
 
-    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; allocation=fallible-propagated; parity=pending; benchmark=pending
     fn frombytes_with_data(
         mode: Mode,
         size: (u32, u32),
@@ -721,14 +728,14 @@ impl Image {
                 if data.len() == expected {
                     Cow::Owned(data)
                 } else {
-                    Cow::Owned(data[..expected].to_vec())
+                    Cow::Owned(try_copy_slice(&data[..expected])?)
                 }
             }
         };
         Self::decode_frombytes_pixels(mode, frombytes_mode, size, data)
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; allocation=fallible-propagated; parity=pending; benchmark=pending
     fn decode_frombytes_pixels(
         mode: Mode,
         frombytes_mode: FromBytesMode,
@@ -737,47 +744,45 @@ impl Image {
     ) -> Result<Self, PilError> {
         let img = match frombytes_mode {
             FromBytesMode::L => DynamicImage::ImageLuma8(
-                crate::raster::GrayImage::from_raw(w, h, data.into_owned())
+                crate::raster::GrayImage::from_raw(w, h, try_cow_into_owned(data)?)
                     .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,
             ),
             FromBytesMode::L16 => {
-                let pixels = data
-                    .chunks_exact(2)
-                    .map(|sample| {
-                        if mode_uses_big_endian_samples(mode) {
-                            u16::from_be_bytes([sample[0], sample[1]])
-                        } else {
-                            u16::from_le_bytes([sample[0], sample[1]])
-                        }
-                    })
-                    .collect();
+                let mut pixels = try_vec_with_capacity(data.len() / 2)?;
+                for sample in data.chunks_exact(2) {
+                    pixels.push(if mode_uses_big_endian_samples(mode) {
+                        u16::from_be_bytes([sample[0], sample[1]])
+                    } else {
+                        u16::from_le_bytes([sample[0], sample[1]])
+                    });
+                }
                 DynamicImage::ImageI16(
                     crate::raster::ImageBuffer::from_raw(w, h, pixels)
                         .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,
                 )
             }
             FromBytesMode::Rgb => DynamicImage::ImageRgb8(
-                crate::raster::RgbImage::from_raw(w, h, data.into_owned())
+                crate::raster::RgbImage::from_raw(w, h, try_cow_into_owned(data)?)
                     .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,
             ),
             FromBytesMode::Rgba => DynamicImage::ImageRgba8(
-                crate::raster::RgbaImage::from_raw(w, h, data.into_owned())
+                crate::raster::RgbaImage::from_raw(w, h, try_cow_into_owned(data)?)
                     .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,
             ),
             FromBytesMode::LA => DynamicImage::ImageLumaA8(
-                crate::raster::GrayAlphaImage::from_raw(w, h, data.into_owned())
+                crate::raster::GrayAlphaImage::from_raw(w, h, try_cow_into_owned(data)?)
                     .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,
             ),
             FromBytesMode::P => {
                 return Ok(Image::Paletted(PalettedData {
                     indices: DynamicImage::ImagePalette8(
-                        crate::raster::GrayImage::from_raw(w, h, data.into_owned()).ok_or_else(
-                            || PilError::ValueError("frombytes: buffer error".into()),
-                        )?,
+                        crate::raster::GrayImage::from_raw(w, h, try_cow_into_owned(data)?)
+                            .ok_or_else(|| {
+                                PilError::ValueError("frombytes: buffer error".into())
+                            })?,
                     ),
-                    palette_attached: false,
-                    // Raw P bytes are indices only. Pillow does not synthesize
-                    // palette entries until a palette is explicitly attached.
+                    palette_attached: true,
+                    // Raw P bytes have an empty palette until entries are attached.
                     palette: Vec::new(),
                     palette_data: crate::image::PaletteData::Rgb,
                     palette_alpha: Vec::new(),
@@ -789,13 +794,13 @@ impl Image {
                 }));
             }
             FromBytesMode::Cmyk | FromBytesMode::I | FromBytesMode::F => DynamicImage::ImageRgba8(
-                crate::raster::RgbaImage::from_raw(w, h, data.into_owned())
+                crate::raster::RgbaImage::from_raw(w, h, try_cow_into_owned(data)?)
                     .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,
             ),
             FromBytesMode::Lab => {
-                let mut pixels = data.into_owned();
-                // Pillow raw input uses unsigned A/B; the raster carrier is
-                // centered for the mode-owned CPU strategies.
+                let mut pixels = try_cow_into_owned(data)?;
+                // Pillow raw input uses unsigned A/B; the raster carrier stores
+                // Pillow's logical A/B channels.
                 super::lab_carrier::shift_packed_chroma(&mut pixels);
                 DynamicImage::ImageRgb8(
                     crate::raster::RgbImage::from_raw(w, h, pixels)
@@ -803,7 +808,7 @@ impl Image {
                 )
             }
             FromBytesMode::Hsv | FromBytesMode::YCbCr => DynamicImage::ImageRgb8(
-                crate::raster::RgbImage::from_raw(w, h, data.into_owned())
+                crate::raster::RgbImage::from_raw(w, h, try_cow_into_owned(data)?)
                     .ok_or_else(|| PilError::ValueError("frombytes: buffer error".into()))?,
             ),
             FromBytesMode::Mode1 => {
@@ -832,10 +837,14 @@ impl Image {
     /// Returns [`PilError`] when the format string is unknown, the encoded
     /// header is unknown or malformed, or the hint does not match the detected
     /// format.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; allocation=none; parity=pending; benchmark=pending
     pub fn open_bytes_with_format(data: Vec<u8>, format: Option<&str>) -> Result<Self, PilError> {
-        let formats = format.map(|format| vec![format]);
-        Self::open_bytes_with_formats(data, formats.as_deref())
+        match format {
+            Some(format) => {
+                Self::open_bytes_with_formats(data, Some(std::slice::from_ref(&format)))
+            }
+            None => Self::open_bytes_with_formats(data, None),
+        }
     }
 
     /// Creates a lazy image from encoded bytes while restricting accepted formats.
@@ -848,7 +857,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when a format name is unknown, the encoded header
     /// is unknown or malformed, or no requested format matches the header.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     pub fn open_bytes_with_formats(
         data: Vec<u8>,
         formats: Option<&[&str]>,

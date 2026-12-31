@@ -203,7 +203,7 @@ impl Image {
         output
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pass@migration-parity-52143c418a264d9a92d1cb92f3583735; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     /// Maps an RGB or L image through a supplied P palette or Pillow's default.
     ///
     /// Pillow's `Image.quantize(palette=...)` preserves the reference palette
@@ -250,7 +250,7 @@ impl Image {
                 |context| palette.clone().with_execution_context(context),
             ),
         });
-        with_quantize_receipt(operation_receipts, requested_backend, || {
+        let output = with_quantize_receipt(operation_receipts, requested_backend, || {
             crate::compute::pool_cpu::ops::imageops::ops::execute_with_palette(
                 &image,
                 routed_palette.as_ref(),
@@ -260,7 +260,8 @@ impl Image {
                 visible_mode,
                 &context,
             )
-        })
+        })?;
+        Ok(bind_quantize_output_route(output, self, route, context))
     }
 
     // TODO(pillow-rs#3ptb): add direct Rust expected-output coverage for the
@@ -340,7 +341,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     fn quantize_with_route_context(
         &self,
         colors: u32,
@@ -410,8 +411,24 @@ impl Image {
             let selection = *prepared.selection();
             Ok((prepared.execute()?, selection))
         })?;
+        let output = bind_quantize_output_route(output, self, route, context);
         Ok(self.carry_compatibility_icc_profile(output))
     }
+}
+
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
+fn bind_quantize_output_route(
+    output: Image,
+    source: &Image,
+    route: Option<crate::compute::CpuExecutionRoute>,
+    context: crate::compute::ExecutionContext,
+) -> Image {
+    output.with_backend_and_execution_context(
+        route
+            .map(crate::compute::CpuExecutionRoute::child_backend)
+            .or_else(|| source.backend()),
+        context,
+    )
 }
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending

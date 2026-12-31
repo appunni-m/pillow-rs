@@ -165,7 +165,7 @@ pub fn prepare_floodfill(image: &Image) -> Result<PreparedFloodFill, PilError> {
 /// Selects flood-fill strategy from a host-captured backend and architecture.
 // TODO(pillow-rs#3ptb): verify FloodFill output, callback/error order, and
 // selected/fallback receipts across the frozen CPU mode/architecture matrix.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[doc(hidden)]
 pub fn prepare_floodfill_with_execution_route(
     image: &Image,

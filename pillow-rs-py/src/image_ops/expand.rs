@@ -195,9 +195,14 @@ impl<'py> pillow_rs::ImageOpsExpandCallbacks for PythonExpandCallbacks<'py> {
         c_int_from_python(&value).map_err(Into::into)
     }
 
+    // The public Pillow names and the explicit Rust-only mode names are both
+    // valid at this host boundary. Keep CoreOnly names out of Pillow's parser.
+    // NO_PILLOW_SUPPORT: native high-depth expansion is a Rust extension.
+    // VERIFY: source=reviewed@2026-12-16; parity=pass@6dae7414c919418fb6bd25cd28205826; benchmark=n/a
     fn mode_identity(&mut self, value: &Self::Value) -> Result<pillow_rs::Mode, Self::Error> {
         let name = value.extract::<String>()?;
         pillow_rs::Mode::from_pillow_name(&name)
+            .or_else(|| pillow_rs::Mode::from_rust_name(&name))
             .ok_or_else(|| PyValueError::new_err("unrecognized image mode"))
             .map_err(Into::into)
     }

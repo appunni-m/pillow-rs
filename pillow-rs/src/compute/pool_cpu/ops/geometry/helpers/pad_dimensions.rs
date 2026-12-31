@@ -140,7 +140,7 @@ pub(crate) fn build(
 }
 
 /// Returns the full-width content window used by native Pad resize kernels.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn resize_window(
     canvas: CheckedDims,
     content: CheckedDims,

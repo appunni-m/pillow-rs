@@ -6,7 +6,7 @@ use crate::compute::registry::support::StrategySelection;
 use crate::error::PilError;
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn pad(
     image: &crate::raster::ImageBuffer<crate::raster::Rgba<u16>, Vec<u16>>,
     frame: PadFrame,

@@ -19,11 +19,6 @@ from typing import Any
 
 import yaml
 
-try:
-    from migration_parity.fixture_io import read_json as read_fixture_json
-except ModuleNotFoundError:
-    from scripts.migration_parity.fixture_io import read_json as read_fixture_json
-
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_ROOT = ROOT / "pillow-rs" / "tests" / "fixtures"
@@ -120,7 +115,14 @@ def operation_priority(operation: dict[str, Any]) -> int:
     return summary_priority(summary) if isinstance(summary, dict) else 0
 
 
-def load_public_operations(manifest: dict[str, Any]) -> tuple[dict[str, list[dict[str, Any]]], dict[tuple[str, str], list[str]], dict[str, str]]:
+def load_public_operations(
+    manifest: dict[str, Any],
+) -> tuple[
+    dict[str, list[dict[str, Any]]],
+    dict[tuple[str, str], list[str]],
+    dict[str, str],
+    str,
+]:
     operations_by_file: dict[str, list[dict[str, Any]]] = {}
     case_ids_by_operation: dict[tuple[str, str], list[str]] = {}
     case_input_by_id: dict[str, str] = {}
@@ -143,20 +145,55 @@ def load_public_operations(manifest: dict[str, Any]) -> tuple[dict[str, list[dic
             }
             operations_by_file.setdefault(source_file, []).append(operation_record)
 
-    for relative in manifest.get("input_index", {}).get("parity", []):
-        input_path = FIXTURE_ROOT / relative
-        document = read_fixture_json(input_path)
-        for case in document.get("cases", []):
-            case_id = case["case_id"]
-            case_input_by_id[case_id] = relative
-            key = (case.get("surface"), case.get("operation"))
-            case_ids_by_operation.setdefault(key, []).append(case_id)
+    try:
+        from migration_parity.pillow_fixture_adapter import PROJECT_ID
+        from parity_store import MAX_CASE_BATCH_SIZE
+        from run_migration_parity import open_postgres_snapshot
+    except ModuleNotFoundError:
+        from scripts.migration_parity.pillow_fixture_adapter import PROJECT_ID
+        from scripts.parity_store import MAX_CASE_BATCH_SIZE
+        from scripts.run_migration_parity import open_postgres_snapshot
+
+    store, specification_digest, snapshot_validation = open_postgres_snapshot(
+        manifest
+    )
+    manifest_documents = set(manifest.get("input_index", {}).get("parity", []))
+    source = f"postgres-snapshot:{specification_digest.hex()}"
+    seen_case_ids: set[str] = set()
+    try:
+        for records, _estimated_bytes in store.iter_case_batches(
+            PROJECT_ID,
+            specification_digest,
+            maximum_cases=MAX_CASE_BATCH_SIZE,
+            snapshot_validation=snapshot_validation,
+        ):
+            for record in records:
+                if record.source_document not in manifest_documents:
+                    raise ValueError(
+                        f"PostgreSQL case {record.case_id!r} references a document "
+                        "outside the manifest"
+                    )
+                if record.case_id in seen_case_ids:
+                    raise ValueError(
+                        f"duplicate PostgreSQL parity case ID: {record.case_id}"
+                    )
+                seen_case_ids.add(record.case_id)
+                case_input_by_id[record.case_id] = source
+                key = (record.surface_id, record.operation_id)
+                case_ids_by_operation.setdefault(key, []).append(record.case_id)
+    finally:
+        store.close()
 
     for operations in operations_by_file.values():
         operations.sort(key=lambda item: item["operation_id"])
     for key in case_ids_by_operation:
         case_ids_by_operation[key] = sorted(set(case_ids_by_operation[key]))
-    return operations_by_file, case_ids_by_operation, case_input_by_id
+    return (
+        operations_by_file,
+        case_ids_by_operation,
+        case_input_by_id,
+        specification_digest.hex(),
+    )
 
 
 def coverage_symbol(
@@ -304,7 +341,7 @@ def operation_gap_record(
             "summary": compact_summary(summary),
         },
         "case_count": len(case_ids),
-        "input_paths": sorted({case_input_by_id[case_id] for case_id in case_ids}),
+        "input_sources": sorted({case_input_by_id[case_id] for case_id in case_ids}),
         "gap_status": gap_status,
         "missing_line_count": missing_lines,
         "missing_branch_count": missing_branches,
@@ -334,9 +371,12 @@ def build_manifest(
     report_path: Path,
     receipt_path: Path,
 ) -> dict[str, Any]:
-    operations_by_file, case_ids_by_operation, case_input_by_id = load_public_operations(
-        active_manifest
-    )
+    (
+        operations_by_file,
+        case_ids_by_operation,
+        case_input_by_id,
+        input_snapshot_sha256,
+    ) = load_public_operations(active_manifest)
     report_files = report.get("files", {})
     entries: list[dict[str, Any]] = []
     for report_key, file_data in report_files.items():
@@ -439,7 +479,7 @@ def build_manifest(
     execution = receipt.get("execution", {}) if isinstance(receipt, dict) else {}
     coverage = receipt.get("coverage", {}) if isinstance(receipt, dict) else {}
     return {
-        "schema": "pillow-rs/reverse-coverage-gap-manifest@1",
+        "schema": "pillow-rs/reverse-coverage-gap-manifest@2",
         "purpose": (
             "Ordered evidence of Pillow Python source that the shared public "
             "parity corpus did not execute; it is not an active input denominator."
@@ -459,7 +499,9 @@ def build_manifest(
             "kind": "public-parity-corpus",
             "cases_selected": len(case_input_by_id),
             "operation_count": sum(len(value) for value in operations_by_file.values()),
-            "input_files": sorted(set(case_input_by_id.values())),
+            "input_source_kind": "postgresql",
+            "input_snapshot_sha256": input_snapshot_sha256,
+            "input_sources": sorted(set(case_input_by_id.values())),
         },
         "totals": compact_summary(totals) or totals,
         "summary": {

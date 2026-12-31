@@ -6,7 +6,7 @@ use wide::u8x16;
 
 const VECTOR_BYTES: usize = 16;
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -15,7 +15,7 @@ pub(crate) fn execute<const CHANNELS: usize>(
     execute_for_bounds::<CHANNELS>(source, source_size, output_size, None)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute_boxed<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -25,7 +25,7 @@ pub(crate) fn execute_boxed<const CHANNELS: usize>(
     execute_for_bounds::<CHANNELS>(source, source_size, output_size, Some(bounds))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn execute_for_bounds<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -74,13 +74,13 @@ fn execute_for_bounds<const CHANNELS: usize>(
         vector_blocks = vector_blocks.saturating_add(row_blocks);
         scalar_tail = scalar_tail.saturating_add(row_tail);
     }
-    crate::compute::record_pipeline_operation_path("vector");
+    crate::compute::record_pipeline_operation_path("scalar-control");
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
     crate::compute::record_pipeline_operation_scalar_tail(scalar_tail);
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn resize_indices(
     source_size: u32,
     output_size: u32,
@@ -92,7 +92,7 @@ fn resize_indices(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::resize) fn nearest_indices(
     source_size: u32,
     output_size: u32,
@@ -125,7 +125,7 @@ pub(in crate::compute::pool_cpu::ops::resize) fn nearest_indices(
     Ok(Some(indices))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::resize) fn boxed_nearest_indices(
     source_size: u32,
     output_size: u32,
@@ -154,7 +154,7 @@ pub(in crate::compute::pool_cpu::ops::resize) fn boxed_nearest_indices(
     Ok(Some(indices))
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn write_row<const CHANNELS: usize>(
     source: &[u8],
     source_row: usize,
@@ -169,21 +169,24 @@ fn write_row<const CHANNELS: usize>(
     let mut vector_blocks = 0u64;
     let mut scalar_tail = 0u64;
     if output_width < pixels_per_vector {
-        let values = vector_block::<CHANNELS>(source, source_row, x_indices, 0, output_width)?;
+        let (values, used_shuffle) =
+            vector_block::<CHANNELS>(source, source_row, x_indices, 0, output_width)?;
         let output_bytes = output_width.checked_mul(CHANNELS)?;
         output
             .get_mut(output_row..output_row.checked_add(output_bytes)?)?
             .copy_from_slice(&values[..output_bytes]);
-        return Some((1, 0));
+        return Some((if used_shuffle { 1 } else { 0 }, 0));
     }
     for output_x in (0..vector_width).step_by(pixels_per_vector) {
-        let values =
+        let (values, used_shuffle) =
             vector_block::<CHANNELS>(source, source_row, x_indices, output_x, pixels_per_vector)?;
         let output_start = output_row.checked_add(output_x.checked_mul(CHANNELS)?)?;
         output
             .get_mut(output_start..output_start.checked_add(block_bytes)?)?
             .copy_from_slice(&values[..block_bytes]);
-        vector_blocks = vector_blocks.saturating_add(1);
+        if used_shuffle {
+            vector_blocks = vector_blocks.saturating_add(1);
+        }
     }
     for output_x in vector_width..output_width {
         let source_start =
@@ -198,14 +201,14 @@ fn write_row<const CHANNELS: usize>(
     Some((vector_blocks, scalar_tail))
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn vector_block<const CHANNELS: usize>(
     source: &[u8],
     source_row: usize,
     x_indices: &[usize],
     output_x: usize,
     pixel_count: usize,
-) -> Option<[u8; VECTOR_BYTES]> {
+) -> Option<([u8; VECTOR_BYTES], bool)> {
     let first_source = x_indices.get(output_x)?.checked_mul(CHANNELS)?;
     let last_output = output_x.checked_add(pixel_count)?.checked_sub(1)?;
     let last_source = x_indices
@@ -214,7 +217,8 @@ fn vector_block<const CHANNELS: usize>(
         .checked_add(CHANNELS)?;
     let span = last_source.checked_sub(first_source)?;
     if span > VECTOR_BYTES {
-        return gather_block::<CHANNELS>(source, source_row, x_indices, output_x, pixel_count);
+        return gather_block::<CHANNELS>(source, source_row, x_indices, output_x, pixel_count)
+            .map(|block| (block, false));
     }
     let source_start = source_row.checked_add(first_source)?;
     let mut source_bytes = [0u8; VECTOR_BYTES];
@@ -231,14 +235,15 @@ fn vector_block<const CHANNELS: usize>(
             indices[lane] = u8::try_from(source_pixel.checked_add(channel)?).ok()?;
         }
     }
-    Some(
+    Some((
         u8x16::new(source_bytes)
             .shuffle(u8x16::new(indices))
             .to_array(),
-    )
+        true,
+    ))
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn gather_block<const CHANNELS: usize>(
     source: &[u8],
     source_row: usize,
@@ -261,7 +266,7 @@ fn gather_block<const CHANNELS: usize>(
     Some(output)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn invalid_nearest_layout() -> PilError {
     PilError::InternalError("native nearest Resize plan did not match its byte layout".into())
 }

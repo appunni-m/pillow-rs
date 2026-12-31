@@ -6,6 +6,9 @@
 //! clipping execution strategy to `pool_parallel` after CPU completion; keep
 //! scheduling out of this serial backend. Cover all mode-by-architecture paths
 //! and selection telemetry in CPU parity.
+//! TODO(pillow-rs#61zk): assess a native AVX-512F widening path for masked
+//! byte Paste only if it beats the current 128-bit route end to end; AVX-512F
+//! has no byte/word arithmetic, and unmasked work is copy bandwidth limited.
 
 use std::sync::Arc;
 
@@ -216,7 +219,7 @@ pub(crate) fn prepare_pipeline<'a>(
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 fn prepare_mode<'a>(
     image: &'a DynamicImage,
     source: Arc<DynamicImage>,
@@ -226,50 +229,57 @@ fn prepare_mode<'a>(
     region_size: (u32, u32),
     selection: StrategySelection,
 ) -> Result<PreparedPaste<'a>, PilError> {
-    macro_rules! mode_strategy {
-        ($variant:ident, $module:ident) => {
-            if let DynamicImage::$variant(image) = image {
-                return super::$module::ops::prepare(
-                    image,
-                    source,
-                    mask,
-                    mask_alpha,
-                    position,
-                    region_size,
-                    selection,
-                )
-                .map(PreparedPaste::$variant);
-            }
+    macro_rules! prepare_mode_strategy {
+        ($variant:ident, $module:ident, $image:ident) => {
+            super::$module::ops::prepare(
+                $image,
+                source,
+                mask,
+                mask_alpha,
+                position,
+                region_size,
+                selection,
+            )
+            .map(PreparedPaste::$variant)
         };
     }
-    mode_strategy!(One, one);
-    mode_strategy!(ImageLuma8, luma8);
-    mode_strategy!(ImageLumaA8, luma_a8);
-    mode_strategy!(ImageLaPremultiplied8, la_premultiplied8);
-    mode_strategy!(ImagePalette8, palette8);
-    mode_strategy!(ImagePaletteAlpha8, palette_alpha8);
-    mode_strategy!(ImageRgb8, rgb8);
-    mode_strategy!(ImageRgba8, rgba8);
-    mode_strategy!(ImageRgbPremultiplied8, rgb_premultiplied8);
-    mode_strategy!(ImageRgbx8, rgbx8);
-    mode_strategy!(ImageCmyk8, cmyk8);
-    mode_strategy!(ImageYCbCr8, ycbcr8);
-    mode_strategy!(ImageLab8, lab8);
-    mode_strategy!(ImageHsv8, hsv8);
-    mode_strategy!(ImageI32, i32);
-    mode_strategy!(ImageF32, f32);
-    mode_strategy!(ImageI16, i16);
-    mode_strategy!(ImageI16L, i16l);
-    mode_strategy!(ImageI16B, i16b);
-    mode_strategy!(ImageI16N, i16n);
-    mode_strategy!(ImageLumaA16, luma_a16);
-    mode_strategy!(ImageRgb16, rgb16);
-    mode_strategy!(ImageRgba16, rgba16);
-    mode_strategy!(ImageRgb32F, rgb32f);
-    mode_strategy!(ImageRgba32F, rgba32f);
-    Err(PilError::InternalError(
-        "Paste mode strategy routing did not match image variant".into(),
-    ))
+    match image {
+        DynamicImage::One(image) => prepare_mode_strategy!(One, one, image),
+        DynamicImage::ImageLuma8(image) => prepare_mode_strategy!(ImageLuma8, luma8, image),
+        DynamicImage::ImageLumaA8(image) => prepare_mode_strategy!(ImageLumaA8, luma_a8, image),
+        DynamicImage::ImageLaPremultiplied8(image) => {
+            prepare_mode_strategy!(ImageLaPremultiplied8, la_premultiplied8, image)
+        }
+        DynamicImage::ImagePalette8(image) => {
+            prepare_mode_strategy!(ImagePalette8, palette8, image)
+        }
+        DynamicImage::ImagePaletteAlpha8(image) => {
+            prepare_mode_strategy!(ImagePaletteAlpha8, palette_alpha8, image)
+        }
+        DynamicImage::ImageRgb8(image) => prepare_mode_strategy!(ImageRgb8, rgb8, image),
+        DynamicImage::ImageRgba8(image) => prepare_mode_strategy!(ImageRgba8, rgba8, image),
+        DynamicImage::ImageRgbPremultiplied8(image) => {
+            prepare_mode_strategy!(ImageRgbPremultiplied8, rgb_premultiplied8, image)
+        }
+        DynamicImage::ImageRgbx8(image) => prepare_mode_strategy!(ImageRgbx8, rgbx8, image),
+        DynamicImage::ImageCmyk8(image) => prepare_mode_strategy!(ImageCmyk8, cmyk8, image),
+        DynamicImage::ImageYCbCr8(image) => prepare_mode_strategy!(ImageYCbCr8, ycbcr8, image),
+        DynamicImage::ImageLab8(image) => prepare_mode_strategy!(ImageLab8, lab8, image),
+        DynamicImage::ImageHsv8(image) => prepare_mode_strategy!(ImageHsv8, hsv8, image),
+        DynamicImage::ImageI32(image) => prepare_mode_strategy!(ImageI32, i32, image),
+        DynamicImage::ImageF32(image) => prepare_mode_strategy!(ImageF32, f32, image),
+        DynamicImage::ImageI16(image) => prepare_mode_strategy!(ImageI16, i16, image),
+        DynamicImage::ImageI16L(image) => prepare_mode_strategy!(ImageI16L, i16l, image),
+        DynamicImage::ImageI16B(image) => prepare_mode_strategy!(ImageI16B, i16b, image),
+        DynamicImage::ImageI16N(image) => prepare_mode_strategy!(ImageI16N, i16n, image),
+        DynamicImage::ImageLumaA16(image) => {
+            prepare_mode_strategy!(ImageLumaA16, luma_a16, image)
+        }
+        DynamicImage::ImageRgb16(image) => prepare_mode_strategy!(ImageRgb16, rgb16, image),
+        DynamicImage::ImageRgba16(image) => prepare_mode_strategy!(ImageRgba16, rgba16, image),
+        DynamicImage::ImageRgb32F(image) => prepare_mode_strategy!(ImageRgb32F, rgb32f, image),
+        DynamicImage::ImageRgba32F(image) => prepare_mode_strategy!(ImageRgba32F, rgba32f, image),
+    }
 }
 
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending

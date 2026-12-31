@@ -1,6 +1,6 @@
 //! Shared F32 Resize orchestration over the native four-byte sample carrier.
 
-use crate::checked_dims::CheckedDims;
+use crate::checked_dims::{CheckedDims, try_repeat_slice};
 use crate::error::PilError;
 use crate::ops::pil_resize::F64MulAdd;
 use crate::ops::pil_resize::try_f32_samples_from_le_bytes;
@@ -29,7 +29,7 @@ pub(crate) fn execute_with_fma<const PRODUCT_BLOCK_WIDTH: usize, F: F64MulAdd>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_with_fma_and_filter<const PRODUCT_BLOCK_WIDTH: usize, F: F64MulAdd>(
     input: &RgbaImage,
     width: u32,
@@ -95,10 +95,10 @@ fn empty(width: u32, height: u32) -> Result<RgbaImage, PilError> {
     })
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 fn repeated(width: u32, height: u32, sample: f32) -> Result<RgbaImage, PilError> {
     let dims = CheckedDims::new_allow_empty(width, height, 4)?;
-    let bytes = sample.to_le_bytes().repeat(dims.total_pixels());
+    let bytes = try_repeat_slice(&sample.to_le_bytes(), dims.total_pixels())?;
     RgbaImage::from_raw(width, height, bytes).ok_or_else(|| {
         PilError::ValueError("resize_f output shape must match its dimensions".into())
     })

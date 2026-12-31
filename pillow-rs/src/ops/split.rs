@@ -1,7 +1,10 @@
 //! Channel split operations.
 // TODO(pillow-rs#3ptb): verify child selection/fallback receipts, metadata,
-// GPU-to-host identity fallback, lazy output identity, and that branching
-// non-palette mode-changing pipelines avoids replay without changing outputs.
+// GPU-to-host identity fallback, and lazy output identity. Palette-bearing
+// Split materializes its parent before creating children; cloned Pipeline
+// values share that parent's materialization cache, so child ExtractBand does
+// not rerun upstream pixel work. The separate flattened-prefix cache remains
+// disabled across palette boundaries to preserve raw index/alpha samples.
 // Loaded and Bytes/Pipeline caches successful at call entry report
 // `native-identity`; Paletted and cached Bytes P copies report `native-copy`;
 // none selects an architecture. Lazy identity routes preserve source graph
@@ -16,6 +19,7 @@ use crate::image::Image;
 use crate::pipeline::PipelineOp;
 use crate::raster::DynamicImage;
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn split_identity_source(image: &Image, cached_at_entry: bool) -> Option<(&DynamicImage, bool)> {
     match image {
         Image::Loaded(data) => Some((data.image.as_ref(), true)),
@@ -35,7 +39,7 @@ fn split_identity_source(image: &Image, cached_at_entry: bool) -> Option<(&Dynam
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn split_identity_copy(image: &Image) -> Result<Vec<Image>, PilError> {
     let mut band = image.materialized_branch()?;
     match &mut band {
@@ -48,6 +52,7 @@ fn split_identity_copy(image: &Image) -> Result<Vec<Image>, PilError> {
     Ok(bands)
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn split_child_source(image: &Image, mode: crate::raster::Mode) -> Result<Image, PilError> {
     let palette_samples = matches!(
         mode,
@@ -60,11 +65,15 @@ fn split_child_source(image: &Image, mode: crate::raster::Mode) -> Result<Image,
     }
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn split_extract_band_child(image: &Image, source: &Image, index: u8) -> Image {
     let child = Image::push_op(source, PipelineOp::ExtractBand { index });
-    match image.backend() {
-        Some(backend) => child.use_backend(backend),
-        None => child,
+    match image.injected_execution_context() {
+        Some(context) => child.with_backend_and_execution_context(image.backend(), context),
+        None => match image.backend() {
+            Some(backend) => child.use_backend(backend),
+            None => child,
+        },
     }
 }
 
@@ -82,7 +91,7 @@ impl Image {
     ///
     /// Returns [`PilError`] when materialization is needed to determine band
     /// count and that materialization fails.
-    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
     pub fn split(&self) -> Result<Vec<Image>, PilError> {
         let cached_at_entry = self.is_materialized();
         let mode = self.mode_identity()?;

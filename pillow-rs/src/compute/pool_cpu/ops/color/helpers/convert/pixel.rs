@@ -9,7 +9,7 @@ pub(crate) fn premultiply_byte(value: u8, alpha: u8) -> u8 {
     ((u16::from(value) * u16::from(alpha) + 127) / 255) as u8
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn scalar_i32_rgb8(rgb: &RgbImage) -> Result<DynamicImage, PilError> {
     let mut output = RgbaImage::try_new(rgb.width(), rgb.height())?;
     for (destination, pixel) in output.pixels_mut().zip(rgb.pixels()) {
@@ -18,7 +18,7 @@ pub(crate) fn scalar_i32_rgb8(rgb: &RgbImage) -> Result<DynamicImage, PilError> 
     Ok(DynamicImage::ImageI32(output))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn scalar_i32_rgb(red: u8, green: u8, blue: u8) -> [u8; 4] {
     let value = (19_595i32 * i32::from(red)
@@ -29,7 +29,7 @@ pub(crate) fn scalar_i32_rgb(red: u8, green: u8, blue: u8) -> [u8; 4] {
     value.to_le_bytes()
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn scalar_f32_rgb8(rgb: &RgbImage) -> Result<DynamicImage, PilError> {
     let mut output = RgbaImage::try_new(rgb.width(), rgb.height())?;
     for (destination, pixel) in output.pixels_mut().zip(rgb.pixels()) {
@@ -38,7 +38,7 @@ pub(crate) fn scalar_f32_rgb8(rgb: &RgbImage) -> Result<DynamicImage, PilError> 
     Ok(DynamicImage::ImageF32(output))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn scalar_f32_rgb(red: u8, green: u8, blue: u8) -> [u8; 4] {
     let sum = i32::from(red) * 299 + i32::from(green) * 587 + i32::from(blue) * 114;

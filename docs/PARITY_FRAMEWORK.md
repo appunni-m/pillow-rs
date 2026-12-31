@@ -1,150 +1,113 @@
-# Cross-project parity input store
+# Cross-project parity store
 
-Status: reusable working contract for projects that need a durable, indexed
-copy of parity inputs. It is intended for use across projects, languages,
-runtimes, and domains. It is not yet a separately released package or a frozen
-cross-language wire protocol. The `pillow-rs` integration is the first
-reference implementation; validate the model against another project before
-freezing a reusable package API.
+This framework defines how projects create and reuse deterministic inputs for
+parity runs. PostgreSQL stores immutable input snapshots and a compact summary
+for each completed run window. Raw outputs remain transient. Coverage and
+benchmark inputs and artifacts follow their own policies.
 
-This framework standardizes **test input storage**, not campaign execution or
-result reporting. Each project keeps execution and comparison in its existing
-parity tooling and stores run outputs as local files or CI artifacts.
+## Contract
 
-## Purpose and boundary
+- Versioned source code defines the public operation inputs, deterministic
+  generators, schemas, and seeds. A digest of only the relevant source,
+  parameters, schemas, and binary inputs identifies an immutable snapshot.
+- Keep only seed identities and deterministic generation rules in source.
+  Provision irreducible binary seeds into PostgreSQL from memory, or stream them
+  directly from the canonical PostgreSQL store. Do not embed parity payload
+  bytes in source or stage them in files.
+- Generate case batches in memory and insert them directly into PostgreSQL.
+  Never write parity inputs, generated assets, caches, raw outputs, reports,
+  observations, or diffs to the filesystem.
+- Keep selection metadata in normalized typed relations. Do not use JSON/JSONB
+  columns or SQL JSON operators. Store execution payloads as versioned,
+  type-tagged binary blobs rather than expanding each nested node and edge into
+  rows. Store binary assets separately by digest, with length and compression
+  metadata.
+- Reuse a complete snapshot when its generator identity is unchanged. A changed
+  generator creates a new immutable snapshot; it does not overwrite existing
+  input content.
+- Read only the next case page. Adapters execute the public reference and
+  candidate APIs and compare results in memory. Release each page before
+  loading the next.
+- For each completed run window, persist its success count and failed case IDs
+  linked to deduplicated, bounded error records. Retain only the minimal run
+  identity needed to replay failures against the same snapshot, target profile,
+  exact selected window, and selected architecture or device. Identify a window
+  with a digest of its sorted case IDs; do not retain selected IDs beyond the
+  failure rows. Keep outputs, observations, diffs, timings, and
+  reports transient. Print the run ID and counts to stdout; retrieve failed
+  case details by run ID from PostgreSQL.
+- Keep path behavior in memory adapters. A path-shaped argument is a logical
+  name; it must not create or read a case file.
 
-Parity asks whether two public implementations produce the same outcome for a
-fixed input, or whether a candidate meets a recorded output or fault contract.
-Large or generated input corpora are expensive to rebuild and useful across
-local runs and CI jobs. This store gives those inputs stable identities,
-typed indexing, and reusable binary assets.
+## Batch contract
 
-The database contains immutable specification snapshots, case inputs, declared
-case dimensions, expected-output and fault-contract inputs, and referenced
-assets. It does **not** contain campaign runs, implementation execution
-results, comparisons, failures, benchmark measurements, or coverage results.
-Those remain in the project's existing local result artifacts.
+The maximum case read or write batch is 100. A 10,000-case import makes 100
+case-data write requests; replay makes 100 case-data read requests. Catalog
+registration, snapshot checks, and run-outcome writes are separate bounded
+control requests. Each case-data request carries the complete payload and its
+asset references; page reads hydrate referenced assets in the same request.
+Never issue a query per case, nested value, or asset.
 
-## Portable architecture
+Each producer emits cases into a 100-case buffer and releases flushed payloads;
+it must not retain earlier case payloads. Each runner retains at most 10,000
+cases in one execution window and hydrates them as 100-case pages. Larger runs
+continue in consecutive windows. Failure rows are written in groups of at most
+100; successful cases are represented only by a count for the completed
+window.
 
-| Layer | Owns | Does not own |
-| --- | --- | --- |
-| Input producer | Reviewed authored inputs, deterministic generators, and version locks | Database access or run results |
-| Project importer | Source validation, project-specific parsing, typed case construction, and asset resolution | Shared SQL or comparison rules |
-| Input store | Immutable snapshots, typed case rows, content-addressed assets, indexed selection, and bounded import/hydration | Executing project code or storing run outcomes |
-| Parity runner | Source and target calls, runtime identity, comparison, retries, and local reports | Mutating the input snapshot |
+## Data model
 
-The data flow is:
+Keep project, snapshot, operation, profile, requirement, and case-selection
+metadata in normalized relations so SQL can select a bounded page without
+loading the corpus. Store each case's execution payload in a versioned,
+type-tagged binary format, compressed and deduplicated by its canonical digest;
+do not expand arbitrary nested payloads into a row per scalar and child edge.
+The codec must preserve exact integer and floating-point values, mapping order,
+sequence order, and references supported by the shared typed-value model. A
+project that needs typed-array dtype or shape must add those as an explicit
+typed-value variant and binary codec tag before storing such inputs. Large
+binary assets remain separate content-addressed blobs. Record codec and
+compression versions, uncompressed length, and the digest of canonical bytes.
+Neither payloads nor assets use JSON or JSONB in PostgreSQL.
 
-```text
-versioned specification and generated inputs
-    -> project importer and asset resolver
-    -> typed immutable case records and content-addressed blobs
-    -> PostgreSQL input corpus
-    -> bounded case selection and hydration
-    -> existing parity runner and comparator
-    -> local result file or CI artifact
-```
+Allow identical case content to be shared across immutable snapshots. Store
+reusable case content once under its canonical case digest, then map each
+snapshot's stable case ID and document identity to that content. Keep selectors
+and asset references with reusable case content when their meaning is part of
+the case. A changed snapshot can reuse unchanged cases and add only new or
+changed content. Preserve every prior snapshot and its membership rows. Page
+reads must still select by snapshot and return complete cases, selectors, and
+assets in one bounded request.
 
-The importer and runner are separate commands. Importing data never launches
-an oracle or candidate. Running parity never writes observations or outcomes
-back into the input store.
+Keep compact run counts and failed-case/error links in separate relations.
+Projects may add selection dimensions without database enums. Binary asset and
+payload blobs are verified against their digests when read.
 
-## Data model and invariants
+Database migrations that rewrite existing inputs must be restartable in
+100-case pages. Verify that hydrated cases retain their canonical digest
+before retiring the previous representation. Measure temporary disk needs
+before large backfills or table rewrites.
 
-1. **Authored inputs remain authoritative.** A checked-in manifest, corpus,
-   generated-input recipe, or lock file defines the source of truth. The
-   database is a durable index and reusable copy, not an editing surface.
-2. **Snapshots are immutable.** A snapshot digest binds the schema, source
-   documents, importer version, and generated-input recipe. Re-importing the
-   same digest verifies existing case identities and reuses them. Changed input
-   produces a new snapshot; it does not overwrite an older snapshot.
-3. **Persist meaning as typed relations.** Store dimensions, ordered steps,
-   named arguments, expected values, and asset references as typed relational
-   data. Do not use JSON or JSONB columns, SQL JSON operators, or serialized
-   workflow envelopes as the database model.
-4. **Store binary inputs once.** Assets and large byte inputs use
-   content-addressed blobs with SHA-256, raw length, compression codec, and
-   compressed payload. References point to the digest. Verify the digest and
-   decoded length when reading. A digest identifies and deduplicates bytes; it
-   does not replace byte comparisons in the parity runner.
-5. **Preserve value types.** Represent null, booleans, integers, floating-point
-   bit patterns, text, bytes, arrays, objects, asset references, and step
-   bindings explicitly. Array order and object keys must survive round trips.
-   Large rectangular numeric arrays should use a typed binary encoding plus
-   relational dtype and shape metadata.
-6. **Bound memory while importing and reading.** Stream source documents and
-   fetch only the selected case batch and referenced assets. Use batches of up
-   to 10,000 cases, with a documented byte ceiling where payload size requires
-   an earlier flush. The batch limit is a memory bound, not a campaign window.
-7. **Keep results outside the store.** Do not insert execution identities,
-   host descriptions, run membership, observations, comparisons, errors,
-   timing, or coverage into PostgreSQL. Write those outputs using the project's
-   current result format and preserve them as local or CI artifacts.
-8. **Reject conflicting immutable data.** If a stored case ID or asset digest
-   is presented with different content under the same snapshot, fail the
-   import. Never silently replace inputs.
+## Ownership
 
-Project semantics stay in project-owned adapters. The shared schema does not
-define equality, error meaning, image modes, compiler behavior, or which
-operations a project promises to support.
-
-## Shared concepts
-
-| Concept | Meaning |
+| Layer | Owns |
 | --- | --- |
-| Project | Repository or product that owns a parity input corpus. |
-| Specification snapshot | Immutable digest of case definitions, source documents, and relevant generation rules. |
-| Operation | Public action, API method, protocol exchange, command, or transformation named by the project. |
-| Profile | Declared candidate configuration such as backend, architecture, platform, runtime, or device; it is input metadata, not a run identity. |
-| Case | Stable input scenario containing dimensions, ordered actions, input values, and referenced assets. |
-| Expected-output contract | Reviewed expected values stored as test input for a target-only case. |
-| Fault contract | Declared fault injection and expected public failure, stored as test input. |
-| Asset | Immutable binary input addressed by its content digest. |
+| Input producer | Deterministic generators and typed in-memory batches |
+| Project adapter | Public call conversion, invocation, and output normalization |
+| Input store | Immutable snapshots, normalized records, blobs, and bounded reads/writes |
+| Campaign runner | Selection, orchestration, comparison, and transient raw results |
+| Outcome store | Completed-window success counts and failed-case error links |
 
-Dimensions are project data, not database enums. Examples include `operation`,
-`mode`, `format`, `size`, `platform`, `backend`, `architecture`,
-`protocol-version`, `optimization-level`, and `device`. A new dimension must
-not require a schema migration.
+The PostgreSQL adapter is the reference implementation. Another database may
+implement the same contract after meeting the same storage and batch rules.
 
-## Project integration
+## Local and CI use
 
-Each project supplies:
-
-1. **Input producer:** checked-in source data or deterministic generators, plus
-   a version lock that records recipe and output digests.
-2. **Importer:** validates the exact source snapshot and streams typed case
-   records and assets into the store. It does not run implementations.
-3. **Hydrator:** reads selected cases in bounded batches and reconstructs the
-   project's public-call input representation.
-4. **Existing parity runner:** invokes the live reference and candidate, or
-   checks recorded outputs and fault contracts. It owns process isolation and
-   captures public results.
-5. **Comparator and reporter:** apply the project's declared equality and
-   error contracts, then write its existing report format outside PostgreSQL.
-
-The storage boundary should be a narrow `InputCorpusStore` port containing
-snapshot registration, typed case insertion, immutable identity checks,
-selection, and bounded reads. Campaign coordinators must not receive this port
-as a result sink. Database drivers and migrations remain behind the concrete
-store adapter.
-
-## Local, central, and CI use
-
-For local development, Docker Compose runs PostgreSQL with a named persistent
-volume bound to loopback. A database initialization target creates local
-credentials, starts the service, and applies schema migrations. Stopping the
-service retains the volume; removing the volume is an explicit destructive
-operation and is not part of normal cleanup.
-
-A central PostgreSQL endpoint can hold the same immutable corpus for shared
-reuse when a project configures one. Keep credentials in environment or an
-ignored local file. CI should restore the version-locked generated input cache
-before importing; it should not regenerate an unchanged corpus or persist
-campaign results into the database.
-
-The database engine is replaceable. PostgreSQL is the reference implementation
-because its relational constraints, binary payloads, and indexed selection fit
-large reusable corpora. MySQL or another engine can implement the same input
-store contract after it preserves the identity, immutability, type, blob, and
-bounded-read rules above.
+Local development may use Docker PostgreSQL with a persistent named volume.
+CI may use a central PostgreSQL service holding the immutable input snapshots.
+Credentials belong in environment variables or an ignored local configuration
+file. Initialize and upgrade the schema through versioned migrations. Provision
+immutable snapshots and seed blobs in PostgreSQL, then reuse them rather than
+regenerating inputs on every CI run. When moving data between PostgreSQL
+instances, stream bounded rows directly between connections without a
+filesystem dump or intermediate file.

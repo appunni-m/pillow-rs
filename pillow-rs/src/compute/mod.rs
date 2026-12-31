@@ -376,6 +376,24 @@ pub(crate) trait BackendImpl: Send + Sync {
     ) -> Result<DynamicImage, PilError> {
         self.execute_batch(ops, img, logical_mode)
     }
+    /// Executes a GPU route while retaining the caller's CPU architecture for
+    /// CPU-owned fallbacks selected during admission or execution.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+    fn execute_batch_with_cpu_fallback_context(
+        &self,
+        ops: &[PipelineOp],
+        img: &DynamicImage,
+        logical_mode: Option<Mode>,
+        allow_cpu_fallback: bool,
+        cpu_context: Option<ExecutionContext>,
+    ) -> Result<DynamicImage, PilError> {
+        if allow_cpu_fallback {
+            let context = ExecutionContext::for_cpu_fallback(cpu_context);
+            self.execute_batch_with_context(ops, img, logical_mode, &context)
+        } else {
+            self.execute_batch_strict(ops, img, logical_mode)
+        }
+    }
     /// Returns a backend-native dispatch count when it can be reported without
     /// estimating or instrumenting the backend. Most backends currently do not
     /// expose this distinction, so the default is `None`.

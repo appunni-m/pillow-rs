@@ -112,14 +112,14 @@ impl Image {
     /// Returns conversion or materialization failures during construction.
     // TODO(pillow-rs#3ptb): verify the converted base and construction-time
     // fault order across the frozen CPU mode/architecture matrix.
-    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn color_degenerate(&self) -> Result<Image, PilError> {
         let (_, context) = self.cpu_arch_execution_route_advisory();
         self.color_degenerate_with_execution_context(context)
     }
 
     /// Builds Color's retained base under a route captured by its host wrapper.
-    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn color_degenerate_with_execution_context(
         &self,
@@ -131,7 +131,7 @@ impl Image {
             .map(|image| image.with_execution_context(context))
     }
 
-    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
     fn color_degenerate_with_context(
         &self,
         context: crate::compute::ExecutionContext,
@@ -227,7 +227,11 @@ impl Image {
     ///
     /// Currently returns `Ok(Image)`; deferred pipeline execution reports later
     /// materialization failures.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): Python uses this direct API only for CoreOnly modes;
+    // accepted byte modes go through retained-base plus public Blend. Exercise
+    // this direct route in parity, compare Pillow outcomes where defined,
+    // record Rust-only outputs, and capture selected/fallback receipts.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn enhance_brightness(&self, factor: f64) -> Result<Image, PilError> {
         validate_operation_mode(self, OperationId::Brightness)?;
         Ok(Image::push_op(self, PipelineOp::Brightness { factor }))
@@ -247,14 +251,14 @@ impl Image {
     /// error. Modes rejected by blending can still construct a base image.
     // TODO(pillow-rs#3ptb): verify base pixels, alpha, error order, and context
     // receipts across the frozen CPU mode/architecture matrix.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn contrast_degenerate(&self) -> Result<Image, PilError> {
         let (_, context) = self.cpu_arch_execution_route_advisory();
         self.contrast_degenerate_with_execution_context(context)
     }
 
     /// Builds Contrast's retained base under a route captured by its host wrapper.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn contrast_degenerate_with_execution_context(
         &self,
@@ -266,7 +270,7 @@ impl Image {
             .map(|image| image.with_execution_context(context))
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn contrast_degenerate_with_context(
         &self,
         context: crate::compute::ExecutionContext,
@@ -368,10 +372,14 @@ impl Image {
     ///
     /// Returns mode or conversion errors for unsupported layouts. Supported
     /// byte modes may defer base construction and execution until materialization.
-    // TODO(pillow-rs#3ptb): verify fallback Blend pixels, errors, and context
-    // receipts for every frozen mode and CPU architecture. The LAB native
-    // strategy is a Rust extension; Pillow rejects LAB while converting to L.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): Python ImageEnhance.Contrast composes its retained
+    // base with public Blend and does not call this direct Rust route. The
+    // test-api `_migration_direct_enhance` bridge now reaches it; add frozen
+    // mode/architecture cases, compare Pillow outcomes where defined, record
+    // Rust-only outputs, and capture strategy receipts. Verify fallback Blend
+    // pixels, errors, and context for every CPU case.
+    // The LAB native strategy is a Rust extension; Pillow rejects LAB->L.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn enhance_contrast(&self, factor: f64) -> Result<Image, PilError> {
         let mode = exact_mode(self)?;
         if has_prepared_mode_strategy(OperationId::Contrast, mode) {
@@ -387,9 +395,12 @@ impl Image {
     }
 
     /// Adjusts contrast using the architecture captured by the host wrapper.
-    // TODO(pillow-rs#3ptb): verify fallback Blend pixels, faults, and route
-    // receipts for each frozen CPU mode/architecture case.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): Python ImageEnhance.Contrast does not call this
+    // direct Rust API. The test-api `_migration_direct_enhance` bridge reaches
+    // it; add frozen mode/architecture cases, compare Pillow outcomes where
+    // defined, record Rust-only outputs and selection/fallback receipts, then
+    // verify composed fallback pixels/faults.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn enhance_contrast_with_execution_context(
         &self,
@@ -415,10 +426,14 @@ impl Image {
     ///
     /// Returns mode or base-conversion errors. Deferred pipeline execution can
     /// report additional materialization failures.
-    // TODO(pillow-rs#3ptb): verify fallback Blend pixels, errors, and context
-    // receipts for every frozen mode and CPU architecture. The base children
-    // and queued Blend graph already receive the captured context.
-    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): this direct Rust API queues ColorSaturation for its
+    // six prepared modes; Python ImageEnhance.Color instead eagerly prepares
+    // the degenerate image and calls public Blend. The test-api
+    // `_migration_direct_enhance` bridge reaches this API; add frozen
+    // mode/architecture cases, compare Pillow outcomes where defined, record
+    // Rust-only outputs and selection/fallback receipts, and verify fallback
+    // Blend pixels, errors, and context receipts.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn enhance_color(&self, factor: f64) -> Result<Image, PilError> {
         let mode = exact_mode(self)?;
         if has_prepared_mode_strategy(OperationId::ColorSaturation, mode) {
@@ -431,9 +446,12 @@ impl Image {
     }
 
     /// Adjusts color saturation using the architecture captured by the host wrapper.
-    // TODO(pillow-rs#3ptb): verify fallback Blend pixels, faults, and route
-    // receipts for each frozen CPU mode/architecture case.
-    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): Python ImageEnhance.Color does not call this direct
+    // Rust entry point; the test-api `_migration_direct_enhance` bridge reaches
+    // it. Add frozen mode/architecture cases, compare Pillow outcomes where
+    // defined, record Rust-only outputs, and collect route receipts.
+    // Also verify fallback Blend pixels and faults for frozen CPU cases.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn enhance_color_with_execution_context(
         &self,
@@ -464,7 +482,7 @@ impl Image {
     /// Returns the declared rejection for a mode unsupported by Rust Sharpness.
     // TODO(pillow-rs#3ptb): freeze unsupported-mode preflight faults and
     // verify their order with pending image materialization.
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     pub fn preflight_enhance_sharpness(&self) -> Result<(), PilError> {
         let mode = exact_mode(self)?;
         mode_support(OperationId::Sharpness, mode).validate_mode()
@@ -479,7 +497,11 @@ impl Image {
     ///
     /// Currently returns `Ok(Image)`; deferred pipeline execution reports later
     /// materialization failures.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): Python uses this direct API only for CoreOnly modes;
+    // other accepted modes use Filter(SMOOTH) plus public Blend. Exercise the
+    // direct route in parity, compare Pillow outcomes where defined, record
+    // Rust-only outputs, and capture selected/fallback receipts.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn enhance_sharpness(&self, factor: f64) -> Result<Image, PilError> {
         validate_operation_mode(self, OperationId::Sharpness)?;
         Ok(Image::push_op(self, PipelineOp::Sharpness { factor }))

@@ -3,11 +3,65 @@
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, GrayImage, Luma16Image, Mode, RgbaImage};
 use std::sync::Arc;
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub(crate) mod avx512f;
+
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+pub(crate) fn byte_first_band(source: &DynamicImage) -> Result<&GrayImage, PilError> {
+    match source {
+        DynamicImage::One(source)
+        | DynamicImage::ImageLuma8(source)
+        | DynamicImage::ImagePalette8(source) => Ok(source),
+        _ => Err(PilError::InternalError(
+            "Merge byte output received a non-byte first band".into(),
+        )),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+pub(crate) fn exact_gray_source(source: &DynamicImage, mode: Mode) -> Result<&GrayImage, PilError> {
+    match (mode, source) {
+        (Mode::One, DynamicImage::One(source))
+        | (Mode::ImageLuma8, DynamicImage::ImageLuma8(source))
+        | (Mode::ImagePalette8, DynamicImage::ImagePalette8(source)) => Ok(source),
+        _ => Err(PilError::InternalError(
+            "Merge source carrier did not match its exact byte mode".into(),
+        )),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+pub(crate) fn exact_four_byte_source(
+    source: &DynamicImage,
+    mode: Mode,
+) -> Result<&RgbaImage, PilError> {
+    match (mode, source) {
+        (Mode::ImageI32, DynamicImage::ImageI32(source))
+        | (Mode::ImageF32, DynamicImage::ImageF32(source)) => Ok(source),
+        _ => Err(PilError::InternalError(
+            "Merge source carrier did not match its exact four-byte mode".into(),
+        )),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+pub(crate) fn exact_luma16_source(
+    source: &DynamicImage,
+    mode: Mode,
+) -> Result<&Luma16Image, PilError> {
+    match (mode, source) {
+        (Mode::ImageI16, DynamicImage::ImageI16(source))
+        | (Mode::ImageI16L, DynamicImage::ImageI16L(source))
+        | (Mode::ImageI16B, DynamicImage::ImageI16B(source))
+        | (Mode::ImageI16N, DynamicImage::ImageI16N(source)) => Ok(source),
+        _ => Err(PilError::InternalError(
+            "Merge source carrier did not match its exact I;16 mode".into(),
+        )),
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum MergeLayout {
@@ -27,9 +81,9 @@ impl MergeLayout {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn interleave(
-    first: &DynamicImage,
+    first: &GrayImage,
     remaining: &[Arc<DynamicImage>],
     mode: Mode,
     layout: MergeLayout,
@@ -53,9 +107,9 @@ pub(crate) fn interleave(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn collect_bands<'a>(
-    first: &'a DynamicImage,
+    first: &'a GrayImage,
     remaining: &'a [Arc<DynamicImage>],
     pixels: usize,
 ) -> Result<Vec<&'a [u8]>, PilError> {
@@ -66,19 +120,15 @@ pub(crate) fn collect_bands<'a>(
     bands
         .try_reserve_exact(capacity)
         .map_err(|error| PilError::MemoryError(error.to_string()))?;
-    bands.push(first.as_bytes());
+    let first = first.as_raw().get(..pixels).ok_or_else(|| {
+        PilError::InternalError("first Merge band storage is shorter than its dimensions".into())
+    })?;
+    bands.push(first);
     for band in remaining {
-        if band.as_bytes().len() != pixels {
-            return Err(PilError::InternalError(
-                "Merge band storage does not match its dimensions".into(),
-            ));
-        }
-        bands.push(band.as_bytes());
-    }
-    if bands[0].len() != pixels {
-        return Err(PilError::InternalError(
-            "first Merge band storage does not match its dimensions".into(),
-        ));
+        let bytes = band.as_bytes().get(..pixels).ok_or_else(|| {
+            PilError::InternalError("Merge band storage is shorter than its dimensions".into())
+        })?;
+        bands.push(bytes);
     }
     Ok(bands)
 }
@@ -154,9 +204,9 @@ fn interleave_four(bands: &[&[u8]], output: &mut [u8]) {
 
 /// Interleaves canonical native L bands with the archived portable 16-byte
 /// shuffle, retaining a scalar tail for every channel count.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn interleave_wide(
-    first: &DynamicImage,
+    first: &GrayImage,
     remaining: &[Arc<DynamicImage>],
     mode: Mode,
     layout: MergeLayout,

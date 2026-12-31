@@ -24,6 +24,7 @@ const INPUTS: &[InputContract] = &[InputContract::ConvertTarget {
     rejection_reason: "image has wrong mode",
 }];
 
+// VERIFY: source=reviewed@2026-12-10; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Convert,
     Mode::ImageI16,
@@ -32,7 +33,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) const CONVERT_TRANSPARENT_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::ConvertTransparent,
     Mode::ImageI16,
@@ -44,7 +45,7 @@ pub(crate) const CONVERT_TRANSPARENT_SUPPORT: ModeSupport = ModeSupport::cpu(
 static ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 37] =
     super::super::helpers::convert::luma16::architecture_support(Mode::ImageI16);
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &Samples,
     target: Mode,
@@ -69,7 +70,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute_transparent(
     source: &Samples,
     target: Mode,
@@ -86,7 +87,7 @@ pub(crate) fn execute_transparent(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &Samples,
     target: Mode,

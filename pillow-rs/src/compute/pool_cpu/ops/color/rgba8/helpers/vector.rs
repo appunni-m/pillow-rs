@@ -4,6 +4,7 @@ use crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode, RgbImage, RgbaImage};
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     match target {
         Mode::ImageRgb8 => convert_rgb(source),

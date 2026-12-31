@@ -14,14 +14,15 @@ use std::arch::x86_64 as arch;
 const LANES: usize = 16;
 const MAX_PIXELS: u64 = i32::MAX as u64;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn transpose_native32(
     raw: &[u8],
     width: u32,
     height: u32,
     method: TransposeMethod,
+    selection: &crate::compute::registry::support::StrategySelection,
 ) -> Result<(u32, u32, Vec<u8>), PilError> {
-    if !std::is_x86_feature_detected!("avx512f") {
+    if !selection.selects_available_architecture(crate::compute::Architecture::Avx512F) {
         return Err(PilError::InternalError(
             "AVX-512F transpose is unavailable on this CPU".into(),
         ));
@@ -72,7 +73,8 @@ pub(crate) fn transpose_native32(
     Ok((output_width, output_height, output))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn transpose_rows(
     source: &[u8],

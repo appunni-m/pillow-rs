@@ -8,7 +8,7 @@ use crate::compute::pool_cpu::ops::resize::helpers::coefficients::{
 };
 use crate::ops::pil_resize::{try_precompute_coeffs, try_precompute_coeffs_boxed_for_filter};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize_filtered_fma_guard(input: StrategyInputs) -> GuardAssessment {
     match input.request {
         RequestFacts::Resize {
@@ -51,7 +51,7 @@ pub(crate) fn resize_filtered_fma_guard(input: StrategyInputs) -> GuardAssessmen
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn resize_avx512f_filtered_guard(input: StrategyInputs) -> GuardAssessment {
     let (width, height, filter, boxed, bounds) = match input.request {
         RequestFacts::Resize {
@@ -81,7 +81,7 @@ pub(crate) fn resize_avx512f_filtered_guard(input: StrategyInputs) -> GuardAsses
     resize_f32_vector_guard(input)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn resize_f32_vector_guard(input: StrategyInputs) -> GuardAssessment {
     let (width, height, filter, boxed, bounds_bits) = match input.request {
         RequestFacts::Resize {
@@ -155,7 +155,7 @@ pub(crate) fn resize_f32_vector_guard(input: StrategyInputs) -> GuardAssessment 
     GuardAssessment::Satisfied
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize_avx512_nearest_guard(input: StrategyInputs) -> GuardAssessment {
     let (width, height) = match input.request {
         RequestFacts::Resize {
@@ -188,7 +188,10 @@ pub(crate) fn resize_avx512_nearest_guard(input: StrategyInputs) -> GuardAssessm
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): verify empty-source outputs on the selected Default
+// fallback, zero-axis identity behavior, invalid zero-output faults, and the
+// corresponding architecture-selection receipts.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize_luma16_vector_guard(input: StrategyInputs) -> GuardAssessment {
     let (width, height, filter) = match input.request {
         RequestFacts::Resize {
@@ -242,9 +245,9 @@ pub(crate) fn resize_luma16_vector_guard(input: StrategyInputs) -> GuardAssessme
     }
 }
 
-// TODO(pillow-rs#3ptb): Verify filtered I32 NEON output and Default fallback
-// parity on AArch64 after CPU source closure.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): Verify filtered I32 NEON output and AArch64 Default
+// fallback receipts for nearest, boxed, and vertical-first requests.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize_i32_neon_guard(input: StrategyInputs) -> GuardAssessment {
     let (width, height, filter) = match input.request {
         RequestFacts::Resize {
@@ -265,14 +268,17 @@ pub(crate) fn resize_i32_neon_guard(input: StrategyInputs) -> GuardAssessment {
     {
         return GuardAssessment::Ineligible;
     }
+    // This strategy has no NEON gather for nearest samples; Default owns that
+    // path until an actual architecture-specific kernel is implemented.
+    if matches!(filter, crate::pipeline::ResampleFilter::Nearest) {
+        return GuardAssessment::Ineligible;
+    }
     // This kernel always rounds horizontal before vertical. Preserve Pillow's
     // order for tall reductions by routing those filtered requests to Default.
-    if !matches!(filter, crate::pipeline::ResampleFilter::Nearest)
-        && !crate::compute::pool_cpu::ops::resize::helpers::coefficients::horizontal_first(
-            (input.width, input.height),
-            (width, height),
-        )
-    {
+    if !crate::compute::pool_cpu::ops::resize::helpers::coefficients::horizontal_first(
+        (input.width, input.height),
+        (width, height),
+    ) {
         return GuardAssessment::Ineligible;
     }
     let layout = checked_native_bytes_guard(input, 4);
@@ -291,7 +297,7 @@ pub(crate) fn resize_i32_neon_guard(input: StrategyInputs) -> GuardAssessment {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize_byte_nearest_vector_guard(
     input: StrategyInputs,
     channels: u8,
@@ -330,7 +336,7 @@ pub(crate) fn resize_byte_nearest_vector_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn resize_byte_filtered_vector_guard(
     input: StrategyInputs,
     channels: u8,
@@ -400,7 +406,7 @@ pub(crate) fn resize_byte_filtered_vector_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize_byte_native_vector_guard(
     input: StrategyInputs,
     channels: u8,
@@ -416,7 +422,7 @@ pub(crate) fn resize_byte_native_vector_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize_byte_boxed_nearest_vector_guard(
     input: StrategyInputs,
     channels: u8,
@@ -432,7 +438,7 @@ pub(crate) fn resize_byte_boxed_nearest_vector_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn resize_byte_boxed_vector_guard(
     input: StrategyInputs,
     channels: u8,

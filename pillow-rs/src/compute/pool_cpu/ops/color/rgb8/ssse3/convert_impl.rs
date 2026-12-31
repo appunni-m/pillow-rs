@@ -7,11 +7,11 @@ use crate::raster::{DynamicImage, RgbImage};
 // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let kernel = grayscale_rgb8::default::grayscale_impl::prepare(source)?;
-    let (bytes, blocks, tail) = grayscale_rgb8::ssse3::grayscale_impl::execute(kernel);
+    let output = grayscale_rgb8::ssse3::grayscale_impl::execute(kernel)?;
     let output = crate::compute::pool_cpu::ops::grayscale::helpers::luma::vector_output(
         source.width(),
         source.height(),
-        (bytes, blocks, tail),
+        output,
         "vector",
     )?;
     Ok(DynamicImage::ImageLuma8(output))

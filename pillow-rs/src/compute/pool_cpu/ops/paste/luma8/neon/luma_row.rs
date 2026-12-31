@@ -4,10 +4,14 @@ use crate::compute::pool_cpu::ops::paste::helpers::{
     layout::SourceLayout, plan::BytePlan, region::checked_row_range,
 };
 use crate::error::PilError;
-use crate::raster::Mode;
+use crate::raster::{GrayImage, Mode};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-pub(super) fn try_execute<I>(plan: &BytePlan<'_, I>) -> Result<Option<Vec<u8>>, PilError>
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+pub(super) fn try_execute<I>(
+    plan: &BytePlan<'_, I>,
+    source: &GrayImage,
+    mask: &GrayImage,
+) -> Result<Option<Vec<u8>>, PilError>
 where
     I: std::ops::Deref<Target = crate::raster::DynamicImage>,
 {
@@ -19,15 +23,10 @@ where
     ) {
         return Ok(None);
     }
-    let Some(mask_image) = plan.mask.as_deref() else {
-        return Ok(None);
-    };
     let Some(mask_layout) = plan.mask_layout else {
         return Ok(None);
     };
-    if plan.source.mode() != Mode::ImageLuma8
-        || mask_image.mode() != Mode::ImageLuma8
-        || plan.source_layout != SourceLayout::Native
+    if plan.source_layout != SourceLayout::Native
         || plan.broadcast_source
         || mask_layout.channels != 1
         || mask_layout.value_index != 0
@@ -39,8 +38,8 @@ where
         return Ok(None);
     }
 
-    let source = plan.source.as_bytes();
-    let mask = mask_image.as_bytes();
+    let source = source.as_raw().as_slice();
+    let mask = mask.as_raw().as_slice();
     let source_stride =
         usize::try_from(plan.source_size.0).map_err(|_| overflow("source stride"))?;
     let destination_stride =

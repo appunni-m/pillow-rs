@@ -1,6 +1,6 @@
 //! Palette expansion and index remapping for [`Image`].
 
-use crate::checked_dims::try_vec_with_capacity;
+use crate::checked_dims::{try_copy_slice, try_vec_with_capacity};
 use crate::compute::registry::support::OperationId;
 use crate::error::PilError;
 use crate::pipeline::PipelineOp;
@@ -24,7 +24,7 @@ impl Image {
 
     /// Captures the palette bytes and color model used by a RemapPalette call
     /// before a host binding begins iterating a callback-capable destination map.
-    // VERIFY: source=reviewed@2026-12-07; parity=pass@migration-parity-31c07518eeb643f49dc41529b17d807f; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pass@migration-parity-31c07518eeb643f49dc41529b17d807f; benchmark=pending
     #[doc(hidden)]
     pub fn remap_palette_source_snapshot(&self) -> Result<(PaletteModel, Vec<u8>), PilError> {
         let mode = self.mode_identity()?;
@@ -63,7 +63,7 @@ impl Image {
     /// or when `dest_map` contains more than 256 entries. A `P` image without
     /// an attached palette uses an empty RGB palette, matching Pillow. Errors
     /// resolving the source mode are propagated.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     pub fn remap_palette(&self, dest_map: &[u8]) -> Result<Image, PilError> {
         self.remap_palette_with_source(dest_map, None)
     }
@@ -73,7 +73,7 @@ impl Image {
     /// Pillow interprets `dest_map[new_index]` as the old index. Pixel samples
     /// therefore use the inverse mapping, while source palette bytes are copied
     /// in the selected palette model's band layout.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     pub fn remap_palette_with_source(
         &self,
         dest_map: &[u8],
@@ -84,7 +84,7 @@ impl Image {
 
     /// Remaps indices using a source palette whose model was resolved before
     /// host callbacks began iterating the destination map.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn remap_palette_with_source_model(
         &self,
@@ -106,7 +106,7 @@ impl Image {
 
     /// Remaps indices after a host adapter has resolved callback-capable
     /// palette slices in Pillow's per-entry order.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn remap_palette_with_selected_entries(
         &self,
@@ -122,7 +122,11 @@ impl Image {
         self.remap_palette_with_selected_entries_for_mode(dest_map, selected_palette, palette_model)
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // TODO(pillow-rs#3ptb): RemapPalette retains `dest_map` in `Arc<[u8]>` for
+    // lazy execution; stable Arc slice construction cannot report allocation
+    // failure. Preserve this deferred ownership requirement until a fallible
+    // shared-slice constructor is available.
+    // VERIFY: source=reviewed@2026-12-10; allocation=arc-control-block-todo; parity=pending; benchmark=pending
     fn remap_palette_with_selected_entries_for_mode(
         &self,
         dest_map: &[u8],
@@ -153,7 +157,7 @@ impl Image {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pass@migration-parity-31c07518eeb643f49dc41529b17d807f; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn remap_palette_source(
     image: &Image,
     mode: Mode,
@@ -169,13 +173,14 @@ fn remap_palette_source(
                 PaletteModel::Rgb
             }
         });
-        return Ok((model, model.remap_palette_bands(), bytes.to_vec()));
+        return Ok((model, model.remap_palette_bands(), try_copy_slice(bytes)?));
     }
 
     if mode == Mode::ImageLuma8 {
-        let grayscale = (0u8..=u8::MAX)
-            .flat_map(|value| [value, value, value])
-            .collect();
+        let mut grayscale = try_vec_with_capacity(256 * 3)?;
+        for value in 0u8..=u8::MAX {
+            grayscale.extend_from_slice(&[value, value, value]);
+        }
         return Ok((
             PaletteModel::Rgb,
             PaletteModel::Rgb.remap_palette_bands(),
@@ -199,7 +204,7 @@ fn remap_palette_source(
     Ok((model, model.remap_palette_bands(), bytes))
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 fn select_palette_entries(
     source: &[u8],
     dest_map: &[u8],

@@ -22,8 +22,8 @@ use std::arch::x86_64 as arch;
 const LANES: usize = 8;
 const GATHER_LANES: usize = 16;
 
-// TODO: verify direct AVX-512F execution on capable hardware; QEMU TCG here omits AVX-512F.
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// TODO(pillow-rs#fvsp): verify direct AVX-512F execution on capable hardware; QEMU TCG here omits AVX-512F.
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     context: &ExecutionContext,
     input: &RgbaImage,
@@ -38,7 +38,9 @@ pub(crate) fn execute(
         || selection.implementation.operation != OperationId::Resize
         || selection.implementation.mode != crate::raster::Mode::ImageF32
         || selection.guard != StrategyGuard::ResizeFilteredAvx512F
+        || selection.requested_backend != context.backend()
         || context.backend() != Backend::Cpu
+        || input.width() > i32::MAX as u32
         || bounds.is_some()
         || matches!(filter, ResampleFilter::Nearest)
     {
@@ -79,7 +81,7 @@ pub(crate) fn execute(
     encode(width, height, &output, output_dims)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 fn resize_horizontal_first(
     samples: &[f32],
     source_size: (u32, u32),
@@ -143,7 +145,7 @@ fn resize_horizontal_first(
     Ok(Some((output, blocks, tail)))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn horizontal_pass(
     source: &[f32],
     source_width: u32,
@@ -185,7 +187,7 @@ fn horizontal_pass(
     Ok((output, blocks, 0))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn vertical_pass(
     source: &[f32],
     width: u32,
@@ -219,7 +221,7 @@ fn vertical_pass(
     Ok((output, blocks, 0))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn try_zeroed_samples(length: usize) -> Result<Vec<f32>, PilError> {
     let mut samples = Vec::new();
     samples
@@ -229,7 +231,7 @@ fn try_zeroed_samples(length: usize) -> Result<Vec<f32>, PilError> {
     Ok(samples)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn try_copy_samples(source: &[f32]) -> Result<Vec<f32>, PilError> {
     let mut samples = Vec::new();
     samples
@@ -240,9 +242,9 @@ fn try_copy_samples(source: &[f32]) -> Result<Vec<f32>, PilError> {
 }
 
 /// # Safety
-/// AVX-512F must be enabled, each active coefficient range must be validated,
-/// and the source row must contain every gathered sample.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+/// AVX-512F must be enabled, each active coefficient range and source index must
+/// be validated, the indexes must fit `i32`, and the row must contain each sample.
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn horizontal_block(
     source_row: *const f32,
@@ -263,7 +265,8 @@ unsafe fn horizontal_block(
             let count = coefficients.count[output_x + lane];
             if tap < count {
                 let source_x = coefficients.xmin[output_x + lane] as usize + tap;
-                // SAFETY: strategy guard restricts source widths to i32 indexes.
+                // SAFETY: the safe entry rejects widths above i32::MAX and coefficient validation
+                // proves source_x is below that source extent before this narrowing cast.
                 indices[lane] = source_x as i32;
                 weights[lane] = coefficients.weights[output_x + lane][tap];
                 gather_mask |= 1 << lane;
@@ -282,6 +285,7 @@ unsafe fn horizontal_block(
         };
         let samples = arch::_mm512_cvtps_pd(arch::_mm512_castps512_ps256(samples));
         let weights = unsafe { arch::_mm512_loadu_pd(weights.as_ptr()) };
+        // Preserve the x86_64 baseline's separately rounded product and sum.
         let products = std::hint::black_box(arch::_mm512_mul_pd(weights, samples));
         accumulator =
             arch::_mm512_mask_add_pd(accumulator, gather_mask as u8, products, accumulator);
@@ -296,7 +300,7 @@ unsafe fn horizontal_block(
 /// # Safety
 /// AVX-512F must be enabled, coefficient ranges must be validated, and the
 /// source must contain every active row and column sample.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn vertical_block(
     source: &[f32],
@@ -323,7 +327,7 @@ unsafe fn vertical_block(
         let samples = unsafe { arch::_mm256_loadu_ps(sample_lanes.as_ptr()) };
         let samples = arch::_mm512_cvtps_pd(samples);
         let weights = arch::_mm512_set1_pd(weight);
-        let products = arch::_mm512_mul_pd(weights, samples);
+        let products = std::hint::black_box(arch::_mm512_mul_pd(weights, samples));
         accumulator = arch::_mm512_add_pd(accumulator, products);
     }
     let packed = arch::_mm512_cvtpd_ps(accumulator);
@@ -333,7 +337,7 @@ unsafe fn vertical_block(
     output
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn validate_coefficients(
     coefficients: &FilterCoeffsF64,
     source_extent: u32,
@@ -369,12 +373,12 @@ fn validate_coefficients(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn coefficients_allow_fma(coefficients: &FilterCoeffsF64) -> bool {
     crate::ops::pil_resize::f_resize_coefficients_allow_finite_fma(coefficients)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn constant_sample_shortcut(samples: &[f32]) -> bool {
     samples.first().is_some_and(|first| {
         first.is_finite()
@@ -385,7 +389,7 @@ fn constant_sample_shortcut(samples: &[f32]) -> bool {
     })
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn fallback(
     input: &RgbaImage,
     width: u32,
@@ -405,7 +409,7 @@ fn fallback(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn encode(
     width: u32,
     height: u32,

@@ -1,8 +1,12 @@
 //! Linked source-mode, payload-layout, and concrete native-copy strategies.
 
+// TODO(pillow-rs#3ptb): compare the 64-byte AVX-512F partial-prefix route with
+// Default across all 16 eligible modes; remove rows that do not improve full-call latency.
+
 macro_rules! declare_strategies {
     ($mode:ident, $channels:literal, $payloads:expr; $(
-        $variant:ident, $module:ident, $cfg:meta, $requires:expr
+        $variant:ident, $module:ident, $cfg:meta, $requires:expr,
+        $minimum_data_bytes:literal
     );* $(;)?) => {
         use crate::compute::{Architecture as DataArch, ExecutionContext as DataContext};
         use crate::compute::registry::support::{
@@ -11,6 +15,22 @@ macro_rules! declare_strategies {
         };
         use crate::compute::pool_cpu::helpers::execution::prepared::Prepared as PreparedData;
         use super::default::put_data_impl as data_scalar;
+
+        const DATA_ARCHITECTURES: &[crate::compute::registry::support::ImplementationSupport] =
+            &[$(crate::compute::registry::support::ImplementationSupport::cpu(
+                DataOperation::PutData, crate::raster::Mode::$mode,
+                DataArch::$variant, cfg!($cfg), $requires,
+                if $minimum_data_bytes == 0 {
+                    crate::compute::registry::support::StrategyGuard::PutDataNative {
+                        channels: $channels, payloads: $payloads,
+                    }
+                } else {
+                    crate::compute::registry::support::StrategyGuard::PutDataNativeAtLeast {
+                        channels: $channels, payloads: $payloads,
+                        minimum_data_bytes: $minimum_data_bytes,
+                    }
+                },
+            ),)*];
 
         pub(crate) const PUT_DATA_SUPPORT: DataSupport = DataSupport::cpu(
             DataOperation::PutData, crate::raster::Mode::$mode,
@@ -21,13 +41,7 @@ macro_rules! declare_strategies {
                 modes: super::super::helpers::put_data::PAYLOAD_MODES,
                 rejection_reason: super::super::helpers::put_data::UNSUPPORTED_PAYLOAD,
             }],
-            &[$(crate::compute::registry::support::ImplementationSupport::cpu(
-                DataOperation::PutData, crate::raster::Mode::$mode,
-                DataArch::$variant, cfg!($cfg), $requires,
-                crate::compute::registry::support::StrategyGuard::PutDataNative {
-                    channels: $channels, payloads: $payloads,
-                },
-            ),)*],
+            DATA_ARCHITECTURES,
         );
 
         pub(crate) enum DataArchitectureStrategy<'a> {
@@ -37,7 +51,7 @@ macro_rules! declare_strategies {
         pub(crate) type DataStrategy<'a> = PreparedData<DataArchitectureStrategy<'a>>;
 
 
-        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         #[inline]
         pub(crate) fn prepare_data<'a>(
             input: &'a data_scalar::Input, data: &'a [u8], mode: crate::raster::Mode,
@@ -50,7 +64,7 @@ macro_rules! declare_strategies {
             let implementation = match selection.implementation.architecture {
                 DataArch::Default => DataArchitectureStrategy::Default(input),
                 $(#[cfg($cfg)] DataArch::$variant => DataArchitectureStrategy::$variant(
-                    super::$module::put_data_impl::prepare(input)
+                    super::$module::put_data_impl::prepare(input, selection)
                 ),)*
                 _ => return Err(crate::error::PilError::InternalError(
                     "unbound PutData strategy".into(),
@@ -60,7 +74,7 @@ macro_rules! declare_strategies {
         }
 
         impl DataStrategy<'_> {
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
             #[inline]
             pub(crate) fn execute(self) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
                 match self.implementation {

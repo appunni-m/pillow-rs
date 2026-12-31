@@ -18,7 +18,7 @@ pub(crate) type YcbcrTables = (
     &'static [i32; 256],
 );
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_cmyk<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -49,7 +49,7 @@ pub(crate) fn to_cmyk<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_ycbcr<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -76,7 +76,7 @@ pub(crate) fn to_ycbcr<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_hsv<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -102,7 +102,7 @@ pub(crate) fn to_hsv<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_i32<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -131,7 +131,7 @@ pub(crate) fn to_i32<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_f32<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -195,7 +195,7 @@ fn append_opaque_luma_alpha(luma: [u8; 8], active: usize, output: &mut Vec<u8>) 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn checked_source<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -214,7 +214,7 @@ fn checked_source<const CHANNELS: usize>(
     Ok(dims)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn rgb_block<const CHANNELS: usize>(
     source: &[u8],
     start: usize,
@@ -269,7 +269,7 @@ fn rgb_block<const CHANNELS: usize>(
     (red, green, blue)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn rgb_block4<const CHANNELS: usize>(
     source: &[u8],
     start: usize,
@@ -327,7 +327,7 @@ fn rgb_block4<const CHANNELS: usize>(
     (red, green, blue)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn luma_i32(red: [u8; 8], green: [u8; 8], blue: [u8; 8]) -> [i32; 8] {
     (u32x8::new(red.map(u32::from)) * u32x8::splat(19595)
         + u32x8::new(green.map(u32::from)) * u32x8::splat(38470)
@@ -337,14 +337,14 @@ fn luma_i32(red: [u8; 8], green: [u8; 8], blue: [u8; 8]) -> [i32; 8] {
     .map(|value| (value >> 16) as i32)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn rgb_luma_sum(red: [u8; 8], green: [u8; 8], blue: [u8; 8]) -> u32x8 {
     u32x8::new(red.map(u32::from)) * u32x8::splat(299)
         + u32x8::new(green.map(u32::from)) * u32x8::splat(587)
         + u32x8::new(blue.map(u32::from)) * u32x8::splat(114)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=n/a; parity=pending; benchmark=pending
 fn ycbcr_table(coefficient: f64) -> [i32; 256] {
     let mut table = [0i32; 256];
     for (value, output) in table.iter_mut().enumerate() {
@@ -353,7 +353,7 @@ fn ycbcr_table(coefficient: f64) -> [i32; 256] {
     table
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=n/a; parity=pending; benchmark=pending
 pub(crate) fn ycbcr_tables() -> YcbcrTables {
     static Y_R: OnceLock<[i32; 256]> = OnceLock::new();
     static Y_G: OnceLock<[i32; 256]> = OnceLock::new();
@@ -389,7 +389,7 @@ pub(crate) fn ycbcr_pixel(red: u8, green: u8, blue: u8, tables: YcbcrTables) -> 
     ]
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn append_ycbcr_block(
     red: [u8; 8],
     green: [u8; 8],
@@ -419,7 +419,7 @@ fn append_ycbcr_block(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn append_hsv_block(
     red: [u8; 8],
     green: [u8; 8],
@@ -478,7 +478,7 @@ fn append_hsv_block(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn finish(
     output: Vec<u8>,
     expected_bytes: usize,

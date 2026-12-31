@@ -7,7 +7,7 @@ use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{DynamicImage, GrayAlphaImage, Mode, RgbImage};
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn preserve_compact_rgb_lane(
     source: &RgbImage,
     target: Mode,
@@ -26,7 +26,9 @@ pub(crate) fn preserve_compact_rgb_lane(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): include the public LA→RGBA→LAB composition and the
+// direct typed LA→LAB strategy in frozen output and route/fallback receipts.
 pub(crate) fn preserve_luma_alpha_lane(
     source: &GrayAlphaImage,
     target: Mode,
@@ -35,7 +37,10 @@ pub(crate) fn preserve_luma_alpha_lane(
     if !carries_luma_alpha_lane(target) {
         return Ok(());
     }
-    // LA-to-RGB and LA-to-HSV expose alpha as the compact output's fourth byte.
+    // Pillow's public LA→LAB route promotes LA to RGBA, then ImageCms copies
+    // the auxiliary alpha lane into LAB output. The public composition carries
+    // it through RGBA; this helper also preserves it for direct typed LA→LAB.
+    // RGB and HSV retain LA alpha in their compact fourth byte as well.
     preserve_target_lane_values(
         target,
         source.width(),
@@ -47,7 +52,7 @@ pub(crate) fn preserve_luma_alpha_lane(
 }
 
 /// Carries the input X/A byte through Pillow's LAB, YCbCr, and HSV conversions.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn preserve_fourth_byte(
     source: &[u8],
     width: u32,
@@ -73,7 +78,7 @@ pub(crate) fn preserve_fourth_byte(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn preserve_target_lane_values(
     target: Mode,
     width: u32,
@@ -138,7 +143,7 @@ pub(crate) fn preserve_target_lane_values(
     replace_target_lanes(target, output, lanes)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn uses_rgb_family_storage(target: Mode) -> bool {
     matches!(
         target,
@@ -146,7 +151,7 @@ fn uses_rgb_family_storage(target: Mode) -> bool {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn carries_fourth_byte_to_color_space_target(target: Mode) -> bool {
     matches!(
         target,
@@ -154,12 +159,12 @@ fn carries_fourth_byte_to_color_space_target(target: Mode) -> bool {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn carries_luma_alpha_lane(target: Mode) -> bool {
-    matches!(target, Mode::ImageRgb8 | Mode::ImageHsv8)
+    matches!(target, Mode::ImageRgb8 | Mode::ImageLab8 | Mode::ImageHsv8)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn replace_target_lanes(
     target: Mode,
     output: &mut DynamicImage,

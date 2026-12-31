@@ -1,4 +1,4 @@
-//! Bilevel source-mode support and Default Convert strategy.
+//! Bilevel source-mode support and architecture-specific Convert strategies.
 
 crate::compute::pool_cpu::ops::color::helpers::convert::binary::declare_mode_strategy!(
     crate::raster::GrayImage,
@@ -49,10 +49,13 @@ macro_rules! architecture_catalog {
     };
 }
 
-static ARCHITECTURES: [ImplementationSupport; 12] = architecture_catalog!(
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
+static ARCHITECTURES: [ImplementationSupport; 16] = architecture_catalog!(
     One,
     singles [],
     groups [
+        ConvertTargetModeNonEmpty, Avx512F, cfg!(any(target_arch = "x86_64", target_arch = "x86")),
+        &[Architecture::Avx512F]; [ImageI16, ImageI16L, ImageI16B, ImageI16N],
         ConvertTargetMode, Sse2, SSE2_AVAILABLE, &[Architecture::Sse2];
         [ImageI16, ImageI16L, ImageI16B, ImageI16N],
         ConvertTargetMode, Neon, cfg!(all(target_arch = "aarch64", target_feature = "neon")),
@@ -71,6 +74,7 @@ const INPUTS: &[InputContract] = &[InputContract::ConvertTarget {
     rejection_reason: "image has wrong mode",
 }];
 
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Convert,
     Mode::One,
@@ -87,7 +91,9 @@ pub(crate) const CONVERT_TRANSPARENT_SUPPORT: ModeSupport = ModeSupport::cpu(
     &[],
 );
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): measure One-to-I;16 AVX-512F against Default and the
+// existing architecture strategies; retain the route only if full-call results justify it.
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &GrayImage,
     target: Mode,
@@ -95,6 +101,10 @@ pub(crate) fn execute(
 ) -> Result<DynamicImage, PilError> {
     match selection.implementation.architecture {
         Architecture::Default => super::default::convert_impl::execute(source, target),
+        #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+        Architecture::Avx512F if is_luma16_target(target) => {
+            super::avx512f::convert_impl::execute(source, target, selection)
+        }
         #[cfg(any(
             target_arch = "x86_64",
             all(target_arch = "x86", target_feature = "sse2")
@@ -133,6 +143,7 @@ pub(crate) fn execute_transparent(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &GrayImage,
     target: Mode,
@@ -148,7 +159,8 @@ pub(crate) fn execute_palette_target(
     }
 }
 
-fn is_luma16_target(target: Mode) -> bool {
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+pub(super) fn is_luma16_target(target: Mode) -> bool {
     matches!(
         target,
         Mode::ImageI16 | Mode::ImageI16L | Mode::ImageI16B | Mode::ImageI16N

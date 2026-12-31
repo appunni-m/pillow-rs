@@ -4,6 +4,8 @@ use crate::compute::registry::support::{
     ImplementationSupport, ModeSupport, OperationId, OutputModeRule, StrategySelection,
 };
 use crate::error::PilError;
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+use crate::raster::GrayAlphaImage;
 use crate::raster::{DynamicImage, Mode};
 
 pub(super) const MODE: Mode = Mode::ImageLumaA8;
@@ -113,14 +115,16 @@ pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId)
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_architecture_blur(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
     selection: &StrategySelection,
     context: &crate::compute::ExecutionContext,
 ) -> Result<DynamicImage, PilError> {
-    super::super::helpers::validate_native_byte_blur_selection(selection, MODE, request, context)?;
+    super::super::helpers::validate_native_byte_blur_selection(
+        selection, MODE, 2, request, context,
+    )?;
     if let super::super::ops::FilterRequest::GaussianBlur { sigma } = request {
         if super::super::helpers::gaussian_blur_box_parameters(sigma).0 == 1 {
             return super::helpers::execute_gaussian_blur_radius_one(image, sigma);
@@ -129,7 +133,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute_architecture_blur(
     super::super::helpers::execute_native_byte_blur::<2>(image, MODE, request, selection, context)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
@@ -172,7 +176,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute(
         return match selection.implementation.architecture {
             Architecture::Default => super::default::execute(image, request),
             #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-            Architecture::Neon => super::neon::execute(image, request),
+            Architecture::Neon => super::neon::execute(luma_a8_source(image)?, request),
             Architecture::Sse2
             | Architecture::Avx
             | Architecture::AvxFma
@@ -188,7 +192,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute(
         return match selection.implementation.architecture {
             Architecture::Default => super::default::execute(image, request),
             #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-            Architecture::Neon => super::neon::execute_filter3x3(image, request),
+            Architecture::Neon => super::neon::execute_filter3x3(luma_a8_source(image)?, request),
             Architecture::Sse2
             | Architecture::Avx
             | Architecture::AvxFma
@@ -205,10 +209,10 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute(
         #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
         Architecture::Neon => match request {
             request @ super::super::ops::FilterRequest::Filter3x3 { .. } => {
-                super::neon::execute_filter3x3(image, request)
+                super::neon::execute_filter3x3(luma_a8_source(image)?, request)
             }
             request @ super::super::ops::FilterRequest::Filter5x5 { .. } => {
-                super::neon::execute(image, request)
+                super::neon::execute(luma_a8_source(image)?, request)
             }
             _ => Err(PilError::InternalError(
                 "NEON filter selection received a non-convolution request".into(),
@@ -220,26 +224,30 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+fn luma_a8_source(image: &DynamicImage) -> Result<&GrayAlphaImage, PilError> {
+    match image {
+        DynamicImage::ImageLumaA8(source) => Ok(source),
+        _ => Err(PilError::InternalError(
+            "LA filter strategy received a mismatched raster".into(),
+        )),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn execute_gaussian_blur(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
     selection: &StrategySelection,
 ) -> Result<DynamicImage, PilError> {
-    let super::super::ops::FilterRequest::GaussianBlur { sigma } = request else {
+    let super::super::ops::FilterRequest::GaussianBlur { .. } = request else {
         return super::default::execute(image, request);
     };
     match selection.implementation.architecture {
         Architecture::Default => super::default::execute(image, request),
-        Architecture::Avx2
-        | Architecture::Avx
-        | Architecture::Sse2
-        | Architecture::Neon
-        | Architecture::WasmSimd128 => {
-            super::helpers::execute_gaussian_blur_radius_one(image, sigma)
-        }
         _ => Err(PilError::InternalError(
-            "filter selected an unowned LA GaussianBlur architecture".into(),
+            "LA GaussianBlur architecture bypassed the prepared architecture dispatcher".into(),
         )),
     }
 }
@@ -249,9 +257,15 @@ pub(in crate::compute::pool_cpu::ops::filter) fn mode_filter_support()
     super::super::ops::serial_mode_filter(MODE)
 }
 
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_mode_filter(
     image: &crate::raster::DynamicImage,
     size: u32,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
+    let DynamicImage::ImageLumaA8(image) = image else {
+        return Err(crate::error::PilError::InternalError(
+            "ModeFilter mode strategy received a mismatched raster variant".into(),
+        ));
+    };
     super::default::execute_mode_filter(image, size)
 }

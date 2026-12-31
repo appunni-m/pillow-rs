@@ -1,9 +1,10 @@
 # Execution identity capture
 
-Parity and benchmark runners accept `--attestation-output PATH` to retain
-execution identity in a separate sidecar. Use a new path for each run. Existing
-artifacts are preserved, and the public `@1` result schemas and child envelopes
-retain their current fields.
+The benchmark runner accepts `--attestation-output PATH` to retain execution
+identity in a separate sidecar. Ordinary parity runs do not write parity
+sidecars; they retain only compact completed-run counts and failure references
+in PostgreSQL. Benchmark child receipts, including any parity preflight receipt,
+follow the benchmark artifact policy. Use a new path for each benchmark run.
 
 Keep execution scoped: select affected parity cases with repeated `--case-id`
 arguments and benchmark workloads with repeated `--workload-id` arguments.
@@ -19,7 +20,7 @@ Freeze the profiles and necessary guards before running them. See
 | `migration_producer_identity.py` | Freeze producer source files, entrypoints and loaded `sitecustomize`; identify already loaded producer modules against that inventory. |
 | `migration_producer_attestation.py` | Retain separate parent and child producer companions bound to the report and execution receipt bytes. |
 | `migration_build_witness.py` | Capture a release Cargo command, source snapshots, resolved features and the emitted extension hash. |
-| `run_migration_parity.py` | Request each child receipt and capture after public calls and existing execution receipts finish. |
+| `run_migration_parity.py` | Supply a receipt to the benchmark parent when it runs as a benchmark child; ordinary parity does not retain sidecars. |
 | `run_migration_benchmark.py` | Retain receipts for every timed child and separate target execution-proof child, including fresh cold processes. |
 
 Capture runs outside image timers. The helpers import no image APIs and do not
@@ -66,7 +67,7 @@ Historical reports cannot acquire missing child identity from today's files.
 ## Producer and build companions
 
 Add `--producer-attestation-output PATH` alongside `--attestation-output PATH`
-for a new parity or benchmark run. The producer collector writes a frozen
+for a new benchmark run. The producer collector writes a frozen
 bundle, one receipt for each planned child, and the report-bound companion.
 Parent entrypoints can differ between benchmark and parity; their shared
 source inventory, child entrypoint and extras must match. Imports can grow

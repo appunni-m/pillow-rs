@@ -5,7 +5,7 @@ use crate::error::PilError;
 use crate::raster::GrayImage;
 use wide::u8x16;
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &GrayImage) -> Result<(Vec<u8>, u64), PilError> {
     let (pixels, output_bytes) = super::layout::checked_layout(source, 4)?;
     let mut output = try_buffer_with_capacity(output_bytes)?;

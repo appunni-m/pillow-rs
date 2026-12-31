@@ -386,7 +386,7 @@ fn assess_convert_target(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn assess_convert_matrix_target(
     input: StrategyInputs,
     contract: InputContract,
@@ -433,7 +433,7 @@ fn assess_convert_matrix_target(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn assess_chops_binary_modes(
     input: StrategyInputs,
     contract: InputContract,
@@ -716,7 +716,7 @@ fn assess_color3dlut_target(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn assess_crop_border(
     contract: InputContract,
     input: StrategyInputs,
@@ -753,7 +753,7 @@ fn assess_byte_data_payload(
         _ => Err(wrong_request("PutData")),
     }
 }
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn assess_alpha_mask(
     contract: InputContract,
     input: StrategyInputs,

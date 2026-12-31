@@ -198,7 +198,7 @@ fn tuple_or_scalar<'py>(py: Python<'py>, value: &Bound<'py, PyAny>) -> PyResult<
 }
 
 /// Prepares Mode and routing context without replacing the host PixelAccess.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn prepare_strategy(
     strategy_image: Option<&Bound<'_, PyAny>>,
     execution_context: Option<&crate::image::PyExecutionContext>,
@@ -222,7 +222,7 @@ fn prepare_strategy(
     prepared.map(Some).map_err(super::map_error)
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(super) fn execute<'py>(
     py: Python<'py>,
     pixel: &Bound<'py, PyAny>,

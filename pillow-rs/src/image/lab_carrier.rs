@@ -1,7 +1,7 @@
 //! Representation conversion for Pillow LAB bytes and the Rust carrier.
 
 // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
-/// Applies Pillow's unsigned-to-centered LAB chroma offset to one sample.
+/// Applies the LAB raw-byte to logical-channel chroma offset to one sample.
 ///
 /// Adding 128 is its own inverse for an 8-bit sample, so this converts in
 /// either direction at a Pillow/Rust representation boundary.

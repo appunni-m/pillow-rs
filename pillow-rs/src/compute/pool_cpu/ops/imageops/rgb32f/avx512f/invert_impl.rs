@@ -3,7 +3,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
 // NO_PILLOW_SUPPORT: direct Rust Invert supports this exact typed mode.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &super::super::ops::Input,
     selection: &StrategySelection,

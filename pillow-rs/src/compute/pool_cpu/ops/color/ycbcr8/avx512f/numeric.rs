@@ -22,7 +22,7 @@ use crate::raster::{DynamicImage, GrayAlphaImage, Mode, RgbImage, RgbaImage};
 
 const PIXELS_PER_BLOCK: usize = 16;
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbImage,
     target: Mode,
@@ -42,7 +42,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 fn validate_selection(target: Mode, selection: &StrategySelection) -> Result<(), PilError> {
     let expected_guard = match target {
         Mode::ImageI16
@@ -68,6 +68,7 @@ fn validate_selection(target: Mode, selection: &StrategySelection) -> Result<(),
         || selection.implementation.mode != Mode::ImageYCbCr8
         || selection.implementation.backend != Backend::Cpu
         || selection.implementation.architecture != Architecture::Avx512F
+        || !selection.selects_available_architecture(Architecture::Avx512F)
         || selection.guard != expected_guard
     {
         return Err(PilError::InternalError(
@@ -77,7 +78,7 @@ fn validate_selection(target: Mode, selection: &StrategySelection) -> Result<(),
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn execute_i16(source: &RgbImage, target: Mode) -> Result<DynamicImage, PilError> {
     let input = checked_source(source)?;
     let pixels = input.total_pixels();
@@ -104,7 +105,7 @@ fn execute_i16(source: &RgbImage, target: Mode) -> Result<DynamicImage, PilError
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn execute_luma_alpha(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let input = checked_source(source)?;
     let dimensions = CheckedDims::new_allow_empty(source.width(), source.height(), 2)?;
@@ -127,7 +128,7 @@ fn execute_luma_alpha(source: &RgbImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageLaPremultiplied8(image))
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn execute_i32(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let input = checked_source(source)?;
     let output_dimensions = CheckedDims::new_allow_empty(source.width(), source.height(), 4)?;
@@ -151,7 +152,7 @@ fn execute_i32(source: &RgbImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageI32(image))
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn execute_f32(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let input = checked_source(source)?;
     let output_dimensions = CheckedDims::new_allow_empty(source.width(), source.height(), 4)?;
@@ -175,7 +176,7 @@ fn execute_f32(source: &RgbImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageF32(image))
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn checked_source(source: &RgbImage) -> Result<CheckedDims, PilError> {
     let dimensions = CheckedDims::new_allow_empty(source.width(), source.height(), 3)?;
     if source.as_raw().len() != dimensions.total_bytes() || dimensions.total_pixels() < 16 {
@@ -186,7 +187,7 @@ fn checked_source(source: &RgbImage) -> Result<CheckedDims, PilError> {
     Ok(dimensions)
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn scalar_luma(source: &[u8], pixel_index: usize) -> u16 {
     let offset = pixel_index * 3;
     let [red, green, blue] =
@@ -194,34 +195,34 @@ fn scalar_luma(source: &[u8], pixel_index: usize) -> u16 {
     u16::from(crate::color::rgb_to_luma_u8(red, green, blue))
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn write_i32_scalar(source: &[u8], output: &mut [u8], pixel_index: usize) {
     let [red, green, blue] = scalar_rgb(source, pixel_index);
     let sample = pixel::scalar_i32_rgb(red, green, blue);
     output[pixel_index * 4..pixel_index * 4 + 4].copy_from_slice(&sample);
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn write_f32_scalar(source: &[u8], output: &mut [u8], pixel_index: usize) {
     let [red, green, blue] = scalar_rgb(source, pixel_index);
     let sample = pixel::scalar_f32_rgb(red, green, blue);
     output[pixel_index * 4..pixel_index * 4 + 4].copy_from_slice(&sample);
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[inline]
 fn scalar_rgb(source: &[u8], pixel_index: usize) -> [u8; 3] {
     let offset = pixel_index * 3;
     crate::color::ycbcr_pixel_to_rgb(source[offset], source[offset + 1], source[offset + 2])
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn store_luma_alpha(destination: &mut [u8], luma: u16) {
     destination[0] = luma as u8;
     destination[1] = u8::MAX;
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn record_execution(vector_blocks: usize, scalar_pixels: usize) {
     crate::compute::record_pipeline_operation_path("avx512f");
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks as u64);
@@ -233,7 +234,7 @@ fn record_execution(vector_blocks: usize, scalar_pixels: usize) {
 /// # Safety
 /// AVX-512F must be available. Every source block contains 48 readable bytes;
 /// sixteen output samples must be reserved per block.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn i16_blocks(source: &[u8], output: &mut [u16], blocks: usize) {
     let (offsets, byte_mask) = unsafe { gather_constants() };
@@ -254,7 +255,7 @@ unsafe fn i16_blocks(source: &[u8], output: &mut [u16], blocks: usize) {
 /// # Safety
 /// AVX-512F must be available. Every source block contains 48 readable bytes;
 /// sixteen two-byte destination pixels must be reserved per block.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn luma_alpha_blocks(source: &[u8], output: &mut [u8], blocks: usize) {
     let (offsets, byte_mask) = unsafe { gather_constants() };
@@ -286,7 +287,7 @@ unsafe fn luma_alpha_blocks(source: &[u8], output: &mut [u8], blocks: usize) {
 /// # Safety
 /// AVX-512F must be available. Every source block contains 48 readable bytes;
 /// sixteen four-byte destination samples must be reserved per block.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn i32_blocks(source: &[u8], output: &mut [u8], blocks: usize) {
     let (offsets, byte_mask) = unsafe { gather_constants() };
@@ -320,7 +321,7 @@ unsafe fn i32_blocks(source: &[u8], output: &mut [u8], blocks: usize) {
 /// # Safety
 /// AVX-512F must be available. Every source block contains 48 readable bytes;
 /// sixteen four-byte destination samples must be reserved per block.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn f32_blocks(source: &[u8], output: &mut [u8], blocks: usize) {
     let (offsets, byte_mask) = unsafe { gather_constants() };
@@ -349,7 +350,7 @@ unsafe fn f32_blocks(source: &[u8], output: &mut [u8], blocks: usize) {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn ycbcr_luma_lanes(
     source: &[u8],
@@ -374,7 +375,7 @@ unsafe fn ycbcr_luma_lanes(
     arch::_mm512_srai_epi32::<16>(weighted)
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn gather_constants() -> (arch::__m512i, arch::__m512i) {
     (

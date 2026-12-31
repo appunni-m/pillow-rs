@@ -14,17 +14,28 @@ pub(crate) enum PreparedCropBorder<'a> {
 }
 
 impl PreparedCropBorder<'_> {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+    pub(crate) fn composed_selections(&self) -> &[StrategySelection] {
+        match self {
+            Self::Crop(crop, _) => std::slice::from_ref(crop.selection()),
+            Self::Empty(..) => &[],
+        }
+    }
+
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         match self {
             Self::Crop(_, selection) | Self::Empty(_, _, selection) => selection,
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self {
-            Self::Crop(crop, _) => crop.execute(),
+            Self::Crop(crop, _) => {
+                crate::compute::record_pipeline_operation_selection(crop.selection());
+                crop.execute()
+            }
             Self::Empty(image, border, _) => {
                 let (width, height) = image.dimensions();
                 image.try_crop_imm(border, border, width - 2 * border, height - 2 * border)
@@ -33,7 +44,7 @@ impl PreparedCropBorder<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::imageops) fn prepare_crop_border<'a>(
     image: &'a DynamicImage,
     border: u32,

@@ -22,7 +22,7 @@ def _invoke_text_mask_callback(method, positionals, keywords, extra_keywords):
 
 # TODO(pillow-rs#3ptb): verify nested host callback routing, faults, and draw
 # latency when the retained route scope wraps Python drawing entry points.
-# VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 def _with_draw_execution_context(method):
     """Keep nested host callbacks on this Draw object's selected route."""
 
@@ -41,7 +41,7 @@ class ImageDraw:
 
     font = None
 
-    # VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def __init__(self, im: Image.Image, mode: str | None = None) -> None:
         # Pillow's ImageDraw constructor calls Image._ensure_mutable(), which
         # loads the image before validating the optional draw mode.
@@ -634,7 +634,7 @@ class ImageDraw:
 
 # TODO(pillow-rs#3ptb): verify overridden getdraw callback errors, nested route
 # selection, and returned draw-context behavior in CPU parity.
-# VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 def Draw(im: Image.Image, mode: str | None = None) -> ImageDraw:
     """Create a drawing context, allowing images to override ``getdraw``."""
     with Image._execution_context_scope(im):
@@ -652,7 +652,7 @@ def getdraw(im: Image.Image | None = None):
     return draw, ImageDraw2
 
 
-# VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 def floodfill(
     image: Image.Image,
     xy: tuple[int, int],

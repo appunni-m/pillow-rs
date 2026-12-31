@@ -626,6 +626,7 @@ impl Image {
     }
     #[wasm_bindgen(js_name = "tobitmap")]
     /// Encodes the image as a one-bit bitmap.
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     pub fn tobitmap(&mut self) -> Result<Vec<u8>, JsValue> {
         self.inner.tobitmap().map_err(err)
     }

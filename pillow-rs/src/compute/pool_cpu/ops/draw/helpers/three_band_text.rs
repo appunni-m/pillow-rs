@@ -6,6 +6,7 @@ use crate::raster::RgbImage;
 use crate::raster::buffer::HiddenPixelLanes;
 
 /// Composite RGBA glyph-mask coverage into a native three-byte raster.
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn apply<const RGBA_MASK: bool>(
     canvas: &mut RgbImage,
     x: i32,
@@ -19,7 +20,7 @@ pub(crate) fn apply<const RGBA_MASK: bool>(
     let (image_width, image_height) = canvas.dimensions();
     for text_y in 0..height {
         for text_x in 0..width {
-            let pixel_index = (text_y * width + text_x) as usize;
+            let pixel_index = super::text_mask::pixel_index(width, text_x, text_y);
             let coverage = super::text_mask::coverage::<RGBA_MASK>(pixels, pixel_index);
             if coverage == 0 {
                 continue;

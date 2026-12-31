@@ -88,7 +88,7 @@ fn quantize_maxcoverage(
     Ok((indices, flatten_palette(&palette)?, None))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn quantize_median_cut(
     pixels: &[u8],
     colors: usize,

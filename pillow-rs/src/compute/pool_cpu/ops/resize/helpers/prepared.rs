@@ -12,7 +12,7 @@ use crate::error::PilError;
 use crate::pipeline::{PipelineOp, ResampleFilter};
 use crate::raster::{DynamicImage, Mode};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) const fn effective_filter(mode: Mode, requested: ResampleFilter) -> ResampleFilter {
     match mode {
         Mode::One => super::super::one::ops::effective_filter(requested),
@@ -55,7 +55,7 @@ enum ResizeRequest {
     },
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn reducing_gap_support(mode: Mode) -> Option<ModeSupport> {
     match super::select_reducing_gap_child(mode, false, true) {
         Some((OperationId::ResizeBoxed, Some(support))) => Some(support),
@@ -74,22 +74,30 @@ pub(crate) struct PreparedResize<'a> {
 }
 
 impl PreparedResize<'_> {
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn supports_pad_window(&self) -> bool {
         let filtered = matches!(
             self.request,
             ResizeRequest::Standard { filter } if !matches!(filter, ResampleFilter::Nearest)
         );
-        super::super::helpers::pad_window::supports(self.image, &self.selection, filtered)
+        match self.image {
+            DynamicImage::ImageLuma8(_) => {
+                super::super::luma8::ops::supports_pad_window(&self.selection, filtered)
+            }
+            DynamicImage::ImageRgbx8(_) => {
+                super::super::rgbx8::ops::supports_pad_window(&self.selection, filtered)
+            }
+            _ => false,
+        }
     }
 
     /// Executes the retained mode and architecture strategy into a Pad window.
-    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn execute_into_pad_window(&self, output: &mut [u8]) -> Result<bool, PilError> {
         if !self.supports_pad_window() {
             return Ok(false);
@@ -97,17 +105,28 @@ impl PreparedResize<'_> {
         let ResizeRequest::Standard { filter } = self.request else {
             return Ok(false);
         };
-        super::super::helpers::pad_window::execute(
-            self.image,
-            self.width,
-            self.height,
-            filter,
-            &self.selection,
-            output,
-        )
+        match self.image {
+            DynamicImage::ImageLuma8(image) => super::super::luma8::ops::execute_into_pad_window(
+                image,
+                self.width,
+                self.height,
+                filter,
+                &self.selection,
+                output,
+            ),
+            DynamicImage::ImageRgbx8(image) => super::super::rgbx8::ops::execute_into_pad_window(
+                image,
+                self.width,
+                self.height,
+                filter,
+                &self.selection,
+                output,
+            ),
+            _ => Ok(false),
+        }
     }
 
-    // VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         if let ResizeRequest::Boxed {
             filter,
@@ -115,14 +134,37 @@ impl PreparedResize<'_> {
             reducing_gap: Some(gap),
         } = self.request
         {
-            let mut output = execute_alpha_reducing_gap(
-                self.image,
-                (self.width, self.height),
-                filter,
-                bounds,
-                gap,
-                &self.selection,
-            )?;
+            if self.selection.implementation.architecture != Architecture::Default {
+                return Err(PilError::InternalError(
+                    "straight-alpha reducing-gap Resize requires its Default strategy".into(),
+                ));
+            }
+            let mut output = match self.image {
+                DynamicImage::ImageLumaA8(image) => {
+                    DynamicImage::ImageLumaA8(super::super::luma_a8::ops::resize_with_reducing_gap(
+                        image,
+                        (self.width, self.height),
+                        filter,
+                        bounds,
+                        gap,
+                    )?)
+                }
+                DynamicImage::ImageRgba8(image) => {
+                    DynamicImage::ImageRgba8(super::super::rgba8::ops::resize_with_reducing_gap(
+                        image,
+                        (self.width, self.height),
+                        filter,
+                        bounds,
+                        gap,
+                    )?)
+                }
+                _ => {
+                    return Err(PilError::InternalError(
+                        "straight-alpha reducing-gap Resize received a different raster mode"
+                            .into(),
+                    ));
+                }
+            };
             super::super::helpers::hidden_lanes::finish(
                 self.image,
                 &mut output,
@@ -133,6 +175,7 @@ impl PreparedResize<'_> {
         }
         if let ResizeRequest::Boxed { filter, bounds, .. } = self.request
             && let Some(mut output) = super::super::helpers::tall_boxed::execute(
+                self.selection.implementation.mode,
                 self.image,
                 &self.context,
                 (self.width, self.height),
@@ -151,6 +194,7 @@ impl PreparedResize<'_> {
         if self.selection.implementation.architecture == Architecture::Default
             && let ResizeRequest::Boxed { filter, bounds, .. } = self.request
             && let Some(cropped) = super::super::helpers::boxed_crop::execute_default(
+                super::super::ops::boxed_crop_must_filter_alpha(self.selection.implementation.mode),
                 self.image,
                 (self.width, self.height),
                 filter,
@@ -178,7 +222,7 @@ impl PreparedResize<'_> {
 
     /// Executes the prepared RGB Resize strategy with exact active source-row
     /// facts supplied by Thumbnail's sparse reducing-gap fusion.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn execute_rgb8_with_sparse_rows(
         self,
         sparse_source_rows: Option<&[bool]>,
@@ -186,7 +230,8 @@ impl PreparedResize<'_> {
         if let ResizeRequest::Boxed { bounds, .. } = self.request
             && sparse_source_rows.is_some()
             && super::super::helpers::tall_boxed::required(
-                self.image,
+                self.selection.implementation.mode,
+                (self.image.width(), self.image.height()),
                 (self.width, self.height),
                 bounds,
             )
@@ -235,58 +280,7 @@ impl PreparedResize<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-fn execute_alpha_reducing_gap(
-    image: &DynamicImage,
-    destination: (u32, u32),
-    filter: ResampleFilter,
-    bounds: (f64, f64, f64, f64),
-    gap: f64,
-    selection: &StrategySelection,
-) -> Result<DynamicImage, PilError> {
-    if selection.implementation.architecture != Architecture::Default {
-        return Err(PilError::InternalError(
-            "straight-alpha reducing-gap Resize requires its Default strategy".into(),
-        ));
-    }
-    match image {
-        DynamicImage::ImageLumaA8(input) => {
-            let bytes = super::super::helpers::alpha_samples::resize_with_reducing_gap::<2>(
-                input.as_raw(),
-                input.dimensions(),
-                destination,
-                filter,
-                bounds,
-                gap,
-            )?;
-            crate::raster::GrayAlphaImage::from_raw(destination.0, destination.1, bytes)
-                .map(DynamicImage::ImageLumaA8)
-                .ok_or_else(|| {
-                    PilError::ValueError("resize_la: failed to create output buffer".into())
-                })
-        }
-        DynamicImage::ImageRgba8(input) => {
-            let bytes = super::super::helpers::alpha_samples::resize_with_reducing_gap::<4>(
-                input.as_raw(),
-                input.dimensions(),
-                destination,
-                filter,
-                bounds,
-                gap,
-            )?;
-            crate::raster::RgbaImage::from_raw(destination.0, destination.1, bytes)
-                .map(DynamicImage::ImageRgba8)
-                .ok_or_else(|| {
-                    PilError::ValueError("resize_rgba: failed to create output buffer".into())
-                })
-        }
-        _ => Err(PilError::InternalError(
-            "straight-alpha reducing-gap Resize received a different raster mode".into(),
-        )),
-    }
-}
-
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn execute_mode(
     image: &DynamicImage,
     context: ExecutionContext,
@@ -361,7 +355,7 @@ fn execute_mode(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn selection(
     support: ModeSupport,
     facts: StrategyInputs,
@@ -376,7 +370,7 @@ fn selection(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn resize_request_facts(
     facts: StrategyInputs,
     width: u32,
@@ -391,7 +385,7 @@ fn resize_request_facts(
 }
 
 /// Prepares a typed Resize dependency for another CPU operation.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare_direct<'a>(
     inputs: OperationInputs<'a>,
     width: u32,
@@ -422,7 +416,7 @@ pub(crate) fn prepare_direct<'a>(
 ///
 /// Composite operations use this after materializing an intermediate raster;
 /// the stored support decision is retained rather than selected a second time.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare_direct_with_selection<'a>(
     inputs: OperationInputs<'a>,
     width: u32,
@@ -439,7 +433,7 @@ pub(crate) fn prepare_direct_with_selection<'a>(
 }
 
 /// Binds a prepared straight-alpha reducing-gap strategy to its image input.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare_direct_with_reducing_gap_selection<'a>(
     inputs: OperationInputs<'a>,
     width: u32,
@@ -464,7 +458,7 @@ pub(crate) fn prepare_direct_with_reducing_gap_selection<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn prepare_direct_with_request<'a>(
     inputs: OperationInputs<'a>,
     width: u32,
@@ -526,7 +520,7 @@ fn prepare_direct_with_request<'a>(
 }
 
 /// Prepares ordinary or boxed Resize using the operation's declared support.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     inputs: OperationInputs<'a>,
     op: &'a PipelineOp,

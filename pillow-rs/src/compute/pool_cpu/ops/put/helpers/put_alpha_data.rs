@@ -13,7 +13,7 @@ pub(crate) struct AlphaDataInput<'a, P: Pixel> {
     pub(crate) mask: MaskStrategy<'a>,
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn facts<P: Pixel>(
     input: &AlphaDataInput<'_, P>,
 ) -> crate::compute::registry::support::StrategyInputs {
@@ -28,7 +28,7 @@ pub(crate) fn facts<P: Pixel>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn native_mask<'a, P: Pixel<Subpixel = u8>>(
     input: &AlphaDataInput<'a, P>,
 ) -> Option<MaskStrategy<'a>> {
@@ -42,7 +42,7 @@ pub(crate) fn native_mask<'a, P: Pixel<Subpixel = u8>>(
     .then_some(input.mask)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn luma_mask(
     luma: &GrayImage,
     mask: MaskStrategy<'_>,
@@ -54,7 +54,7 @@ pub(crate) fn luma_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn luma_mask_samples<const ONE: bool>(
     luma: &GrayImage,
     mask: &[u8],
@@ -69,7 +69,7 @@ fn luma_mask_samples<const ONE: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn luma_alpha_mask(
     luma: &GrayAlphaImage,
     mask: MaskStrategy<'_>,
@@ -80,7 +80,7 @@ pub(crate) fn luma_alpha_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn luma_alpha_mask_samples<const ONE: bool>(
     luma: &GrayAlphaImage,
     mask: &[u8],
@@ -103,7 +103,7 @@ fn luma_alpha_mask_samples<const ONE: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgba_mask(rgba: &RgbaImage, mask: MaskStrategy<'_>) -> Result<RgbaImage, PilError> {
     mask.with_samples(
         |samples| rgba_mask_samples::<true>(rgba, samples),
@@ -111,7 +111,7 @@ pub(crate) fn rgba_mask(rgba: &RgbaImage, mask: MaskStrategy<'_>) -> Result<Rgba
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn rgba_mask_samples<const ONE: bool>(
     rgba: &RgbaImage,
     mask: &[u8],
@@ -124,7 +124,7 @@ fn rgba_mask_samples<const ONE: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn native_rgba_mask(
     source: &RgbaImage,
     mask: MaskStrategy<'_>,
@@ -135,7 +135,7 @@ pub(crate) fn native_rgba_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn native_rgba_mask_samples<const ONE: bool>(
     source: &RgbaImage,
     mask: &[u8],
@@ -145,7 +145,7 @@ fn native_rgba_mask_samples<const ONE: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn replace_rgba_mask<const ONE: bool>(output: &mut RgbaImage, mask: &[u8]) {
     let pixel_count = logical_pixel_count(output.width(), output.height());
     for (pixel, alpha) in output
@@ -158,7 +158,7 @@ fn replace_rgba_mask<const ONE: bool>(output: &mut RgbaImage, mask: &[u8]) {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn luma16_mask(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     mask: MaskStrategy<'_>,
@@ -169,7 +169,7 @@ pub(crate) fn luma16_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn luma16_mask_samples<const ONE: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     mask: &[u8],
@@ -182,7 +182,7 @@ fn luma16_mask_samples<const ONE: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn replace_luma_alpha16_mask(
     image: &ImageBuffer<LumaA<u16>, Vec<u16>>,
     mask: MaskStrategy<'_>,
@@ -193,7 +193,7 @@ pub(crate) fn replace_luma_alpha16_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn replace_luma_alpha16_mask_samples<const ONE: bool>(
     image: &ImageBuffer<LumaA<u16>, Vec<u16>>,
     mask: &[u8],
@@ -211,7 +211,7 @@ fn replace_luma_alpha16_mask_samples<const ONE: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb16_mask(
     image: &ImageBuffer<Rgb<u16>, Vec<u16>>,
     mask: MaskStrategy<'_>,
@@ -222,7 +222,7 @@ pub(crate) fn rgb16_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn rgb16_mask_samples<const ONE: bool>(
     image: &ImageBuffer<Rgb<u16>, Vec<u16>>,
     mask: &[u8],
@@ -239,7 +239,7 @@ fn rgb16_mask_samples<const ONE: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgba16_mask(
     image: &ImageBuffer<Rgba<u16>, Vec<u16>>,
     mask: MaskStrategy<'_>,
@@ -250,7 +250,7 @@ pub(crate) fn rgba16_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn rgba16_mask_samples<const ONE: bool>(
     image: &ImageBuffer<Rgba<u16>, Vec<u16>>,
     mask: &[u8],
@@ -267,7 +267,7 @@ fn rgba16_mask_samples<const ONE: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb32f_mask(
     image: &Rgb32FImage,
     mask: MaskStrategy<'_>,
@@ -278,7 +278,7 @@ pub(crate) fn rgb32f_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn rgb32f_mask_samples<const ONE: bool>(
     image: &Rgb32FImage,
     mask: &[u8],
@@ -295,7 +295,7 @@ fn rgb32f_mask_samples<const ONE: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgba32f_mask(
     image: &Rgba32FImage,
     mask: MaskStrategy<'_>,
@@ -306,7 +306,7 @@ pub(crate) fn rgba32f_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn rgba32f_mask_samples<const ONE: bool>(
     image: &Rgba32FImage,
     mask: &[u8],
@@ -323,7 +323,7 @@ fn rgba32f_mask_samples<const ONE: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn native_rgb_mask(
     source: &RgbImage,
     mask: MaskStrategy<'_>,
@@ -334,7 +334,7 @@ pub(crate) fn native_rgb_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn native_rgb_mask_samples<const ONE: bool>(
     source: &RgbImage,
     mask: &[u8],

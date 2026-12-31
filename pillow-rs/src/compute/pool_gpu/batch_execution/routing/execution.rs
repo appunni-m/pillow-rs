@@ -18,6 +18,7 @@ use crate::raster::{DynamicImage, GenericImageView, Mode};
 mod standard;
 
 impl PreparedGpuBatchRoute<'_> {
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(super) fn execute(self) -> Result<DynamicImage, PilError> {
         let gpu = GpuPool::ensure_init()?;
         gpu.ensure_healthy("GPU batch start")?;
@@ -37,6 +38,7 @@ impl PreparedGpuBatchRoute<'_> {
             self.allow_cpu_fallback,
             max_workgroups_per_dimension,
             packed_plan,
+            self.cpu_context,
         )? {
             BatchPackedDispatchPreflight::Continue(plan) => plan,
             BatchPackedDispatchPreflight::Return(image) => return Ok(image),
@@ -270,6 +272,7 @@ impl GpuBatchExecutionRoute<'_> {
         Ok(None)
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn preflight_compact_route(
         &self,
         limits: &wgpu::Limits,
@@ -298,12 +301,14 @@ impl GpuBatchExecutionRoute<'_> {
                     mode,
                     self.prepared.allow_cpu_fallback,
                     "adapter workgroup limit",
+                    self.prepared.cpu_context,
                 )
                 .map(Some);
         }
         Ok(None)
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn plan_standard_route(
         &self,
         limits: &wgpu::Limits,
@@ -332,6 +337,7 @@ impl GpuBatchExecutionRoute<'_> {
                     mode,
                     self.prepared.allow_cpu_fallback,
                     "image buffer exceeds adapter limits",
+                    self.prepared.cpu_context,
                 )
                 .map(BatchRouteStage::Return);
         }
@@ -479,6 +485,7 @@ impl GpuBatchExecutionRoute<'_> {
         Ok(None)
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn native_geometry_preflight_failure(
         &self,
         reason: &'static str,
@@ -491,6 +498,7 @@ impl GpuBatchExecutionRoute<'_> {
                 self.mode(),
                 self.prepared.allow_cpu_fallback,
                 reason,
+                self.prepared.cpu_context,
             )
             .map(Some)
     }

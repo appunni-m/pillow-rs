@@ -39,15 +39,15 @@ fn execute_channels<const CHANNELS: usize>(
     let source_dims = CheckedDims::new_allow_empty(source_width, source_height, CHANNELS as u8)?;
     let destination_dims =
         CheckedDims::new_allow_empty(destination_width, destination_height, CHANNELS as u8)?;
-    if source.as_bytes().len() != source_dims.total_bytes()
-        || destination.as_bytes().len() != destination_dims.total_bytes()
+    if source.as_bytes().len() < source_dims.total_bytes()
+        || destination.as_bytes().len() < destination_dims.total_bytes()
         || mask.len() != source_dims.total_bytes() / CHANNELS
     {
         return Err(PilError::InternalError(
             "Composite byte storage does not match its dimensions".into(),
         ));
     }
-    let mut output = try_copy_bytes(destination.as_bytes())?;
+    let mut output = try_copy_bytes(&destination.as_bytes()[..destination_dims.total_bytes()])?;
     let overlap_width = source_width.min(destination_width) as usize;
     let overlap_height = source_height.min(destination_height) as usize;
     let source_width = source_width as usize;

@@ -5,7 +5,7 @@ use crate::compute::pool_cpu::ops::effects::helpers::generator::GeneratedImage;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn execute(
     size: (u32, u32),
     extent: (f64, f64, f64, f64),
@@ -23,7 +23,7 @@ pub(crate) fn execute(
     let mut pixels = CheckedDims::new(width, height, 1)?.try_alloc_buffer()?;
 
     for y in 0..height {
-        let row_start = (y * width) as usize;
+        let row_start = y as usize * width as usize;
         let ci = y as f64 * di + y0;
         for x in 0..width {
             let cr = x as f64 * dr + x0;

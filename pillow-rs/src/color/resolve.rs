@@ -132,9 +132,9 @@ impl ColorOutputMode {
 ///
 /// Returns [`crate::PilError::ValueError`] when `hex_str` is present but cannot
 /// be parsed as a color.
-// TODO(pillow-rs#3ptb): Rerun LAB tuple/string Image.new parity after the
-// stored-carrier change; Python string colors resolve through ImageColor first.
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): Add PostgreSQL parity cases for LAB tuple/string fills
+// and nonzero packed integers; scalar zero is covered by the GetBBox case.
+// VERIFY: source=reviewed@2026-12-09; parity=pass@migration-parity-6a694a474760445ab5594a696a911f0d; benchmark=pending
 pub fn resolve_new_color(
     mode: Mode,
     hex_str: Option<&str>,
@@ -145,8 +145,10 @@ pub fn resolve_new_color(
     int32_val: Option<i32>,
     float_val: Option<f64>,
 ) -> Result<(u8, u8, u8, u8), crate::error::PilError> {
+    // Image.new preserves LAB fill components; only serialized LAB bytes get
+    // the A/B offset at the byte export boundary.
     if let Some(s) = hex_str {
-        return parse_color_str(s).map(|color| new_color_storage_sample(mode, color));
+        return parse_color_str(s);
     }
     // For I mode with i32 value, pack as 4-byte LE
     if mode == Mode::ImageI32
@@ -213,30 +215,12 @@ pub fn resolve_new_color(
             // Keep the resolver's zero-index sentinel for that binding path.
             return Ok((0, 0, 0, 0));
         }
-        return Ok(new_color_storage_sample(mode, (r, g, b, 255)));
+        return Ok((r, g, b, 255));
     }
     if let Some(rgba) = rgba {
-        return Ok(new_color_storage_sample(mode, rgba));
+        return Ok(rgba);
     }
     Ok((0, 0, 0, 0)) // default: black
-}
-
-/// Translates Pillow-facing tuple bytes into a mode's Rust carrier bytes.
-///
-/// LAB's public A/B samples are unsigned values centered at 128, while the
-/// Pillow-owned raster carrier stores those two channels centered at zero.
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
-fn new_color_storage_sample(mode: Mode, color: (u8, u8, u8, u8)) -> (u8, u8, u8, u8) {
-    if mode == Mode::ImageLab8 {
-        (
-            color.0,
-            color.1.wrapping_sub(128),
-            color.2.wrapping_sub(128),
-            color.3,
-        )
-    } else {
-        color
-    }
 }
 
 /// Resolves an RGB color for a Pillow `ImageColor.getcolor` destination mode.
@@ -315,11 +299,12 @@ fn rgb_to_hsv_i32(r: i32, g: i32, b: i32) -> (i32, i32, i32) {
 /// Components retain their raw integer values; this function does not clamp
 /// them before luma or HSV calculations. Parse host strings with
 /// [`ColorOutputMode::parse_pillow_name`] at the binding boundary.
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
 pub fn getcolor(r: i32, g: i32, b: i32, a: i32, mode: ColorOutputMode) -> ColorValue {
     // Pillow's getcolor computes from the raw (unclamped) parsed components:
     // `(r * 19595 + g * 38470 + b * 7471 + 0x8000) >> 16` and colorsys HSV on
     // r/255, so out-of-range values like rgb(300,0,0) produce 90 / (0,255,300).
-    let luma = (r * 19595 + g * 38470 + b * 7471 + 0x8000) >> 16;
+    let luma = rgb_to_luma_i32(r, g, b);
     if mode == ColorOutputMode::Hsv {
         let (h, s, v) = rgb_to_hsv_i32(r, g, b);
         return ColorValue::Hsv(h, s, v);
@@ -370,14 +355,31 @@ pub fn getcolor(r: i32, g: i32, b: i32, a: i32, mode: ColorOutputMode) -> ColorV
 }
 
 /// Matches Pillow's nearest-integer scaling for a premultiplied color channel.
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
 fn premultiply_color_component(component: i32, alpha: i32) -> i32 {
+    premultiply_color_component_wide(component, alpha) as i32
+}
+
+/// Computes Pillow's premultiplied channel while retaining values until the
+/// drawing backend applies its signed C-int validation and byte clamp.
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
+pub(crate) fn premultiply_color_component_wide(component: i32, alpha: i32) -> i64 {
     let product = i64::from(component) * i64::from(alpha);
-    let rounded = if product < 0 {
+    if product < 0 {
         -((-product + 127) / 255)
     } else {
         (product + 127) / 255
-    };
-    rounded as i32
+    }
+}
+
+/// Computes Pillow's fixed-point luma without overflowing on raw parsed RGB
+/// components that are valid `i32` values.
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
+fn rgb_to_luma_i32(red: i32, green: i32, blue: i32) -> i32 {
+    let weighted =
+        i64::from(red) * 19595 + i64::from(green) * 38470 + i64::from(blue) * 7471 + 0x8000;
+    let luma = weighted >> 16;
+    i32::try_from(luma).expect("fixed-point RGB luma remains within the i32 channel range")
 }
 
 /// Resolve parsed RGB components using an exact raster mode identity.
@@ -386,8 +388,9 @@ fn premultiply_color_component(component: i32, alpha: i32) -> i32 {
 /// Pillow mode spelling. Internal raster identities use their documented
 /// carrier's color result; operation support still decides whether they can
 /// execute a requested transform.
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
 pub(crate) fn getcolor_for_mode(r: i32, g: i32, b: i32, a: i32, mode: Mode) -> ColorValue {
-    let luma = (r * 19595 + g * 38470 + b * 7471 + 0x8000) >> 16;
+    let luma = rgb_to_luma_i32(r, g, b);
     match mode {
         Mode::ImageHsv8 => {
             let (h, s, v) = rgb_to_hsv_i32(r, g, b);

@@ -485,15 +485,16 @@ pub fn composite_with_execution_context(
 ///
 /// Currently returns `Ok(Image)`; deferred pipeline execution reports later
 /// materialization failures.
-// TODO(pillow-rs#3ptb): verify call-time EffectNoise context and selected/
-// fallback receipts across the frozen CPU architecture matrix.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): verify EffectNoise selected/fallback receipts across
+// the frozen CPU architecture matrix.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub fn effect_noise(image: &Image, sigma: f64) -> Result<Image, PilError> {
     let (_, context) = image.cpu_arch_execution_route_advisory();
     Ok(Image::push_op(image, PipelineOp::EffectNoise { sigma }).with_execution_context(context))
 }
 
 /// Generates a Gaussian-noise `L` image for Pillow's module-level effect.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub fn effect_noise_from_size(size: (u32, u32), sigma: f64) -> Result<Image, PilError> {
     let source = Image::new(size.0, size.1, Mode::ImageLuma8, (0, 0, 0, 255))?;
     effect_noise(&source, sigma)

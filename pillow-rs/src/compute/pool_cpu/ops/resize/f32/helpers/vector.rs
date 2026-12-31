@@ -542,7 +542,7 @@ fn f_resize_horizontal_general_block<const PRODUCT_BLOCK_WIDTH: usize>(
     Ok(values)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 fn f_resize_vertical_pass(
     intermediate: &[f32],
     source_height: usize,

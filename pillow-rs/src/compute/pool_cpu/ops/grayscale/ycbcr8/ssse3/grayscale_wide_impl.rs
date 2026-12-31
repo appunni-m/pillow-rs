@@ -7,5 +7,5 @@ use crate::compute::pool_cpu::helpers::channel::wide as channel;
 pub(crate) fn execute(
     input: scalar::Kernel<'_>,
 ) -> Result<(Vec<u8>, u64, u64), crate::error::PilError> {
-    channel::gather::<3, 0>(input.as_raw())
+    channel::gather::<3, 0>(scalar::logical_source(input)?)
 }

@@ -6,11 +6,11 @@ use crate::raster::{GrayImage, RgbaImage};
 pub(crate) type Input = RgbaImage;
 pub(crate) type Kernel<'a> = &'a Input;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn prepare(input: &Input) -> Kernel<'_> {
     input
 }
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<GrayImage, PilError> {
     let mut output = GrayImage::try_new(input.width(), input.height())?;
     for (destination, pixel) in output.pixels_mut().zip(input.as_raw().chunks_exact(4)) {

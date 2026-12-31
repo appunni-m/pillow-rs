@@ -216,6 +216,7 @@ impl BackendImpl for GpuPool {
         Ok(healthy && Self::descriptor_supports(op)?)
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn execute_batch(
         &self,
         ops: &[PipelineOp],
@@ -226,9 +227,10 @@ impl BackendImpl for GpuPool {
         // in GPU admission, planning, and upload with `Mode` matches, then
         // remove this compatibility spelling adapter.
         let logical_mode_name = logical_mode.map(|mode| mode.pillow_name().unwrap_or("unknown"));
-        self.execute_batch_with_policy(ops, img, logical_mode_name, true)
+        self.execute_batch_with_policy(ops, img, logical_mode_name, true, None)
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn execute_batch_strict(
         &self,
         ops: &[PipelineOp],
@@ -236,7 +238,32 @@ impl BackendImpl for GpuPool {
         logical_mode: Option<Mode>,
     ) -> Result<DynamicImage, PilError> {
         let logical_mode_name = logical_mode.map(|mode| mode.pillow_name().unwrap_or("unknown"));
-        self.execute_batch_with_policy(ops, img, logical_mode_name, false)
+        self.execute_batch_with_policy(ops, img, logical_mode_name, false, None)
+    }
+
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+    fn execute_batch_with_context(
+        &self,
+        ops: &[PipelineOp],
+        img: &DynamicImage,
+        logical_mode: Option<Mode>,
+        context: &crate::compute::ExecutionContext,
+    ) -> Result<DynamicImage, PilError> {
+        let logical_mode_name = logical_mode.map(|mode| mode.pillow_name().unwrap_or("unknown"));
+        self.execute_batch_with_policy(ops, img, logical_mode_name, true, Some(*context))
+    }
+
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+    fn execute_batch_with_cpu_fallback_context(
+        &self,
+        ops: &[PipelineOp],
+        img: &DynamicImage,
+        logical_mode: Option<Mode>,
+        allow_cpu_fallback: bool,
+        cpu_context: Option<crate::compute::ExecutionContext>,
+    ) -> Result<DynamicImage, PilError> {
+        let logical_mode_name = logical_mode.map(|mode| mode.pillow_name().unwrap_or("unknown"));
+        self.execute_batch_with_policy(ops, img, logical_mode_name, allow_cpu_fallback, cpu_context)
     }
 }
 

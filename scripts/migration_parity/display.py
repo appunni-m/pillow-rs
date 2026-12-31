@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from pathlib import Path
+import errno
+import io
+import os
 from typing import Any, Callable, Iterator
 
 
@@ -38,6 +40,47 @@ DISPLAY_PROTOCOLS = {CAPTURE_VIEWER_PROTOCOL, PLATFORM_VIEWER_PROTOCOL}
 
 _DISPLAY_SURFACE_PREFIX = "PIL.ImageShow"
 _DISPLAY_IMAGE_OPERATION = ("PIL.Image.Image", "show")
+
+
+def _memory_display_bytes(
+    image: Any, format_name: str | None, options: dict[str, Any]
+) -> bytes:
+    """Encode a viewer image into memory without creating a display file."""
+
+    stream = io.BytesIO()
+    if format_name in (None, "PPM"):
+        if image.mode == "1":
+            image = image.convert("L")
+        elif image.mode in ("P", "RGBA") or image.mode not in ("L", "RGB"):
+            image = image.convert("RGB")
+        width, height = image.size
+        if image.mode == "L":
+            header = f"P5\n{width} {height}\n255\n".encode("ascii")
+        elif image.mode == "RGB":
+            header = f"P6\n{width} {height}\n255\n".encode("ascii")
+        else:
+            raise ValueError(f"unsupported PPM display mode: {image.mode}")
+        stream.write(header)
+        stream.write(image.tobytes())
+    else:
+        image.save(stream, format_name, **options)
+    return stream.getvalue()
+
+
+def _memory_path_and_content(
+    value: Any, files: dict[str, bytes]
+) -> tuple[str, bytes | None]:
+    """Resolve a virtual display path or file object without disk access."""
+
+    getvalue = getattr(value, "getvalue", None)
+    name = str(getattr(value, "name", value))
+    if callable(getvalue):
+        content = getvalue()
+        if not isinstance(content, bytes):
+            raise TypeError("display memory file did not contain bytes")
+        files[name] = content
+        return name, content
+    return name, files.get(name)
 
 
 def _capture_viewer_spec(value: Any) -> dict[str, Any]:
@@ -89,6 +132,8 @@ def build_capture_viewer(
     events = info.setdefault("display_callbacks", [])
     if not isinstance(events, list):
         raise ValueError("image.info['display_callbacks'] must be a list")
+    memory_files: dict[str, bytes] = {}
+    output_index = 0
 
     image_show = import_surface(side, "PIL.ImageShow")
     viewer_base = getattr(image_show, "Viewer")
@@ -108,31 +153,51 @@ def build_capture_viewer(
         return spec["accept"]
 
     def capture_file(self: Any, path: str, **options: Any) -> Any:
-        try:
-            events.append(
-                {
-                    "viewer_id": spec["viewer_id"],
-                    "title": options.get("title"),
-                    "_encoded_file": Path(path).read_bytes(),
-                    "options": dict(options),
-                    "save_options": dict(getattr(self, "options", {})),
-                }
+        path_name, content = _memory_path_and_content(path, memory_files)
+        if content is None:
+            raise FileNotFoundError(
+                errno.ENOENT, os.strerror(errno.ENOENT), path_name
             )
-            return spec["accept"]
-        finally:
-            # Capture viewers replace the platform process which normally
-            # consumes and eventually removes this generated temporary file.
-            try:
-                Path(path).unlink()
-            except FileNotFoundError:
-                pass
+        events.append(
+            {
+                "viewer_id": spec["viewer_id"],
+                "title": options.get("title"),
+                "_encoded_file": content,
+                "options": dict(options),
+                "save_options": dict(getattr(self, "options", {})),
+            }
+        )
+        return spec["accept"]
+
+    def save_image(self: Any, shown_image: Any) -> str:
+        nonlocal output_index
+        format_name = self.get_format(shown_image)
+        suffix = (
+            ".ppm"
+            if format_name in (None, "PPM")
+            else f".{format_name.lower()}"
+        )
+        path = (
+            f"<display-memory>/{spec['viewer_id']}-{output_index}{suffix}"
+        )
+        output_index += 1
+        memory_files[path] = _memory_display_bytes(
+            shown_image,
+            format_name,
+            dict(getattr(self, "options", {})),
+        )
+        return path
 
     override_name, override_callback = {
         "show": ("show", capture),
         "show_image": ("show_image", capture),
         "show_file": ("show_file", capture_file),
     }[spec["hook"]]
-    attributes = {"format": spec["format"], override_name: override_callback}
+    attributes = {
+        "format": spec["format"],
+        "save_image": save_image,
+        override_name: override_callback,
+    }
     if spec["format"] == "PNG":
         attributes["options"] = {"compress_level": 1, "save_all": True}
     capture_viewer = type("CaptureViewer", (viewer_base,), attributes)
@@ -189,6 +254,8 @@ def build_platform_viewer(
     os_module = viewer_globals["os"]
     sys_module = viewer_globals["sys"]
     missing = object()
+    memory_files: dict[str, bytes] = {}
+    output_index = 0
 
     def display_path(value: Any, path: str) -> Any:
         if isinstance(value, str):
@@ -202,13 +269,14 @@ def build_platform_viewer(
         return value
 
     def capture_file(self: Any, path: str, **options: Any) -> int:
+        path_name, encoded_file = _memory_path_and_content(path, memory_files)
         process_calls: list[dict[str, Any]] = []
 
         def capture_process(kind: str, args: tuple[Any, ...], kwargs: dict[str, Any]):
             normalized_args = (
-                display_path(args[0], path)
+                display_path(args[0], path_name)
                 if len(args) == 1
-                else display_path(list(args), path)
+                else display_path(list(args), path_name)
             )
             if (
                 spec["viewer_class"] == "MacViewer"
@@ -222,7 +290,7 @@ def build_platform_viewer(
                 {
                     "kind": kind,
                     "args": normalized_args,
-                    "kwargs": display_path(kwargs, path),
+                    "kwargs": display_path(kwargs, path_name),
                 }
             )
             if spec["launch_failure"] == "file-not-found":
@@ -242,16 +310,22 @@ def build_platform_viewer(
         original_popen = process_module.Popen
         original_call = process_module.call
         original_system = os_module.system
+        original_exists = os_module.path.exists
         original_creationflags = getattr(process_module, "CREATE_NO_WINDOW", missing)
         result = None
         error = None
         try:
+            if encoded_file is None:
+                raise FileNotFoundError(
+                    errno.ENOENT, os.strerror(errno.ENOENT), path_name
+                )
             process_module.Popen = popen
             process_module.call = call
             os_module.system = system
+            os_module.path.exists = lambda candidate: str(candidate) in memory_files
             if original_creationflags is missing:
                 process_module.CREATE_NO_WINDOW = 0
-            result = viewer_type.show_file(self, path, **options)
+            result = viewer_type.show_file(self, path_name, **options)
             return result
         except Exception as exc:
             error = {"class": type(exc).__name__, "message": str(exc)}
@@ -260,14 +334,11 @@ def build_platform_viewer(
             process_module.Popen = original_popen
             process_module.call = original_call
             os_module.system = original_system
+            os_module.path.exists = original_exists
             if original_creationflags is missing:
                 delattr(process_module, "CREATE_NO_WINDOW")
             else:
                 process_module.CREATE_NO_WINDOW = original_creationflags
-            try:
-                encoded_file = Path(path).read_bytes()
-            except FileNotFoundError:
-                encoded_file = b""
             events.append(
                 {
                     "viewer_id": spec["viewer_id"],
@@ -280,13 +351,24 @@ def build_platform_viewer(
                     "_encoded_file": encoded_file,
                 }
             )
-            try:
-                Path(path).unlink()
-            except FileNotFoundError:
-                pass
+
+    def save_image(self: Any, shown_image: Any) -> str:
+        nonlocal output_index
+        format_name = self.get_format(shown_image)
+        suffix = ".ppm" if format_name in (None, "PPM") else f".{format_name.lower()}"
+        path = f"<display-memory>/{spec['viewer_id']}-{output_index}{suffix}"
+        output_index += 1
+        memory_files[path] = _memory_display_bytes(
+            shown_image,
+            format_name,
+            dict(getattr(self, "options", {})),
+        )
+        return path
 
     capture_viewer = type(
-        "CapturedPlatformViewer", (viewer_type,), {"show_file": capture_file}
+        "CapturedPlatformViewer",
+        (viewer_type,),
+        {"save_image": save_image, "show_file": capture_file},
     )
     return capture_viewer
 

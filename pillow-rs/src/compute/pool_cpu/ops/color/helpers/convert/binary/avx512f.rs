@@ -1,6 +1,8 @@
 //! Shared AVX-512F kernels and output packing for exact-mode Convert-to-One leaves.
+// TODO(pillow-rs#3ptb): verify per-mode AVX-512F Convert-to-One pixel/fault
+// parity and selected/fallback receipts on native x86 hardware.
 
-#![allow(unsafe_code)] // Calls are reachable only from selected AVX-512F mode strategies.
+#![allow(unsafe_code)] // Safe entries validate exact selection and hardware before vector leaves.
 
 use crate::compute::registry::support::{Backend, OperationId, PaletteInput, StrategySelection};
 use crate::compute::{Architecture, registry::support::StrategyGuard};
@@ -20,21 +22,11 @@ pub(crate) const PIXELS_PER_BLOCK: usize = 16;
 
 type Luma16Image = ImageBuffer<Luma<u16>, Vec<u16>>;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-const fn alpha_reciprocals() -> [i32; 256] {
-    let mut reciprocals = [0; 256];
-    let mut alpha = 1usize;
-    while alpha < reciprocals.len() {
-        reciprocals[alpha] = (65_536 / alpha) as i32;
-        alpha += 1;
-    }
-    reciprocals
-}
+use crate::compute::pool_cpu::helpers::bytes::unpremultiply::avx512f::{
+    ALPHA_RECIPROCALS, unpremultiply_byte_lanes,
+};
 
-// Precomputed once: RGBa blocks share the table across all channels and calls.
-static ALPHA_RECIPROCALS: [i32; 256] = alpha_reciprocals();
-
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute_palette8_binary(
     source: &GrayImage,
     palette: PaletteInput<'_>,
@@ -50,7 +42,7 @@ pub(crate) fn execute_palette8_binary(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_alpha8_binary(
     source: &GrayAlphaImage,
     palette: PaletteInput<'_>,
@@ -66,7 +58,7 @@ pub(crate) fn execute_palette_alpha8_binary(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn execute_palette_binary<const BYTES_PER_PIXEL: usize>(
     width: u32,
     height: u32,
@@ -120,7 +112,7 @@ fn execute_palette_binary<const BYTES_PER_PIXEL: usize>(
         .ok_or_else(|| PilError::InternalError("palette-to-One output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 pub(crate) fn validate_selection(
     selection: &StrategySelection,
     source_mode: Mode,
@@ -132,6 +124,7 @@ pub(crate) fn validate_selection(
         || selection.implementation.mode != source_mode
         || selection.implementation.backend != Backend::Cpu
         || selection.implementation.architecture != Architecture::Avx512F
+        || !selection.selects_available_architecture(Architecture::Avx512F)
         || selection.guard
             != (StrategyGuard::ConvertBinaryAvx512F {
                 source_bytes_per_pixel,
@@ -149,7 +142,7 @@ pub(crate) fn validate_selection(
 // Applying `sample > 127` to native u16 values preserves that result without
 // constructing the intermediate L raster. See Pillow 13.0 Convert.c lines
 // 97-101 and 763-784, and Image.py lines 1132-1147.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_i16_binary(
     source: &Luma16Image,
     selection: StrategySelection,
@@ -182,7 +175,7 @@ pub(crate) fn execute_i16_binary(
         .ok_or_else(|| PilError::InternalError("I;16-to-One output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_rgba_binary(
     source: &RgbaImage,
     selection: StrategySelection,
@@ -217,7 +210,7 @@ pub(crate) fn execute_rgba_binary(
         .ok_or_else(|| PilError::InternalError("four-byte RGB-to-One output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_rgb24_binary(
     source: &RgbImage,
     selection: StrategySelection,
@@ -251,7 +244,7 @@ pub(crate) fn execute_rgb24_binary(
         .ok_or_else(|| PilError::InternalError("RGB-to-One output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_rgb_premultiplied_binary(
     source: &RgbaImage,
     selection: StrategySelection,
@@ -296,7 +289,7 @@ pub(crate) fn execute_rgb_premultiplied_binary(
         .ok_or_else(|| PilError::InternalError("RGBa-to-One output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn threshold_u16_blocks(source: &[u16], output: &mut [u8], pixels: usize) {
     // Zero-extended lanes compare strictly above 127, equivalent to >=128.
@@ -312,7 +305,7 @@ unsafe fn threshold_u16_blocks(source: &[u16], output: &mut [u8], pixels: usize)
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn threshold_rgba_rgb_blocks(source: &[u8], output: &mut [u8], pixels: usize) {
     let mask_byte = arch::_mm512_set1_epi32(0xff);
@@ -337,7 +330,7 @@ unsafe fn threshold_rgba_rgb_blocks(source: &[u8], output: &mut [u8], pixels: us
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 /// Gathers fifteen packed RGB triplets per block and thresholds the final pixel scalarly.
 ///
 /// # Safety
@@ -383,7 +376,7 @@ unsafe fn threshold_rgb24_blocks(source: &[u8], output: &mut [u8], blocks: usize
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn threshold_rgb_triplet(pixel: &[u8]) -> u8 {
     let luminance =
@@ -391,7 +384,7 @@ pub(crate) fn threshold_rgb_triplet(pixel: &[u8]) -> u8 {
     if luminance >= 128_000 { u8::MAX } else { 0 }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 /// Gathers palette-index thresholds for sixteen P or PA pixels.
 ///
 /// # Safety
@@ -422,7 +415,7 @@ unsafe fn threshold_palette_blocks<const BYTES_PER_PIXEL: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 /// Unpremultiplies each RGBa sample and thresholds its straight RGB lanes.
 ///
 /// # Safety
@@ -441,17 +434,17 @@ unsafe fn threshold_rgb_premultiplied_blocks(source: &[u8], output: &mut [u8], p
             let packed = arch::_mm512_loadu_si512(source.as_ptr().add(offset * 4).cast());
             let alpha = arch::_mm512_and_si512(arch::_mm512_srli_epi32(packed, 24), byte_mask);
             let reciprocals = arch::_mm512_i32gather_epi32(alpha, ALPHA_RECIPROCALS.as_ptr(), 4);
-            let red = unpremultiply_rgb_lane(
+            let red = unpremultiply_byte_lanes(
                 arch::_mm512_and_si512(packed, byte_mask),
                 alpha,
                 reciprocals,
             );
-            let green = unpremultiply_rgb_lane(
+            let green = unpremultiply_byte_lanes(
                 arch::_mm512_and_si512(arch::_mm512_srli_epi32(packed, 8), byte_mask),
                 alpha,
                 reciprocals,
             );
-            let blue = unpremultiply_rgb_lane(
+            let blue = unpremultiply_byte_lanes(
                 arch::_mm512_and_si512(arch::_mm512_srli_epi32(packed, 16), byte_mask),
                 alpha,
                 reciprocals,
@@ -466,42 +459,7 @@ unsafe fn threshold_rgb_premultiplied_blocks(source: &[u8], output: &mut [u8], p
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-/// Applies Pillow's exact floor unpremultiplication to sixteen byte lanes.
-///
-/// # Safety
-/// AVX-512F must be available; all vector inputs contain sixteen nonnegative
-/// byte values widened to dwords, with reciprocal entries gathered by alpha.
-#[target_feature(enable = "avx512f")]
-unsafe fn unpremultiply_rgb_lane(
-    value: arch::__m512i,
-    alpha: arch::__m512i,
-    reciprocal: arch::__m512i,
-) -> arch::__m512i {
-    // SAFETY: this function is entered only from the AVX-512F block kernel.
-    unsafe {
-        let numerator = arch::_mm512_mullo_epi32(value, arch::_mm512_set1_epi32(255));
-        // `numerator * floor(65536 / alpha)` is at most 65025 * 65536, which
-        // fits in an unsigned dword; logical shift gives the quotient estimate.
-        let estimate = arch::_mm512_srli_epi32(arch::_mm512_mullo_epi32(numerator, reciprocal), 16);
-        // Reciprocal truncation leaves the estimate exact or one low. Test
-        // the next quotient directly, then retain raw color for alpha 0/255.
-        let next = arch::_mm512_mullo_epi32(
-            arch::_mm512_add_epi32(estimate, arch::_mm512_set1_epi32(1)),
-            alpha,
-        );
-        let too_large = arch::_mm512_cmpgt_epi32_mask(next, numerator);
-        let zero_alpha = arch::_mm512_cmpeq_epi32_mask(alpha, arch::_mm512_setzero_si512());
-        let correction = !too_large & !zero_alpha;
-        let corrected =
-            arch::_mm512_add_epi32(estimate, arch::_mm512_maskz_set1_epi32(correction, 1));
-        let bounded = arch::_mm512_min_epu32(corrected, arch::_mm512_set1_epi32(255));
-        let full_alpha = arch::_mm512_cmpeq_epi32_mask(alpha, arch::_mm512_set1_epi32(255));
-        arch::_mm512_mask_blend_epi32(full_alpha | zero_alpha, bounded, value)
-    }
-}
-
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 /// Stores sixteen expanded bilevel samples from the corresponding lane mask.
 ///
 /// # Safety
@@ -516,7 +474,7 @@ pub(crate) unsafe fn store_binary_mask(destination: *mut u8, mask: u16) {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn record_execution(vector_blocks: usize, scalar_pixels: usize) {
     crate::compute::record_pipeline_operation_path("avx512f");
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks as u64);

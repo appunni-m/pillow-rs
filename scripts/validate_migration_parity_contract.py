@@ -8,6 +8,9 @@ lane inputs executable.  Unknown fields are rejected so a typo cannot create
 an untracked claim.
 """
 
+# The manifest is source configuration. Parity cases come from PostgreSQL;
+# filesystem input validation is limited to the separate coverage lane.
+
 from __future__ import annotations
 
 import argparse
@@ -610,8 +613,10 @@ def validate_manifest(manifest: Any, *, manifest_path: Path | None = None) -> di
         for relative in paths:
             if not relative.startswith(f"inputs/{lane}/") or not relative.endswith(".json"):
                 raise _error(f"manifest.input_index.{lane}", "indexed path must stay beneath its lane root")
-            if manifest_path is not None and not fixture_exists(
-                manifest_path.parent / relative
+            if (
+                lane != "parity"
+                and manifest_path is not None
+                and not fixture_exists(manifest_path.parent / relative)
             ):
                 raise _error(f"manifest.input_index.{lane}", f"missing indexed file {relative}")
     components = _list(manifest["coverage_components"], "manifest.coverage_components")
@@ -1337,27 +1342,29 @@ def validate_inputs(
     fixture_root: Path,
     *,
     lane: str | None = None,
+    parity_case_ids: set[str] | None = None,
     retain_documents: bool = True,
 ) -> dict[str, dict[str, Any]]:
-    """Validate indexed inputs, optionally retaining their decoded documents."""
+    """Validate file-backed coverage inputs against case IDs supplied by PostgreSQL."""
 
-    if lane is not None and lane not in LANES:
-        raise _error("lane", "unsupported lane")
-    if lane == "parity":
-        lanes = ("parity",)
-    elif lane == "coverage":
-        lanes = ("parity", "coverage")
-    elif lane == "benchmark":
-        lanes = ("parity", "benchmark")
-    else:
-        lanes = LANES
+    if lane != "coverage":
+        raise _error(
+            "lane",
+            "filesystem parity/benchmark input validation is disabled; use their configured stores",
+        )
+    if parity_case_ids is None:
+        raise _error(
+            "parity_case_ids",
+            "coverage validation requires parity case IDs from the configured store",
+        )
+    lanes = ("coverage",)
     operation_index = _manifest_operation_index(manifest)
     requirement_index = _requirement_index(manifest)
     profile_ids = {profile["id"] for profile in manifest["target_profiles"]}
     command_ids = {command["id"] for command in manifest["commands"]}
     component_ids = {component["id"] for component in manifest["coverage_components"]}
     item_ids: set[str] = set()
-    parity_case_ids: set[str] = set()
+    parity_case_ids = set(parity_case_ids)
     target_output_case_ids: set[str] = set()
     mapped_fault_requirements: set[str] = set()
     mapped_target_output_requirements: set[str] = set()
@@ -2025,13 +2032,13 @@ def _validate_benchmark_document(
 
 
 def validate_active_tree(manifest_path: Path) -> dict[str, dict[str, Any]]:
-    """Validate the active manifest and every indexed input file."""
+    """Validate only the source manifest; parity payloads are stored in PostgreSQL."""
 
     import yaml
 
     manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
     validate_manifest(manifest, manifest_path=manifest_path)
-    return validate_inputs(manifest, manifest_path.parent)
+    return {}
 
 
 def main() -> int:
@@ -2057,15 +2064,14 @@ def main() -> int:
     import yaml
 
     manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
-    # A manifest-only check runs before the generated corpus is restored or
-    # generated in CI, so validate its path declarations without requiring the
-    # indexed input files to exist yet. Full input validation checks presence.
+    if not args.manifest_only:
+        parser.error(
+            "filesystem parity corpus validation is disabled; use the PostgreSQL snapshot checker"
+        )
     validate_manifest(
         manifest,
-        manifest_path=None if args.manifest_only else manifest_path,
+        manifest_path=None,
     )
-    if not args.manifest_only:
-        validate_inputs(manifest, manifest_path.parent)
     counts = {lane: len(manifest["input_index"][lane]) for lane in LANES}
     print(json.dumps({"manifest": str(manifest_path), "documents": counts}, sort_keys=True))
     return 0

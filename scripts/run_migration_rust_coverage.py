@@ -186,10 +186,6 @@ def coverage_input_hashes(
             # PIL bitmap fonts load an adjacent image after their metrics.
             paths.update(path.with_suffix(suffix) for suffix in (".png", ".gif", ".pbm"))
 
-    for case in cases:
-        for asset in case.get("assets", []):
-            if asset["kind"] in {"ref", "ref_bytes"}:
-                add_asset(FIXTURE_ROOT / "assets" / asset["path"])
     if "run_migration_font_native_cases.py" in supplements:
         from run_migration_font_native_cases import asset_path
 
@@ -513,10 +509,14 @@ def run_locked(args: argparse.Namespace) -> int:
     for report in (args.llvm_report, args.lcov_report, args.python_report):
         report.with_name(report.name + ".context.json").unlink(missing_ok=True)
     manifest_path = args.manifest.resolve()
-    manifest = load_manifest(manifest_path)
-    plans, plan_paths = load_coverage_plans(manifest)
-    cases, case_inputs = load_cases(manifest, case_ids=None, surface=None)
+    manifest = load_manifest(input_store="postgres")
+    cases, case_inputs = load_cases(
+        manifest, case_ids=None, surface=None, input_store="postgres"
+    )
     cases_by_id = {case["case_id"]: case for case in cases}
+    plans, plan_paths = load_coverage_plans(
+        manifest, parity_case_ids=set(cases_by_id)
+    )
     operation_paths = {
         operation["source"]["path"]
         for surface in manifest["surfaces"]
@@ -552,9 +552,7 @@ def run_locked(args: argparse.Namespace) -> int:
     # instrumented build.
     source_hashes = coverage_source_hashes()
     source_revision = git_revision()
-    input_paths = sorted(
-        set(plan_paths.values()) | {case_inputs[case_id] for case_id in selected_ids}
-    )
+    input_paths = sorted(set(plan_paths.values()))
     selected_cases = [cases_by_id[case_id] for case_id in sorted(selected_ids)]
     canonical_full_lane = args.operation is None and not args.case_id
     native_supplement_scripts = (

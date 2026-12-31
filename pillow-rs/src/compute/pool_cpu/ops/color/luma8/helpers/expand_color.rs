@@ -1,15 +1,13 @@
 //! Archived native Luma8 expansion kernels for RGB and RGBA destinations.
 
 use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
+use crate::compute::pool_cpu::ops::color::helpers::convert::native_luma_channels::{
+    LUMA_TO_RGB_0, LUMA_TO_RGB_1, LUMA_TO_RGB_2,
+};
 use crate::error::PilError;
 use crate::raster::{GrayImage, RgbImage, RgbaImage};
 use wide::u8x16;
 
-const LUMA_TO_RGB_0: u8x16 = u8x16::new([0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5]);
-const LUMA_TO_RGB_1: u8x16 = u8x16::new([5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10]);
-const LUMA_TO_RGB_2: u8x16 = u8x16::new([
-    10, 11, 11, 11, 12, 12, 12, 13, 13, 13, 14, 14, 14, 15, 15, 15,
-]);
 const LUMA_TO_RGBA_0: u8x16 = u8x16::new([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]);
 const LUMA_TO_RGBA_1: u8x16 = u8x16::new([4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7]);
 const LUMA_TO_RGBA_2: u8x16 = u8x16::new([8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11]);
@@ -22,7 +20,7 @@ const RGBA_COLOR_LANES: u8x16 = u8x16::new([
     255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0,
 ]);
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_rgb(source: &GrayImage) -> Result<RgbImage, PilError> {
     let pixels = checked_pixels(source)?;
     let output_bytes = pixels
@@ -49,7 +47,7 @@ pub(crate) fn to_rgb(source: &GrayImage) -> Result<RgbImage, PilError> {
         .ok_or_else(|| PilError::InternalError("RGB Convert output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn to_rgba(source: &GrayImage) -> Result<RgbaImage, PilError> {
     let pixels = checked_pixels(source)?;
     let output_bytes = pixels
@@ -82,6 +80,7 @@ pub(crate) fn to_rgba(source: &GrayImage) -> Result<RgbaImage, PilError> {
         .ok_or_else(|| PilError::InternalError("RGBA Convert output shape mismatch".into()))
 }
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn checked_pixels(source: &GrayImage) -> Result<usize, PilError> {
     let pixels = (source.width() as usize)
         .checked_mul(source.height() as usize)
@@ -94,6 +93,7 @@ fn checked_pixels(source: &GrayImage) -> Result<usize, PilError> {
     Ok(pixels)
 }
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn record_expansion_path(vector_blocks: u64) {
     if vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");

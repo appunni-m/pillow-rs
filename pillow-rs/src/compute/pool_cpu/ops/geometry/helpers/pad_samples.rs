@@ -15,7 +15,7 @@ use std::mem::MaybeUninit;
 // parity holds and latency improves without regressing small outputs.
 
 /// Repeats one pixel pattern with a fallible allocation.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn repeat_fill<T: Copy>(pattern: &[T], count: usize) -> Result<Vec<T>, PilError> {
     if pattern.is_empty() {
         return Err(PilError::InternalError(
@@ -42,7 +42,7 @@ pub(crate) fn repeat_fill<T: Copy>(pattern: &[T], count: usize) -> Result<Vec<T>
 }
 
 /// Pads one already-resized native buffer without changing its pixel type.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn pad<P, T>(
     source: &ImageBuffer<P, Vec<T>>,
     frame: PadFrame,
@@ -90,7 +90,7 @@ where
 ///
 /// # Safety
 /// The fill callback must initialize every element with a valid `T` before returning `Ok`.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) unsafe fn pad_with_kernels<P, T, F, C>(
     source: &ImageBuffer<P, Vec<T>>,
     frame: PadFrame,
@@ -179,7 +179,7 @@ where
 }
 
 /// Builds a vertical Pad by appending complete fill rows around native samples.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn pad_vertical_append<P, T>(
     source: &ImageBuffer<P, Vec<T>>,
     frame: PadFrame,

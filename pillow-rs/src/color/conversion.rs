@@ -7,7 +7,7 @@ use crate::raster::RgbImage;
 
 /// Maps an RGB buffer to Pillow's default CMYK inverse: C=255-R, M=255-G,
 /// Y=255-B, K=0.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub fn rgb_to_cmyk_inverse(
     rgb: &crate::raster::RgbImage,
 ) -> Result<crate::raster::RgbaImage, PilError> {
@@ -31,7 +31,7 @@ pub fn muldiv255(a: u32, b: u32) -> u32 {
     let t = a * b + 128;
     ((t >> 8) + t) >> 8
 }
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[inline(always)]
 pub(crate) fn cmyk_pixel_to_rgb([cyan, magenta, yellow, black]: [u8; 4]) -> [u8; 3] {
     let ink = u8::MAX - black;
@@ -59,7 +59,7 @@ pub(crate) fn cmyk_pixel_to_rgb([cyan, magenta, yellow, black]: [u8; 4]) -> [u8;
 ///   t = v * (1.0 - fs * (1.0 - f))
 ///   Then round all to nearest integer, CLIP8
 /// ```
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn hsv_buffer_to_rgb(input: &RgbImage) -> Result<RgbImage, PilError> {
     hsv_pixels_to_rgb(
         input.width(),
@@ -71,7 +71,7 @@ pub(crate) fn hsv_buffer_to_rgb(input: &RgbImage) -> Result<RgbImage, PilError> 
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible-output-static-table; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible-output-static-table; parity=pending; benchmark=pending
 pub(crate) fn hsv_pixels_to_rgb(
     width: u32,
     height: u32,
@@ -94,7 +94,7 @@ pub(crate) fn hsv_pixels_to_rgb(
         .ok_or_else(|| PilError::InternalError("HSV-to-RGB output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=static-table; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=static-table; parity=pending; benchmark=pending
 pub(crate) fn hsv_pixel_to_rgb(hue: u8, saturation: u8, value: u8) -> [u8; 3] {
     let factor = hsv_factors()[usize::from(hue) * 256 + usize::from(saturation)];
     let value = f32::from(value);
@@ -107,7 +107,7 @@ pub(crate) fn hsv_pixel_to_rgb(hue: u8, saturation: u8, value: u8) -> [u8; 3] {
 
 const HSV_FACTOR_COUNT: usize = 256 * 256;
 
-// VERIFY: source=reviewed@2026-12-08; allocation=static; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=static; parity=pending; benchmark=pending
 const fn build_hsv_factors() -> [[f32; 3]; HSV_FACTOR_COUNT] {
     let mut table = [[0.0; 3]; HSV_FACTOR_COUNT];
     let mut hue = 0usize;
@@ -139,7 +139,7 @@ const fn build_hsv_factors() -> [[f32; 3]; HSV_FACTOR_COUNT] {
 
 static HSV_FACTORS: [[f32; 3]; HSV_FACTOR_COUNT] = build_hsv_factors();
 
-// VERIFY: source=reviewed@2026-12-08; allocation=static; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=static; parity=pending; benchmark=pending
 pub(crate) fn hsv_factors() -> &'static [[f32; 3]] {
     &HSV_FACTORS
 }
@@ -154,13 +154,13 @@ pub(crate) fn hsv_factors() -> &'static [[f32; 3]] {
 /// The result is stored back to f32, and the final `(int)(h * 255.0)` truncates.
 /// This function matches PIL pixel-for-pixel by mimicking the exact precision
 /// flow: f32 divisions → f64 promotions for constant arithmetic → f32 storage.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb_buffer_to_hsv(rgb: &RgbImage) -> Result<crate::raster::RgbImage, PilError> {
     rgb_bytes_to_hsv::<3>(rgb.as_raw(), rgb.width(), rgb.height())
 }
 
 /// Applies Pillow's RGB-to-HSV arithmetic to interleaved RGB(A) source bytes.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn rgb_bytes_to_hsv<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -176,7 +176,7 @@ pub(crate) fn rgb_bytes_to_hsv<const CHANNELS: usize>(
 }
 
 /// Applies Pillow's RGB-to-HSV arithmetic directly to computed RGB samples.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb_pixels_to_hsv(
     width: u32,
     height: u32,
@@ -199,7 +199,7 @@ pub(crate) fn rgb_pixels_to_hsv(
         .ok_or_else(|| PilError::InternalError("RGB-to-HSV output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn rgb_pixel_to_hsv(r: u8, g: u8, b: u8) -> [u8; 3] {
     let maxc = r.max(g.max(b));
     let minc = r.min(g.min(b));
@@ -244,13 +244,13 @@ pub(crate) fn rgb_pixel_to_hsv(r: u8, g: u8, b: u8) -> [u8; 3] {
 /// Uses precomputed tables matching PIL's ConvertYCbCr.c with SCALE=6.
 /// Table formula: `table[i] = (int)(i * coeff * 64 + 0.5)`.
 /// Applies Pillow's fixed-point RGB-to-YCbCr conversion to native RGB8 bytes.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb_buffer_to_ycbcr(rgb: &RgbImage) -> Result<crate::raster::RgbImage, PilError> {
     rgb_bytes_to_ycbcr::<3>(rgb.as_raw(), rgb.width(), rgb.height())
 }
 
 /// Applies Pillow's RGB-to-YCbCr arithmetic to interleaved RGB(A) source bytes.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb_bytes_to_ycbcr<const CHANNELS: usize>(
     source: &[u8],
     width: u32,
@@ -266,7 +266,7 @@ pub(crate) fn rgb_bytes_to_ycbcr<const CHANNELS: usize>(
 }
 
 /// Applies Pillow's RGB-to-YCbCr arithmetic directly to computed RGB samples.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb_pixels_to_ycbcr(
     width: u32,
     height: u32,
@@ -290,7 +290,7 @@ pub(crate) fn rgb_pixels_to_ycbcr(
         .ok_or_else(|| PilError::InternalError("RGB-to-YCbCr output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn rgb_pixel_to_ycbcr_with_tables(
     [red, green, blue]: [u8; 3],
     tables: &[[i32; 256]; 8],
@@ -312,7 +312,7 @@ pub(crate) fn rgb_pixel_to_ycbcr_with_tables(
     [y, cb, cr]
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn ycbcr_tables() -> &'static [[i32; 256]; 8] {
     use std::sync::OnceLock;
 
@@ -431,7 +431,7 @@ pub(crate) const YCBCR_TO_RGB_B_CB: [i32; 256] = [
 ///   B = Y + (B_Cb[Cb] >> 6)
 /// ```
 /// Tables extracted directly from PIL's _imaging C extension.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn ycbcr_buffer_to_rgb(source: &RgbImage) -> Result<RgbImage, PilError> {
     ycbcr_pixels_to_rgb(
         source.width(),
@@ -443,7 +443,7 @@ pub(crate) fn ycbcr_buffer_to_rgb(source: &RgbImage) -> Result<RgbImage, PilErro
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn ycbcr_pixels_to_rgb(
     width: u32,
     height: u32,
@@ -466,7 +466,7 @@ pub(crate) fn ycbcr_pixels_to_rgb(
         .ok_or_else(|| PilError::InternalError("YCbCr-to-RGB output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn ycbcr_pixel_to_rgb(luma: u8, cb: u8, cr: u8) -> [u8; 3] {
     let y = i32::from(luma);
     let cb = usize::from(cb);

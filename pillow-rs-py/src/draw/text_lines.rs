@@ -318,7 +318,7 @@ impl<'py> DrawTextLinesCallbacks for PythonDrawTextLinesCallbacks<'py> {
 }
 
 #[allow(clippy::too_many_arguments)]
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(super) fn draw_text_lines<'py>(
     py: Python<'py>,
     py_draw: Py<PyDraw>,

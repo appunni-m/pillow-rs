@@ -12,7 +12,8 @@ pub(crate) struct Kernel<'a> {
     fill: [f32; 4],
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// NO_PILLOW_SUPPORT: native RGBA32F expansion defaults its absent alpha to 1.0.
+// VERIFY: source=reviewed@2026-12-16; parity=pass@6dae7414c919418fb6bd25cd28205826; benchmark=n/a
 pub(super) fn prepare(
     input: &Input,
     border: crate::pipeline::ExpandMargins,
@@ -21,10 +22,10 @@ pub(super) fn prepare(
 ) -> Kernel<'_> {
     let fill = match native_fill {
         Some(input) => [
-            input.float_component(0, f64::from(fill.0)) as f32,
-            input.float_component(1, f64::from(fill.1)) as f32,
-            input.float_component(2, f64::from(fill.2)) as f32,
-            input.float_component(3, f64::from(fill.3)) as f32,
+            input.float_component(0, 0.0) as f32,
+            input.float_component(1, 0.0) as f32,
+            input.float_component(2, 0.0) as f32,
+            input.float_component(3, 1.0) as f32,
         ],
         None => [
             f32::from(fill.0),
@@ -40,7 +41,7 @@ pub(super) fn prepare(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(super) fn execute(kernel: Kernel<'_>) -> Result<Input, PilError> {
     crate::compute::pool_cpu::ops::imageops::helpers::expand::expand_buffer(
         kernel.input,

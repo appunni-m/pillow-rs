@@ -1,14 +1,14 @@
 //! Serial native-sample implementations for ImageHsv8.
 
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, GrayImage, Mode};
 use std::sync::Arc;
 
 const MODE: Mode = Mode::ImageHsv8;
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn merge(
-    source: &DynamicImage,
+    source: &GrayImage,
     remaining: &[Arc<DynamicImage>],
 ) -> Result<DynamicImage, PilError> {
     crate::compute::pool_cpu::ops::composite::helpers::merge::interleave(

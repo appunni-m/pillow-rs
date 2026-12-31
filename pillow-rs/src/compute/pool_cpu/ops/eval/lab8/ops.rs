@@ -1,11 +1,15 @@
-//! ImageLab8 Eval support and Default architecture selection.
+//! ImageLab8 Eval support and architecture selection.
 
-use crate::compute::ExecutionContext;
 use crate::compute::pool_cpu::helpers::execution::prepared::Prepared;
-use crate::compute::registry::support::{InputContract, ModeSupport, OperationId};
+use crate::compute::pool_cpu::ops::eval::helpers::vector;
+use crate::compute::registry::support::{
+    ImplementationSupport, InputContract, ModeSupport, OperationId, OutputModeRule,
+};
+use crate::compute::{Architecture, ExecutionContext};
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode, RgbImage};
 
+const CHANNELS: usize = 3;
 const INPUTS: &[InputContract] = &[
     InputContract::ByteLutEntries { channels: 3 },
     InputContract::ExactNativeBytes {
@@ -15,15 +19,29 @@ const INPUTS: &[InputContract] = &[
     },
 ];
 
-pub(crate) const SUPPORT: ModeSupport =
-    ModeSupport::serial(OperationId::Eval, Mode::ImageLab8, INPUTS);
+static ARCHITECTURES: [ImplementationSupport; 1] =
+    super::super::helpers::strategy::avx512f_architecture_for(
+        OperationId::Eval,
+        Mode::ImageLab8,
+        CHANNELS as u8,
+    );
+
+pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
+    OperationId::Eval,
+    Mode::ImageLab8,
+    OutputModeRule::Preserve,
+    INPUTS,
+    &ARCHITECTURES,
+);
 
 pub(crate) enum ArchitectureStrategy<'a> {
     Default(super::default::Kernel<'a>),
+    Avx512F(vector::Kernel<'a, CHANNELS>),
 }
 
 pub(crate) type Strategy<'a> = Prepared<ArchitectureStrategy<'a>>;
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: &'a RgbImage,
     lut: &'a [u8],
@@ -36,17 +54,38 @@ pub(crate) fn prepare<'a>(
         lut.len(),
     );
     let selection = super::super::helpers::strategy::select(SUPPORT, facts, ctx)?;
-    let kernel = super::default::prepare(input, lut);
-    Ok(Prepared::new(
-        ArchitectureStrategy::Default(kernel),
-        selection,
-    ))
+    let implementation = match selection.implementation.architecture {
+        Architecture::Default => ArchitectureStrategy::Default(super::default::prepare(input, lut)),
+        Architecture::Avx512F => ArchitectureStrategy::Avx512F(vector::prepare::<CHANNELS>(
+            input.as_raw(),
+            input.width(),
+            input.height(),
+            lut,
+        )?),
+        architecture => {
+            return Err(PilError::InternalError(format!(
+                "unexpected {architecture:?} architecture selected for Eval mode ImageLab8"
+            )));
+        }
+    };
+    Ok(Prepared::new(implementation, selection))
 }
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+fn from_vector(output: vector::Output) -> Result<super::default::eval_impl::Input, PilError> {
+    super::default::eval_impl::Input::from_raw(output.width, output.height, output.bytes)
+        .ok_or_else(|| PilError::InternalError("Eval LUT output dimensions were invalid".into()))
+}
+
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
+    let selection = *strategy.selection();
     match strategy.implementation {
         ArchitectureStrategy::Default(kernel) => {
             super::default::execute(kernel).map(DynamicImage::ImageLab8)
         }
+        ArchitectureStrategy::Avx512F(kernel) => vector::execute_avx512f(kernel, &selection)
+            .and_then(from_vector)
+            .map(DynamicImage::ImageLab8),
     }
 }

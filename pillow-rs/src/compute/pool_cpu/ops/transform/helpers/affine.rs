@@ -256,7 +256,7 @@ fn transform_affine_fixed_nearest_pixels(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 #[inline(always)]
 fn transform_affine_generic_pixels(
     raw: &[u8],
@@ -286,7 +286,7 @@ fn transform_affine_generic_pixels(
             // one ULP after an LA/RGBA premultiplied round trip.
             let sx = aff_a.mul_add(dx as f64 + 0.5, aff_b * (dy as f64 + 0.5)) + aff_c;
             let sy = aff_d.mul_add(dx as f64 + 0.5, aff_e * (dy as f64 + 0.5)) + aff_f;
-            let out_idx = (dy * dst_w + dx) as usize * channels;
+            let out_idx = (dy as usize * dst_w as usize + dx as usize) * channels;
             let valid = transform_affine_generic_pixel(
                 raw,
                 &mut output[out_idx..out_idx + channels],
@@ -305,7 +305,7 @@ fn transform_affine_generic_pixels(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 #[inline(always)]
 fn transform_affine_generic_pixel(
     raw: &[u8],
@@ -323,7 +323,7 @@ fn transform_affine_generic_pixel(
         let ix = nearest_sample_coordinate(sx);
         let iy = nearest_sample_coordinate(sy);
         if ix >= 0 && ix < sw as i64 && iy >= 0 && iy < sh as i64 {
-            let in_idx = (iy as u32 * sw + ix as u32) as usize * channels;
+            let in_idx = (iy as usize * sw as usize + ix as usize) * channels;
             output_pixel.copy_from_slice(&raw[in_idx..in_idx + channels]);
             true
         } else {
@@ -385,10 +385,10 @@ fn transform_affine_generic_pixel(
             let fx = sample_x - x_floor as f64;
             let fy = sample_y - y_floor as f64;
             for ch in 0..channels {
-                let p00 = raw[(y0 * sw + x0) as usize * channels + ch] as f64;
-                let p10 = raw[(y0 * sw + x1) as usize * channels + ch] as f64;
-                let p01 = raw[(y1 * sw + x0) as usize * channels + ch] as f64;
-                let p11 = raw[(y1 * sw + x1) as usize * channels + ch] as f64;
+                let p00 = raw[(y0 as usize * sw as usize + x0 as usize) * channels + ch] as f64;
+                let p10 = raw[(y0 as usize * sw as usize + x1 as usize) * channels + ch] as f64;
+                let p01 = raw[(y1 as usize * sw as usize + x0 as usize) * channels + ch] as f64;
+                let p11 = raw[(y1 as usize * sw as usize + x1 as usize) * channels + ch] as f64;
                 // Geometry.c interpolates each row and then interpolates
                 // those results; a four-term sum can differ by one ULP.
                 let top = (p10 - p00).mul_add(fx, p00);
@@ -491,7 +491,7 @@ pub(super) fn transform_affine_generic(
 }
 
 /// Apply the generic affine sampler into a caller-owned native output buffer.
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(super) fn transform_affine_generic_into(
     raw: &[u8],
     source_dimensions: (u32, u32),
@@ -529,7 +529,7 @@ pub(super) fn transform_affine_generic_into(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(super) fn transform_affine_generic_into_with_validity(
     raw: &[u8],
     source_dimensions: (u32, u32),

@@ -41,15 +41,15 @@ fn execute_u16_channels<const CHANNELS: usize>(
     )?;
     let source_bytes = source.as_bytes();
     let destination_bytes = destination.as_bytes();
-    if source_bytes.len() != source_dims.total_bytes()
-        || destination_bytes.len() != destination_dims.total_bytes()
+    if source_bytes.len() < source_dims.total_bytes()
+        || destination_bytes.len() < destination_dims.total_bytes()
         || mask.len() != source_dims.total_bytes() / (CHANNELS * 2)
     {
         return Err(PilError::InternalError(
             "Composite u16 storage does not match its dimensions".into(),
         ));
     }
-    let mut output = try_copy_bytes(destination_bytes)?;
+    let mut output = try_copy_bytes(&destination_bytes[..destination_dims.total_bytes()])?;
     blend_u16_samples::<CHANNELS>(
         source_bytes,
         &mut output,
@@ -114,15 +114,15 @@ pub(super) fn execute_f32(
         CheckedDims::new_allow_empty(destination.width(), destination.height(), bytes_per_pixel)?;
     let source_bytes = source.as_bytes();
     let destination_bytes = destination.as_bytes();
-    if source_bytes.len() != source_dims.total_bytes()
-        || destination_bytes.len() != destination_dims.total_bytes()
+    if source_bytes.len() < source_dims.total_bytes()
+        || destination_bytes.len() < destination_dims.total_bytes()
         || mask.len() != source_dims.total_bytes() / usize::from(bytes_per_pixel)
     {
         return Err(PilError::InternalError(
             "Composite f32 storage does not match its dimensions".into(),
         ));
     }
-    let mut output = try_copy_bytes(destination_bytes)?;
+    let mut output = try_copy_bytes(&destination_bytes[..destination_dims.total_bytes()])?;
     blend_f32_samples(
         source_bytes,
         &mut output,

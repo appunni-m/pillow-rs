@@ -19,7 +19,7 @@ pub(crate) mod avx_fma;
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 pub(crate) mod neon;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &DynamicImage,
     other: &DynamicImage,
@@ -29,20 +29,19 @@ pub(crate) fn execute(
 ) -> Result<DynamicImage, PilError> {
     let (width, height) = (source.width(), source.height());
     let dimensions = CheckedDims::new_allow_empty(width, height, channels)?;
-    let source_bytes = source.as_bytes();
-    let other_bytes = other.as_bytes();
-    if source.mode() != mode
-        || source.dimensions() != other.dimensions()
-        || source_bytes.len() != dimensions.total_bytes()
-        || other_bytes.len() != dimensions.total_bytes()
-    {
+    let source_bytes = source.as_bytes().get(..dimensions.total_bytes());
+    let other_bytes = other.as_bytes().get(..dimensions.total_bytes());
+    let (Some(source_bytes), Some(other_bytes)) = (source_bytes, other_bytes) else {
+        return Err(PilError::ValueError("images do not match".into()));
+    };
+    if source.mode() != mode || source.dimensions() != other.dimensions() {
         return Err(PilError::ValueError("images do not match".into()));
     }
     blend_bytes(width, height, mode, alpha, source_bytes, other_bytes)
 }
 
 /// Blend the base and input LAB rasters through the portable byte strategy.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_lab_samples(
     base: &RgbImage,
     source: &RgbImage,
@@ -59,8 +58,8 @@ pub(crate) fn execute_lab_samples(
         return Err(PilError::ValueError("images do not match".into()));
     }
     let dimensions = CheckedDims::new_allow_empty(base.width(), base.height(), 3)?;
-    if source.as_raw().len() != dimensions.total_bytes()
-        || base.as_raw().len() != dimensions.total_bytes()
+    if source.as_raw().len() < dimensions.total_bytes()
+        || base.as_raw().len() < dimensions.total_bytes()
     {
         return Err(PilError::ValueError("images do not match".into()));
     }
@@ -69,8 +68,8 @@ pub(crate) fn execute_lab_samples(
         base.height(),
         Mode::ImageLab8,
         alpha,
-        base.as_raw(),
-        source.as_raw(),
+        &base.as_raw()[..dimensions.total_bytes()],
+        &source.as_raw()[..dimensions.total_bytes()],
     )?;
     let dimensions = (base.width() as usize, base.height() as usize);
     let lanes = blend_hidden_lanes(
@@ -229,7 +228,7 @@ pub(super) fn blend_raw_sample(left: u8, right: u8, alpha: f32) -> u8 {
 
 /// Executes the archived sixteen-byte FMA loop with the selected arch kernel.
 /// The closure is statically dispatched and monomorphized into this loop.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64"))]
 #[inline(always)]
 pub(super) fn execute_vector<F>(
@@ -245,21 +244,27 @@ where
 {
     let (width, height) = (source.width(), source.height());
     let dimensions = CheckedDims::new_allow_empty(width, height, channels)?;
-    let source_bytes = source.as_bytes();
-    let other_bytes = other.as_bytes();
+    let source_bytes = source.as_bytes().get(..dimensions.total_bytes());
+    let other_bytes = other.as_bytes().get(..dimensions.total_bytes());
+    let (Some(source_bytes), Some(other_bytes)) = (source_bytes, other_bytes) else {
+        return Err(PilError::InternalError(
+            "native Blend storage is too short".into(),
+        ));
+    };
     let alpha = alpha as f32;
-    if source.mode() != mode
-        || source_bytes.len() != dimensions.total_bytes()
-        || other_bytes.len() != dimensions.total_bytes()
-        || !alpha.is_finite()
-    {
+    if source.mode() != mode || !alpha.is_finite() {
         return Err(PilError::InternalError(
             "native Blend strategy received an invalid prepared layout".into(),
         ));
     }
     if source_bytes.is_empty() {
         crate::compute::record_pipeline_operation_path("native-copy");
-        return source.try_clone_owned();
+        return crate::compute::pool_cpu::ops::composite::helpers::native_bytes::construct(
+            width,
+            height,
+            mode,
+            Vec::new(),
+        );
     }
 
     let mut output = try_filled_buffer(source_bytes.len(), 0u8)?;
@@ -306,7 +311,7 @@ where
 }
 
 /// Executes complete 64-byte dword blocks and blends the byte tail scalarly.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 #[inline(always)]
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub(super) fn execute_vector_avx512f<F>(
@@ -322,21 +327,27 @@ where
 {
     let (width, height) = (source.width(), source.height());
     let dimensions = CheckedDims::new_allow_empty(width, height, channels)?;
-    let source_bytes = source.as_bytes();
-    let other_bytes = other.as_bytes();
+    let source_bytes = source.as_bytes().get(..dimensions.total_bytes());
+    let other_bytes = other.as_bytes().get(..dimensions.total_bytes());
+    let (Some(source_bytes), Some(other_bytes)) = (source_bytes, other_bytes) else {
+        return Err(PilError::InternalError(
+            "AVX-512F Blend storage is too short".into(),
+        ));
+    };
     let alpha = alpha as f32;
-    if source.mode() != mode
-        || source_bytes.len() != dimensions.total_bytes()
-        || other_bytes.len() != dimensions.total_bytes()
-        || !alpha.is_finite()
-    {
+    if source.mode() != mode || !alpha.is_finite() {
         return Err(PilError::InternalError(
             "AVX-512F Blend strategy received an invalid prepared layout".into(),
         ));
     }
     if source_bytes.is_empty() {
         crate::compute::record_pipeline_operation_path("native-copy");
-        return source.try_clone_owned();
+        return crate::compute::pool_cpu::ops::composite::helpers::native_bytes::construct(
+            width,
+            height,
+            mode,
+            Vec::new(),
+        );
     }
 
     let mut output = try_filled_buffer(source_bytes.len(), 0u8)?;
@@ -382,7 +393,7 @@ pub(crate) fn execute_selected(
         Architecture::Default => execute(source, other, mode, alpha, channels),
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         Architecture::Avx512F if vector_mode(mode) => {
-            avx512f::execute(source, other, mode, channels, alpha)
+            avx512f::execute(source, other, mode, channels, alpha, selection)
         }
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         Architecture::AvxFma if vector_mode(mode) => {

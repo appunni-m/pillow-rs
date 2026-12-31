@@ -136,9 +136,15 @@ pub(in crate::compute::pool_cpu::ops::filter) fn mode_filter_support()
     super::super::ops::serial_mode_filter(MODE)
 }
 
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_mode_filter(
     image: &crate::raster::DynamicImage,
     size: u32,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
+    let DynamicImage::ImagePalette8(image) = image else {
+        return Err(crate::error::PilError::InternalError(
+            "ModeFilter mode strategy received a mismatched raster variant".into(),
+        ));
+    };
     super::default::execute_mode_filter(image, size)
 }

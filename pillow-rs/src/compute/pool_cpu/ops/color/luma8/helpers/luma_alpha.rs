@@ -7,7 +7,7 @@ use wide::u8x16;
 
 const LUMA_TO_LA: u8x16 = u8x16::new([0, 15, 1, 15, 2, 15, 3, 15, 4, 15, 5, 15, 6, 15, 7, 15]);
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &GrayImage) -> Result<(Vec<u8>, u64), PilError> {
     let (pixels, output_bytes) = super::layout::checked_layout(source, 2)?;
     let mut output = try_buffer_with_capacity(output_bytes)?;

@@ -17,15 +17,7 @@ pub(crate) fn constant(width: u32, height: u32, value: u8) -> Result<DynamicImag
     Ok(DynamicImage::ImageLuma8(image))
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
-// Scope: Duplicate preserves the exact typed image and retained sidecars.
-pub(crate) fn duplicate(image: &DynamicImage) -> Result<DynamicImage, PilError> {
-    // NO_PILLOW_SUPPORT for internal high-depth sources: preserve their exact
-    // native identity through this core-only route.
-    image.try_clone_owned()
-}
-
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn invert<P, S>(
     image: &ImageBuffer<P, Vec<S>>,
 ) -> Result<ImageBuffer<P, Vec<S>>, PilError>
@@ -33,21 +25,22 @@ where
     P: Pixel<Subpixel = S>,
     S: InvertSample,
 {
-    let mut values = try_buffer_with_capacity(image.as_raw().len())?;
-    values.extend(
-        image
-            .as_raw()
-            .iter()
-            .copied()
-            .map(InvertSample::invert_storage),
-    );
+    let sample_count = (image.width() as usize)
+        .checked_mul(image.height() as usize)
+        .and_then(|pixels| pixels.checked_mul(usize::from(P::CHANNEL_COUNT)))
+        .ok_or_else(|| PilError::DimensionError("Chops invert extent overflow".into()))?;
+    let source = image.as_raw().get(..sample_count).ok_or_else(|| {
+        PilError::InternalError("Chops invert storage is shorter than its dimensions".into())
+    })?;
+    let mut values = try_buffer_with_capacity(sample_count)?;
+    values.extend(source.iter().copied().map(InvertSample::invert_storage));
     let mut output = ImageBuffer::<P, Vec<S>>::from_raw(image.width(), image.height(), values)
         .ok_or_else(|| PilError::InternalError("invert Chops buffer shape mismatch".into()))?;
     carry_inverted_hidden_lanes(image, &mut output)?;
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn carry_inverted_hidden_lanes<P, S>(
     source: &ImageBuffer<P, Vec<S>>,
     output: &mut ImageBuffer<P, Vec<S>>,
@@ -68,7 +61,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 /// Preserves an inverted three-band fallback byte when no producer sidecar
 /// was present on the source carrier.
 pub(crate) fn carry_inverted_lane_fallback(
@@ -101,26 +94,26 @@ pub(crate) fn carry_inverted_lane_fallback(
 }
 
 pub(crate) trait InvertSample: Copy {
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn invert_storage(self) -> Self;
 }
 
 impl InvertSample for u8 {
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn invert_storage(self) -> Self {
         !self
     }
 }
 
 impl InvertSample for u16 {
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn invert_storage(self) -> Self {
         !self
     }
 }
 
 impl InvertSample for f32 {
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn invert_storage(self) -> Self {
         Self::from_bits(!self.to_bits())
     }

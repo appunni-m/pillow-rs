@@ -12,4 +12,4 @@ byte_mode_default!(
     "transform ImageRgba8 output buffer shape mismatch"
 );
 
-byte_mode_mesh_record!(ImageRgba8, 4, true, "ImageRgba8");
+byte_mode_mesh_record!(crate::raster::RgbaImage, 4, true);

@@ -11,7 +11,7 @@ pub(crate) struct AlphaInput<'a, P: Pixel> {
     pub(crate) alpha: u8,
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn facts<P: Pixel>(
     input: &AlphaInput<'_, P>,
 ) -> crate::compute::registry::support::StrategyInputs {
@@ -25,13 +25,13 @@ pub(crate) fn facts<P: Pixel>(
 }
 
 /// Counts logical pixels for a valid typed image, excluding backing suffixes.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn logical_pixel_count(width: u32, height: u32) -> usize {
     (width as usize) * (height as usize)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn luma_constant(
     luma: &GrayImage,
     alpha: u8,
@@ -47,7 +47,7 @@ pub(crate) fn luma_constant(
 }
 
 /// Leaves LA/PA omitted lanes on their canonical mode fallback.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn set_default_alpha_output_hidden_lanes(
     output: &mut GrayAlphaImage,
     output_mode: Mode,
@@ -65,7 +65,7 @@ pub(crate) fn set_default_alpha_output_hidden_lanes(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn replace_luma_alpha(
     source: &GrayAlphaImage,
     alpha: u8,
@@ -83,7 +83,7 @@ pub(crate) fn replace_luma_alpha(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb_constant(rgb: &RgbImage, alpha: u8) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(rgb.width(), rgb.height())?;
     for (destination, source) in output
@@ -97,7 +97,7 @@ pub(crate) fn rgb_constant(rgb: &RgbImage, alpha: u8) -> Result<RgbaImage, PilEr
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn replace_rgba_alpha(mut rgba: RgbaImage, alpha: u8) -> RgbaImage {
     let pixel_count = logical_pixel_count(rgba.width(), rgba.height());
     for pixel in rgba.pixels_mut().take(pixel_count) {
@@ -107,18 +107,18 @@ pub(crate) fn replace_rgba_alpha(mut rgba: RgbaImage, alpha: u8) -> RgbaImage {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn alpha_u8_to_u16(alpha: u8) -> u16 {
     u16::from(alpha) * 257
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn alpha_u8_to_f32(alpha: u8) -> f32 {
     f32::from(alpha) / 255.0
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn luma16_with_alpha(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     alpha: u16,
@@ -130,7 +130,7 @@ pub(crate) fn luma16_with_alpha(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn replace_luma_alpha16(
     image: &ImageBuffer<LumaA<u16>, Vec<u16>>,
     alpha: u16,
@@ -143,7 +143,7 @@ pub(crate) fn replace_luma_alpha16(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb16_with_alpha(
     image: &ImageBuffer<Rgb<u16>, Vec<u16>>,
     alpha: u16,
@@ -155,7 +155,7 @@ pub(crate) fn rgb16_with_alpha(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgba16_with_alpha(
     image: &ImageBuffer<Rgba<u16>, Vec<u16>>,
     alpha: u16,
@@ -168,7 +168,7 @@ pub(crate) fn rgba16_with_alpha(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgb32f_with_alpha(image: &Rgb32FImage, alpha: f32) -> Result<Rgba32FImage, PilError> {
     let mut output = Rgba32FImage::try_new(image.width(), image.height())?;
     for (destination, source) in output.pixels_mut().zip(image.pixels()) {
@@ -177,7 +177,7 @@ pub(crate) fn rgb32f_with_alpha(image: &Rgb32FImage, alpha: f32) -> Result<Rgba3
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn rgba32f_with_alpha(
     image: &Rgba32FImage,
     alpha: f32,

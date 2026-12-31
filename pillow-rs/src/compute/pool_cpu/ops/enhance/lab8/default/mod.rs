@@ -1,4 +1,4 @@
-//! Default ImageLab8 Brightness implementation.
+//! Default native ImageLab8 enhancement implementations.
 pub(crate) mod brightness_impl;
 pub(crate) mod contrast_impl;
 pub(crate) mod sharpness_impl;

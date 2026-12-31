@@ -136,7 +136,7 @@ pub(crate) const fn hidden_lane_offset(mode: Mode, lane: usize) -> Option<usize>
     mode.hidden_pixel_lane_offset(lane)
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn mask_layout(mode: Mode, alpha: bool) -> Option<MaskLayout> {
     match (mode, alpha) {
         (Mode::One, false) => Some(MaskLayout {

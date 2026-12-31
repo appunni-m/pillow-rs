@@ -15,6 +15,7 @@ pub(crate) struct RotateSample {
     pub(crate) fy: f64,
 }
 
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn sample_coordinates(
     affine: [f64; 6],
     width: usize,
@@ -25,6 +26,19 @@ pub(crate) fn sample_coordinates(
     let [a, b, c, d, e, f] = affine;
     let source_x = a.mul_add(x as f64 + 0.5, b * (y as f64 + 0.5)) + c;
     let source_y = d.mul_add(x as f64 + 0.5, e * (y as f64 + 0.5)) + f;
+    sample_coordinates_from_source(source_x, source_y, width, height)
+}
+
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+#[inline(always)]
+pub(crate) fn sample_coordinates_from_source(
+    source_x: f64,
+    source_y: f64,
+    width: usize,
+    height: usize,
+) -> RotateSample {
+    // Callers establish nonzero dimensions through CheckedDims or an exact
+    // source-shape check before sampling.
     if source_x < 0.0 || source_x >= width as f64 || source_y < 0.0 || source_y >= height as f64 {
         return RotateSample::default();
     }

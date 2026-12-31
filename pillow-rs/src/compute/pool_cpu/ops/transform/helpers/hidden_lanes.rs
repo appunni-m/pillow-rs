@@ -242,6 +242,7 @@ fn validate_selection(selection: &StrategySelection, mode: Mode) -> Result<(), P
     Ok(())
 }
 
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn source_lane_plane(
     source: &DynamicImage,
     mode: Mode,
@@ -252,7 +253,7 @@ fn source_lane_plane(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn source_lane_plane_into(
     source: &DynamicImage,
     mode: Mode,

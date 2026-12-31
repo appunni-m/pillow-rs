@@ -2,16 +2,16 @@
 
 use crate::compute::pool_cpu::ops::composite::ops::CompositeLayout;
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, GrayImage, Mode};
 use std::sync::Arc;
 
 const MODE: Mode = Mode::ImageLab8;
 
 // TODO(pillow-rs#3ptb): Rerun LAB Merge parity for interleaved direct band
 // values, including the omitted physical lane.
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn merge(
-    source: &DynamicImage,
+    source: &GrayImage,
     remaining: &[Arc<DynamicImage>],
 ) -> Result<DynamicImage, PilError> {
     crate::compute::pool_cpu::ops::composite::helpers::merge::interleave(

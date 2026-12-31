@@ -40,6 +40,7 @@ from run_migration_parity import (  # noqa: E402
     build_operation_index,
     load_cases,
     load_manifest,
+    parity_snapshot_identity,
     run_case,
 )
 
@@ -119,10 +120,14 @@ def select_public_parity_cases(
 
 def run(args: argparse.Namespace) -> int:
     manifest_path = args.manifest.resolve()
-    manifest = load_manifest(manifest_path)
-    plans, plan_paths = load_coverage_plans(manifest)
-    cases, case_inputs = load_cases(manifest, case_ids=None, surface=None)
+    manifest = load_manifest(input_store="postgres")
+    cases, _case_inputs = load_cases(
+        manifest, case_ids=None, surface=None, input_store="postgres"
+    )
     cases_by_id = {case["case_id"]: case for case in cases}
+    plans, plan_paths = load_coverage_plans(
+        manifest, parity_case_ids=set(cases_by_id)
+    )
     excluded_operations = coverage_not_applicable_operations(manifest)
     if args.same_parity_corpus:
         # ``not_applicable`` controls source-coverage attribution, not whether
@@ -211,10 +216,7 @@ def run(args: argparse.Namespace) -> int:
     cov.json_report(outfile=str(coverage_report_path), pretty_print=True)
     report = json.loads(coverage_report_path.read_text(encoding="utf-8"))
     totals: dict[str, Any] = report.get("totals", {})
-    input_paths = sorted(
-        set(plan_paths.values())
-        | {case_inputs[case_id] for case_id in selected_ids}
-    )
+    input_paths = sorted(set(plan_paths.values()))
     result = {
         "schema": "pillow-rs/pillow-oracle-coverage@1",
         "oracle": {
@@ -230,6 +232,7 @@ def run(args: argparse.Namespace) -> int:
         "manifest": {
             "path": str(manifest_path.relative_to(ROOT)),
             "input_paths": input_paths,
+            "parity_input_snapshot": parity_snapshot_identity(manifest),
         },
         "execution": {
             "plans_selected": len(plans),

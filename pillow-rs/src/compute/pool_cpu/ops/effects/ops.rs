@@ -3,9 +3,16 @@
 //! TODO(pillow-rs#3ptb): verify frozen CPU parity for every declared mode and
 //! architecture, including generator outputs, Spread/Noise RNG receipts,
 //! unavailable-architecture fallback, and direct/eager caller ordering.
+//! TODO(pillow-rs#61zk): benchmark the AVX-512F EffectNoise candidate across
+//! its exact source-mode matrix and retain it only when full-call latency wins.
 //! Rayon scheduling remains owned by `pool_parallel`.
 //! EffectSpread remaps retained physical lanes with the same relocation
 //! decisions as its selected Default or vector strategy.
+//! Mandelbrot's fixed-L output and EffectNoise's fixed-L output have explicit
+//! AVX-512F arithmetic; exact route/output parity and full-call performance
+//! remain pending under `pillow-rs#61zk`.
+//! Spread's random relocation stays serial, while LinearGradient fills byte
+//! patterns and RadialGradient copies a fixed template.
 
 use crate::compute::ExecutionContext;
 use crate::compute::pool_cpu::ops::effects::helpers::generator::GeneratedImage;
@@ -22,7 +29,7 @@ pub(crate) const NOISE_INPUTS: &[InputContract] = &[InputContract::EffectNoiseSi
 pub(crate) const MANDELBROT_INPUTS: &[InputContract] = &[InputContract::EffectMandelbrotParameters];
 const NO_INPUTS: &[InputContract] = &[];
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn mandelbrot_facts(
     size: (u32, u32),
     extent: (f64, f64, f64, f64),
@@ -42,7 +49,7 @@ fn mandelbrot_facts(
 }
 
 /// Validates empty-output constructor parameters through the operation contract.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn validate_mandelbrot_request(
     size: (u32, u32),
     extent: (f64, f64, f64, f64),
@@ -211,12 +218,12 @@ pub(crate) static MANDELBROT_SUPPORT: OperationSupport = OperationSupport::new(
 );
 
 impl PreparedMandelbrot {
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         self.strategy.selection()
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<GeneratedImage, PilError> {
         super::luma8::ops::execute_mandelbrot(self.strategy, self.size, self.extent, self.quality)
     }
@@ -359,7 +366,7 @@ pub(crate) fn prepare_radial_gradient(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn prepare_mandelbrot(
     size: (u32, u32),
     extent: (f64, f64, f64, f64),
@@ -395,7 +402,7 @@ macro_rules! declare_effect_modes {
             match mode { $(Mode::$mode => super::$module::ops::SPREAD_SUPPORT,)+ }
         }
 
-        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
         fn classify_noise(mode: Mode) -> ModeSupport {
             match mode { $(Mode::$mode => super::$module::ops::NOISE_SUPPORT,)+ }
         }
@@ -412,7 +419,7 @@ macro_rules! declare_effect_modes {
             }
         }
 
-        // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
         fn prepare_noise_mode<'a>(
             image: &'a DynamicImage,
             sigma: f64,
@@ -425,24 +432,24 @@ macro_rules! declare_effect_modes {
         }
 
         impl PreparedEffectSpread<'_> {
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$mode(plan) => plan.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self { $(Self::$mode(plan) => super::$module::ops::execute_spread(plan),)+ }
             }
         }
 
         impl PreparedEffectNoise<'_> {
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
             pub(crate) fn selection(&self) -> &StrategySelection {
                 match self { $(Self::$mode(plan) => plan.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self { $(Self::$mode(plan) => super::$module::ops::execute_noise(plan),)+ }
             }
@@ -496,7 +503,7 @@ pub(crate) fn prepare_spread<'a>(
     prepare_spread_mode(image, distance, ctx)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare_noise<'a>(
     image: &'a DynamicImage,
     sigma: f64,
@@ -518,7 +525,7 @@ pub(crate) fn prepare_spread_pipeline<'a>(
         .map(crate::compute::registry::PreparedOperation::from_effect_spread)
 }
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare_noise_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,

@@ -10,7 +10,7 @@ use crate::raster::{DynamicImage, Mode, RgbaImage};
 
 const LANES: usize = super::super::super::helpers::i32_avx512f::LANES;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute(
     context: &ExecutionContext,
     selection: &StrategySelection,
@@ -60,7 +60,7 @@ pub(crate) fn execute(
         .ok_or_else(|| PilError::InternalError("failed to construct I Reduce output".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn validate_strategy(
     context: &ExecutionContext,
     selection: &StrategySelection,

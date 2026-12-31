@@ -5,7 +5,7 @@ use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::error::PilError;
 use crate::raster::{GrayAlphaImage, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage) -> Result<(GrayAlphaImage, u64, usize), PilError> {
     let source_dims = CheckedDims::new_allow_empty(source.width(), source.height(), 4)?;
     let output_dims = CheckedDims::new_allow_empty(source.width(), source.height(), 2)?;

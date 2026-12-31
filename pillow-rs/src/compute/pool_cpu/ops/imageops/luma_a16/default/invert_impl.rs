@@ -3,7 +3,7 @@
 use crate::error::PilError;
 use crate::raster::DynamicImage;
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute(input: &super::super::ops::Input) -> Result<DynamicImage, PilError> {
     let (width, height) = input.dimensions();
     let samples = crate::compute::pool_cpu::ops::imageops::helpers::pixel::invert_typed_samples(

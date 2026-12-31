@@ -4,17 +4,8 @@ use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-pub(super) fn execute(
-    image: &DynamicImage,
-    size: u32,
-    rank: u32,
-) -> Result<DynamicImage, PilError> {
-    let DynamicImage::ImageI32(image) = image else {
-        return Err(PilError::InternalError(
-            "I32 rank strategy received a non-I32 raster".into(),
-        ));
-    };
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+pub(super) fn execute(image: &RgbaImage, size: u32, rank: u32) -> Result<DynamicImage, PilError> {
     let area = size
         .checked_mul(size)
         .ok_or_else(|| PilError::ValueError("bad filter size".into()))?;

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Run the fixed migration-parity input contract against Pillow and pillow-rs.
 
-The manifest and input documents are specifications. This module turns them
-into independently executed source/target workflows and strict
-``migration-parity/parity-result@3`` artifacts. Target-only expected outputs
-are explicit contracts; verified Pillow-supported modes use live comparisons.
+Versioned source defines the operation contract, and PostgreSQL supplies
+immutable parity cases. This module executes source/target workflows and
+compares outputs in memory. Target-only expected
+outputs are explicit contracts; verified Pillow-supported modes use live comparisons.
 
 The side runner is invoked in a fresh Python process for each implementation.
 The source process imports the installed Pillow package and the target process
@@ -17,20 +17,23 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from concurrent.futures import ThreadPoolExecutor
 import datetime as _dt
-from functools import wraps
+import errno
+from functools import lru_cache, wraps
 import gc
 import gzip
 import hashlib
 import importlib
 import io
+from itertools import chain
 import json
 import math
 import os
 from pathlib import Path
 import platform
+import re
 import signal
 import struct
 import subprocess
@@ -39,18 +42,21 @@ import tempfile
 import time
 import types
 import uuid
-from typing import Any, Iterable
+from typing import Any, Iterable, Iterator, Mapping, Sequence
+
+# The side runner is launched by file path, so Python adds ``scripts/`` rather
+# than the repository root to ``sys.path``. Keep package imports working in
+# both the orchestrator and its source/target child processes.
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import yaml
+from scripts.migration_parity.seed_assets import BUILTIN_ASSET_SHA256, builtin_asset_sha256
 
 try:
-    from migration_parity.fixture_io import (
-        exists as fixture_exists,
-        read_json as read_fixture_json,
-        sha256 as fixture_sha256,
-    )
+    from migration_parity.fixture_io import sha256 as fixture_sha256
     from validate_migration_parity_contract import validate_manifest as validate_fixed_manifest
-    from validate_migration_parity_contract import validate_inputs as validate_fixed_inputs
     from migration_parity.fault_contracts import FAULT_CONTRACTS, FAULT_POINTS
     from migration_parity.display import (
         DISPLAY_PROTOCOLS,
@@ -68,13 +74,8 @@ try:
         workflow_pipeline_observation_gaps,
     )
 except ModuleNotFoundError:  # imported as ``scripts.run_migration_parity`` in tests
-    from scripts.migration_parity.fixture_io import (
-        exists as fixture_exists,
-        read_json as read_fixture_json,
-        sha256 as fixture_sha256,
-    )
+    from scripts.migration_parity.fixture_io import sha256 as fixture_sha256
     from scripts.validate_migration_parity_contract import validate_manifest as validate_fixed_manifest
-    from scripts.validate_migration_parity_contract import validate_inputs as validate_fixed_inputs
     from scripts.migration_parity.fault_contracts import FAULT_CONTRACTS, FAULT_POINTS
     from scripts.migration_parity.display import (
         DISPLAY_PROTOCOLS,
@@ -104,10 +105,8 @@ except ModuleNotFoundError:  # imported as ``scripts.run_migration_parity`` in t
     )
 
 
-ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_ROOT = ROOT / "pillow-rs" / "tests" / "fixtures"
 DEFAULT_MANIFEST = FIXTURE_ROOT / "manifest.yaml"
-DEFAULT_OUTPUT = ROOT / "build" / "migration-parity" / "parity-result.json"
 TARGET_ID = "pillow-rs-python"
 ORACLE_ID = "pillow"
 ORACLE_VERSION = os.environ.get("MIGRATION_ORACLE_VERSION", "13.0.0")
@@ -141,6 +140,7 @@ TARGET_GPU_ADAPTER_INDEX = os.environ.get(
 TARGET_ARCHITECTURE_NAMES = {
     "default",
     "aarch64",
+    "x86",
     "x86_64",
     "neon",
     "sse2",
@@ -153,6 +153,7 @@ TARGET_ARCHITECTURE_NAMES = {
     "avx512f",
     "wasm_simd128",
 }
+DETECTED_ARCHITECTURE_NAMES = TARGET_ARCHITECTURE_NAMES | {"x86", "wasm32"}
 TARGET_FEATURES = ["pillow-rs-py/default", "pillow-rs/default"]
 if "MIGRATION_TARGET_ARCHITECTURE" in os.environ:
     TARGET_FEATURES.extend(["pillow-rs-py/test-api", "pillow-rs/test-api"])
@@ -193,13 +194,6 @@ MAX_GPU_TIMEOUT_SECONDS = 300
 PROCESS_REAP_TIMEOUT_SECONDS = 10
 GIT_COMMAND_TIMEOUT_SECONDS = 10
 
-# Keep large raw-constructor benchmark input creation outside each timed
-# workflow. frombytes reads this bytearray without mutating it, so each repeat
-# can reuse the same caller-owned input and measure image construction itself.
-FROMBYTES_RGB_THROUGHPUT_DATA = bytearray(
-    (index * 37 + 11) & 0xFF for index in range(1024 * 768 * 3)
-)
-
 # These public operations consume process-global random state in Pillow and in
 # the Rust implementation.  A parity case is a standalone public-input
 # scenario, so keep its within-workflow random sequence intact while isolating
@@ -234,6 +228,61 @@ def target_profile_for_backend(backend: str) -> str:
             f"does not support the {backend} backend"
         )
     return f"python-{backend}"
+
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+def target_execution_selector(backend: str, identity: Mapping[str, Any]) -> str:
+    """Identify the architecture or device reported by the target worker."""
+
+    if identity.get("side") != "target" or identity.get("backend") != backend:
+        raise RuntimeError("target adapter identity does not match the requested backend")
+    backend_state = identity.get("backend_state")
+    if not isinstance(backend_state, Mapping):
+        raise RuntimeError("target adapter omitted backend selection identity")
+    host_architecture = str(
+        backend_state.get("detected_host_architecture", "")
+    ).strip().lower()
+    if host_architecture not in DETECTED_ARCHITECTURE_NAMES:
+        raise RuntimeError(
+            f"target extension returned an unknown host architecture: {host_architecture!r}"
+        )
+    if backend == "cpu":
+        requested_architecture = backend_state.get("requested_architecture")
+        if requested_architecture not in TARGET_ARCHITECTURE_NAMES:
+            raise RuntimeError("target adapter omitted its requested CPU architecture")
+        return f"requested:{requested_architecture};host:{host_architecture}"
+    if backend == "simd":
+        return f"architecture:{host_architecture}"
+    if backend == "gpu":
+        requested_index = backend_state.get("requested_gpu_adapter_index")
+        requested_text = "auto" if requested_index is None else str(requested_index)
+        adapter = backend_state.get("selected_gpu_adapter")
+        if adapter is None:
+            adapter_selector = "selected:none"
+        else:
+            if not isinstance(adapter, Mapping):
+                raise RuntimeError("GPU adapter query returned an invalid identity")
+            index = adapter.get("selection_index")
+            index_text = "unknown" if index is None else str(index)
+            identity_fields = (
+                "name",
+                "vendor",
+                "device",
+                "device_type",
+                "backend",
+                "driver",
+                "driver_info",
+            )
+            identity_bytes = "\0".join(
+                str(adapter.get(field, "")) for field in identity_fields
+            ).encode("utf-8", "surrogatepass")
+            identity_digest = hashlib.sha256(identity_bytes).hexdigest()
+            adapter_selector = f"selected:{index_text}:sha256:{identity_digest}"
+        return (
+            f"requested:{requested_text};{adapter_selector};"
+            f"host:{host_architecture}"
+        )
+    raise ValueError(f"unsupported target backend: {backend}")
 
 
 def parity_attestation_context(
@@ -275,32 +324,6 @@ def collect_child_attestation(
     except Exception:
         # Attestation is a separate evidence channel. In particular, a broken
         # receipt must not replace the adapter's original failure.
-        return
-
-
-def finalize_parity_attestation(
-    collector: AttestationCollector | None,
-    report_path: Path,
-    *,
-    result: dict[str, Any],
-    comparison_rows: list[dict[str, str]],
-) -> None:
-    """Best-effort sidecar finalization that never changes the raw parity run."""
-
-    if collector is None:
-        return
-    selection = {
-        "case_profiles": [
-            {"case_id": row["case_id"], "target_profile": row["target_profile"]}
-            for row in comparison_rows
-        ],
-        "workload_profiles": [],
-    }
-    try:
-        collector.finalize(report_path, result=result, selection=selection)
-    except Exception:
-        # The raw parity report is authoritative. Missing or incomplete
-        # attestation can never alter its contents or return status.
         return
 
 
@@ -387,36 +410,6 @@ def reap_timed_out_process(
             raise RuntimeError(
                 "timed-out process group did not exit after hard termination"
             ) from exc
-
-# These are fixed stimuli, not generated oracle outputs.  The builtin asset
-# names in parity inputs intentionally identify a format without storing an
-# expected result.  Keeping the bytes here makes source and target receive the
-# same input without one side reading the other's output.
-ENCODED_INPUTS: dict[str, bytes] = {
-    "encoded-png-input": base64.b64decode(
-        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGNkZGJmYGBgYgADAABwAAqyASBNAAAAAElFTkSuQmCC"
-    ),
-    "encoded-jpeg-input": base64.b64decode(
-        "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGhpanc3dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDwGiiimI//2Q=="
-    ),
-    "encoded-gif-input": base64.b64decode(
-        "R0lGODdhAgACAIEAAAECAwAAAAAAAAAAACwAAAAAAgACAAAIBgABCAQQEAA7"
-    ),
-    "encoded-bmp-input": base64.b64decode(
-        "Qk1GAAAAAAAAADYAAAAoAAAAAgAAAAIAAAABABgAAAAAABAAAADEDgAAxA4AAAAAAAAAAAAAAwIBAwIBAAADAgEDAgEAAA=="
-    ),
-    "encoded-tiff-input": base64.b64decode(
-        "SUkqAAgAAAAKAAABBAABAAAAAgAAAAEBBAABAAAAAgAAAAIBAwADAAAAhgAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAABEBBAABAAAAjAAAABUBAwABAAAAAwAAABYBBAABAAAAAgAAABcBBAABAAAADAAAABwBAwABAAAAAQAAAAAAAAAIAAgACAABAgMBAgMBAgMBAgM="
-    ),
-    "encoded-webp-input": base64.b64decode(
-        "UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoCAAIAAUAmJaQAA3AA/v0gUAA="
-    ),
-    # Pillow's tiny ICO writer emits an empty icon for this deliberately
-    # minimal stimulus.  It remains useful for exercising the public error
-    # path and is kept as a fixed input rather than silently omitted.
-    "encoded-ico-input": base64.b64decode("AAABAAAA"),
-}
-
 
 def sha256_bytes(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
@@ -1078,17 +1071,49 @@ def decode_literal(
     return value
 
 
+class _NamedMemoryFile(io.BytesIO):
+    """A file-like input or output whose bytes stay in process memory."""
+
+    def __init__(self, data: bytes, name: str):
+        super().__init__(data)
+        self.name = name
+
+
+class _MemoryDirectory:
+    """Raise a directory error without creating an on-disk directory."""
+
+    def __init__(self, name: str):
+        self.name = name
+
+    def read(self, _size: int = -1) -> bytes:
+        raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), self.name)
+
+    def write(self, _data: bytes) -> int:
+        raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), self.name)
+
+
+class _MissingMemoryFile:
+    """Raise the normal missing-file error without probing a host path."""
+
+    def __init__(self, name: str):
+        self.name = name
+
+    def read(self, _size: int = -1) -> bytes:
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), self.name)
+
+
 class AssetStore:
     def __init__(
         self,
         assets: list[dict[str, Any]],
         root: Path,
-        tempdir: Path,
+        tempdir: Path | str,
         stored_contents: dict[str, str] | None = None,
     ):
         self._assets = {asset["id"]: asset for asset in assets}
         self._root = root
         self._tempdir = tempdir
+        self._memory_only = stored_contents is not None
         self._resolved: dict[str, Any] = {}
         unknown_stored_assets = set(stored_contents or {}) - set(self._assets)
         if unknown_stored_assets:
@@ -1102,24 +1127,29 @@ class AssetStore:
         }
 
     def resolve(self, asset_id: str) -> Any:
-        if asset_id in self._resolved:
-            return self._resolved[asset_id]
-        if asset_id not in self._assets:
+        asset = self._assets.get(asset_id)
+        if asset is None:
             raise ValueError(f"unknown workflow asset: {asset_id}")
-        asset = self._assets[asset_id]
+        if asset_id in self._resolved and not self._is_fresh_memory_file(asset):
+            return self._resolved[asset_id]
         kind = asset["kind"]
         if kind == "ref":
             if asset_id in self._stored_contents:
-                value = self._write_asset(
+                value = self._materialize_asset(
                     asset_id,
                     self._stored_contents[asset_id],
                     Path(asset["path"]).suffix,
+                    filename=str(self._root / asset["path"]),
                 )
+            elif self._memory_only:
+                raise ValueError(f"database case omitted bytes for asset {asset_id!r}")
             else:
                 value = str(self._root / asset["path"])
         elif kind == "ref_bytes":
             if asset_id in self._stored_contents:
                 value = self._stored_contents[asset_id]
+            elif self._memory_only:
+                raise ValueError(f"database case omitted bytes for asset {asset_id!r}")
             else:
                 value = (self._root / asset["path"]).read_bytes()
         elif kind == "inline":
@@ -1128,19 +1158,39 @@ class AssetStore:
             value = base64.b64decode(asset["data"])
             if asset.get("media_type", "").startswith("image/"):
                 # Image.open's public fp contract is a path or stream, not
-                # raw encoded bytes. Materialize inline encoded-image assets
-                # exactly as ref assets while retaining their content digest
-                # in the manifest input identity.
+                # raw encoded bytes. Present them as named in-memory streams
+                # while retaining their content digest in the input identity.
                 suffix = "." + asset["media_type"].split("/", 1)[1]
-                value = self._write_asset(asset_id, value, suffix)
+                value = self._materialize_asset(asset_id, value, suffix)
         elif kind == "missing":
-            value = str(self._tempdir / asset["path"])
+            value = (
+                _MissingMemoryFile(self._workspace_name(asset["path"]))
+                if self._memory_only
+                else self._workspace_name(asset["path"])
+            )
         elif kind == "builtin":
             value = self._builtin(asset["name"], asset_id)
         else:
             raise ValueError(f"unsupported asset kind: {kind}")
-        self._resolved[asset_id] = value
+        if not self._is_fresh_memory_file(asset):
+            self._resolved[asset_id] = value
         return value
+
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+    def _is_fresh_memory_file(self, asset: dict[str, Any]) -> bool:
+        if not self._memory_only:
+            return False
+        if asset["kind"] == "ref":
+            return True
+        if asset["kind"] == "inline":
+            return asset.get("media_type", "").startswith("image/")
+        name = asset.get("name")
+        return (
+            asset["kind"] == "builtin"
+            and isinstance(name, str)
+            and name.startswith("encoded-")
+            and builtin_asset_sha256(name) is not None
+        )
 
     def prepare_timed_input_assets(self) -> None:
         """Load serialized byte fixtures before timing public workflow calls."""
@@ -1148,27 +1198,59 @@ class AssetStore:
             if asset.get("kind") in {"inline", "ref_bytes"}:
                 self.resolve(asset_id)
 
-    def _write_asset(self, asset_id: str, data: bytes, suffix: str) -> str:
+    def _workspace_name(self, relative: str) -> str:
+        return f"{str(self._tempdir).rstrip('/')}/{relative}"
+
+    def _materialize_asset(
+        self,
+        asset_id: str,
+        data: bytes,
+        suffix: str,
+        *,
+        filename: str | None = None,
+    ) -> Any:
+        if self._memory_only:
+            return _NamedMemoryFile(
+                data,
+                filename or self._workspace_name(f"{asset_id}{suffix}"),
+            )
         path = self._tempdir / f"{asset_id}{suffix}"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         return str(path)
 
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
     def _builtin(self, name: str, asset_id: str) -> Any:
-        if name == "frombytes-rgb-bytearray":
-            return bytearray(b"\x10\x20\x30")
-        if name == "frombytes-rgb-throughput-bytearray":
-            return FROMBYTES_RGB_THROUGHPUT_DATA
-        if name in ENCODED_INPUTS:
-            return self._write_asset(asset_id, ENCODED_INPUTS[name], ".bin")
-        if name.startswith("encoded-") and name.endswith("-input-stream"):
-            encoded_name = name.removesuffix("-stream")
-            return io.BytesIO(ENCODED_INPUTS[encoded_name])
+        expected_digest = builtin_asset_sha256(name)
+        if expected_digest is not None:
+            content = self._stored_contents.get(asset_id)
+            if content is None:
+                raise ValueError(
+                    f"PostgreSQL omitted built-in parity input {name!r}"
+                )
+            if sha256_bytes(content) != expected_digest:
+                raise ValueError(f"PostgreSQL built-in parity input changed: {name!r}")
+            if name in {
+                "frombytes-rgb-bytearray",
+                "frombytes-rgb-throughput-bytearray",
+            }:
+                return bytearray(content)
+            if name.endswith("-input-stream"):
+                return io.BytesIO(content)
+            return self._materialize_asset(asset_id, content, ".bin")
         if name == "temporary-output-path":
+            if self._memory_only:
+                return _NamedMemoryFile(
+                    b"", self._workspace_name(f"{asset_id}.out")
+                )
             return str(self._tempdir / f"{asset_id}.out")
         if name == "temporary-output-no-extension-path":
+            if self._memory_only:
+                return _NamedMemoryFile(b"", self._workspace_name(asset_id))
             return str(self._tempdir / asset_id)
         if name == "read-only-directory":
+            if self._memory_only:
+                return _MemoryDirectory(self._workspace_name(f"{asset_id}.dir"))
             path = self._tempdir / f"{asset_id}.dir"
             path.mkdir(parents=True, exist_ok=True)
             return str(path)
@@ -2097,6 +2179,18 @@ def public_error(exc: BaseException) -> dict[str, Any]:
     }
 
 
+_NAMED_MEMORY_FILE_REPR = re.compile(
+    r"['\"]?<__main__\._NamedMemoryFile object at 0x[0-9a-fA-F]+>['\"]?"
+)
+
+
+# VERIFY: source=reviewed@2026-12-16; parity=pass@4d569acd790f4540a2506b885acacd30; benchmark=n/a
+def normalize_memory_file_error_message(message: str) -> str:
+    """Remove only process-specific addresses from parity's memory-file repr."""
+
+    return _NAMED_MEMORY_FILE_REPR.sub("<memory-file>", message)
+
+
 def receipt_terminal_complete(receipt: dict[str, Any]) -> bool:
     """Return whether a pipeline receipt covers a successful terminal boundary.
 
@@ -2360,22 +2454,31 @@ def _workflow_modes(case: dict[str, Any]) -> set[str]:
     return modes
 
 
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=n/a
 def _workflow_asset_bytes(
-    assets_by_id: dict[str, dict[str, Any]], asset_id: str
+    assets_by_id: dict[str, dict[str, Any]],
+    asset_id: str,
+    stored_contents: dict[str, str] | None = None,
 ) -> bytes | None:
-    """Read one fixed workflow asset for a source-header proof.
+    """Return one in-memory workflow asset for a source-header proof.
 
     The receipt classifier normally reasons from the workflow graph alone.
     A few successful no-receipt cases intentionally start with
     ``Image.open``; for those cases the target's eager path depends on the
-    mode/EXIF metadata that the encoded input header establishes.  Read only
-    the immutable asset named by the workflow, and fail closed when the
-    descriptor is incomplete or outside the fixture root.
+    mode/EXIF metadata that the encoded input header establishes. Referenced
+    bytes must come from the PostgreSQL case batch; parity never reopens a
+    fixture path.
     """
 
     asset = assets_by_id.get(asset_id)
     if asset is None:
         return None
+    encoded = (stored_contents or {}).get(asset_id)
+    if encoded is not None:
+        try:
+            return base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error):
+            return None
     kind = asset.get("kind")
     if kind == "inline":
         if asset.get("encoding") != "base64":
@@ -2388,22 +2491,10 @@ def _workflow_asset_bytes(
         except (ValueError, binascii.Error):
             return None
     if kind == "builtin":
-        name = asset.get("name")
-        return ENCODED_INPUTS.get(name) if isinstance(name, str) else None
+        return None
     if kind not in {"ref", "ref_bytes"}:
         return None
-    relative = asset.get("path")
-    if not isinstance(relative, str):
-        return None
-    fixture_assets = (FIXTURE_ROOT / "assets").resolve()
-    try:
-        path = (fixture_assets / relative).resolve()
-        path.relative_to(fixture_assets)
-        return path.read_bytes()
-    except (OSError, ValueError):
-        # Missing or malformed reference assets must not turn an evidence gap
-        # into a false non-pipeline classification.
-        return None
+    return None
 
 
 def _encoded_header_mode(data: bytes) -> str | None:
@@ -2507,10 +2598,12 @@ def _exif_orientation(raw: bytes) -> int | None:
     return None
 
 
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=n/a
 def _opened_exif_is_known_noop(
     source: dict[str, Any],
     assets_by_id: dict[str, dict[str, Any]],
     asset_cache: dict[str, bytes | None],
+    stored_contents: dict[str, str] | None,
 ) -> bool:
     """Prove opened EXIF transpose has no valid orientation to enqueue."""
 
@@ -2521,7 +2614,9 @@ def _opened_exif_is_known_noop(
     if not isinstance(asset_id, str):
         return False
     if asset_id not in asset_cache:
-        asset_cache[asset_id] = _workflow_asset_bytes(assets_by_id, asset_id)
+        asset_cache[asset_id] = _workflow_asset_bytes(
+            assets_by_id, asset_id, stored_contents
+        )
     data = asset_cache[asset_id]
     if data is None:
         return False
@@ -2793,6 +2888,7 @@ def _receipts_are_pre_materialization_error(
     return True
 
 
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=n/a
 def classify_pipeline_case(
     case: dict[str, Any],
     receipts: list[dict[str, Any]],
@@ -2828,6 +2924,7 @@ def classify_pipeline_case(
         if isinstance(asset, dict) and isinstance(asset.get("id"), str)
     }
     asset_cache: dict[str, bytes | None] = {}
+    stored_asset_contents = case.get("_parity_asset_contents")
 
     def receiver_binding(step: dict[str, Any]) -> str | None:
         receiver = step.get("receiver")
@@ -2864,7 +2961,7 @@ def classify_pipeline_case(
             if isinstance(asset_id, str):
                 if asset_id not in asset_cache:
                     asset_cache[asset_id] = _workflow_asset_bytes(
-                        assets_by_id, asset_id
+                        assets_by_id, asset_id, stored_asset_contents
                     )
                 data = asset_cache[asset_id]
                 if data is not None:
@@ -3079,7 +3176,9 @@ def classify_pipeline_case(
             "open",
         ):
             return False
-        return _opened_exif_is_known_noop(source, assets_by_id, asset_cache)
+        return _opened_exif_is_known_noop(
+            source, assets_by_id, asset_cache, stored_asset_contents
+        )
 
     def bitmap_unpaletted_tuple_fill_is_noop(step: dict[str, Any]) -> bool:
         """Return whether P-mode bitmap ink resolution leaves the image untouched."""
@@ -3418,13 +3517,15 @@ def append_strict_execution_error(result: dict[str, Any], message: str) -> None:
         errors.append(error)
 
 
+# VERIFY: source=reviewed@2026-12-16; parity=pass@4d569acd790f4540a2506b885acacd30; benchmark=n/a
 def normalized_public_error(
-    exc: BaseException, *, side: str, step: dict[str, Any], tempdir: Path
+    exc: BaseException, *, side: str, step: dict[str, Any], tempdir: Path | str
 ) -> dict[str, Any]:
     """Normalize an error raised by either a workflow call or observation."""
 
     error = public_error(exc)
     error["message"] = error["message"].replace(str(tempdir), "<temporary>")
+    error["message"] = normalize_memory_file_error_message(error["message"])
     if (
         side == "target"
         and step["surface"].startswith("PIL.ImageDraw")
@@ -3527,6 +3628,45 @@ def direct_cpu_execution_receipt(
     }
 
 
+def validate_cpu_strategy_receipts(receipts: list[dict[str, Any]]) -> None:
+    """Check observed CPU selections against the injected architecture policy."""
+    baseline = {
+        "arm64": "aarch64", "aarch64": "aarch64",
+        "x86_64": "x86_64", "AMD64": "x86_64", "i386": "x86",
+    }.get(platform.machine())
+    allowed = {
+        "default": set(), "aarch64": {"aarch64"}, "neon": {"neon", "aarch64"},
+        "x86": {"x86"}, "x86_64": {"x86_64"},
+        "sse2": {"x86", "x86_64", "sse2"},
+        "sse3": {"x86", "x86_64", "sse2", "sse3"},
+        "ssse3": {"x86", "x86_64", "sse2", "sse3", "ssse3"},
+        "avx": {"x86", "x86_64", "sse2", "sse3", "ssse3", "avx"},
+        "avx_fma": {"x86", "x86_64", "sse2", "sse3", "ssse3", "avx", "avx_fma"},
+        "avx2": {"x86", "x86_64", "sse2", "sse3", "ssse3", "avx", "avx2"},
+        "avx2_fma": {"x86", "x86_64", "sse2", "sse3", "ssse3", "avx", "avx_fma", "avx2", "avx2_fma"},
+        "avx512f": {"x86", "x86_64", "sse2", "sse3", "ssse3", "avx", "avx_fma", "avx2", "avx2_fma", "avx512f"},
+        "wasm_simd128": {"wasm32", "wasm_simd128"},
+    }
+    permitted = allowed[TARGET_ARCHITECTURE] | {"default"}
+    if baseline:
+        permitted.add(baseline)
+    for receipt in receipts:
+        for operation in receipt.get("operation_telemetry") or ():
+            selected = operation.get("selected_architecture")
+            if selected is None:
+                continue
+            if selected not in permitted:
+                raise RuntimeError(
+                    f"CPU strategy {selected!r} is outside requested "
+                    f"architecture {TARGET_ARCHITECTURE!r}"
+                )
+            if (selected != TARGET_ARCHITECTURE and TARGET_ARCHITECTURE != "default"
+                    and not operation.get("strategy_fallbacks")):
+                raise RuntimeError(
+                    f"CPU strategy {selected!r} omitted its fallback reason"
+                )
+
+
 def strict_backend_fallback_error(
     side: str, receipt: dict[str, Any]
 ) -> str | None:
@@ -3573,7 +3713,7 @@ def run_case(
     side: str,
     case: dict[str, Any],
     operation_index: dict[tuple[str, str], dict[str, Any]],
-    tempdir: Path,
+    tempdir: Path | str,
     *,
     timing_steps: set[str] | None = None,
     timing_sink: list[int] | None = None,
@@ -4198,44 +4338,39 @@ def _phase_totals(
     }
 
 
-def load_manifest(path: Path) -> dict[str, Any]:
+# VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
+def load_manifest(
+    path: Path | None = None, *, input_store: str = "postgres"
+) -> dict[str, Any]:
+    """Load the source contract or a YAML copy used by benchmark adapters."""
+
+    selected_store = input_store.strip().lower()
+    if selected_store not in {
+        "",
+        "postgres",
+        "postgresql",
+        "fixture",
+        "fixtures",
+        "file",
+        "files",
+    }:
+        raise ValueError(f"unsupported parity input store: {input_store!r}")
+    if selected_store in {"postgres", "postgresql"}:
+        from scripts.build_migration_parity_manifest import build_manifest
+
+        manifest = build_manifest()
+        return validate_fixed_manifest(manifest)
+    if path is None:
+        raise ValueError("benchmark manifest loading requires a manifest path")
     manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
-    input_store = os.environ.get("MIGRATION_PARITY_INPUT_STORE", "fixtures")
-    input_store = input_store.strip().lower()
-    # PostgreSQL snapshots are the source of input documents for DB-backed
-    # runs, so their manifest is validated structurally here and its indexed
-    # documents are verified against the snapshot during case hydration.
-    manifest_root = None if input_store in {"postgres", "postgresql"} else path
-    return validate_fixed_manifest(manifest, manifest_path=manifest_root)
+    return validate_fixed_manifest(manifest, manifest_path=path)
 
 
-# VERIFY: source=reviewed@2026-11-14; parity=pending; benchmark=n/a
-def ensure_generated_parity_inputs(manifest: dict[str, Any]) -> None:
-    """Materialize generated parity inputs when a clean checkout lacks them."""
-
-    if all(
-        fixture_exists(FIXTURE_ROOT / relative)
-        for relative in manifest["input_index"]["parity"]
-    ):
-        return
-    try:
-        from build_migration_parity_inputs import build_inputs
-    except ModuleNotFoundError:  # imported as ``scripts.run_migration_parity``
-        from scripts.build_migration_parity_inputs import build_inputs
-    build_inputs(manifest, FIXTURE_ROOT, FIXTURE_ROOT / "assets")
-
-
-# VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
 def selected_case_ids(args: argparse.Namespace) -> list[str]:
-    """Read explicit case IDs from CLI values and newline-delimited files."""
+    """Return explicit case IDs supplied directly on the command line."""
 
     selected = [str(item).strip() for item in (args.case_id or [])]
-    for path in args.case_id_file or []:
-        for line in path.read_text(encoding="utf-8").splitlines():
-            case_id = line.strip()
-            if not case_id or case_id.startswith("#"):
-                continue
-            selected.append(case_id)
     if any(not case_id for case_id in selected):
         raise ValueError("explicit case IDs must not be empty")
     if len(selected) != len(set(selected)):
@@ -4243,59 +4378,69 @@ def selected_case_ids(args: argparse.Namespace) -> list[str]:
     return selected
 
 
-# VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-b4b657c2324b4d2d9a6194d99cd6a468; benchmark=n/a
+# VERIFY: source=pending; parity=pending; benchmark=n/a
 def load_cases(
     manifest: dict[str, Any],
     *,
     case_ids: set[str] | None,
     surface: str | None,
-    manifest_path: Path = DEFAULT_MANIFEST,
-) -> tuple[list[dict[str, Any]], dict[str, str], dict[str, str]]:
-    input_store = os.environ.get("MIGRATION_PARITY_INPUT_STORE", "fixtures")
-    input_store = input_store.strip().lower()
-    if input_store in {"postgres", "postgresql"}:
-        cases, case_inputs, document_digests = load_cases_from_postgres(
-            manifest,
-            case_ids=case_ids,
-            surface=surface,
-            manifest_path=manifest_path,
-        )
-        return (
-            _promote_source_parity_output_cases(cases),
-            case_inputs,
-            document_digests,
-        )
-    if input_store not in {"", "fixture", "fixtures", "file", "files"}:
-        raise ValueError(f"unsupported parity input store: {input_store!r}")
+    manifest_path: Path | None = None,
+    input_store: str = "postgres",
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    selected_store = input_store.strip().lower()
+    if selected_store not in {"postgres", "postgresql"}:
+        raise ValueError("parity inputs are available only from PostgreSQL")
 
-    ensure_generated_parity_inputs(manifest)
-    validate_fixed_inputs(manifest, FIXTURE_ROOT, lane="parity", retain_documents=False)
+    from scripts.migration_parity.pillow_fixture_adapter import (
+        PROJECT_ID,
+        record_to_runner_case,
+    )
+    from scripts.parity_store import MAX_CASE_BATCH_SIZE
+
+    store, specification_digest, snapshot_validation = open_postgres_snapshot(
+        manifest
+    )
     cases: list[dict[str, Any]] = []
     case_inputs: dict[str, str] = {}
     known_case_ids: set[str] = set()
-    for relative in manifest["input_index"]["parity"]:
-        path = ROOT / "pillow-rs" / "tests" / "fixtures" / relative
-        payload = read_fixture_json(path)
-        if payload.get("schema") != "migration-parity/parity-input@3":
-            raise ValueError(f"{relative}: invalid parity input schema")
-        for case in payload["cases"]:
-            known_case_ids.add(case["case_id"])
-            if case_ids and case["case_id"] not in case_ids:
-                continue
-            if surface and case["surface"] != surface:
-                continue
-            if case["case_id"] in case_inputs:
-                raise ValueError(f"duplicate active case ID: {case['case_id']}")
-            cases.append(case)
-            case_inputs[case["case_id"]] = relative
-    unknown_case_ids = sorted((case_ids or set()) - known_case_ids)
-    if unknown_case_ids:
-        raise ValueError(
-            "unknown requested parity case ID(s): "
-            + ", ".join(unknown_case_ids)
-        )
+    manifest_paths = set(manifest["input_index"]["parity"])
+    requested_ids = sorted(case_ids) if case_ids else None
+    # Explicit IDs are read without a surface predicate so that a known case
+    # on another surface is not misreported as missing.
+    query_surface = surface if requested_ids is None else None
+    try:
+        for records, _estimated_bytes in store.iter_case_batches(
+            PROJECT_ID,
+            specification_digest,
+            maximum_cases=MAX_CASE_BATCH_SIZE,
+            surface_id=query_surface,
+            case_ids=requested_ids,
+            snapshot_validation=snapshot_validation,
+        ):
+            for record in records:
+                if record.source_document not in manifest_paths:
+                    raise ValueError(
+                        f"PostgreSQL case {record.case_id!r} references a document "
+                        "outside the manifest"
+                    )
+                known_case_ids.add(record.case_id)
+                case = record_to_runner_case(record)
+                if surface and case["surface"] != surface:
+                    continue
+                if case["case_id"] in case_inputs:
+                    raise ValueError(f"duplicate active case ID: {case['case_id']}")
+                cases.append(case)
+                case_inputs[case["case_id"]] = record.source_document
+        unknown_case_ids = sorted((case_ids or set()) - known_case_ids)
+        if unknown_case_ids:
+            raise ValueError(
+                "unknown requested parity case ID(s): "
+                + ", ".join(unknown_case_ids)
+            )
+    finally:
+        store.close()
     cases.sort(key=lambda item: item["case_id"])
-    return _promote_source_parity_output_cases(cases), case_inputs, {}
+    return _promote_source_parity_output_cases(cases), case_inputs
 
 
 # VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=n/a
@@ -4316,148 +4461,123 @@ def _promote_source_parity_output_cases(
     return cases
 
 
-# VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-16; parity=pass@04eea6ab325749cf8011612b09845b6f; benchmark=n/a
 def open_postgres_snapshot(
-    manifest: dict[str, Any], manifest_path: Path
+    manifest: dict[str, Any],
+    *,
+    specification_digest_override: bytes | None = None,
 ):
-    """Open and validate the immutable input snapshot selected for this run."""
-
-    raw_digest = os.environ.get(
-        "MIGRATION_PARITY_INPUT_SPECIFICATION_DIGEST", ""
-    ).strip()
-    try:
-        specification_digest = bytes.fromhex(raw_digest)
-    except ValueError as exc:
-        raise ValueError(
-            "MIGRATION_PARITY_INPUT_SPECIFICATION_DIGEST must be a SHA-256 hex digest"
-        ) from exc
-    if len(specification_digest) != 32:
-        raise ValueError(
-            "MIGRATION_PARITY_INPUT_SPECIFICATION_DIGEST must be a SHA-256 hex digest"
-        )
+    """Open the active or explicitly selected immutable PostgreSQL snapshot."""
 
     repository_path = str(ROOT)
     if repository_path not in sys.path:
         sys.path.insert(0, repository_path)
     from scripts.migration_parity.pillow_fixture_adapter import (
         IMPORTER_SCHEMA,
-        PROJECT_ID,
+        MANIFEST_SOURCE_REF,
+        manifest_document_digest,
+        parity_specification_digest,
     )
     from scripts.parity_store.connection import (
         DEFAULT_ENV_FILE,
         database_dsn,
         load_env_file,
     )
-    from scripts.parity_store.postgres import PostgresStore
+    from scripts.parity_store.compact_postgres import CompactPostgresStore
 
     env_file = Path(os.environ.get("PARITY_STORE_ENV_FILE", DEFAULT_ENV_FILE))
     load_env_file(env_file)
-    store = PostgresStore.connect(database_dsn())
+    store = CompactPostgresStore.connect(database_dsn())
     try:
-        specification = store.connection.execute(
-            "SELECT schema_id, source_ref FROM parity_specification "
-            "WHERE project_id = %s AND specification_digest = %s",
-            (PROJECT_ID, specification_digest),
-        ).fetchone()
-        if specification is None or specification[0] != manifest["schema"]:
-            raise ValueError("PostgreSQL snapshot does not match the selected manifest")
-        manifest_row = store.connection.execute(
-            "SELECT document_sha256 FROM parity_specification_document "
-            "WHERE project_id = %s AND specification_digest = %s AND source_path = %s",
-            (PROJECT_ID, specification_digest, specification[1]),
-        ).fetchone()
-        manifest_digest = hashlib.sha256(manifest_path.read_bytes()).digest()
-        if manifest_row is None or bytes(manifest_row[0]) != manifest_digest:
-            raise ValueError("PostgreSQL snapshot manifest digest differs from this checkout")
-        if store.completed_case_import_count(
-            PROJECT_ID, specification_digest, IMPORTER_SCHEMA
-        ) is None:
-            raise ValueError("PostgreSQL parity snapshot is not a verified full import")
-        return store, specification_digest
+        manifest_digest = manifest_document_digest(manifest)
+        specification_digest = (
+            parity_specification_digest(manifest)
+            if specification_digest_override is None
+            else specification_digest_override
+        )
+        supplied_digest = os.environ.get(
+            "MIGRATION_PARITY_INPUT_SPECIFICATION_DIGEST", ""
+        ).strip()
+        if supplied_digest:
+            try:
+                supplied = bytes.fromhex(supplied_digest)
+            except ValueError as exc:
+                raise ValueError(
+                    "MIGRATION_PARITY_INPUT_SPECIFICATION_DIGEST must be a SHA-256 hex digest"
+                ) from exc
+            if supplied != specification_digest:
+                raise ValueError(
+                    "MIGRATION_PARITY_INPUT_SPECIFICATION_DIGEST does not match "
+                    "the selected PostgreSQL snapshot"
+                )
+        validation = (
+            (
+                MANIFEST_SOURCE_REF,
+                manifest_digest,
+                manifest["schema"],
+                IMPORTER_SCHEMA,
+            )
+            if specification_digest_override is None
+            else store.retry_snapshot_validation(
+                "pillow-rs",
+                specification_digest,
+                MANIFEST_SOURCE_REF,
+                manifest_digest,
+                manifest["schema"],
+                tuple(manifest["input_index"]["parity"]),
+            )
+        )
+        return store, specification_digest, validation
     except BaseException:
         store.close()
         raise
 
 
-# VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=n/a
-def load_cases_from_postgres(
-    manifest: dict[str, Any],
-    *,
-    case_ids: set[str] | None,
-    surface: str | None,
-    manifest_path: Path,
-) -> tuple[list[dict[str, Any]], dict[str, str], dict[str, str]]:
-    """Hydrate one explicit case selection from an immutable PostgreSQL snapshot."""
+# VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
+def parity_snapshot_identity(manifest: dict[str, Any]) -> dict[str, str]:
+    """Identify the immutable PostgreSQL input snapshot for evidence receipts."""
 
-    if not case_ids:
-        raise ValueError("PostgreSQL parity input requires explicit case IDs")
-    if len(case_ids) > 10_000:
-        raise ValueError("PostgreSQL parity selections are limited to 10,000 cases per run")
-    repository_path = str(ROOT)
-    if repository_path not in sys.path:
-        sys.path.insert(0, repository_path)
-    from scripts.migration_parity.pillow_fixture_adapter import (
-        record_to_runner_case,
-    )
-    from scripts.migration_parity.pillow_fixture_adapter import PROJECT_ID
-
-    store, specification_digest = open_postgres_snapshot(manifest, manifest_path)
+    store, specification_digest, validation = open_postgres_snapshot(manifest)
     try:
-        selected_ids = sorted(case_ids)
-        selected = store.selected_case_digests(
-            PROJECT_ID,
-            specification_digest,
-            case_ids=selected_ids,
-        )
-        if {case_id for case_id, _digest in selected} != case_ids:
-            raise ValueError("PostgreSQL case selection contains unknown case IDs")
-        records = store.load_cases(PROJECT_ID, specification_digest, selected_ids)
-        document_paths = sorted({record.source_document for record in records})
-        if not set(document_paths).issubset(manifest["input_index"]["parity"]):
-            raise ValueError("PostgreSQL case references a document outside the manifest")
-        document_rows = store.connection.execute(
-            "SELECT source_path, document_sha256 FROM parity_specification_document "
-            "WHERE project_id = %s AND specification_digest = %s "
-            "AND source_path = ANY(%s)",
-            (PROJECT_ID, specification_digest, document_paths),
-        ).fetchall()
-        document_digests = {
-            path: bytes(digest).hex() for path, digest in document_rows
+        return {
+            "project_id": "pillow-rs",
+            "specification_sha256": specification_digest.hex(),
+            "manifest_sha256": validation[1].hex(),
         }
-        if set(document_digests) != set(document_paths):
-            raise ValueError("PostgreSQL snapshot is missing a selected source document")
-
-        cases = []
-        case_inputs = {}
-        for record in records:
-            if bytes.fromhex(document_digests[record.source_document]) != record.source_document_digest:
-                raise ValueError(
-                    f"case {record.case_id!r} has a mismatched source-document digest"
-                )
-            case = record_to_runner_case(record)
-            if surface is not None and case["surface"] != surface:
-                continue
-            cases.append(case)
-            case_inputs[record.case_id] = record.source_document
-        cases.sort(key=lambda item: item["case_id"])
-        selected_documents = {case_inputs[case["case_id"]] for case in cases}
-        return (
-            cases,
-            case_inputs,
-            {
-                path: document_digests[path]
-                for path in sorted(selected_documents)
-            },
-        )
     finally:
         store.close()
 
 
+# VERIFY: source=pending; parity=pending; benchmark=pending
 def build_operation_index(manifest: dict[str, Any]) -> dict[tuple[str, str], dict[str, Any]]:
     return {
         (surface["id"], operation["id"]): operation
         for surface in manifest["surfaces"]
         for operation in surface["operations"]
+    }
+
+
+@lru_cache(maxsize=1)
+def parity_worker_operation_index() -> dict[tuple[str, str], dict[str, Any]]:
+    """Validate the source contract once in the parity orchestrator."""
+    return build_operation_index(load_manifest(input_store="postgres"))
+
+
+def parity_worker_payload(cases: list[dict[str, Any]]) -> dict[str, Any]:
+    """Send only the operations used by this in-memory adapter request."""
+    index = parity_worker_operation_index()
+    keys = {
+        (step["surface"], step["operation"])
+        for case in cases
+        for step in case.get("steps", [])
+    }
+    keys.update((case["surface"], case["operation"]) for case in cases)
+    return {
+        "cases": cases,
+        "operations": [
+            [surface, operation, operation_definition(index, surface, operation)]
+            for surface, operation in sorted(keys)
+        ],
     }
 
 
@@ -4622,6 +4742,7 @@ def gpu_adapter_identity(value: Any) -> dict[str, Any] | None:
     }
 
 
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
 def side_identity(side: str) -> dict[str, Any]:
     if side == "source":
         pil = importlib.import_module("PIL")
@@ -4643,6 +4764,10 @@ def side_identity(side: str) -> dict[str, Any]:
             "public_module": "PIL",
         }
     backend_state = configure_target_backend()
+    core = importlib.import_module("pillow_rs._core")
+    backend_state["detected_host_architecture"] = str(
+        core._migration_detected_architecture()
+    ).strip().lower()
     target = importlib.import_module("pillow_rs")
     target_path = Path(target.__file__).resolve()
     expected_root = (ROOT / "pillow-rs-py" / "python").resolve()
@@ -4671,6 +4796,7 @@ def side_identity(side: str) -> dict[str, Any]:
     }
 
 
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 def _run_side_subprocess_batch(
     side: str,
     manifest_path: Path,
@@ -4680,7 +4806,20 @@ def _run_side_subprocess_batch(
     environment: dict[str, str | None] | None = None,
     attestation: AttestationCollector | None = None,
 ) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
-    payload = json.dumps(cases, separators=(",", ":"))
+    if attestation is not None and not BENCHMARK_ADAPTER:
+        raise ValueError("filesystem attestations are reserved for benchmark runs")
+    if not BENCHMARK_ADAPTER:
+        from scripts.parity_store import MAX_CASE_BATCH_SIZE
+
+        if not 0 < len(cases) <= MAX_CASE_BATCH_SIZE:
+            raise ValueError(
+                "parity adapter requests must contain 1 to "
+                f"{MAX_CASE_BATCH_SIZE} cases"
+            )
+    payload = json.dumps(
+        cases if BENCHMARK_ADAPTER else parity_worker_payload(cases),
+        separators=(",", ":"),
+    )
     if side == "source" and os.environ.get(TIMED_SOURCE_FLAG) == "1":
         adapter_python = os.environ.get(
             "MIGRATION_BENCHMARK_SOURCE_PYTHON",
@@ -4692,14 +4831,9 @@ def _run_side_subprocess_batch(
             if side == "source"
             else sys.executable
         )
-    command = [
-        adapter_python,
-        str(Path(__file__).resolve()),
-        "--side",
-        side,
-        "--manifest",
-        str(manifest_path),
-    ]
+    command = [adapter_python, str(Path(__file__).resolve()), "--side", side]
+    if BENCHMARK_ADAPTER:
+        command.extend(("--manifest", str(manifest_path)))
     env = os.environ.copy()
     # Parity workers import the checkout package directly.  Keep interpreter
     # caches out of that source tree so a later wheel build contains only
@@ -4854,16 +4988,25 @@ def run_side_subprocess(
     identity: dict[str, str] | None = None
     results: dict[str, dict[str, Any]] = {}
 
-    with tempfile.TemporaryDirectory(prefix=f"migration-parity-{side}-stateful-") as root:
-        root_path = Path(root)
+    workspace = (
+        tempfile.TemporaryDirectory(prefix=f"migration-parity-{side}-stateful-")
+        if final_execution or final_shader_coverage
+        else nullcontext(None)
+    )
+    with workspace as root:
+        root_path = Path(root) if root is not None else None
         for batch_index, batch in enumerate(batches):
             overrides: dict[str, str | None] = dict(overrides_from_caller)
             child_execution: Path | None = None
             child_shader: Path | None = None
             if final_execution:
+                if root_path is None:
+                    raise RuntimeError("sidecar output requires a temporary workspace")
                 child_execution = root_path / f"execution-{batch_index}.json"
                 overrides["MIGRATION_PARITY_EXECUTION_OUTPUT"] = str(child_execution)
             if final_shader_coverage:
+                if root_path is None:
+                    raise RuntimeError("shader coverage output requires a temporary workspace")
                 child_shader = root_path / f"shader-{batch_index}.json"
                 overrides["MIGRATION_GPU_WGSL_COVERAGE_OUTPUT"] = str(child_shader)
             batch_identity, batch_results = _run_side_subprocess_batch(
@@ -5536,7 +5679,7 @@ def compare_case(
     return ("pass" if not diffs else "fail"), diffs
 
 
-# VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
 def identity_asset_records(
     cases: Iterable[dict[str, Any]], case_inputs: dict[str, str]
 ) -> list[dict[str, Any]]:
@@ -5557,8 +5700,8 @@ def identity_asset_records(
                 locator = asset.get("name")
                 builtin = asset.get("name")
                 digest = (
-                    sha256_bytes(ENCODED_INPUTS[builtin])
-                    if builtin in ENCODED_INPUTS
+                    builtin_asset_sha256(builtin)
+                    if isinstance(builtin, str)
                     else None
                 )
             else:
@@ -5577,9 +5720,9 @@ def identity_asset_records(
     return assets
 
 
-# VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
 def build_identity(
-    manifest_path: Path,
+    manifest: dict[str, Any],
     input_paths: list[str],
     command: dict[str, Any],
     cases: list[dict[str, Any]],
@@ -5588,12 +5731,20 @@ def build_identity(
     target_dirty: bool,
     input_document_digests: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    manifest = load_manifest(manifest_path)
+    from scripts.migration_parity.pillow_fixture_adapter import (
+        MANIFEST_SOURCE_REF,
+        manifest_document_digest,
+    )
+
     return {
         "run_id": f"migration-parity-{uuid.uuid4().hex}",
         "started_at": now_rfc3339(),
         "finished_at": now_rfc3339(),
-        "manifest": {"path": str(manifest_path.relative_to(ROOT)), "schema": manifest["schema"], "sha256": sha256_file(manifest_path)},
+        "manifest": {
+            "source": MANIFEST_SOURCE_REF,
+            "schema": manifest["schema"],
+            "sha256": manifest_document_digest(manifest).hex(),
+        },
         "inputs": [
             {
                 "path": path,
@@ -5695,6 +5846,58 @@ def parity_summary(
     }
 
 
+# VERIFY: source=pending; parity=pending; benchmark=pending
+def compact_parity_summary(
+    counts: Mapping[str, Mapping[str, int]],
+    infrastructure_error_count: int,
+    *,
+    infer_unexecuted: bool = True,
+) -> dict[str, Any]:
+    """Summarize streamed outcomes without retaining one row per case."""
+
+    per_kind: dict[str, dict[str, int]] = {}
+    for kind in ("parity", "expected_output", "fault_contract"):
+        values = counts[kind]
+        selected = values["selected"]
+        executed = values["executed"]
+        passed = values["passed"]
+        failed = values["failed"]
+        per_kind[kind] = {
+            "selected": selected,
+            "executed": executed,
+            "passed": passed,
+            "failed": failed,
+            "not_run": values["not_run"]
+            + (selected - executed if infer_unexecuted else 0),
+        }
+    totals = {
+        field: sum(item[field] for item in per_kind.values())
+        for field in ("selected", "executed", "passed", "failed", "not_run")
+    }
+    return {
+        **totals,
+        "infrastructure_errors": infrastructure_error_count,
+        "parity_cases": per_kind["parity"],
+        "expected_output_cases": per_kind["expected_output"],
+        "fault_contracts": per_kind["fault_contract"],
+    }
+
+
+# VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
+def _accumulate_compact_summary(
+    counts: dict[str, dict[str, int]], summary: Mapping[str, Any]
+) -> None:
+    """Combine transient summaries from the 10,000-case durable run windows."""
+
+    for kind, key in (
+        ("parity", "parity_cases"),
+        ("expected_output", "expected_output_cases"),
+        ("fault_contract", "fault_contracts"),
+    ):
+        for field in ("selected", "executed", "passed", "failed", "not_run"):
+            counts[kind][field] += int(summary[key][field])
+
+
 # VERIFY: source=reviewed@2026-11-13; parity=n/a; benchmark=n/a
 def comparison_record(
     case: dict[str, Any],
@@ -5720,748 +5923,626 @@ def comparison_record(
     return record
 
 
-# VERIFY: source=reviewed@2026-12-02; parity=pass@cpu-default-batch-0001-402e8fe4; benchmark=n/a
-def run_orchestrator(args: argparse.Namespace) -> int:
-    attestation_path = getattr(args, "attestation_output", None)
-    producer_output = getattr(args, "producer_attestation_output", None)
-    if producer_output is not None and attestation_path is None:
-        raise ValueError("--producer-attestation-output requires --attestation-output")
-    attestation = (
-        (AttestationCollector(Path(attestation_path), producer_output=Path(producer_output))
-         if producer_output is not None else AttestationCollector(Path(attestation_path)))
-        if attestation_path is not None
-        else None
+# VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
+def failure_record(
+    case_id: str, error_kind: str, error_message: str
+) -> tuple[str, str, str]:
+    """Keep transient failure detail needed to diagnose or rerun a case."""
+
+    return case_id, error_kind or "parity_failure", error_message or "no error detail"
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def comparison_failure_record(
+    case_id: str, diffs: Sequence[Mapping[str, Any]]
+) -> tuple[str, str, str]:
+    """Reduce comparison differences to transient, case-selectable detail."""
+
+    details = sorted(
+        {
+            (
+                str(item.get("kind", "comparison_mismatch")),
+                str(item.get("message", "public outputs differ")),
+            )
+            for item in diffs
+        }
     )
-    manifest_path = args.manifest.resolve()
-    manifest = load_manifest(manifest_path)
+    if not details:
+        return failure_record(
+            case_id, "comparison_mismatch", "public outputs differ"
+        )
+    error_kind = details[0][0] if len(details) == 1 else "multiple_comparison_mismatches"
+    error_message = "\n".join(f"{kind}: {message}" for kind, message in details)
+    return failure_record(case_id, error_kind, error_message)
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def case_ids_from_stdin() -> list[str]:
+    """Read explicit case IDs from a transient stdin stream."""
+
+    value = json.load(sys.stdin)
+    if not isinstance(value, list):
+        raise ValueError("stdin must contain a case-ID array")
+    case_ids = value
+    if not case_ids or any(not isinstance(case_id, str) or not case_id for case_id in case_ids):
+        raise ValueError("stdin case-ID selection must contain non-empty strings")
+    if len(case_ids) != len(set(case_ids)):
+        raise ValueError("stdin case-ID selection contains duplicate IDs")
+    return case_ids
+
+
+_PARITY_FILE_OUTPUT_ENV_VARS = (
+    # Reject names used by the former file-backed result contract as well as
+    # the current receipt paths, so old commands fail visibly instead of
+    # appearing to save a report that the PostgreSQL runner no longer writes.
+    "MIGRATION_PARITY_OUTPUT",
+    "MIGRATION_PARITY_OUTPUTS",
+    "MIGRATION_PARITY_CASE_OUTPUT",
+    "MIGRATION_GPU_FAULT_PARITY_OUTPUT",
+    "MIGRATION_PARITY_EXECUTION_OUTPUT",
+    "MIGRATION_EXECUTION_ATTESTATION_OUTPUT",
+    "MIGRATION_PRODUCER_ATTESTATION_OUTPUT",
+)
+
+
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
+def reject_parity_file_outputs() -> None:
+    """Reject parity sidecars without blocking separate coverage artifacts."""
+
+    if BENCHMARK_ADAPTER:
+        return
+    configured = [
+        name for name in _PARITY_FILE_OUTPUT_ENV_VARS if os.environ.get(name)
+    ]
+    if configured:
+        raise ValueError(
+            "filesystem parity outputs are disabled: " + ", ".join(configured)
+        )
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def run_orchestrator(args: argparse.Namespace) -> int:
+    reject_parity_file_outputs()
+    input_store = os.environ.get("MIGRATION_PARITY_INPUT_STORE", "postgres")
+    input_store = input_store.strip().lower()
+    if input_store not in {"postgres", "postgresql"}:
+        raise ValueError(
+            "filesystem-backed parity inputs/results are disabled; use PostgreSQL"
+        )
+    manifest_path = args.manifest
+    manifest = load_manifest(input_store=input_store)
     selected_ids = selected_case_ids(args)
-    case_ids = set(selected_ids)
     operation_index = build_operation_index(manifest)
     target_timeout = effective_adapter_timeout(args.timeout)
-    input_store = os.environ.get("MIGRATION_PARITY_INPUT_STORE", "fixtures")
-    if input_store.strip().lower() in {"postgres", "postgresql"}:
-        if os.environ.get("MIGRATION_GPU_WGSL_COVERAGE_OUTPUT"):
-            raise ValueError(
-                "PostgreSQL streamed parity does not support shader coverage sidecars"
-            )
-        return run_orchestrator_postgres_streamed(
-            args,
-            manifest_path,
-            manifest,
-            selected_ids,
-            operation_index,
-            target_timeout,
-            attestation=attestation,
-        )
-    cases, case_inputs, input_document_digests = load_cases(
-        manifest,
-        case_ids=case_ids or None,
-        surface=args.surface,
-        manifest_path=manifest_path,
-    )
-    cases, case_inputs = select_cases_for_profile(
-        cases,
-        case_inputs,
-        operation_index,
-        profile=target_profile_for_backend(TARGET_BACKEND),
-        explicitly_selected=case_ids,
-    )
-    if args.limit is not None:
-        cases = cases[: args.limit]
-        case_inputs = {case["case_id"]: case_inputs[case["case_id"]] for case in cases}
-    if not cases:
-        raise ValueError("no active parity cases selected")
-    batch_size = parity_batch_size(len(cases))
-    sidecar_requested = bool(
-        os.environ.get("MIGRATION_PARITY_EXECUTION_OUTPUT")
-        or os.environ.get("MIGRATION_GPU_WGSL_COVERAGE_OUTPUT")
-    )
-    # The execution and WGSL writers intentionally bind one receipt to the
-    # complete selected corpus. Keep those diagnostic lanes on their existing
-    # one-shot path until their aggregate writer is made batch-aware; the
-    # hosted Python parity job does not request either sidecar.
-    if batch_size < len(cases) and not sidecar_requested:
-        return run_orchestrator_batched(
-            args,
-            manifest_path,
-            cases,
-            case_inputs,
-            operation_index,
-            target_timeout,
-            batch_size,
-            input_document_digests=input_document_digests,
-            **({"attestation": attestation} if attestation is not None else {}),
-        )
-    command = {
-        "command_id": "parity",
-        "argv": current_command_argv(),
-        "cwd": current_command_cwd(),
-        "timeout_seconds": target_timeout,
-    }
-    identity = build_identity(
+    return run_orchestrator_postgres_streamed(
+        args,
         manifest_path,
-        sorted(set(case_inputs.values())),
-        command,
-        cases,
-        case_inputs,
-        target_dirty=git_dirty(),
-        input_document_digests=input_document_digests,
+        manifest,
+        selected_ids or None,
+        operation_index,
+        target_timeout,
     )
-    started = now_rfc3339()
-    source_cases = [
-        case for case in cases if verification_kind(case) == "parity"
-    ]
-    source_needed = bool(source_cases)
-    try:
-        # The adapters are already isolated processes with independent
-        # temporary directories. Keep the historical concurrent path for
-        # developer runs, but allow CI to serialize the two large envelopes so
-        # their child and parent representations never peak simultaneously.
-        if os.environ.get("MIGRATION_PARITY_SERIAL") == "1":
-            if source_needed:
-                source_handshake, source_results = run_side_subprocess(
-                    "source",
-                    manifest_path,
-                    source_cases,
-                    args.timeout,
-                    **({"attestation": attestation} if attestation is not None else {}),
-                )
-            else:
-                source_handshake = None
-                source_results = {
-                    case["case_id"]: not_applicable_source_result(case)
-                    for case in cases
-                }
-            target_handshake, target_results = run_side_subprocess(
-                "target",
-                manifest_path,
-                cases,
-                target_timeout,
-                **({"attestation": attestation} if attestation is not None else {}),
-            )
-        else:
-            with ThreadPoolExecutor(max_workers=2, thread_name_prefix="parity-side") as executor:
-                source_future = (
-                    executor.submit(
-                        run_side_subprocess,
-                        "source",
-                        manifest_path,
-                        source_cases,
-                        args.timeout,
-                        **({"attestation": attestation} if attestation is not None else {}),
-                    )
-                    if source_needed
-                    else None
-                )
-                target_future = executor.submit(
-                    run_side_subprocess,
-                    "target",
-                    manifest_path,
-                    cases,
-                    target_timeout,
-                    **({"attestation": attestation} if attestation is not None else {}),
-                )
-                if source_future is not None:
-                    source_handshake, source_results = source_future.result()
-                else:
-                    source_handshake = None
-                    source_results = {
-                        case["case_id"]: not_applicable_source_result(case)
-                        for case in cases
-                    }
-                target_handshake, target_results = target_future.result()
-    except RuntimeError as exc:
-        summary = parity_summary(cases, {}, 1)
-        result = {
-            "schema": "migration-parity/parity-result@3",
-            "identity": identity,
-            "status": "infrastructure_failed",
-            "summary": summary,
-            "comparisons": [],
-            "infrastructure_errors": [{"scope": "runner", "id": None, "kind": "adapter_failure", "message": str(exc)}],
-        }
-        write_result(args.output, result)
-        write_summary_sidecar(args.output, result["summary"])
-        finalize_parity_attestation(
-            attestation,
-            args.output,
-            result=result,
-            comparison_rows=[],
-        )
-        print(json.dumps(result["summary"], sort_keys=True))
-        return 2
-    for case in cases:
-        if verification_kind(case) in {"fault_contract", "expected_output"}:
-            source_results[case["case_id"]] = not_applicable_source_result(case)
-    if source_handshake is not None and source_handshake.get("version") != ORACLE_VERSION:
-        raise RuntimeError(
-            f"oracle identity handshake did not pin {ORACLE_NAME} {ORACLE_VERSION}"
-        )
-    comparisons: list[dict[str, Any]] = []
-    outcome_by_case: dict[str, str] = {}
-    for case in cases:
-        outcome, diffs = compare_case(case, source_results[case["case_id"]], target_results[case["case_id"]], operation_index)
-        outcome_by_case[case["case_id"]] = outcome
-        comparisons.append(
-            comparison_record(
-                case,
-                source_results[case["case_id"]],
-                target_results[case["case_id"]],
-                outcome,
-                diffs,
-            )
-        )
-    identity["started_at"] = started
-    identity["finished_at"] = now_rfc3339()
-    result = {
-        "schema": "migration-parity/parity-result@3",
-        "identity": identity,
-        "status": "completed",
-        "summary": parity_summary(cases, outcome_by_case, 0),
-        "comparisons": comparisons,
-        "infrastructure_errors": [],
-    }
-    write_result(args.output, result)
-    write_summary_sidecar(args.output, result["summary"])
-    finalize_parity_attestation(
-        attestation,
-        args.output,
-        result=result,
-        comparison_rows=result["comparisons"],
-    )
-    print(json.dumps(result["summary"], sort_keys=True))
-    summary = result["summary"]
-    return 0 if summary["failed"] == 0 and summary["not_run"] == 0 else 1
 
 
-# VERIFY: source=reviewed@2026-12-03; parity=pass@cpu-default-batch-0012-20261203; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-16; parity=pass@04eea6ab325749cf8011612b09845b6f; benchmark=n/a
 def iter_postgres_case_batches(
     store: Any,
     project_id: str,
     specification_digest: bytes,
-    case_ids: list[str],
-    case_inputs: dict[str, str],
-    document_digests: dict[str, str],
-    identity: dict[str, Any],
+    case_ids: list[str] | None,
     *,
-    maximum_cases: int = 500,
-) -> Iterable[list[dict[str, Any]]]:
-    """Hydrate bounded input batches and release stored values after use."""
+    maximum_cases: int,
+    after_case_id: str | None,
+    snapshot_validation: tuple[str, bytes, str, str] | None,
+    manifest_paths: set[str],
+    operation_index: dict[tuple[str, str], dict[str, Any]],
+    profile: str,
+    surface: str | None,
+    limit: int | None,
+) -> Iterable[tuple[list[dict[str, Any]], bool]]:
+    """Hydrate bounded pages and preserve PostgreSQL's continuation signal."""
 
+    from scripts.build_migration_parity_inputs import (
+        _match_expected_output_observations,
+    )
     from scripts.migration_parity.pillow_fixture_adapter import record_to_runner_case
 
-    for records, _estimated_bytes in store.iter_case_batches(
+    selected = set(case_ids or ())
+    input_digests: dict[str, str] = {}
+    remaining = limit
+    for records, _estimated_bytes, has_more in store.iter_case_pages(
         project_id,
         specification_digest,
         maximum_cases=maximum_cases,
-        maximum_estimated_bytes=16 * 1024 * 1024,
+        after_case_id=after_case_id,
+        profile_id=profile,
+        surface_id=surface,
         case_ids=case_ids,
+        case_limit=limit,
+        snapshot_validation=snapshot_validation,
     ):
-        cases = []
+        cases: list[dict[str, Any]] = []
+        batch_case_inputs: dict[str, str] = {}
+        batch_case_digests: dict[str, tuple[str, str]] = {}
         for record in records:
-            if (
-                bytes.fromhex(document_digests[record.source_document])
-                != record.source_document_digest
-            ):
+            if record.source_document not in manifest_paths:
                 raise ValueError(
-                    f"case {record.case_id!r} has a mismatched source-document digest"
+                    f"PostgreSQL case {record.case_id!r} references a document "
+                    "outside the manifest"
                 )
-            cases.append(record_to_runner_case(record))
+            case = record_to_runner_case(record)
+            _match_expected_output_observations(case)
+            batch_case_digests[record.case_id] = (
+                record.source_document,
+                record.source_document_digest.hex(),
+            )
+            if surface is None or case["surface"] == surface:
+                cases.append(case)
+                batch_case_inputs[case["case_id"]] = record.source_document
+        cases, batch_case_inputs = select_cases_for_profile(
+            cases,
+            batch_case_inputs,
+            operation_index,
+            profile=profile,
+            explicitly_selected=selected,
+        )
         _promote_source_parity_output_cases(cases)
-        identity["assets"].extend(identity_asset_records(cases, case_inputs))
+        if remaining is not None:
+            cases = cases[:remaining]
+            remaining -= len(cases)
+        batch_case_inputs = {
+            case["case_id"]: batch_case_inputs[case["case_id"]]
+            for case in cases
+        }
+        for case in cases:
+            document_path, document_digest = batch_case_digests[case["case_id"]]
+            prior_digest = input_digests.setdefault(document_path, document_digest)
+            if prior_digest != document_digest:
+                raise ValueError(
+                    f"PostgreSQL snapshot mixes source digests for "
+                    f"{document_path!r}"
+                )
         del records
         if cases:
-            yield cases
+            yield cases, has_more
+        if remaining == 0:
+            break
         del cases
 
-
-# VERIFY: source=reviewed@2026-12-03; parity=pass@cpu-default-batch-0012-20261203; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-16; parity=pass@04eea6ab325749cf8011612b09845b6f; benchmark=n/a
 def run_orchestrator_postgres_streamed(
     args: argparse.Namespace,
     manifest_path: Path,
     manifest: dict[str, Any],
-    selected_ids: list[str],
+    selected_ids: list[str] | None,
     operation_index: dict[tuple[str, str], dict[str, Any]],
     target_timeout: int,
-    *,
-    attestation: AttestationCollector | None = None,
 ) -> int:
-    """Run a selected PostgreSQL corpus without hydrating it all at once."""
+    """Run bounded PostgreSQL windows; persist only completed counts and errors."""
 
-    if not selected_ids:
-        raise ValueError("PostgreSQL parity input requires explicit case IDs")
-    if len(selected_ids) > 10_000:
-        raise ValueError("PostgreSQL parity selections are limited to 10,000 cases per run")
+    if selected_ids is not None and not selected_ids:
+        raise ValueError("explicit PostgreSQL case selection must not be empty")
+    if args.limit is not None and args.limit <= 0:
+        raise ValueError("PostgreSQL parity case limit must be positive")
 
     # The stored input trees are acyclic. Reference counting releases each
     # bounded batch; automatic cyclic collection otherwise scans the complete
     # live batch repeatedly during deserialization.
+    gc_was_enabled = gc.isenabled()
     gc.disable()
-    store, specification_digest = open_postgres_snapshot(manifest, manifest_path)
+    from scripts.parity_store import MAX_CASE_BATCH_SIZE, MAX_CASES_PER_WINDOW
+
+    try:
+        store, specification_digest, snapshot_validation = open_postgres_snapshot(manifest)
+    except BaseException:
+        if gc_was_enabled:
+            gc.enable()
+        raise
     try:
         from scripts.migration_parity.pillow_fixture_adapter import PROJECT_ID
+        from scripts.parity_store import CompactFailure
 
-        ordered_ids = sorted(selected_ids)
-        selected_digests = store.selected_case_digests(
-            PROJECT_ID,
-            specification_digest,
-            case_ids=ordered_ids,
-        )
-        if {case_id for case_id, _digest in selected_digests} != set(ordered_ids):
-            raise ValueError("PostgreSQL case selection contains unknown case IDs")
-
-        metadata_rows = store.connection.execute(
-            "SELECT case_id, surface_id, operation_id, verification_kind, source_document "
-            "FROM parity_case WHERE project_id = %s AND specification_digest = %s "
-            "AND case_id = ANY(%s) ORDER BY case_id",
-            (PROJECT_ID, specification_digest, ordered_ids),
-        ).fetchall()
-        if len(metadata_rows) != len(ordered_ids):
-            raise ValueError("PostgreSQL case metadata does not match the selected IDs")
-        requirement_rows = store.connection.execute(
-            "SELECT case_id, requirement_id FROM parity_case_requirement "
-            "WHERE project_id = %s AND specification_digest = %s "
-            "AND case_id = ANY(%s)",
-            (PROJECT_ID, specification_digest, ordered_ids),
-        ).fetchall()
-        requirements_by_case: dict[str, list[str]] = {}
-        for case_id, requirement_id in requirement_rows:
-            requirements_by_case.setdefault(case_id, []).append(requirement_id)
-        case_inputs_all = {
-            case_id: source_document
-            for case_id, surface, _operation, _verification, source_document in metadata_rows
-            if args.surface is None or surface == args.surface
+        profile = target_profile_for_backend(TARGET_BACKEND)
+        ordered_ids = None if selected_ids is None else sorted(selected_ids)
+        if ordered_ids is not None and args.limit is not None:
+            ordered_ids = ordered_ids[: args.limit]
+        manifest_paths = set(manifest["input_index"]["parity"])
+        total_counts = {
+            kind: {"selected": 0, "executed": 0, "passed": 0, "failed": 0, "not_run": 0}
+            for kind in ("parity", "expected_output", "fault_contract")
         }
-        metadata_cases = [
-            {
-                "case_id": case_id,
-                "surface": surface,
-                "operation": operation,
-                "verification": verification.replace("_", "-"),
-                "covers": requirements_by_case.get(case_id, []),
-            }
-            for case_id, surface, operation, verification, _source_document in metadata_rows
-            if args.surface is None or surface == args.surface
-        ]
-        _promote_source_parity_output_cases(metadata_cases)
-        cases_for_profile, case_inputs = select_cases_for_profile(
-            metadata_cases,
-            case_inputs_all,
-            operation_index,
-            profile=target_profile_for_backend(TARGET_BACKEND),
-            explicitly_selected=set(ordered_ids),
-        )
-        if args.limit is not None:
-            cases_for_profile = cases_for_profile[: args.limit]
-            case_inputs = {
-                case["case_id"]: case_inputs[case["case_id"]]
-                for case in cases_for_profile
-            }
-        if not cases_for_profile:
-            raise ValueError("no active parity cases selected")
+        total_infrastructure_errors = 0
+        persisted_run_ids: list[str] = []
+        maximum_run_cases = MAX_CASES_PER_WINDOW
+        snapshot_validation_pending = True
 
-        case_batch_ids = [case["case_id"] for case in cases_for_profile]
-        document_paths = sorted(set(case_inputs.values()))
-        if not set(document_paths).issubset(manifest["input_index"]["parity"]):
-            raise ValueError("PostgreSQL case references a document outside the manifest")
-        document_rows = store.connection.execute(
-            "SELECT source_path, document_sha256 FROM parity_specification_document "
-            "WHERE project_id = %s AND specification_digest = %s "
-            "AND source_path = ANY(%s)",
-            (PROJECT_ID, specification_digest, document_paths),
-        ).fetchall()
-        document_digests = {
-            path: bytes(digest).hex() for path, digest in document_rows
-        }
-        if set(document_digests) != set(document_paths):
-            raise ValueError("PostgreSQL snapshot is missing a selected source document")
+        retry_run_id = args.retry_failed_run
+        prior_run = None
+        if retry_run_id:
+            if selected_ids is not None:
+                raise ValueError(
+                    "--retry-failed-run cannot be combined with case-ID selection"
+                )
+            prior_run = store.get_compact_run(retry_run_id)
+            if (
+                prior_run is None
+                or prior_run.project_id != PROJECT_ID
+                or prior_run.target_profile != profile
+                or prior_run.execution_selector is None
+                or prior_run.selection_sha256 is None
+            ):
+                raise ValueError(
+                    "retry run is missing, belongs to a different project/profile, "
+                    "or lacks its execution/window identity"
+                )
+            if prior_run.specification_digest != specification_digest:
+                retry_digest = prior_run.specification_digest
+                store.close()
+                store, specification_digest, snapshot_validation = (
+                    open_postgres_snapshot(
+                        manifest,
+                        specification_digest_override=retry_digest,
+                    )
+                )
+                prior_run = store.get_compact_run(retry_run_id)
+            if (
+                prior_run is None
+                or prior_run.specification_digest != specification_digest
+            ):
+                raise ValueError(
+                    "retry run does not match its immutable PostgreSQL input snapshot"
+                )
 
-        command = {
-            "command_id": "parity",
-            "argv": current_command_argv(),
-            "cwd": current_command_cwd(),
-            "timeout_seconds": target_timeout,
-        }
-        identity = build_identity(
-            manifest_path,
-            document_paths,
-            command,
-            [],
-            {},
-            target_dirty=git_dirty(),
-            input_document_digests=document_digests,
+        # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+        def run_window(
+            window_ids: list[str] | None,
+            after_case_id: str | None,
+            window_limit: int,
+        ) -> tuple[dict[str, Any], str, bool]:
+            nonlocal snapshot_validation_pending
+            batches = iter_postgres_case_batches(
+                store,
+                PROJECT_ID,
+                specification_digest,
+                window_ids,
+                maximum_cases=MAX_CASE_BATCH_SIZE,
+                after_case_id=after_case_id,
+                snapshot_validation=(
+                    snapshot_validation if snapshot_validation_pending else None
+                ),
+                manifest_paths=manifest_paths,
+                operation_index=operation_index,
+                profile=profile,
+                surface=args.surface,
+                limit=window_limit,
+            )
+            (
+                summary,
+                last_case_id,
+                has_more,
+                target_identity,
+            ) = run_orchestrator_batched(
+                args,
+                manifest_path,
+                operation_index,
+                target_timeout,
+                case_batches=batches,
+            )
+            snapshot_validation_pending = False
+            if summary["infrastructure_errors"]:
+                if os.environ.get("MIGRATION_PARITY_DIAGNOSTICS") == "1":
+                    for failure in summary.get("infrastructure_failures", []):
+                        print(
+                            f"Parity infrastructure failure case={failure.get('id', '?')} "
+                            f"kind={failure.get('kind', '?')}",
+                            file=sys.stderr,
+                        )
+                summary.pop("infrastructure_failures", None)
+                summary.pop("failure_records", None)
+                summary.pop("selected_case_ids", None)
+                summary.pop("not_run_case_ids", None)
+                return summary, last_case_id, has_more
+            if target_identity is None:
+                raise RuntimeError("target adapter returned no execution identity")
+            execution_selector = target_execution_selector(
+                TARGET_BACKEND, target_identity
+            )
+            if retry_run_id and prior_run.execution_selector != execution_selector:
+                raise ValueError(
+                    "retry target execution selector differs from the recorded run"
+                )
+            from scripts.parity_store.campaign import (
+                case_selection_identity,
+                validate_window_accounting,
+            )
+
+            selected_case_ids = summary.pop("selected_case_ids")
+            not_run_case_ids = summary.pop("not_run_case_ids", [])
+            validate_window_accounting(
+                summary["selected"],
+                {
+                    "pass": summary["passed"],
+                    "fail": summary["failed"],
+                    "not_run": summary["not_run"],
+                },
+                selected_case_ids,
+                [
+                    case_id
+                    for case_id, _kind, _message in summary["failure_records"]
+                ],
+                not_run_case_ids,
+                infrastructure_errors=summary["infrastructure_errors"],
+            )
+            if summary["not_run"] == 0:
+                selection_sha256 = case_selection_identity(selected_case_ids)
+                persisted_run_ids.append(
+                    store.record_completed_run(
+                        PROJECT_ID,
+                        specification_digest,
+                        profile,
+                        execution_selector,
+                        selection_sha256,
+                        summary["selected"],
+                        summary["passed"],
+                        [
+                            CompactFailure(case_id, kind, message)
+                            for case_id, kind, message in summary["failure_records"]
+                        ],
+                    )
+                )
+            summary.pop("failure_records", None)
+            summary.pop("infrastructure_failures", None)
+            return summary, last_case_id, has_more
+
+        if retry_run_id:
+            from scripts.parity_store.campaign import iter_failed_case_windows
+
+            retry_windows = iter_failed_case_windows(
+                store.iter_compact_failure_pages(retry_run_id),
+                maximum_cases=maximum_run_cases,
+                case_limit=args.limit,
+            )
+            retried_any = False
+            for window_ids in retry_windows:
+                retried_any = True
+                window_summary, _last_case_id, _has_more = run_window(
+                    list(window_ids), None, len(window_ids)
+                )
+                _accumulate_compact_summary(total_counts, window_summary)
+                total_infrastructure_errors += window_summary["infrastructure_errors"]
+            if not retried_any:
+                raise ValueError("retry run has no failed cases")
+        elif ordered_ids is not None:
+            for start in range(0, len(ordered_ids), maximum_run_cases):
+                window_ids = ordered_ids[start : start + maximum_run_cases]
+                window_summary, _last_case_id, _has_more = run_window(
+                    window_ids, None, len(window_ids)
+                )
+                _accumulate_compact_summary(total_counts, window_summary)
+                total_infrastructure_errors += window_summary["infrastructure_errors"]
+        else:
+            after_case_id = None
+            remaining = args.limit
+            while remaining is None or remaining > 0:
+                window_limit = (
+                    maximum_run_cases
+                    if remaining is None
+                    else min(maximum_run_cases, remaining)
+                )
+                window_summary, after_case_id, has_more = run_window(
+                    None, after_case_id, window_limit
+                )
+                _accumulate_compact_summary(total_counts, window_summary)
+                total_infrastructure_errors += window_summary["infrastructure_errors"]
+                if remaining is not None:
+                    remaining -= window_summary["selected"]
+                if remaining == 0 or not has_more:
+                    break
+
+        summary = compact_parity_summary(
+            total_counts,
+            total_infrastructure_errors,
+            infer_unexecuted=False,
         )
-        identity["assets"] = []
-        case_summaries = [
-            {
-                "case_id": case["case_id"],
-                "verification": case.get("verification", "parity"),
-            }
-            for case in cases_for_profile
-        ]
-        batches = iter_postgres_case_batches(
-            store,
-            PROJECT_ID,
-            specification_digest,
-            case_batch_ids,
-            case_inputs,
-            document_digests,
-            identity,
-            maximum_cases=parity_batch_size(500),
-        )
-        return run_orchestrator_batched(
-            args,
-            manifest_path,
-            None,
-            None,
-            operation_index,
-            target_timeout,
-            1,
-            attestation=attestation,
-            case_batches=batches,
-            case_summaries=case_summaries,
-            identity_override=identity,
+        summary["run_ids"] = persisted_run_ids
+        print(json.dumps(summary, sort_keys=True))
+        if summary["infrastructure_errors"]:
+            return 2
+        return (
+            0
+            if summary["failed"] == 0 and summary["not_run"] == 0
+            else 1
         )
     finally:
         store.close()
+        if gc_was_enabled:
+            gc.enable()
 
 
-def parity_batch_size(total: int) -> int:
-    """Return the optional low-memory parity batch size.
-
-    Without an override, the caller's existing maximum is preserved.  CI can
-    select a smaller positive value to bound adapter results and PostgreSQL
-    input hydration while preserving one complete result for the selection.
-    """
-
-    raw = os.environ.get("MIGRATION_PARITY_BATCH_SIZE")
-    if raw is None or not raw.strip():
-        return total
-    try:
-        value = int(raw)
-    except ValueError as exc:
-        raise ValueError("MIGRATION_PARITY_BATCH_SIZE must be an integer") from exc
-    if value <= 0:
-        raise ValueError("MIGRATION_PARITY_BATCH_SIZE must be positive")
-    return min(value, total)
-
-
-# VERIFY: source=reviewed@2026-12-02; parity=pass@cpu-default-batch-0001-402e8fe4; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-16; parity=pass@04eea6ab325749cf8011612b09845b6f; benchmark=n/a
 def run_orchestrator_batched(
     args: argparse.Namespace,
     manifest_path: Path,
-    cases: list[dict[str, Any]] | None,
-    case_inputs: dict[str, str] | None,
     operation_index: dict[tuple[str, str], dict[str, Any]],
     target_timeout: int,
-    batch_size: int,
     *,
-    input_document_digests: dict[str, str] | None = None,
-    attestation: AttestationCollector | None = None,
-    case_batches: Iterable[list[dict[str, Any]]] | None = None,
-    case_summaries: list[dict[str, Any]] | None = None,
-    identity_override: dict[str, Any] | None = None,
-) -> int:
-    """Run parity in bounded batches and stream the unchanged result schema.
+    case_batches: Iterable[tuple[list[dict[str, Any]], bool]],
+) -> tuple[dict[str, Any], str, bool, dict[str, Any] | None]:
+    """Compare one bounded window and return transient outcomes to its caller."""
 
-    Each batch still executes the complete public workflow on both sides and
-    compares exact observations.  Only the already-compared batch is released
-    before the next one starts; the output remains the same full evidence
-    envelope, but the orchestrator no longer retains every parsed image twice.
-    """
+    from scripts.parity_store import MAX_CASE_BATCH_SIZE
 
-    command = {
-        "command_id": "parity",
-        "argv": current_command_argv(),
-        "cwd": current_command_cwd(),
-        "timeout_seconds": target_timeout,
-    }
-    summary_cases = case_summaries if case_summaries is not None else cases
-    if summary_cases is None:
-        raise ValueError("batched parity requires case summaries")
-    if identity_override is None:
-        if cases is None or case_inputs is None:
-            raise ValueError("batched parity requires cases to build its identity")
-        identity = build_identity(
-            manifest_path,
-            sorted(set(case_inputs.values())),
-            command,
-            cases,
-            case_inputs,
-            target_dirty=git_dirty(),
-            input_document_digests=input_document_digests,
-        )
-    else:
-        identity = identity_override
-    started = now_rfc3339()
-    output = args.output.resolve()
-    output.parent.mkdir(parents=True, exist_ok=True)
-    temporary_fd, temporary_name = tempfile.mkstemp(
-        dir=output.parent,
-        prefix=f".{output.name}.",
-        suffix=".tmp",
-    )
-    os.close(temporary_fd)
-    temporary_path = Path(temporary_name)
-    # Hosted parity can produce a very large, highly repetitive JSON envelope.
-    # Keep the default plain JSON for local consumers, while allowing CI to
-    # stream the same schema through gzip without changing any comparison.
-    temporary = (
-        gzip.open(temporary_path, "wt", encoding="utf-8")
-        if output.name.endswith(".gz")
-        else temporary_path.open("w", encoding="utf-8")
-    )
+    pages = iter(case_batches)
+    first_page = next(pages, None)
+    if first_page is None:
+        raise ValueError("no active parity cases selected")
+    failure_records: list[tuple[str, str, str]] = []
+    not_run_case_ids: list[str] = []
     source_handshake: dict[str, Any] | None = None
     target_handshake: dict[str, Any] | None = None
     target_handshake_initialized = False
     source_handshake_initialized = False
-    comparisons = 0
-    outcome_by_case: dict[str, str] = {}
+    compact_counts = {
+        kind: {"selected": 0, "executed": 0, "passed": 0, "failed": 0, "not_run": 0}
+        for kind in ("parity", "expected_output", "fault_contract")
+    }
     infrastructure_errors: list[dict[str, Any]] = []
-    comparison_selection: list[dict[str, str]] = []
-    first_comparison = True
-    status = "infrastructure_failed"
-    attestation_kwargs = {"attestation": attestation} if attestation is not None else {}
-    execution_output = os.environ.get("MIGRATION_PARITY_EXECUTION_OUTPUT")
-    execution_temporary = (
-        tempfile.TemporaryDirectory(prefix="migration-parity-execution-")
-        if execution_output
-        else None
-    )
-    execution_root = Path(execution_temporary.name) if execution_temporary else None
-    execution_evidence: dict[str, Any] | None = None
-    execution_batch_index = 0
-    try:
-        # Keep the small identity object at the end of the stream so its
-        # timestamps and final status are accurate even when a later batch
-        # fails. JSON object key order is intentionally irrelevant to the
-        # versioned result validator.
-        temporary.write('{"schema":"migration-parity/parity-result@3","comparisons":[')
-        if case_batches is None:
-            if cases is None:
-                raise ValueError("batched parity requires cases or a case-batch iterator")
-            batch_iterator = (
-                cases[start : start + batch_size]
-                for start in range(0, len(cases), batch_size)
+    last_case_id = ""
+    last_has_more = False
+    selected_case_ids: list[str] = []
+    for batch, has_more in chain((first_page,), pages):
+        if not 0 < len(batch) <= MAX_CASE_BATCH_SIZE:
+            raise ValueError(
+                "PostgreSQL parity pages must contain 1 to "
+                f"{MAX_CASE_BATCH_SIZE} cases"
             )
-        else:
-            batch_iterator = case_batches
-        for batch in batch_iterator:
-            batch_execution_path = None
-            batch_target_environment = None
-            if execution_root is not None:
-                batch_execution_path = execution_root / f"batch-{execution_batch_index:05d}.json"
-                batch_target_environment = {
-                    "MIGRATION_PARITY_EXECUTION_OUTPUT": str(batch_execution_path)
-                }
-                execution_batch_index += 1
-            source_cases = [
-                case for case in batch if verification_kind(case) == "parity"
-            ]
-            source_needed = bool(source_cases)
-            try:
-                if os.environ.get("MIGRATION_PARITY_SERIAL") == "1":
-                    if source_needed:
-                        batch_source_handshake, source_results = run_side_subprocess(
-                            "source", manifest_path, source_cases, args.timeout, **attestation_kwargs
+        last_case_id = batch[-1]["case_id"]
+        last_has_more = has_more
+        selected_case_ids.extend(case["case_id"] for case in batch)
+        for case in batch:
+            if case.get("_parity_asset_contents") is None:
+                raise ValueError(
+                    "PostgreSQL parity cases must use in-memory asset inputs"
+                )
+            compact_counts[verification_kind(case)]["selected"] += 1
+
+        batch_failures: list[tuple[str, str, str]] = []
+        source_cases = [
+            case for case in batch if verification_kind(case) == "parity"
+        ]
+        source_needed = bool(source_cases)
+        try:
+            if os.environ.get("MIGRATION_PARITY_SERIAL") == "1":
+                if source_needed:
+                    batch_source_handshake, source_results = run_side_subprocess(
+                        "source", manifest_path, source_cases, args.timeout
+                    )
+                else:
+                    batch_source_handshake = None
+                    source_results = {
+                        case["case_id"]: not_applicable_source_result(case)
+                        for case in batch
+                    }
+                batch_target_handshake, target_results = run_side_subprocess(
+                    "target", manifest_path, batch, target_timeout
+                )
+            else:
+                with ThreadPoolExecutor(
+                    max_workers=2, thread_name_prefix="parity-side"
+                ) as executor:
+                    source_future = (
+                        executor.submit(
+                            run_side_subprocess,
+                            "source",
+                            manifest_path,
+                            source_cases,
+                            args.timeout,
                         )
+                        if source_needed
+                        else None
+                    )
+                    target_future = executor.submit(
+                        run_side_subprocess,
+                        "target",
+                        manifest_path,
+                        batch,
+                        target_timeout,
+                    )
+                    if source_future is not None:
+                        batch_source_handshake, source_results = source_future.result()
                     else:
                         batch_source_handshake = None
                         source_results = {
                             case["case_id"]: not_applicable_source_result(case)
                             for case in batch
                         }
-                    batch_target_handshake, target_results = run_side_subprocess(
-                        "target",
-                        manifest_path,
-                        batch,
-                        target_timeout,
-                        environment=batch_target_environment,
-                        **attestation_kwargs,
-                    )
-                else:
-                    with ThreadPoolExecutor(
-                        max_workers=2, thread_name_prefix="parity-side"
-                    ) as executor:
-                        source_future = (
-                            executor.submit(
-                                run_side_subprocess,
-                                "source",
-                                manifest_path,
-                                source_cases,
-                                args.timeout,
-                                **attestation_kwargs,
-                            )
-                            if source_needed
-                            else None
-                        )
-                        target_future = executor.submit(
-                            run_side_subprocess,
-                            "target",
-                            manifest_path,
-                            batch,
-                            target_timeout,
-                            environment=batch_target_environment,
-                            **attestation_kwargs,
-                        )
-                        if source_future is not None:
-                            batch_source_handshake, source_results = source_future.result()
-                        else:
-                            batch_source_handshake = None
-                            source_results = {
-                                case["case_id"]: not_applicable_source_result(case)
-                                for case in batch
-                            }
-                        batch_target_handshake, target_results = target_future.result()
-            except RuntimeError as exc:
-                # One malformed or crashing input must not hide the remainder
-                # of the corpus.  Each batch starts fresh adapter processes,
-                # so record this bounded infrastructure gap and continue with
-                # later batches.  The incomplete result remains
-                # ``infrastructure_failed`` and the strict caller still
-                # fails; continuing only makes the next divergent IDs
-                # reviewable.
-                infrastructure_errors.append(
-                    {
-                        "scope": "runner",
-                        "id": batch[0]["case_id"] if batch else None,
-                        "kind": "adapter_failure",
-                        "message": str(exc),
-                    }
-                )
-                del batch, source_cases
-                continue
-            if batch_execution_path is not None:
-                if not batch_execution_path.is_file():
-                    infrastructure_errors.append(
-                        {
-                            "scope": "runner",
-                            "id": batch[0]["case_id"] if batch else None,
-                            "kind": "missing_execution_sidecar",
-                            "message": "target adapter did not write its requested execution sidecar",
-                        }
-                    )
-                else:
-                    batch_evidence = json.loads(
-                        batch_execution_path.read_text(encoding="utf-8")
-                    )
-                    execution_evidence = merge_pipeline_execution_evidence(
-                        execution_evidence, batch_evidence
-                    )
-            if batch_target_handshake is None:
-                raise RuntimeError("target adapter returned no identity handshake")
-            if not target_handshake_initialized:
-                target_handshake = batch_target_handshake
-                target_handshake_initialized = True
-            elif batch_target_handshake != target_handshake:
+                    batch_target_handshake, target_results = target_future.result()
+        except RuntimeError as exc:
+            infrastructure_errors.append(
+                {
+                    "scope": "runner",
+                    "id": batch[0]["case_id"],
+                    "kind": "adapter_failure",
+                    "message": str(exc),
+                }
+            )
+            not_run_case_ids.extend(case["case_id"] for case in batch)
+            continue
+
+        if batch_target_handshake is None:
+            raise RuntimeError("target adapter returned no identity handshake")
+        if not target_handshake_initialized:
+            target_handshake = batch_target_handshake
+            target_handshake_initialized = True
+        else:
+            stable_target = dict(target_handshake)
+            stable_batch_target = dict(batch_target_handshake)
+            stable_target_state = dict(stable_target.get("backend_state", {}))
+            stable_batch_state = dict(
+                stable_batch_target.get("backend_state", {})
+            )
+            prior_adapter = stable_target_state.pop("selected_gpu_adapter", None)
+            current_adapter = stable_batch_state.pop("selected_gpu_adapter", None)
+            stable_target["backend_state"] = stable_target_state
+            stable_batch_target["backend_state"] = stable_batch_state
+            if stable_batch_target != stable_target:
                 raise RuntimeError("adapter identity changed between parity batches")
-            if source_needed:
-                if batch_source_handshake is None:
-                    raise RuntimeError("source adapter returned no identity handshake")
-                if batch_source_handshake.get("version") != ORACLE_VERSION:
-                    raise RuntimeError(
-                        f"oracle identity handshake did not pin {ORACLE_NAME} {ORACLE_VERSION}"
-                    )
-                if not source_handshake_initialized:
-                    source_handshake = batch_source_handshake
-                    source_handshake_initialized = True
-                elif batch_source_handshake != source_handshake:
-                    raise RuntimeError("adapter identity changed between parity batches")
-            for case in batch:
-                if verification_kind(case) in {"fault_contract", "expected_output"}:
-                    source_results[case["case_id"]] = not_applicable_source_result(case)
-            for case in batch:
-                outcome, diffs = compare_case(
-                    case,
-                    source_results[case["case_id"]],
-                    target_results[case["case_id"]],
-                    operation_index,
+            if (
+                prior_adapter is not None
+                and current_adapter is not None
+                and prior_adapter != current_adapter
+            ):
+                raise RuntimeError("selected GPU adapter changed between parity batches")
+            if prior_adapter is None and current_adapter is not None:
+                target_handshake["backend_state"][
+                    "selected_gpu_adapter"
+                ] = current_adapter
+        if source_needed:
+            if batch_source_handshake is None:
+                raise RuntimeError("source adapter returned no identity handshake")
+            if batch_source_handshake.get("version") != ORACLE_VERSION:
+                raise RuntimeError(
+                    f"oracle identity handshake did not pin {ORACLE_NAME} {ORACLE_VERSION}"
                 )
-                outcome_by_case[case["case_id"]] = outcome
-                comparison = comparison_record(
-                    case,
-                    source_results[case["case_id"]],
-                    target_results[case["case_id"]],
-                    outcome,
-                    diffs,
+            if not source_handshake_initialized:
+                source_handshake = batch_source_handshake
+                source_handshake_initialized = True
+            elif batch_source_handshake != source_handshake:
+                raise RuntimeError("adapter identity changed between parity batches")
+
+        for case in batch:
+            if verification_kind(case) in {"fault_contract", "expected_output"}:
+                source_results[case["case_id"]] = not_applicable_source_result(case)
+        for case in batch:
+            outcome, diffs = compare_case(
+                case,
+                source_results[case["case_id"]],
+                target_results[case["case_id"]],
+                operation_index,
+            )
+            case_counts = compact_counts[verification_kind(case)]
+            case_counts["executed"] += 1
+            if outcome == "pass":
+                case_counts["passed"] += 1
+            elif outcome == "fail":
+                case_counts["failed"] += 1
+                batch_failures.append(
+                    comparison_failure_record(case["case_id"], diffs)
                 )
-                if not first_comparison:
-                    temporary.write(",")
-                json.dump(comparison, temporary, separators=(",", ":"))
-                first_comparison = False
-                comparisons += 1
-                comparison_selection.append(
-                    {
-                        "case_id": comparison["case_id"],
-                        "target_profile": comparison["target_profile"],
-                        "verification": comparison["verification"],
-                    }
-                )
-            del case, comparison, diffs, outcome
-            del source_results, target_results, source_cases
-            del batch
-        status = "completed" if not infrastructure_errors else "infrastructure_failed"
-    except RuntimeError as exc:
-        status = "infrastructure_failed"
-        infrastructure_errors.append(
-            {
-                "scope": "runner",
-                "id": None,
-                "kind": "adapter_failure",
-                "message": str(exc),
-            }
-        )
-    finally:
-        identity["started_at"] = started
-        identity["finished_at"] = now_rfc3339()
-        summary = parity_summary(
-            summary_cases, outcome_by_case, len(infrastructure_errors)
-        )
-        temporary.write("],\"identity\":")
-        json.dump(identity, temporary, separators=(",", ":"))
-        temporary.write(',"status":')
-        json.dump(status, temporary)
-        temporary.write(',"summary":')
-        json.dump(summary, temporary, separators=(",", ":"))
-        temporary.write(',"infrastructure_errors":')
-        json.dump(infrastructure_errors, temporary, separators=(",", ":"))
-        temporary.write("}\n")
-        temporary.close()
-        os.replace(temporary_path, output)
-        write_summary_sidecar(output, summary)
-        try:
-            if execution_output:
-                if execution_evidence is None:
-                    raise RuntimeError("no target execution sidecars were collected")
-                write_merged_pipeline_execution_evidence(
-                    Path(execution_output),
-                    execution_evidence,
-                    [case["case_id"] for case in summary_cases],
-                )
-        finally:
-            if execution_temporary is not None:
-                execution_temporary.cleanup()
-    finalize_parity_attestation(
-        attestation,
-        output,
-        result={
-            "schema": "migration-parity/parity-result@3",
-            "identity": identity,
-            "status": status,
-            "comparisons": comparison_selection,
-        },
-        comparison_rows=comparison_selection,
-    )
-    print(json.dumps(summary, sort_keys=True))
-    if infrastructure_errors:
-        return 2
-    return (
-        0
-        if summary["failed"] == 0
-        and summary["not_run"] == 0
-        and comparisons == len(summary_cases)
-        else 1
-    )
+            else:
+                case_counts["not_run"] += 1
+                not_run_case_ids.append(case["case_id"])
+        failure_records.extend(batch_failures)
+        del source_results, target_results, source_cases, batch
+
+    if not any(values["selected"] for values in compact_counts.values()):
+        raise ValueError("no active parity cases selected")
+    summary = compact_parity_summary(compact_counts, len(infrastructure_errors))
+    summary["selected_case_ids"] = selected_case_ids
+    summary["failure_records"] = failure_records
+    summary["not_run_case_ids"] = not_run_case_ids
+    summary["infrastructure_failures"] = infrastructure_errors
+    return summary, last_case_id, last_has_more, target_handshake
 
 
 def write_result(path: Path, result: dict[str, Any]) -> None:
@@ -6475,18 +6556,6 @@ def write_result(path: Path, result: dict[str, Any]) -> None:
         path.write_text(
             json.dumps(result, indent=2, sort_keys=False) + "\n", encoding="utf-8"
         )
-
-
-def write_summary_sidecar(path: Path, summary: dict[str, Any]) -> None:
-    """Write a small CI-readable summary beside a compressed result."""
-
-    if not path.name.endswith(".gz"):
-        return
-    plain = Path(str(path.resolve())[:-3])
-    sidecar = plain.with_name(f"{plain.stem}.summary.json")
-    sidecar.write_text(
-        json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
 
 
 def write_gpu_shader_coverage(
@@ -6544,7 +6613,7 @@ def write_gpu_shader_coverage(
     write_result(path, result)
 
 
-# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 def write_pipeline_execution_evidence(
     path: Path,
     cases: list[dict[str, Any]],
@@ -6553,14 +6622,14 @@ def write_pipeline_execution_evidence(
     *,
     results: dict[str, dict[str, Any]] | None = None,
 ) -> None:
-    """Write normal-parity backend receipts without changing parity output.
+    """Write benchmark execution receipts as a separate evidence artifact.
 
-    A parity pass proves that the serialized public observations agree. It does
-    not prove which lazy image backend produced those observations. This
-    sidecar records completed receipts associated with workflow calls and
-    observations while the ordinary serializer is still enabled, so fallback
-    and dispatch evidence cannot be confused with benchmark-only timing mode.
+    Ordinary parity keeps receipts in memory and rejects filesystem output
+    paths. This writer is reserved for benchmark evidence collection.
     """
+
+    if not BENCHMARK_ADAPTER:
+        raise RuntimeError("pipeline execution receipts are not parity outputs")
 
     case_ids = sorted(case["case_id"] for case in cases)
     cases_by_id = {case["case_id"]: case for case in cases}
@@ -6725,71 +6794,11 @@ def write_pipeline_execution_evidence(
     path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-# VERIFY: source=reviewed@2026-12-02; parity=pass@cpu-default-batch-0001-402e8fe4; benchmark=n/a
-def merge_pipeline_execution_evidence(
-    aggregate: dict[str, Any] | None,
-    batch: dict[str, Any],
-) -> dict[str, Any]:
-    """Combine one bounded execution receipt document into a run aggregate."""
-
-    if batch.get("schema") != "migration-parity/pipeline-execution-evidence@2":
-        raise ValueError("target adapter emitted an unknown execution sidecar schema")
-    if batch.get("status") != "measured":
-        raise ValueError("target adapter emitted an incomplete execution sidecar")
-    if aggregate is None:
-        return batch
-    for key in ("schema", "status", "reason", "identity"):
-        if aggregate.get(key) != batch.get(key):
-            raise ValueError(f"execution sidecar {key} changed between parity batches")
-    for key in ("cases", "errors", "pipeline_case_status"):
-        prior = aggregate[key]
-        current = batch[key]
-        if set(prior).intersection(current):
-            raise ValueError(f"execution sidecar repeated case IDs in {key}")
-        prior.update(current)
-    for key, current in batch["summary"].items():
-        prior = aggregate["summary"][key]
-        if isinstance(current, dict):
-            for label, count in current.items():
-                prior[label] = prior.get(label, 0) + count
-        elif isinstance(current, int):
-            aggregate["summary"][key] = prior + current
-        elif prior != current:
-            raise ValueError(f"execution sidecar summary {key} changed between batches")
-    aggregate["scope"]["selected"] += batch["scope"]["selected"]
-    return aggregate
-
-
-# VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=n/a
-def write_merged_pipeline_execution_evidence(
-    path: Path,
-    evidence: dict[str, Any],
-    selected_case_ids: list[str],
-) -> None:
-    """Write the merged per-batch receipt document with a corpus identity."""
-
-    case_ids = sorted(selected_case_ids)
-    expected = set(case_ids)
-    for key in ("cases", "pipeline_case_status"):
-        if set(evidence[key]) != expected:
-            raise ValueError(f"merged execution sidecar has incomplete {key}")
-    if evidence["summary"]["selected"] != len(expected):
-        raise ValueError("merged execution sidecar selected count differs from parity")
-    evidence["scope"] = {
-        "kind": "public-parity-corpus",
-        "selected": len(case_ids),
-        "case_ids_sha256": hashlib.sha256(
-            ("\n".join(case_ids) + "\n").encode()
-        ).hexdigest(),
-    }
-    write_result(path, evidence)
-
-
 def run_resident_case(
     side: str,
     case: dict[str, Any],
     operation_index: dict[tuple[str, str], dict[str, Any]],
-    tempdir: Path,
+    tempdir: Path | str,
     *,
     repeat: int,
     timing_steps: set[str],
@@ -7037,10 +7046,100 @@ def run_resident_case(
     return result
 
 
+# VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
+@contextmanager
+def _parity_run_workspace(cases: list[dict[str, Any]]) -> Iterator[str]:
+    """Return the logical memory namespace for a PostgreSQL parity batch."""
+
+    has_unmarked_case = any(
+        case.get("_parity_asset_contents") is None for case in cases
+    )
+    if not cases or has_unmarked_case:
+        raise ValueError("parity cases require the PostgreSQL in-memory asset marker")
+    yield "<memory>/parity"
+
+
+# VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
+@contextmanager
+def _parity_case_workspace(
+    case: dict[str, Any], parent: str
+) -> Iterator[str]:
+    """Return a deterministic per-case logical path without creating a directory."""
+
+    if case.get("_parity_asset_contents") is None:
+        raise ValueError("parity case requires the PostgreSQL in-memory asset marker")
+    case_key = hashlib.sha256(case["case_id"].encode("utf-8")).hexdigest()[:16]
+    yield f"{parent.rstrip('/')}/case-{case_key}"
+
+
+# VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
+@contextmanager
+def _side_run_workspace(
+    cases: list[dict[str, Any]], side: str
+) -> Iterator[Path | str]:
+    """Use memory for parity and the benchmark lane's temporary filesystem."""
+
+    if BENCHMARK_ADAPTER:
+        with tempfile.TemporaryDirectory(
+            prefix=f"migration-benchmark-{side}-"
+        ) as workspace:
+            yield Path(workspace)
+        return
+    with _parity_run_workspace(cases) as workspace:
+        yield workspace
+
+
+# VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
+@contextmanager
+def _side_case_workspace(
+    case: dict[str, Any], parent: Path | str
+) -> Iterator[Path | str]:
+    """Isolate one case using its lane's workspace semantics."""
+
+    if BENCHMARK_ADAPTER:
+        with tempfile.TemporaryDirectory(prefix="case-", dir=parent) as workspace:
+            yield Path(workspace)
+        return
+    with _parity_case_workspace(case, str(parent)) as workspace:
+        yield workspace
+
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 def run_side(args: argparse.Namespace) -> int:
-    manifest = load_manifest(args.manifest.resolve())
-    cases = json.loads(sys.stdin.read())
-    operation_index = build_operation_index(manifest)
+    # The benchmark adapter reuses this worker for its separate timing and
+    # execution-proof artifacts. Ordinary parity runs keep outcomes in memory
+    # and print the transient summary without writing result rows or files.
+    reject_parity_file_outputs()
+    manifest_path = args.manifest.resolve() if BENCHMARK_ADAPTER else None
+    request = json.loads(sys.stdin.read())
+    if BENCHMARK_ADAPTER:
+        manifest = load_manifest(manifest_path, input_store="fixtures")
+        operation_index = build_operation_index(manifest)
+        cases = request
+    else:
+        if not isinstance(request, dict) or set(request) != {"cases", "operations"}:
+            raise ValueError("parity adapter requires an in-memory operation contract")
+        cases = request["cases"]
+        operation_index = {
+            (surface, operation): definition
+            for surface, operation, definition in request["operations"]
+        }
+    if not isinstance(cases, list):
+        raise ValueError("adapter input must be a case list")
+    if not BENCHMARK_ADAPTER:
+        from scripts.parity_store import MAX_CASE_BATCH_SIZE
+
+        if not 0 < len(cases) <= MAX_CASE_BATCH_SIZE:
+            raise ValueError(
+                "parity adapter input must contain 1 to "
+                f"{MAX_CASE_BATCH_SIZE} cases"
+            )
+    if not BENCHMARK_ADAPTER and any(
+        not isinstance(case, dict)
+        or case.get("_parity_asset_contents") is None
+        for case in cases
+    ):
+        raise ValueError("filesystem-backed parity cases/workspaces are disabled")
     handshake = side_identity(args.side)
     results: list[dict[str, Any]] = []
     evidence_results: dict[str, dict[str, Any]] = {}
@@ -7066,7 +7165,11 @@ def run_side(args: argparse.Namespace) -> int:
     # Strict SIMD/GPU parity also needs receipts when no sidecar was requested:
     # eager operations can bypass lazy-image locking, so their actual backend
     # must be checked at the point where telemetry is taken.
-    if execution_output or strict_backend_audit:
+    cpu_strategy_audit = (
+        args.side == "target" and TARGET_BACKEND == "cpu"
+        and os.environ.get("MIGRATION_CPU_STRATEGY_AUDIT") == "1"
+    )
+    if execution_output or strict_backend_audit or cpu_strategy_audit:
         telemetry_api = importlib.import_module("pillow_rs._core")
         telemetry_api.set_pipeline_telemetry(True)
     shader_coverage_output = os.environ.get("MIGRATION_GPU_WGSL_COVERAGE_OUTPUT")
@@ -7077,18 +7180,11 @@ def run_side(args: argparse.Namespace) -> int:
         )
         if callable(enable_shader_coverage):
             enable_shader_coverage(True)
-    with tempfile.TemporaryDirectory(prefix=f"migration-parity-{args.side}-") as run_temporary:
-        run_tempdir = Path(run_temporary)
+    with _side_run_workspace(cases, args.side) as run_tempdir:
         for case in cases:
-            # A parity case is a complete public-input scenario.  Give each
-            # scenario its own temporary namespace so a path written by an
-            # earlier case cannot silently become a later case's input.  The
-            # namespace remains shared across repeats/resident observations of
-            # the same case, preserving within-workflow filesystem behavior.
-            with tempfile.TemporaryDirectory(
-                prefix="case-", dir=run_tempdir
-            ) as temporary:
-                tempdir = Path(temporary)
+            # Parity uses memory namespaces; the benchmark adapter retains its
+            # isolated temporary paths for path-based timed operations.
+            with _side_case_workspace(case, run_tempdir) as tempdir:
                 sink: list[int] = []
                 phase_sink: list[dict[str, int]] = []
                 execution_sink: list[dict[str, Any]] = []
@@ -7128,12 +7224,12 @@ def run_side(args: argparse.Namespace) -> int:
                             ),
                             pipeline_execution_api=(
                                 telemetry_api
-                                if execution_output or strict_backend_audit
+                                if execution_output or strict_backend_audit or cpu_strategy_audit
                                 else None
                             ),
                             pipeline_execution_sink=(
                                 execution_sink
-                                if execution_output or strict_backend_audit
+                                if execution_output or strict_backend_audit or cpu_strategy_audit
                                 else None
                             ),
                         )
@@ -7174,6 +7270,8 @@ def run_side(args: argparse.Namespace) -> int:
                                 }
                             )
                 assert result is not None
+                if cpu_strategy_audit:
+                    validate_cpu_strategy_receipts(execution_sink)
                 if (proof_error := strict_backend_pipeline_proof_error(
                     args.side, case, execution_sink, result
                 )) is not None:
@@ -7266,20 +7364,16 @@ def run_side(args: argparse.Namespace) -> int:
 def build_argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
-    parser.add_argument(
-        "--attestation-output",
-        type=Path,
-        help="write an execution identity sidecar beside the parity report",
-    )
-    parser.add_argument("--producer-attestation-output", type=Path)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--case-id", action="append")
     parser.add_argument(
-        "--case-id-file",
-        action="append",
-        type=Path,
-        help="read explicit case IDs from newline-delimited files",
+        "--retry-failed-run",
+        help="rerun failed case IDs from a compact PostgreSQL parity run",
+    )
+    parser.add_argument(
+        "--case-ids-stdin",
+        action="store_true",
+        help="read explicit case IDs from stdin",
     )
     parser.add_argument("--surface")
     parser.add_argument("--timeout", type=int, default=3600)
@@ -7304,6 +7398,14 @@ def build_argument_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = build_argument_parser().parse_args()
+    if args.retry_failed_run and (args.side or args.identity):
+        raise ValueError("--retry-failed-run applies only to parity orchestration")
+    if args.case_ids_stdin:
+        if args.case_id or args.retry_failed_run or args.side or args.identity:
+            raise ValueError(
+                "--case-ids-stdin cannot be combined with case IDs, retry, or adapter mode"
+            )
+        args.case_id = case_ids_from_stdin()
     if args.side:
         return run_side(args)
     if args.identity:

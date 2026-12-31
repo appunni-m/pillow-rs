@@ -104,3 +104,43 @@ pub(crate) fn resize(
         },
     )
 }
+
+/// Reports whether this mode's selected strategy can resize into a Pad window.
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+pub(crate) fn supports_pad_window(selection: &StrategySelection, filtered: bool) -> bool {
+    filtered
+        && matches!(
+            selection.implementation.architecture,
+            Architecture::Default
+                | Architecture::Sse2
+                | Architecture::Neon
+                | Architecture::WasmSimd128
+        )
+}
+
+/// Executes this mode's selected architecture into a caller-owned Pad window.
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+pub(crate) fn execute_into_pad_window(
+    image: &GrayImage,
+    width: u32,
+    height: u32,
+    filter: ResampleFilter,
+    selection: &StrategySelection,
+    output: &mut [u8],
+) -> Result<bool, PilError> {
+    match selection.implementation.architecture {
+        Architecture::Default => {
+            super::default::resize_impl::execute_into_window(image, width, height, filter, output)
+        }
+        Architecture::Sse2 => {
+            super::sse2::resize_impl::execute_into_window(image, width, height, filter, output)
+        }
+        Architecture::Neon => {
+            super::neon::resize_impl::execute_into_window(image, width, height, filter, output)
+        }
+        Architecture::WasmSimd128 => super::wasm_simd128::resize_impl::execute_into_window(
+            image, width, height, filter, output,
+        ),
+        _ => Ok(false),
+    }
+}

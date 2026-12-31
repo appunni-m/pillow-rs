@@ -6,7 +6,7 @@ use crate::raster::{
     DynamicImage, GrayAlphaImage, GrayImage, Luma, LumaA, Mode, Rgb, RgbImage, Rgba, RgbaImage,
 };
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &GrayImage,
     palette: PaletteInput<'_>,
@@ -19,7 +19,7 @@ pub(crate) fn execute_binary(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible-target-allocations; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible-target-allocations; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &GrayImage,
     palette: PaletteInput<'_>,
@@ -66,7 +66,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &GrayImage,
     palette: PaletteInput<'_>,
@@ -93,7 +93,7 @@ pub(crate) fn execute_palette_target(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn luma(source: &GrayImage, palette: PaletteInput<'_>) -> Result<GrayImage, PilError> {
     let mut output = GrayImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
@@ -106,7 +106,7 @@ fn luma(source: &GrayImage, palette: PaletteInput<'_>) -> Result<GrayImage, PilE
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn luma_alpha(source: &GrayImage, palette: PaletteInput<'_>) -> Result<GrayAlphaImage, PilError> {
     let mut output = GrayAlphaImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
@@ -123,7 +123,7 @@ fn luma_alpha(source: &GrayImage, palette: PaletteInput<'_>) -> Result<GrayAlpha
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn rgb(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbImage, PilError> {
     let mut output = RgbImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
@@ -136,7 +136,7 @@ fn rgb(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbImage, PilErr
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn rgba(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
@@ -151,7 +151,7 @@ fn rgba(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, PilE
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn rgbx(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
@@ -166,7 +166,7 @@ fn rgbx(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, PilE
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn cmyk(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
@@ -177,7 +177,7 @@ fn cmyk(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, PilE
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn ycbcr(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbImage, PilError> {
     crate::color::rgb_pixels_to_ycbcr(
         source.width(),
@@ -190,7 +190,7 @@ fn ycbcr(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbImage, PilE
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn hsv(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbImage, PilError> {
     crate::color::rgb_pixels_to_hsv(
         source.width(),
@@ -203,7 +203,7 @@ fn hsv(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbImage, PilErr
     )
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_i32(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {
@@ -220,7 +220,7 @@ fn to_i32(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, Pi
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_f32(source: &GrayImage, palette: PaletteInput<'_>) -> Result<RgbaImage, PilError> {
     let mut output = RgbaImage::try_new(source.width(), source.height())?;
     for (destination, index) in output.pixels_mut().zip(source.pixels()) {

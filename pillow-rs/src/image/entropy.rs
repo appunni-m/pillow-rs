@@ -19,28 +19,28 @@ impl Image {
     /// # Errors
     ///
     /// Returns [`PilError`] when materialization fails.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub fn entropy(&self) -> Result<f64, PilError> {
         self.entropy_with_mask(None)
     }
 
     /// Computes entropy with an optional native `I`/`F` histogram range.
     // NO_PILLOW_SUPPORT: Pillow's public `Image.entropy` accepts a mask only.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub fn entropy_with_extrema(&self, extrema: Option<HistogramExtrema>) -> Result<f64, PilError> {
         self.entropy_with_mask_and_extrema(None, extrema)
     }
 
     /// Computes entropy over pixels where an optional mask is non-zero,
     /// matching Pillow's masked-entropy semantics.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub fn entropy_with_mask(&self, mask: Option<&Image>) -> Result<f64, PilError> {
         self.entropy_with_mask_and_extrema(mask, None)
     }
 
     /// Computes entropy from the selected native histogram, ignoring extrema
     /// when a mask is present.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub fn entropy_with_mask_and_extrema(
         &self,
         mask: Option<&Image>,
@@ -50,7 +50,7 @@ impl Image {
     }
 
     /// Computes entropy with a route captured by the Pillow wrapper.
-    // VERIFY: source=reviewed@2026-12-04; parity=pass@migration-parity-01f89abc97c64b24af4ad5d53490a1e0; benchmark=fail@migration-benchmark-ae99b624bac141799f6e47db876c3ed3/pil-image-image.entropy.standard
+    // VERIFY: source=reviewed@2026-12-14; parity=pass@migration-parity-01f89abc97c64b24af4ad5d53490a1e0; benchmark=fail@migration-benchmark-ae99b624bac141799f6e47db876c3ed3/pil-image-image.entropy.standard
     #[doc(hidden)]
     pub fn entropy_with_mask_and_extrema_with_context(
         &self,
@@ -156,7 +156,7 @@ impl Image {
 // update from Pillow's compiled `p * log(p) * M_LOG2E` accumulation.
 // TODO(pillow-rs#3ptb): handle per-bin count overflow if callers raise
 // MAX_PIXELS beyond the u32 Histogram representation.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn entropy_from_bins(bins: &[u32]) -> f64 {
     let total = bins.iter().map(|&count| u64::from(count)).sum::<u64>() as f64;
     if total == 0.0 {
@@ -180,7 +180,7 @@ fn entropy_from_bins(bins: &[u32]) -> f64 {
 
 /// Computes the combined-histogram entropy of non-empty zero-filled RGB/CMYK.
 // TODO(pillow-rs#3ptb): Add and pass a CMYK Entropy parity case; the frozen manifest has no CMYK mode case.
-// VERIFY: source=reviewed@2026-12-04; parity=pass@migration-parity-01f89abc97c64b24af4ad5d53490a1e0; benchmark=fail@migration-benchmark-ae99b624bac141799f6e47db876c3ed3/pil-image-image.entropy.standard
+// VERIFY: source=reviewed@2026-12-14; parity=pass@migration-parity-01f89abc97c64b24af4ad5d53490a1e0; benchmark=fail@migration-benchmark-ae99b624bac141799f6e47db876c3ed3/pil-image-image.entropy.standard
 fn entropy_for_equal_channel_bins(mode: crate::raster::Mode) -> Option<f64> {
     let (band_count, probability): (u32, f64) = match mode {
         crate::raster::Mode::ImageRgb8 => (3, 1.0 / 3.0),

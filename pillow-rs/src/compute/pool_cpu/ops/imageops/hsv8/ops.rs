@@ -1,14 +1,15 @@
 pub(crate) type Input = crate::raster::RgbImage;
-use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_mode;
+use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_byte_avx512_mode;
 
 // NO_PILLOW_SUPPORT: Pillow ImageOps.invert rejects `HSV`; this Rust strategy
 // applies bytewise inversion to the native HSV samples.
-declare_invert_mode!(
+declare_invert_byte_avx512_mode!(
     ImageHsv8,
     Input,
-    super::default::invert_impl::execute,
     3,
-    Some("Invert extends Pillow with native HSV inversion"),
+    3,
+    false,
+    "Invert extends Pillow with native HSV inversion",
 );
 
 use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_quantize_native_mode;

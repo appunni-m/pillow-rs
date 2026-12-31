@@ -83,7 +83,7 @@ pub(crate) fn prepare(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn collect_rgb_pixel_overrides(
     putpixel_ops: &[PipelineOp],
     source_width: u32,

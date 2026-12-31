@@ -2,7 +2,9 @@
 
 use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::raster::buffer::HiddenPixelLanes;
-use crate::raster::{Mode, RgbImage, RgbaImage};
+use crate::raster::{EncodableLayout, Mode, RgbImage, RgbaImage};
+
+use super::l16_samples::prefix_byte;
 
 pub(crate) type ProjectionAxes = (Vec<u32>, Vec<u32>);
 
@@ -43,35 +45,144 @@ impl ProjectionOutput {
         }
     }
 }
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
-pub(crate) fn native_pixel_bytes(mode: Mode) -> usize {
-    match mode {
-        Mode::One | Mode::ImageLuma8 | Mode::ImagePalette8 => 1,
-        Mode::ImageLumaA8 | Mode::ImageLaPremultiplied8 | Mode::ImagePaletteAlpha8 => 2,
-        Mode::ImageRgb8 | Mode::ImageYCbCr8 | Mode::ImageLab8 | Mode::ImageHsv8 => 3,
-        Mode::ImageRgba8
-        | Mode::ImageRgbPremultiplied8
-        | Mode::ImageRgbx8
-        | Mode::ImageCmyk8
-        | Mode::ImageI32
-        | Mode::ImageF32 => 4,
-        Mode::ImageI16 | Mode::ImageI16L | Mode::ImageI16B | Mode::ImageI16N => 2,
-        Mode::ImageLumaA16 => 4,
-        Mode::ImageRgb16 => 6,
-        Mode::ImageRgba16 => 8,
-        Mode::ImageRgb32F => 12,
-        Mode::ImageRgba32F => 16,
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+pub(crate) fn validate_projection_selection(
+    selection: crate::compute::registry::support::StrategySelection,
+    mode: Mode,
+) -> Result<(), crate::error::PilError> {
+    let implementation = selection.implementation;
+    if implementation.operation != crate::compute::registry::support::OperationId::GetProjection
+        || implementation.mode != mode
+        || implementation.backend != crate::compute::Backend::Cpu
+    {
+        return Err(crate::error::PilError::InternalError(
+            "GetProjection selection did not match its exact mode and CPU backend".into(),
+        ));
     }
+    Ok(())
 }
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
-pub(crate) fn storage_error(mode: Mode) -> crate::error::PilError {
-    crate::error::PilError::InternalError(format!(
-        "GetProjection mode {mode:?} did not match its exact raster variant"
-    ))
+
+/// Validate an architecture route whose vector kernel requires a full row block.
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+pub(crate) fn validate_vector_row_selection(
+    selection: crate::compute::registry::support::StrategySelection,
+    mode: Mode,
+    width: u32,
+    height: u32,
+    storage_len: usize,
+    architecture: crate::compute::Architecture,
+    bytes_per_pixel: u8,
+    minimum_row_bytes: u8,
+) -> Result<(), crate::error::PilError> {
+    let Some(row_bytes) = (width as usize).checked_mul(usize::from(bytes_per_pixel)) else {
+        return Err(crate::error::PilError::InternalError(
+            "GetProjection vector row size overflowed".into(),
+        ));
+    };
+    let Some(expected_bytes) = row_bytes.checked_mul(height as usize) else {
+        return Err(crate::error::PilError::InternalError(
+            "GetProjection vector storage size overflowed".into(),
+        ));
+    };
+    let expected_guard = crate::compute::registry::support::StrategyGuard::GetProjectionVectorRow {
+        bytes_per_pixel,
+        minimum_row_bytes,
+    };
+    let implementation = selection.implementation;
+    if bytes_per_pixel == 0
+        || minimum_row_bytes == 0
+        || row_bytes < usize::from(minimum_row_bytes)
+        || height == 0
+        || storage_len < expected_bytes
+        || architecture == crate::compute::Architecture::Default
+        || selection.requested_backend != crate::compute::Backend::Cpu
+        || selection.guard != expected_guard
+        || implementation.backend != crate::compute::Backend::Cpu
+        || implementation.operation != crate::compute::registry::support::OperationId::GetProjection
+        || implementation.mode != mode
+        || implementation.architecture != architecture
+        || !selection.selects_available_architecture(architecture)
+    {
+        return Err(crate::error::PilError::InternalError(
+            "GetProjection vector kernel received an ineligible strategy request".into(),
+        ));
+    }
+    Ok(())
 }
+
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+/// Scan a mode owner's native carrier through a zero-copy byte view.
+pub(crate) fn execute_native_default<S: EncodableLayout + ?Sized>(
+    samples: &S,
+    width: u32,
+    height: u32,
+    mode: Mode,
+    bytes_per_pixel: usize,
+    selection: crate::compute::registry::support::StrategySelection,
+) -> Result<ProjectionOutput, crate::error::PilError> {
+    crate::compute::pool_cpu::ops::analysis::helpers::pixel_access::validate_default_selection(
+        selection,
+        crate::compute::registry::support::OperationId::GetProjection,
+        mode,
+    )?;
+    project_native_bytes(samples.as_bytes(), width, height, bytes_per_pixel)
+        .map(ProjectionOutput::serial)
+}
+
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+/// Match Pillow's I;16 axes while reading the typed carrier directly.
+// TODO(pillow-rs#3ptb): freeze output parity for all four mode byte orders.
+pub(crate) fn execute_l16_prefix_default<const BIG_ENDIAN: bool>(
+    samples: &[u16],
+    width: u32,
+    height: u32,
+    mode: Mode,
+    selection: crate::compute::registry::support::StrategySelection,
+) -> Result<ProjectionOutput, crate::error::PilError> {
+    crate::compute::pool_cpu::ops::analysis::helpers::pixel_access::validate_default_selection(
+        selection,
+        crate::compute::registry::support::OperationId::GetProjection,
+        mode,
+    )?;
+    project_l16_byte_prefix::<BIG_ENDIAN>(samples, width, height).map(ProjectionOutput::serial)
+}
+
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+pub(crate) fn execute_two_band_default(
+    samples: &[u8],
+    width: u32,
+    height: u32,
+    hidden_lanes: Option<&HiddenPixelLanes>,
+    mode: Mode,
+    selection: crate::compute::registry::support::StrategySelection,
+) -> Result<ProjectionOutput, crate::error::PilError> {
+    crate::compute::pool_cpu::ops::analysis::helpers::pixel_access::validate_default_selection(
+        selection,
+        crate::compute::registry::support::OperationId::GetProjection,
+        mode,
+    )?;
+    project_two_band_bytes(samples, width, height, hidden_lanes).map(ProjectionOutput::serial)
+}
+
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+pub(crate) fn execute_stored_words_default(
+    samples: &[u8],
+    width: u32,
+    height: u32,
+    mode: Mode,
+    selection: crate::compute::registry::support::StrategySelection,
+) -> Result<ProjectionOutput, crate::error::PilError> {
+    crate::compute::pool_cpu::ops::analysis::helpers::pixel_access::validate_default_selection(
+        selection,
+        crate::compute::registry::support::OperationId::GetProjection,
+        mode,
+    )?;
+    project_stored_words(samples, width, height).map(ProjectionOutput::serial)
+}
+
 // TODO(pillow-rs#3ptb): freeze overlong-carrier output/fault behavior through
 // the target-only GetProjection mode and architecture matrix.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; contract=pillow-byte-prefix; allocation=fallible; parity=pending; benchmark=pending
 /// Project native samples without changing their mode or pixel representation.
 pub(crate) fn project_native_bytes(
     bytes: &[u8],
@@ -107,6 +218,44 @@ pub(crate) fn project_native_bytes(
             horizontal[index % width] = 1;
             vertical[index / width] = 1;
         }
+    }
+    Ok((horizontal, vertical))
+}
+
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
+/// Derive each row's public projection from its first `width` mode-ordered bytes.
+pub(crate) fn project_l16_byte_prefix<const BIG_ENDIAN: bool>(
+    samples: &[u16],
+    width: u32,
+    height: u32,
+) -> Result<ProjectionAxes, crate::error::PilError> {
+    let width = width as usize;
+    let height = height as usize;
+    let sample_count = width.checked_mul(height).ok_or_else(|| {
+        crate::error::PilError::DimensionError("getprojection sample count overflow".into())
+    })?;
+    let _expected_bytes = sample_count.checked_mul(2).ok_or_else(|| {
+        crate::error::PilError::DimensionError("getprojection byte count overflow".into())
+    })?;
+    let samples = samples.get(..sample_count).ok_or_else(|| {
+        crate::error::PilError::InternalError(
+            "GetProjection native byte storage did not match its mode dimensions".into(),
+        )
+    })?;
+
+    let (mut horizontal, mut vertical) = zeroed_axes(width, height)?;
+    if width == 0 {
+        return Ok((horizontal, vertical));
+    }
+    for (y, row) in samples.chunks_exact(width).enumerate().take(height) {
+        let mut row_nonzero = false;
+        for x in 0..width {
+            if prefix_byte::<BIG_ENDIAN>(row, x) != 0 {
+                horizontal[x] = 1;
+                row_nonzero = true;
+            }
+        }
+        vertical[y] = u32::from(row_nonzero);
     }
     Ok((horizontal, vertical))
 }

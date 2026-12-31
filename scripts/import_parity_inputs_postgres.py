@@ -9,22 +9,22 @@ import sys
 from scripts import run_migration_parity as parity
 from scripts.migration_parity.pillow_fixture_adapter import import_manifest
 from scripts.parity_store.connection import DEFAULT_ENV_FILE, database_dsn, load_env_file
-from scripts.parity_store.postgres import PostgresStore
+from scripts.parity_store.compact_postgres import CompactPostgresStore
 
 
+# VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", type=Path, default=parity.DEFAULT_MANIFEST)
-    parser.add_argument("--case-id", action="append")
     parser.add_argument("--env-file", type=Path, default=DEFAULT_ENV_FILE)
     args = parser.parse_args(argv)
     load_env_file(args.env_file)
 
-    store = PostgresStore.connect(database_dsn())
+    store = CompactPostgresStore.connect(database_dsn())
     try:
         store.migrate()
+        manifest = parity.load_manifest(input_store="postgres")
         _manifest, specification_digest, summary = import_manifest(
-            store, args.manifest, case_ids=args.case_id
+            store, manifest
         )
     finally:
         store.close()

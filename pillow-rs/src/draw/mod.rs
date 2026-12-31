@@ -503,7 +503,7 @@ impl Draw {
     /// Creates a drawing context with the caller's previously captured route
     /// and any explicit backend pin from the source image.
     #[doc(hidden)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn new_with_execution_route(
         image: Image,
         explicit_mode: Option<Mode>,
@@ -571,7 +571,7 @@ impl Draw {
     /// Appends a primitive while keeping this drawing context's route attached.
     // TODO(pillow-rs#3ptb): verify queued Draw selection/fallback receipts and
     // explicit pin retention across the frozen CPU mode/architecture matrix.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(super) fn queue_draw_op(&mut self, operation: crate::pipeline::PipelineOp) {
         let mut image = Image::push_op(&self.image, operation);
         if let Some(backend) = self.pinned_backend {
@@ -584,17 +584,19 @@ impl Draw {
     }
 
     /// Resolves eager drawing through CPU while preserving SIMD's architecture request.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(crate) fn cpu_execution_context(
         &self,
     ) -> Result<(Option<Backend>, ExecutionContext), PilError> {
-        self.execution_route
-            .map_or_else(|| self.image.cpu_arch_execution_route(), Ok)
+        let (requested_backend, context) = self
+            .execution_route
+            .map_or_else(|| self.image.cpu_arch_execution_route(), Ok)?;
+        Ok((self.pinned_backend.or(requested_backend), context))
     }
 
     /// Captures the backend and architecture selected for this Draw operation.
     #[doc(hidden)]
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn execution_route(&self) -> Result<(Option<Backend>, ExecutionContext), PilError> {
         self.cpu_execution_context()
     }

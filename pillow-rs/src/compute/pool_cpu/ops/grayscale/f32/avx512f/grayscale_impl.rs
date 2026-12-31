@@ -18,7 +18,7 @@ const PIXELS_PER_BLOCK: usize = 16;
 /// # Safety
 ///
 /// The caller must ensure the current CPU supports AVX-512F.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) unsafe fn execute(input: &RgbaImage) -> Result<GrayImage, PilError> {
     // SAFETY: this function's caller proves AVX-512F support.
     unsafe { execute_with_path(input, "avx512f-f32-to-luma") }
@@ -28,7 +28,7 @@ pub(crate) unsafe fn execute(input: &RgbaImage) -> Result<GrayImage, PilError> {
 ///
 /// # Safety
 /// The caller must ensure the current CPU supports AVX-512F.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) unsafe fn execute_with_path(
     input: &RgbaImage,
     path: &'static str,
@@ -42,7 +42,7 @@ pub(crate) unsafe fn execute_with_path(
         ));
     }
     let mut output = GrayImage::try_new(input.width(), input.height())?;
-    let output_bytes = output.as_raw_mut();
+    let output_bytes = output.as_mut();
     let vector_pixels = pixels / PIXELS_PER_BLOCK * PIXELS_PER_BLOCK;
     // SAFETY: the Convert and Grayscale guards require exact four-byte F
     // storage and at least one complete sixteen-pixel AVX-512F block.
@@ -60,7 +60,7 @@ pub(crate) unsafe fn execute_with_path(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn record_path(pixels: usize, vector_pixels: usize, path: &'static str) {
     if pixels == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");
@@ -79,7 +79,7 @@ fn record_path(pixels: usize, vector_pixels: usize, path: &'static str) {
 ///
 /// The caller must ensure the current CPU supports AVX-512F and that `pixels`
 /// is a multiple of sixteen within both slices' extents.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn convert_blocks(source: &[u8], output: &mut [u8], pixels: usize) {
     let zero = arch::_mm512_setzero_ps();

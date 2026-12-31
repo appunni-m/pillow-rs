@@ -3,9 +3,10 @@
 // NO_PILLOW_SUPPORT: Pillow's Kernel contract excludes I-mode; this is a native
 // typed core extension that preserves its existing I32 representation.
 
-use super::super::default::filter5x5_impl::{F32MulAdd, execute_with_fma};
+use super::super::default::filter5x5_impl::execute_with_fma;
+use super::super::helpers::F32MulAdd;
 use crate::error::PilError;
-use crate::raster::DynamicImage;
+use crate::raster::{DynamicImage, RgbaImage};
 
 struct X86FmaToken;
 
@@ -31,9 +32,9 @@ impl F32MulAdd for X86FmaToken {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::i32) fn execute(
-    image: &DynamicImage,
+    image: &RgbaImage,
     kernel: &[f32; 25],
     scale: f32,
     offset: f32,

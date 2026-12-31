@@ -39,7 +39,7 @@ pub(crate) fn supports_get_data_band_into(mode: Mode) -> bool {
 // TODO(pillow-rs#3ptb): In the GPU stage, add a GPU-owned GetDataBand terminal
 // declaration that composes this CPU ExtractBand contract, then replace this
 // handwritten GPU mode list. Keep CPU Architecture admission on ExtractBand.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 /// Returns whether the existing terminal band route can preserve this mode.
 pub(crate) fn supports_get_data_band_terminal(
     mode: Mode,

@@ -52,6 +52,7 @@ macro_rules! architecture_targets {
     };
 }
 
+// VERIFY: source=reviewed@2026-12-15; support=36-entries; parity=pending; benchmark=pending
 static ARCHITECTURES: [ImplementationSupport; 36] = architecture_targets!(
     ImageRgbPremultiplied8,
     singles [
@@ -170,6 +171,10 @@ static ARCHITECTURES: [ImplementationSupport; 36] = architecture_targets!(
     ]
 );
 
+// TODO(pillow-rs#3ptb): confirm that the shared `wide` kernels reached by the
+// SSE2, NEON, and Wasm routes stay within the requested architecture when the
+// build enables broader target features; record per-profile path receipts.
+
 // This owner computes each supported target directly. LAB reads unpremultiplied
 // RGB samples; P/PA use their dedicated palette strategy.
 const CORE_ONLY_TARGETS: &[Mode] = &[];
@@ -180,6 +185,9 @@ const INPUTS: &[InputContract] = &[InputContract::ConvertTarget {
     rejection_reason: "image has wrong mode",
 }];
 
+// TODO(pillow-rs#3ptb): freeze RGBa target outputs/faults, P/PA wrapper
+// metadata, architecture/fallback receipts, and complete-call latency.
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Convert,
     Mode::ImageRgbPremultiplied8,
@@ -188,6 +196,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbaImage,
     target: Mode,
@@ -204,7 +213,7 @@ pub(crate) fn execute_palette_target(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbaImage,
     target: Mode,

@@ -9,16 +9,11 @@ use crate::raster::{DynamicImage, ImageBuffer, Luma};
 
 type I16Image = ImageBuffer<Luma<u16>, Vec<u16>>;
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::i16) fn execute(
-    image: &DynamicImage,
+    input: &I16Image,
     request: FilterRequest,
 ) -> Result<DynamicImage, PilError> {
-    let DynamicImage::ImageI16(input) = image else {
-        return Err(PilError::InternalError(
-            "I;16 strategy received a mismatched raster".into(),
-        ));
-    };
     let (width, height) = (input.width(), input.height());
     let output = match request {
         FilterRequest::Filter3x3 {

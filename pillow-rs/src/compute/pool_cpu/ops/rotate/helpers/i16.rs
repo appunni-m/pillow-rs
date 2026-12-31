@@ -30,7 +30,7 @@ pub(crate) fn execute<const BIG_ENDIAN: bool>(
     execute_filtered::<BIG_ENDIAN>(image, request)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn rotate_discrete(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     degree: u32,
@@ -57,14 +57,15 @@ fn rotate_discrete(
                 270 => (y, height - 1 - x),
                 _ => unreachable!("discrete Rotate degree was validated"),
             };
-            output[(y * out_width + x) as usize] = image.as_raw()[(sy * width + sx) as usize];
+            output[y as usize * out_width as usize + x as usize] =
+                image.as_raw()[sy as usize * width as usize + sx as usize];
         }
     }
     ImageBuffer::from_raw(out_width, out_height, output)
         .ok_or_else(|| PilError::InternalError("rotate I;16 result shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn execute_nearest<const BIG_ENDIAN: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     request: RotateRequest,
@@ -90,8 +91,8 @@ fn execute_nearest<const BIG_ENDIAN: bool>(
                 && source_y >= 0.0
                 && source_y < f64::from(height)
             {
-                output[(y * geometry.width + x) as usize] =
-                    image.as_raw()[(source_y as u32 * width + source_x as u32) as usize];
+                output[y as usize * geometry.width as usize + x as usize] =
+                    image.as_raw()[source_y as usize * width as usize + source_x as usize];
             }
         }
     }
@@ -99,7 +100,7 @@ fn execute_nearest<const BIG_ENDIAN: bool>(
         .ok_or_else(|| PilError::InternalError("rotate I;16 result shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn execute_filtered<const BIG_ENDIAN: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     request: RotateRequest,
@@ -117,7 +118,7 @@ fn execute_filtered<const BIG_ENDIAN: bool>(
         for x in 0..geometry.width {
             let sx = a.mul_add(f64::from(x) + 0.5, b * (f64::from(y) + 0.5)) + c - 0.5;
             let sy = d.mul_add(f64::from(x) + 0.5, e * (f64::from(y) + 0.5)) + f - 0.5;
-            let index = (y * geometry.width + x) as usize;
+            let index = y as usize * geometry.width as usize + x as usize;
             if !in_support(sx, sy, source_width, source_height) {
                 continue;
             }
@@ -175,6 +176,7 @@ fn sample_bicubic<const BIG_ENDIAN: bool>(
     }
     super::cubic::vertical_f64(rows, fy)
 }
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 
 fn plane_sample<const BIG_ENDIAN: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
@@ -182,7 +184,7 @@ fn plane_sample<const BIG_ENDIAN: bool>(
     y: u32,
 ) -> u8 {
     let width = image.width();
-    let sample = image.as_raw()[(y * width + x / 2) as usize];
+    let sample = image.as_raw()[y as usize * width as usize + (x / 2) as usize];
     encode::<BIG_ENDIAN>(sample)[(x % 2) as usize]
 }
 

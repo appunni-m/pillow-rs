@@ -71,7 +71,7 @@ pub struct PreparedColor3DLut {
     pub channels: u32,
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn validate_color3dlut_size_tuple(size: (u32, u32, u32)) -> Result<(), PilError> {
     if !(2..=65).contains(&size.0) || !(2..=65).contains(&size.1) || !(2..=65).contains(&size.2) {
         return Err(PilError::ValueError(
@@ -81,7 +81,7 @@ fn validate_color3dlut_size_tuple(size: (u32, u32, u32)) -> Result<(), PilError>
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn validate_color3dlut_channels(channels: u32) -> Result<(), PilError> {
     if channels != 3 && channels != 4 {
         return Err(PilError::ValueError(
@@ -91,12 +91,12 @@ fn validate_color3dlut_channels(channels: u32) -> Result<(), PilError> {
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn color3dlut_expected_len(size: (u32, u32, u32), channels: u32) -> usize {
     size.0 as usize * size.1 as usize * size.2 as usize * channels as usize
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn color3dlut_table_length_error(
     size: (u32, u32, u32),
     channels: u32,
@@ -109,7 +109,7 @@ fn color3dlut_table_length_error(
 }
 
 /// Validates dimensions, channel count, and flattened table length before LUT indexing.
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn validate_color3dlut_payload(
     size: (u32, u32, u32),
     channels: u32,

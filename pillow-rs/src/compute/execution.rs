@@ -29,7 +29,7 @@ pub(crate) use terminals::{
 
 // ── Router ─────────────────────────────────────────────────────────────────
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 fn route_decision(
     ops: &[PipelineOp],
     explicit: Option<Backend>,
@@ -138,7 +138,7 @@ impl PreparedExecution {
 }
 
 /// Executes one family-prepared CPU operation using the pipeline's routed context.
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_prepared_cpu_arch_operation(
     prepared: &PreparedExecution,
     op: &PipelineOp,
@@ -165,7 +165,7 @@ pub(crate) fn execute_prepared_cpu_arch_operation(
 /// The raster strategy owns indices and per-pixel alpha. The Image wrapper
 /// owns the generated palette and source-metadata policy, so keep those
 /// results together across the lazy materialization boundary.
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_prepared_cpu_arch_convert_output(
     prepared: &PreparedExecution,
     op: &PipelineOp,
@@ -173,9 +173,7 @@ pub(crate) fn execute_prepared_cpu_arch_convert_output(
 ) -> Result<crate::compute::pool_cpu::ops::color::ops::PreparedConvertOutput, PilError> {
     let gpu_fallback = prepared.selected_backend == Backend::Gpu;
     let context = if gpu_fallback {
-        prepared
-            .cpu_fallback_context
-            .unwrap_or_else(|| ExecutionContext::for_routed_backend(Backend::Cpu))
+        ExecutionContext::for_cpu_fallback(prepared.cpu_fallback_context)
     } else {
         prepared.context
     };
@@ -222,7 +220,9 @@ pub(crate) fn execute_prepared_cpu_arch_convert_output(
 }
 
 /// Prepares a pipeline while retaining contexts injected by its composed caller.
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): add a target-only contract for an injected GPU context
+// conflicting with CPU routing; assert failure occurs before source loading.
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn prepare_execution_with_context(
     ops: &[PipelineOp],
     requested_backend: Option<Backend>,
@@ -241,10 +241,17 @@ pub(crate) fn prepare_execution_with_context(
     };
     // A composed CPU context only governs CPU-owned execution. Preserve the
     // backend's own context whenever routing selects an actual GPU executor.
-    let context = if selected_backend == Backend::Gpu {
-        ExecutionContext::for_routed_backend(selected_backend)
-    } else {
-        injected_context.unwrap_or_else(|| ExecutionContext::for_routed_backend(selected_backend))
+    let context = match selected_backend {
+        Backend::Gpu => ExecutionContext::for_routed_backend(selected_backend),
+        Backend::Cpu | Backend::Simd => match injected_context {
+            Some(context) if context.backend() == Backend::Cpu => context,
+            Some(_) => {
+                return Err(PilError::InternalError(
+                    "injected execution context backend does not match routed CPU backend".into(),
+                ));
+            }
+            None => ExecutionContext::for_routed_backend(selected_backend),
+        },
     };
     let route_ns = elapsed_ns(route_start);
 
@@ -511,7 +518,7 @@ fn reset_execution_telemetry() {
     let _ = take_pipeline_resize_coeff_cache_stats();
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn execute_prepared_on_backend(
     prepared: &PreparedExecution,
     ops: &[PipelineOp],
@@ -536,8 +543,14 @@ fn execute_prepared_on_backend(
             ))
         })?;
     let estimated_dispatch_count = timed.then(|| pool.dispatch_count(ops)).flatten();
-    let execution = if prepared.requested_backend == Some(Backend::Gpu) {
-        pool.execute_batch_strict(ops, img, logical_mode)
+    let execution = if prepared.selected_backend == Backend::Gpu {
+        pool.execute_batch_with_cpu_fallback_context(
+            ops,
+            img,
+            logical_mode,
+            prepared.requested_backend != Some(Backend::Gpu),
+            prepared.cpu_fallback_context,
+        )
     } else {
         pool.execute_batch_with_context_and_palette(
             ops,

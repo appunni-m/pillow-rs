@@ -6,14 +6,22 @@ use crate::compute::registry::support::{
 };
 use crate::raster::Mode;
 
-pub(crate) type VectorArchitectures = [ImplementationSupport; 4];
+pub(crate) type VectorArchitectures = [ImplementationSupport; 5];
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::draw) const fn vector_architectures(
     mode: Mode,
 ) -> VectorArchitectures {
     let rgb_mode = matches!(mode, Mode::ImageRgb8);
     [
+        ImplementationSupport::cpu(
+            OperationId::Draw,
+            mode,
+            Architecture::Avx512F,
+            cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+            &[Architecture::Avx512F],
+            StrategyGuard::DrawAvx512Spans,
+        ),
         ImplementationSupport::cpu(
             OperationId::Draw,
             mode,

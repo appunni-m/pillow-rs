@@ -8,6 +8,8 @@ use crate::raster::{DynamicImage, ImageBuffer, Luma, Mode};
 
 // Pillow's `I;16N` Resize result uses big-endian sample bytes on every host.
 // Keep this separate from the mode's native-endian input and export rules.
+// TODO(pillow-rs#3ptb): verify Default and every selected vector route against
+// Pillow on little- and big-endian hosts; the output byte rule is historical.
 pub(crate) const RESIZE_IS_BIG_ENDIAN: bool = true;
 
 static RESIZE_ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 5] =
@@ -21,7 +23,7 @@ pub(crate) const BOXED_SUPPORT: ModeSupport = ModeSupport::serial(
     super::super::helpers::support::INPUTS,
 );
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize_selected(
     context: &crate::compute::ExecutionContext,
     selection: &StrategySelection,

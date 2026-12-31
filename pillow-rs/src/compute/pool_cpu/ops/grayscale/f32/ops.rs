@@ -12,6 +12,7 @@ use crate::compute::{
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
+// VERIFY: source=reviewed@2026-12-15; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Grayscale,
     Mode::ImageF32,
@@ -32,6 +33,10 @@ static ARCHITECTURES: [ImplementationSupport; 1] = [ImplementationSupport::cpu(
     },
 )];
 
+// TODO(pillow-rs#3ptb): add target-only direct Grayscale cases for 15/16/17
+// pixels, material input, NaN/inf edges, and selected/fallback receipts.
+// Python ImageOps.grayscale calls Convert and does not execute this strategy.
+
 pub(crate) enum ArchitectureStrategy<'a> {
     Default(grayscale_impl::Kernel<'a>),
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
@@ -39,7 +44,7 @@ pub(crate) enum ArchitectureStrategy<'a> {
 }
 pub(crate) type Strategy<'a> = Prepared<ArchitectureStrategy<'a>>;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: &'a grayscale_impl::Input,
     ctx: &ExecutionContext,
@@ -74,7 +79,7 @@ pub(crate) fn prepare<'a>(
     Ok(Prepared::new(strategy, selection))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[allow(
     unsafe_code,
     reason = "prepared AVX-512F strategy validates host support"

@@ -13,7 +13,7 @@ use super::default::get_data_impl;
 const SSE2_REQUIRES: &[Architecture] = &[Architecture::Sse2];
 const NEON_REQUIRES: &[Architecture] = &[Architecture::Neon];
 const WASM_REQUIRES: &[Architecture] = &[Architecture::WasmSimd128];
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 const ARCHITECTURES: &[ImplementationSupport] = &[
     ImplementationSupport::cpu(
         OperationId::GetProjection,
@@ -21,7 +21,10 @@ const ARCHITECTURES: &[ImplementationSupport] = &[
         Architecture::Sse2,
         cfg!(any(target_arch = "x86", target_arch = "x86_64")),
         SSE2_REQUIRES,
-        StrategyGuard::Always,
+        StrategyGuard::GetProjectionVectorRow {
+            bytes_per_pixel: 3,
+            minimum_row_bytes: 48,
+        },
     ),
     ImplementationSupport::cpu(
         OperationId::GetProjection,
@@ -29,7 +32,10 @@ const ARCHITECTURES: &[ImplementationSupport] = &[
         Architecture::Neon,
         cfg!(target_arch = "aarch64"),
         NEON_REQUIRES,
-        StrategyGuard::Always,
+        StrategyGuard::GetProjectionVectorRow {
+            bytes_per_pixel: 3,
+            minimum_row_bytes: 48,
+        },
     ),
     ImplementationSupport::cpu(
         OperationId::GetProjection,
@@ -37,11 +43,14 @@ const ARCHITECTURES: &[ImplementationSupport] = &[
         Architecture::WasmSimd128,
         cfg!(all(target_arch = "wasm32", target_feature = "simd128")),
         WASM_REQUIRES,
-        StrategyGuard::Always,
+        StrategyGuard::GetProjectionVectorRow {
+            bytes_per_pixel: 3,
+            minimum_row_bytes: 48,
+        },
     ),
 ];
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::GetProjection,
     Mode::ImageRgb8,
@@ -73,12 +82,25 @@ pub(crate) fn execute_get_data(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &RgbImage,
     selection: StrategySelection,
 ) -> Result<ProjectionOutput, PilError> {
-    let result = match selection.implementation.architecture {
+    let architecture = selection.implementation.architecture;
+    if architecture != Architecture::Default {
+        super::super::helpers::projection::validate_vector_row_selection(
+            selection,
+            Mode::ImageRgb8,
+            image.width(),
+            image.height(),
+            image.as_raw().len(),
+            architecture,
+            3,
+            48,
+        )?;
+    }
+    let result = match architecture {
         Architecture::Default => {
             return super::default::projection_impl::execute(image).map(ProjectionOutput::serial);
         }
@@ -97,14 +119,24 @@ pub(crate) fn execute(
         result.scalar_tail,
     ))
 }
-crate::compute::pool_cpu::ops::analysis::helpers::bbox::declare_getbbox_owner!(
+
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+pub(crate) fn execute_projection(
+    image: &RgbImage,
+    selection: StrategySelection,
+) -> Result<ProjectionOutput, PilError> {
+    super::super::helpers::projection::validate_projection_selection(selection, Mode::ImageRgb8)?;
+    execute(image, selection)
+}
+crate::compute::pool_cpu::ops::analysis::helpers::bbox_architecture::declare_getbbox_byte_pixels_avx512f_owner!(
     rgb8,
     ImageRgb8,
     crate::raster::RgbImage,
     Pillow,
+    3,
 );
 
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema::declare_getextrema_owner!(
     ImageRgb8,
     crate::raster::RgbImage,
@@ -127,7 +159,7 @@ crate::compute::pool_cpu::ops::analysis::helpers::stat_execution::declare_stat_o
     crate::raster::RgbImage,
     crate::compute::pool_cpu::ops::analysis::rgb8::default::stat_impl::execute,
 );
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_owner!(
     ImageRgb8,
     crate::raster::RgbImage,
@@ -172,15 +204,15 @@ pub(crate) fn execute_get_pixel_rgb(
     )?;
     Ok(super::default::get_pixel_impl::rgb_tuple(image, x, y))
 }
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::getcolors_support::declare_getcolors_support!(
     ImageRgb8, pillow,
 );
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_bytes_execution::declare_getextrema_bytes_support!(
     ImageRgb8, pillow,
 );
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 crate::compute::pool_cpu::ops::analysis::helpers::extrema_execution::declare_getextrema_support!(
     ImageRgb8, pillow,
 );

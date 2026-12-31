@@ -9,7 +9,7 @@ use crate::ops::pil_resize::{
 use crate::pipeline::ResampleFilter;
 use std::sync::Arc;
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn for_resize(
     source: (u32, u32),
     destination: (u32, u32),
@@ -20,9 +20,10 @@ pub(crate) fn for_resize(
     for_resize_with_kernel(source, destination, kernel, support, bounds)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=arc-control-block-todo; parity=pending; benchmark=pending
 // TODO(pillow-rs#3ptb): use a fallible Arc control-block constructor if stable
-// Rust provides one; `Arc::new` currently has no stable MemoryError route.
+// Rust provides one; `Arc::try_new` is currently nightly-only and `Arc::new`
+// has no stable MemoryError route.
+// VERIFY: source=reviewed@2026-12-12; allocation=arc-control-block-todo; parity=pending; benchmark=pending
 pub(crate) fn for_resize_with_kernel(
     source: (u32, u32),
     destination: (u32, u32),
@@ -82,14 +83,14 @@ pub(crate) fn resample_pass_requirements(
 /// Pillow runs the vertical pass first when height is reduced by more than
 /// twice the horizontal size change. The comparison uses image dimensions,
 /// including when the source box is narrower than the full image.
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn horizontal_first(source: (u32, u32), destination: (u32, u32)) -> bool {
     let horizontal_reduction = i64::from(source.0) - i64::from(destination.0);
     let vertical_reduction = i64::from(source.1) - i64::from(destination.1);
     !(vertical_reduction > 0 && vertical_reduction > horizontal_reduction * 2)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn byte_coefficients_fit_i32(coefficients: &FilterCoeffs) -> bool {
     if coefficients.count.len() != coefficients.offsets.len()
         || coefficients.xmin.len() != coefficients.offsets.len()
@@ -128,7 +129,7 @@ pub(crate) fn byte_coefficients_fit_i32(coefficients: &FilterCoeffs) -> bool {
     true
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn byte_coefficients_fit_source(
     coefficients: &FilterCoeffs,
     source_extent: usize,

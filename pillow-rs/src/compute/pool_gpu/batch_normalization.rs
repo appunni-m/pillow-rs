@@ -86,11 +86,15 @@ fn gpu_source_is_luma_point_run(
 }
 
 impl GpuPool {
+    // TODO(pillow-rs#brg0): verify LUT output/fault behavior and selected/fallback
+    // receipts for injected CPU architectures, including unsupported requests.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(super) fn normalize_batch_operations(
         &self,
         ops: &[PipelineOp],
         image: &DynamicImage,
         mode: Option<&str>,
+        cpu_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<BatchNormalization, PilError> {
         let source_is_luma_point_run = gpu_source_is_luma_point_run(ops, image, mode);
         let native_cover_input_channels = gpu_native_cover_input_channels(ops, image, mode);
@@ -98,7 +102,7 @@ impl GpuPool {
         // control-plane work compared with the packed full-frame GPU path.
         // Derive Pillow's exact LUT on the host, then remap pixels on GPU.
         // Masked and other layouts keep the four-pass GPU histogram path.
-        let host_autocontrast_lut = host_autocontrast_dispatch_op(ops, image, mode)?;
+        let host_autocontrast_lut = host_autocontrast_dispatch_op(ops, image, mode, cpu_context)?;
         let host_autocontrast_luma_lut = host_autocontrast_lut.is_some()
             && matches!(image, DynamicImage::ImageLuma8(_))
             && matches!(mode, None | Some("L"));
@@ -226,10 +230,12 @@ fn batch_input_layout_candidates(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn host_autocontrast_dispatch_op(
     ops: &[PipelineOp],
     image: &DynamicImage,
     mode: Option<&str>,
+    cpu_context: Option<crate::compute::ExecutionContext>,
 ) -> Result<Option<PipelineOp>, PilError> {
     let [PipelineOp::Autocontrast { options, mask }] = ops else {
         return Ok(None);
@@ -241,8 +247,13 @@ fn host_autocontrast_dispatch_op(
         || (matches!(image, DynamicImage::ImageLuma8(_)) && mode == Some("L"))
         || (matches!(image, DynamicImage::ImageRgb8(_)) && mode == Some("RGB")));
     if mask.is_none() && native_layout {
-        let lut = crate::compute::pool_cpu::ops::imageops::helpers::histogram::autocontrast_lut(
-            image, options, None,
+        let cpu_context = crate::compute::ExecutionContext::for_cpu_fallback(cpu_context);
+        let lut = crate::compute::pool_cpu::ops::imageops::helpers::autocontrast::lut_for_context(
+            image,
+            options,
+            None,
+            &crate::compute::pool_cpu::ops::imageops::ops::AUTOCONTRAST_SUPPORT,
+            &cpu_context,
         )?;
         if image.width() == 0 || image.height() == 0 {
             // Validate parameters through the exact native histogram path,

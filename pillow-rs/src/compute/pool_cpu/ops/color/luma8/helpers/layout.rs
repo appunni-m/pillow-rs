@@ -4,6 +4,7 @@ use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 use crate::raster::GrayImage;
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(super) fn checked_layout(
     source: &GrayImage,
     output_channels: u8,

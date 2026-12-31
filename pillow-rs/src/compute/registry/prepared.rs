@@ -42,6 +42,7 @@ macro_rules! declare_prepared_operations {
                     | Implementation::Cover(plan)
                     | Implementation::Fit(plan)
                     | Implementation::Scale(plan) => plan.composed_selections(),
+                    Implementation::CropBorder(plan) => plan.composed_selections(),
                     Implementation::Pad(plan) => plan.composed_selections(),
                     Implementation::Thumbnail(plan) => plan.composed_selections(),
                     Implementation::Contrast(plan) => plan.composed_selections(),

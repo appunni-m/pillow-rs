@@ -8,11 +8,13 @@ use crate::raster::DynamicImage;
 pub(crate) type Kernel<'a> = scalar::Kernel<'a>;
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare(input: scalar::Kernel<'_>) -> Kernel<'_> {
     input
 }
 
 #[inline]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     vector::portable::<crate::raster::LumaA<u8>, 2>(input)
 }

@@ -22,9 +22,9 @@ const INPUTS: &[InputContract] = &[
     },
 ];
 
-static ARCHITECTURES: [ImplementationSupport; 3] =
+static ARCHITECTURES: [ImplementationSupport; 4] =
     super::super::helpers::strategy::cpu_architectures_for(Mode::ImagePalette8, CHANNELS as u8);
-static POINT_ONE_ARCHITECTURES: [ImplementationSupport; 3] =
+static POINT_ONE_ARCHITECTURES: [ImplementationSupport; 4] =
     super::super::helpers::strategy::cpu_architectures_for_operation(
         OperationId::PointModeOutput,
         Mode::ImagePalette8,
@@ -60,12 +60,13 @@ pub(crate) enum ArchitectureStrategy<'a> {
     Default(super::default::Kernel<'a>),
     Sse2(vector::Kernel<'a, CHANNELS>),
     Neon(vector::Kernel<'a, CHANNELS>),
+    Avx512F(vector::Kernel<'a, CHANNELS>),
     WasmSimd128(vector::Kernel<'a, CHANNELS>),
 }
 
 pub(crate) type Strategy<'a> = Prepared<ArchitectureStrategy<'a>>;
 
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: &'a GrayImage,
     lut: &'a [u8],
@@ -74,7 +75,7 @@ pub(crate) fn prepare<'a>(
     prepare_with_support(input, lut, ctx, SUPPORT)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn prepare_point_one<'a>(
     input: &'a GrayImage,
     lut: &'a [u8],
@@ -83,7 +84,7 @@ pub(crate) fn prepare_point_one<'a>(
     prepare_with_support(input, lut, ctx, POINT_ONE_SUPPORT)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn prepare_with_support<'a>(
     input: &'a GrayImage,
     lut: &'a [u8],
@@ -99,6 +100,12 @@ fn prepare_with_support<'a>(
     let selection = strategy::select(support, facts, ctx)?;
     let implementation = match selection.implementation.architecture {
         Architecture::Default => ArchitectureStrategy::Default(super::default::prepare(input, lut)),
+        Architecture::Avx512F => ArchitectureStrategy::Avx512F(vector::prepare::<CHANNELS>(
+            input.as_raw(),
+            input.width(),
+            input.height(),
+            lut,
+        )?),
         Architecture::Sse2 => ArchitectureStrategy::Sse2(vector::prepare::<CHANNELS>(
             input.as_raw(),
             input.width(),
@@ -125,27 +132,31 @@ fn prepare_with_support<'a>(
 }
 
 // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-fn from_vector(output: vector::Output) -> Result<super::default::Input, PilError> {
-    super::default::Input::from_raw(output.width, output.height, output.bytes)
+fn from_vector(output: vector::Output) -> Result<super::default::eval_impl::Input, PilError> {
+    super::default::eval_impl::Input::from_raw(output.width, output.height, output.bytes)
         .ok_or_else(|| PilError::InternalError("Eval LUT output dimensions were invalid".into()))
 }
 
-// VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     execute_gray(strategy).map(DynamicImage::ImagePalette8)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn execute_point_one(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     execute_gray(strategy).map(DynamicImage::One)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn execute_gray(strategy: Strategy<'_>) -> Result<GrayImage, PilError> {
+    let selection = *strategy.selection();
     match strategy.implementation {
         ArchitectureStrategy::Default(kernel) => super::default::execute(kernel),
         ArchitectureStrategy::Sse2(kernel) => vector::execute_sse2(kernel).and_then(from_vector),
         ArchitectureStrategy::Neon(kernel) => vector::execute_neon(kernel).and_then(from_vector),
+        ArchitectureStrategy::Avx512F(kernel) => {
+            vector::execute_avx512f(kernel, &selection).and_then(from_vector)
+        }
         ArchitectureStrategy::WasmSimd128(kernel) => {
             vector::execute_wasm_simd128(kernel).and_then(from_vector)
         }

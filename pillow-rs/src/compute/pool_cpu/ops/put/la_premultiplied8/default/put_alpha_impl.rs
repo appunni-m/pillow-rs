@@ -8,13 +8,13 @@ pub(crate) type Input = crate::raster::GrayAlphaImage;
 pub(crate) type Kernel<'a> = AlphaInput<'a, crate::raster::LumaA<u8>>;
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn prepare(image: &Input, alpha: u8) -> Kernel<'_> {
     AlphaInput { image, alpha }
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     // Pillow converts La to straight LA before replacing alpha. Fuse both
     // steps while retaining the physical bytes of Pillow's converted carrier.

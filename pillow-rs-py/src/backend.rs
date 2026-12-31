@@ -79,6 +79,7 @@ fn _set_migration_target_architecture(name: &str) -> PyResult<()> {
     let architecture = match name {
         "default" => pillow_rs::Architecture::Default,
         "aarch64" => pillow_rs::Architecture::Aarch64,
+        "x86" => pillow_rs::Architecture::X86,
         "x86_64" => pillow_rs::Architecture::X86_64,
         "neon" => pillow_rs::Architecture::Neon,
         "sse2" => pillow_rs::Architecture::Sse2,
@@ -103,6 +104,13 @@ fn _set_migration_target_architecture(name: &str) -> PyResult<()> {
 #[pyfunction]
 fn _migration_gpu_adapter_info() -> Option<MigrationGpuAdapterTuple> {
     pillow_rs::selected_gpu_adapter_info().map(gpu_adapter_tuple)
+}
+
+/// Return the host-selected architecture for compact parity run identity.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+#[pyfunction]
+fn _migration_detected_architecture() -> &'static str {
+    pillow_rs::Architecture::detected_host().name()
 }
 
 #[pyfunction]
@@ -321,6 +329,7 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     #[cfg(feature = "test-api")]
     m.add_function(wrap_pyfunction!(_set_migration_target_architecture, m)?)?;
     m.add_function(wrap_pyfunction!(_migration_gpu_adapter_info, m)?)?;
+    m.add_function(wrap_pyfunction!(_migration_detected_architecture, m)?)?;
     m.add_function(wrap_pyfunction!(_migration_gpu_adapter_inventory, m)?)?;
     m.add_function(wrap_pyfunction!(set_pipeline_telemetry, m)?)?;
     m.add_function(wrap_pyfunction!(set_pipeline_telemetry_origin, m)?)?;

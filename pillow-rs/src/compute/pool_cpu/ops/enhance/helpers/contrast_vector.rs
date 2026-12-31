@@ -7,7 +7,7 @@ use wide::u8x16;
 
 type LutTables = [[u8x16; 16]; 4];
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute<P, const CHANNELS: usize>(
     source: &ImageBuffer<P, Vec<u8>>,
     lut: &[u8],
@@ -23,8 +23,13 @@ where
     let channels = u8::try_from(CHANNELS)
         .map_err(|_| PilError::InternalError("Contrast channel count overflowed".into()))?;
     let dimensions = CheckedDims::new_allow_empty(source.width(), source.height(), channels)?;
-    let source_bytes = source.as_raw();
-    if source_bytes.len() != dimensions.total_bytes() || source_bytes.len() < 8 {
+    let source_bytes = source
+        .as_raw()
+        .get(..dimensions.total_bytes())
+        .ok_or_else(|| {
+            PilError::InternalError("Contrast vector source storage is too short".into())
+        })?;
+    if source_bytes.len() < 8 {
         return Err(PilError::InternalError(
             "Contrast vector strategy received an ineligible native buffer".into(),
         ));

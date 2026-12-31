@@ -8,8 +8,10 @@ use crate::draw::{for_each_polygon_fill_span, wide_line_polygon_points};
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GenericImageView};
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_line_native(
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_line_native<
+    const VECTOR_BYTES: usize,
+>(
     img: &DynamicImage,
     x0: i32,
     y0: i32,
@@ -30,16 +32,35 @@ pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) fn simd_draw_line_nat
         return Ok(None);
     }
     if width > 1 {
-        return draw_wide_line(img, x0, y0, x1, y1, fill, width, alpha_blend_rgb, layout);
+        return draw_wide_line::<VECTOR_BYTES>(
+            img,
+            x0,
+            y0,
+            x1,
+            y1,
+            fill,
+            width,
+            alpha_blend_rgb,
+            layout,
+        );
     }
     if y0 != y1 {
-        return simd_draw_bresenham_native(img, x0, y0, x1, y1, fill, alpha_blend_rgb, layout);
+        return simd_draw_bresenham_native::<VECTOR_BYTES>(
+            img,
+            x0,
+            y0,
+            x1,
+            y1,
+            fill,
+            alpha_blend_rgb,
+            layout,
+        );
     }
-    draw_horizontal_line(img, x0, y0, x1, y1, layout, fill, alpha_blend_rgb)
+    draw_horizontal_line::<VECTOR_BYTES>(img, x0, y0, x1, y1, layout, fill, alpha_blend_rgb)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
-fn draw_wide_line(
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
+fn draw_wide_line<const VECTOR_BYTES: usize>(
     img: &DynamicImage,
     x0: i32,
     y0: i32,
@@ -51,7 +72,7 @@ fn draw_wide_line(
     layout: DrawLayout,
 ) -> Result<Option<DynamicImage>, PilError> {
     let (image_width, image_height) = img.dimensions();
-    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
+    let mut writer = SimdDrawSpanWriter::<VECTOR_BYTES>::try_new(img, layout, alpha_blend_rgb)?;
     if let Some(points) = wide_line_polygon_points(x0, y0, x1, y1, width) {
         let mut first_error = None;
         for_each_polygon_fill_span(&points, image_width, image_height, |span_x0, span_x1, y| {
@@ -77,8 +98,8 @@ fn draw_wide_line(
     writer.into_image().map(Some)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
-fn draw_horizontal_line(
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
+fn draw_horizontal_line<const VECTOR_BYTES: usize>(
     img: &DynamicImage,
     x0: i32,
     y0: i32,
@@ -91,7 +112,7 @@ fn draw_horizontal_line(
     if clipped_horizontal_span(img.width(), img.height(), x0, y0, x1, y1).is_none() {
         return Ok(None);
     }
-    let mut writer = SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?;
+    let mut writer = SimdDrawSpanWriter::<VECTOR_BYTES>::try_new(img, layout, alpha_blend_rgb)?;
     writer.write_span(
         i64::from(x0.min(x1)),
         i64::from(x0.max(x1)),
@@ -107,19 +128,20 @@ fn draw_horizontal_line(
     writer.into_image().map(Some)
 }
 
-struct BresenhamSpans {
-    writer: SimdDrawSpanWriter,
+struct BresenhamSpans<const VECTOR_BYTES: usize> {
+    writer: SimdDrawSpanWriter<VECTOR_BYTES>,
     span: Option<(i64, i64, i64, i64)>,
     fill: (u8, u8, u8, u8),
 }
 
-impl BresenhamSpans {
+impl<const VECTOR_BYTES: usize> BresenhamSpans<VECTOR_BYTES> {
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     #[inline(always)]
     fn push(&mut self, x: i64, y: i64) -> Result<(), PilError> {
-        push_simd_draw_point(&mut self.span, x, y, &mut self.writer, self.fill)
+        push_simd_draw_point::<VECTOR_BYTES>(&mut self.span, x, y, &mut self.writer, self.fill)
     }
 
-    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
     fn finish(
         mut self,
         img: &DynamicImage,
@@ -127,7 +149,7 @@ impl BresenhamSpans {
         target_y: i64,
     ) -> Result<Option<DynamicImage>, PilError> {
         self.push(target_x, target_y)?;
-        flush_simd_draw_span(&mut self.span, &mut self.writer, self.fill)?;
+        flush_simd_draw_span::<VECTOR_BYTES>(&mut self.span, &mut self.writer, self.fill)?;
         if self.writer.vector_blocks == 0 {
             crate::compute::record_pipeline_operation_path("scalar-control");
             return Ok(Some(img.try_clone_owned()?));
@@ -183,7 +205,10 @@ impl BresenhamGeometry {
         }
     }
 
-    fn walk(self, spans: &mut BresenhamSpans) -> Result<(), PilError> {
+    fn walk<const VECTOR_BYTES: usize>(
+        self,
+        spans: &mut BresenhamSpans<VECTOR_BYTES>,
+    ) -> Result<(), PilError> {
         if self.dx == 0 {
             self.walk_vertical(spans)
         } else if self.dy == 0 {
@@ -195,7 +220,10 @@ impl BresenhamGeometry {
         }
     }
 
-    fn walk_vertical(self, spans: &mut BresenhamSpans) -> Result<(), PilError> {
+    fn walk_vertical<const VECTOR_BYTES: usize>(
+        self,
+        spans: &mut BresenhamSpans<VECTOR_BYTES>,
+    ) -> Result<(), PilError> {
         let mut y = self.y;
         for _ in 0..self.dy {
             spans.push(self.x, y)?;
@@ -204,7 +232,10 @@ impl BresenhamGeometry {
         Ok(())
     }
 
-    fn walk_horizontal(self, spans: &mut BresenhamSpans) -> Result<(), PilError> {
+    fn walk_horizontal<const VECTOR_BYTES: usize>(
+        self,
+        spans: &mut BresenhamSpans<VECTOR_BYTES>,
+    ) -> Result<(), PilError> {
         let mut x = self.x;
         for _ in 0..self.dx {
             spans.push(x, self.y)?;
@@ -213,7 +244,10 @@ impl BresenhamGeometry {
         Ok(())
     }
 
-    fn walk_shallow(self, spans: &mut BresenhamSpans) -> Result<(), PilError> {
+    fn walk_shallow<const VECTOR_BYTES: usize>(
+        self,
+        spans: &mut BresenhamSpans<VECTOR_BYTES>,
+    ) -> Result<(), PilError> {
         let steps = self.dx;
         let dy = self.dy + self.dy;
         let mut error = dy - self.dx;
@@ -231,7 +265,10 @@ impl BresenhamGeometry {
         Ok(())
     }
 
-    fn walk_steep(self, spans: &mut BresenhamSpans) -> Result<(), PilError> {
+    fn walk_steep<const VECTOR_BYTES: usize>(
+        self,
+        spans: &mut BresenhamSpans<VECTOR_BYTES>,
+    ) -> Result<(), PilError> {
         let steps = self.dy;
         let dx = self.dx + self.dx;
         let mut error = dx - self.dy;
@@ -252,8 +289,8 @@ impl BresenhamGeometry {
 
 /// Draw a width-one Bresenham line with scalar geometry and native-byte SIMD
 /// spans. Consecutive pixels on one row are coalesced before the vector store.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
-fn simd_draw_bresenham_native(
+// VERIFY: source=reviewed@2026-12-12; allocation=fallible; parity=pending; benchmark=pending
+fn simd_draw_bresenham_native<const VECTOR_BYTES: usize>(
     img: &DynamicImage,
     x0: i32,
     y0: i32,
@@ -271,8 +308,8 @@ fn simd_draw_bresenham_native(
         return Ok(None);
     }
     let geometry = BresenhamGeometry::new(x0, y0, x1, y1);
-    let mut spans = BresenhamSpans {
-        writer: SimdDrawSpanWriter::try_new(img, layout, alpha_blend_rgb)?,
+    let mut spans = BresenhamSpans::<VECTOR_BYTES> {
+        writer: SimdDrawSpanWriter::<VECTOR_BYTES>::try_new(img, layout, alpha_blend_rgb)?,
         span: None,
         fill,
     };

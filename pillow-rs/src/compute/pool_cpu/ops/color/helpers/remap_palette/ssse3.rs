@@ -12,7 +12,7 @@ use crate::error::PilError;
 #[target_feature(enable = "ssse3")]
 #[allow(unsafe_code)]
 pub(crate) unsafe fn execute(source: &[u8], dest_map: &[u8]) -> Result<Vec<u8>, PilError> {
-    let inverse = super::super::inverse_map(dest_map);
+    let inverse = super::inverse_map(dest_map);
     let tables: [[u8; 16]; 16] = std::array::from_fn(|table| {
         let start = table * 16;
         std::array::from_fn(|lane| inverse[start + lane])

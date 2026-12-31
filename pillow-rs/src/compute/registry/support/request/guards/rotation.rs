@@ -2,7 +2,7 @@
 
 use super::super::{GuardAssessment, RequestFacts, StrategyGuard, StrategyInputs};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn rotate_vector_bytes_guard(
     input: StrategyInputs,
     channels: u8,
@@ -80,18 +80,66 @@ pub(crate) fn rotate_vector_bytes_guard(
     if !nearest && (!bilinear || filter != 1) {
         return GuardAssessment::Ineligible;
     }
-    if !rotate_output_geometry_supported(input, channels) {
+    if rotate_output_dimensions(input, channels).is_none() {
         return GuardAssessment::Ineligible;
     }
     layout
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-fn rotate_output_geometry_supported(input: StrategyInputs, channels: u8) -> bool {
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+pub(crate) fn rotate_typed_avx512f_guard(input: StrategyInputs, channels: u8) -> GuardAssessment {
+    let RequestFacts::Rotate {
+        angle_bits,
+        expand,
+        center_bits,
+        translate_bits,
+        affine_bits,
+        filter,
+        nearest,
+        ..
+    } = input.request
+    else {
+        return if input.request == RequestFacts::Unspecified {
+            GuardAssessment::Deferred
+        } else {
+            GuardAssessment::Ineligible
+        };
+    };
+    if nearest || filter != 1 {
+        return GuardAssessment::Ineligible;
+    }
+    if affine_bits.is_none() && center_bits.is_none() && translate_bits.is_none() {
+        let normalized = f64::from_bits(angle_bits).rem_euclid(360.0);
+        if normalized.abs() <= f64::EPSILON {
+            return GuardAssessment::Ineligible;
+        }
+        let discrete = [90.0, 180.0, 270.0]
+            .into_iter()
+            .find(|degree| normalized == *degree);
+        if discrete.is_some_and(|degree| degree == 180.0 || expand || input.width == input.height) {
+            return GuardAssessment::Ineligible;
+        }
+    }
+    let layout = rotate_vector_bytes_guard(input, channels, false, true);
+    if !matches!(layout, GuardAssessment::Satisfied) {
+        return layout;
+    }
+    let Some((output_width, _)) = rotate_output_dimensions(input, channels) else {
+        return GuardAssessment::Ineligible;
+    };
+    if output_width < 16 {
+        GuardAssessment::Ineligible
+    } else {
+        GuardAssessment::Satisfied
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+fn rotate_output_dimensions(input: StrategyInputs, channels: u8) -> Option<(u32, u32)> {
     let width = input.width;
     let height = input.height;
     if width == 0 || height == 0 {
-        return false;
+        return None;
     }
     let RequestFacts::Rotate {
         angle_bits,
@@ -103,13 +151,11 @@ fn rotate_output_geometry_supported(input: StrategyInputs, channels: u8) -> bool
         ..
     } = input.request
     else {
-        return false;
+        return None;
     };
     if let Some(affine_bits) = affine_bits {
-        let Some((output_width, output_height)) = output_size else {
-            return false;
-        };
-        return affine_bits
+        let (output_width, output_height) = output_size?;
+        let valid = affine_bits
             .into_iter()
             .all(|value| f64::from_bits(value).is_finite())
             && output_width != 0
@@ -118,8 +164,8 @@ fn rotate_output_geometry_supported(input: StrategyInputs, channels: u8) -> bool
                 .checked_mul(output_height)
                 .and_then(|pixels| pixels.checked_mul(u32::from(channels)))
                 .is_some_and(|output_bytes| output_bytes != 0)
-            && crate::checked_dims::CheckedDims::new(output_width, output_height, channels)
-                .is_ok();
+            && crate::checked_dims::CheckedDims::new(output_width, output_height, channels).is_ok();
+        return valid.then_some((output_width, output_height));
     }
     let angle = f64::from_bits(angle_bits);
     let (sw, sh) = (f64::from(width), f64::from(height));
@@ -134,19 +180,17 @@ fn rotate_output_geometry_supported(input: StrategyInputs, channels: u8) -> bool
     let (translate_x, translate_y) = translate.unwrap_or((0.0, 0.0));
     let c = a * (-center_x - translate_x) + b * (-center_y - translate_y) + center_x;
     let f = d * (-center_x - translate_x) + e * (-center_y - translate_y) + center_y;
-    let Some((output_width, output_height)) =
-        rotate_destination_dimensions(a, b, c, d, e, f, width, height, expand)
-    else {
-        return false;
-    };
+    let (output_width, output_height) =
+        rotate_destination_dimensions(a, b, c, d, e, f, width, height, expand)?;
     let Some(output_bytes) = output_width
         .checked_mul(output_height)
         .and_then(|pixels| pixels.checked_mul(u32::from(channels)))
     else {
-        return false;
+        return None;
     };
-    output_bytes != 0
-        && crate::checked_dims::CheckedDims::new(output_width, output_height, channels).is_ok()
+    (output_bytes != 0
+        && crate::checked_dims::CheckedDims::new(output_width, output_height, channels).is_ok())
+    .then_some((output_width, output_height))
 }
 
 // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending

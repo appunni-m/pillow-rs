@@ -123,6 +123,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId)
     }
 }
 
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_architecture_blur(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
@@ -130,7 +131,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute_architecture_blur(
     context: &crate::compute::ExecutionContext,
 ) -> Result<DynamicImage, PilError> {
     crate::compute::pool_cpu::ops::filter::helpers::validate_native_byte_blur_selection(
-        selection, MODE, request, context,
+        selection, MODE, 4, request, context,
     )?;
     crate::compute::pool_cpu::ops::filter::helpers::execute_native_byte_blur::<4>(
         image, MODE, request, selection, context,
@@ -208,9 +209,15 @@ pub(in crate::compute::pool_cpu::ops::filter) fn mode_filter_support()
     super::super::ops::serial_mode_filter(MODE)
 }
 
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_mode_filter(
     image: &crate::raster::DynamicImage,
     size: u32,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
+    let DynamicImage::ImageRgbx8(image) = image else {
+        return Err(crate::error::PilError::InternalError(
+            "ModeFilter mode strategy received a mismatched raster variant".into(),
+        ));
+    };
     super::default::execute_mode_filter(image, size)
 }

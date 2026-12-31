@@ -40,10 +40,10 @@ pub(super) fn samples(mask: &DynamicImage, mask_alpha: bool) -> Result<Samples<'
         _ => return Err(PilError::ValueError("bad transparency mask".into())),
     };
     let dimensions = CheckedDims::new_allow_empty(mask.width(), mask.height(), channels as u8)?;
-    let bytes = mask.as_bytes();
-    if bytes.len() != dimensions.total_bytes() {
-        return Err(PilError::ValueError("bad transparency mask".into()));
-    }
+    let bytes = mask
+        .as_bytes()
+        .get(..dimensions.total_bytes())
+        .ok_or_else(|| PilError::ValueError("bad transparency mask".into()))?;
     Ok(Samples {
         bytes,
         channels,

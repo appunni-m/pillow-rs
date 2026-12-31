@@ -692,7 +692,7 @@ fn validate_fit_resize_dimensions(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 /// Compute Pillow's ties-to-even target dimensions before public `resize`.
 #[doc(hidden)]
 pub fn scale_geometry_preflight(image: &Image, factor: f64) -> Result<(f64, f64), PilError> {
@@ -705,7 +705,7 @@ pub fn scale_geometry_preflight(image: &Image, factor: f64) -> Result<(f64, f64)
     scale_dimensions_preflight((width, height), factor)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 /// Compute Pillow's ties-to-even Scale dimensions from a captured image size.
 /// The prepared CPU path uses the same validation and rounding as the eager
 /// facade before it selects a mode or architecture strategy.
@@ -732,7 +732,7 @@ pub(crate) fn scale_dimensions_preflight(
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 fn round_scaled_dimension(dimension: u32, factor: f64) -> Result<f64, PilError> {
     let value = f64::from(dimension) * factor;
     if value.is_nan() {
@@ -757,7 +757,7 @@ fn round_scaled_dimension(dimension: u32, factor: f64) -> Result<f64, PilError> 
     Ok(rounded)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 pub(crate) fn scale_dimension_to_u32(value: f64) -> Result<u32, PilError> {
     if value > f64::from(u32::MAX) {
         return Err(PilError::OverflowError(
@@ -767,7 +767,7 @@ pub(crate) fn scale_dimension_to_u32(value: f64) -> Result<u32, PilError> {
     Ok(value as u32)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 /// `ImageOps.scale` with the integer/enum resampling value exposed by Pillow.
 pub fn scale_with_input(
     image: &Image,
@@ -815,7 +815,7 @@ pub fn scale_with_input(
     Ok(Image::push_op(image, PipelineOp::Scale { factor, filter }))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 /// Crops the same border width from every image edge.
 ///
 /// # Errors
@@ -830,7 +830,7 @@ pub fn crop(image: &Image, border: u32) -> Result<Image, PilError> {
     Ok(Image::push_op(image, PipelineOp::CropBorder { border }))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 /// Return the same-border crop box used by `ImageOps.crop`.
 ///
 /// This lets a host wrapper preserve public `Image.crop()` dispatch while

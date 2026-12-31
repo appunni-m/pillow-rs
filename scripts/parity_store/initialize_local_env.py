@@ -20,7 +20,8 @@ def main(argv: list[str] | None = None) -> int:
     path = args.output
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     contents = (
-        "PARITY_STORE_DB=parity\n"
+        "PARITY_STORE_DB=parity_compact\n"
+        "PARITY_STORE_SOURCE_DB=parity\n"
         "PARITY_STORE_USER=parity\n"
         f"PARITY_STORE_PASSWORD={secrets.token_hex(32)}\n"
         "PARITY_STORE_PORT=55432\n"

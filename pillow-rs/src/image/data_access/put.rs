@@ -138,7 +138,7 @@ impl Image {
     }
 
     /// Normalizes values under a route captured by the host wrapper.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putdata_values_with_execution_context(
         &mut self,
@@ -186,7 +186,7 @@ impl Image {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-12-07; allocation=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; allocation=pending; parity=pending; benchmark=pending
     fn putdata_core_only_native_values(
         &mut self,
         mode: Mode,
@@ -254,7 +254,7 @@ impl Image {
     /// This is the core-owned mode policy for `putdata`. A binding may still
     /// need to inspect host-language protocol behavior, but it does not need
     /// to duplicate the mode's scalar or component shape.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     pub fn putdata_value_kind(&self) -> Result<PutDataValueKind, PilError> {
         let image_mode = self.mode_identity()?;
         if matches!(
@@ -307,7 +307,7 @@ impl Image {
     }
 
     /// Applies extracted values under the route captured by the host wrapper.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putdata_input_with_execution_context(
         &mut self,
@@ -466,7 +466,7 @@ impl Image {
     }
 
     /// Applies byte-oriented fast paths under the wrapper-captured route.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putdata_bytes_fast_path_with_execution_context(
         &mut self,
@@ -531,7 +531,7 @@ impl Image {
         self.putdata_l16_bytes_with_count(data, data.len(), scale, offset, None)
     }
 
-    // VERIFY: source=reviewed@2026-12-07; allocation=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; allocation=pending; parity=pending; benchmark=pending
     fn putdata_l16_bytes_with_count(
         &mut self,
         data: &[u8],
@@ -588,7 +588,7 @@ impl Image {
     /// matching strategy or report the Default fallback. A pinned GPU request
     /// uses CPU Default; an unpinned GPU preference can use an active SIMD
     /// architecture for this synchronous host-write path.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putdata_execution_context(&self) -> PutDataExecutionContext {
         let (requested_backend, context) = self.cpu_arch_execution_route_advisory();
@@ -596,7 +596,7 @@ impl Image {
     }
 
     /// Creates callback-write state from a route selected by the host wrapper.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putdata_execution_context_for_route(
         &self,
@@ -611,7 +611,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn putdata_context(
         &self,
         route: Option<(
@@ -627,7 +627,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     fn putdata_value_at_selection(
         &self,
         mode: Mode,

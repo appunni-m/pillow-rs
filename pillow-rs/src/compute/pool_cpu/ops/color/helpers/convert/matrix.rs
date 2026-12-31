@@ -5,7 +5,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, FromColor, GrayImage, ImageBuffer, Mode, Pixel, Rgb, RgbImage};
 
 /// Applies the preserved RGB-sample matrix contract without materializing an RGB image.
-// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn convert_with_matrix(
     image: &DynamicImage,
     target_mode: Mode,
@@ -49,7 +49,7 @@ pub(crate) fn convert_with_matrix(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 fn apply_native_source<P>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
     target_mode: Mode,
@@ -66,7 +66,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 fn apply_source<P>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
     target_mode: Mode,
@@ -84,7 +84,7 @@ where
     apply_matrix(pixels, &mut to_rgb, width, height, target_mode, matrix)
 }
 
-// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; matrix=source-reconciled; allocation=fallible; parity=pending; benchmark=pending
 fn apply_matrix<P>(
     pixels: impl ExactSizeIterator<Item = P>,
     mut to_rgb: impl FnMut(P) -> Rgb<u8>,
@@ -116,8 +116,9 @@ fn apply_matrix<P>(
             ))
         }
         (4 | 12, Mode::ImageLuma8) => {
-            // Pillow 13.0 accepts either matrix length for L and uses the
-            // first four coefficients; the trailing RGB rows are ignored.
+            // NO_PILLOW_SUPPORT: Pillow's binding accepts exactly four
+            // coefficients for L. Twelve coefficients remain a Rust
+            // extension that uses the first row.
             let output_bytes = checked_output_bytes(pixels.len(), 1)?;
             let mut output = try_buffer_with_capacity(output_bytes)?;
             for pixel in pixels {
@@ -155,14 +156,14 @@ fn apply_matrix<P>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=checked-size; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=checked-size; parity=pending; benchmark=pending
 fn checked_output_bytes(pixel_count: usize, channels: usize) -> Result<usize, PilError> {
     pixel_count
         .checked_mul(channels)
         .ok_or_else(|| PilError::ValueError("matrix conversion failed".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 #[inline(always)]
 fn apply_matrix_row(pixel: Rgb<u8>, row: &[f64]) -> u8 {
     round_clip(
@@ -173,7 +174,7 @@ fn apply_matrix_row(pixel: Rgb<u8>, row: &[f64]) -> u8 {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 #[inline(always)]
 fn apply_rgb_matrix(pixel: Rgb<u8>, matrix: &[f64]) -> [u8; 3] {
     [
@@ -183,7 +184,7 @@ fn apply_rgb_matrix(pixel: Rgb<u8>, matrix: &[f64]) -> [u8; 3] {
     ]
 }
 
-// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 #[inline(always)]
 fn round_clip(value: f32) -> u8 {
     let value = value + 0.5;

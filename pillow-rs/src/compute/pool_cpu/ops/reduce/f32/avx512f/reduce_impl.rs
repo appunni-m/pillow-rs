@@ -17,7 +17,7 @@ const LANES: usize = 16;
 const EVEN_INDICES: [i32; LANES] = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30];
 const ODD_INDICES: [i32; LANES] = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31];
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute(
     context: &ExecutionContext,
     selection: &StrategySelection,
@@ -49,8 +49,9 @@ pub(crate) fn execute(
         let source_bottom = source_top + source_width;
         for output_x in (0..output_width as usize).step_by(LANES) {
             let source_x = output_x * 2;
-            // SAFETY: validate_strategy confirms the injected AVX-512F context and selected guard;
-            // the shape checks above ensure both rows span 32 valid F32 samples.
+            // SAFETY: source_samples checked exact width*height storage. The even 2x2 shape and
+            // 16-output-pixel block guards make each selected source span 32 initialized samples;
+            // validate_strategy confirms AVX-512F support for the selected CPU strategy.
             let block = unsafe {
                 reduce_row(
                     source.as_ptr().add(source_top + source_x),
@@ -63,7 +64,7 @@ pub(crate) fn execute(
     storage::finish_output(output_width, output_height, output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn validate_strategy(
     context: &ExecutionContext,
     selection: &StrategySelection,
@@ -88,7 +89,10 @@ fn validate_strategy(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+/// # Safety
+/// `top` and `bottom` must each point to 32 initialized `f32` samples, and the caller must
+/// have established AVX-512F support.
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn reduce_row(top: *const f32, bottom: *const f32) -> [f32; LANES] {
     // SAFETY: both row pointers address 32 source samples for this block.

@@ -11,7 +11,7 @@ use wide::u8x16;
 
 const LANES: usize = 16;
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) const fn native_byte_filter_architectures(
     operation: OperationId,
     mode: Mode,
@@ -72,6 +72,10 @@ pub(crate) const fn native_byte_filter_architectures(
     ]
 }
 
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): evaluate an AVX-512F general native-byte blur route
+// against the shared u32x8 kernel and Default using complete-call latency.
+// RGBA GaussianBlur has a separate guarded radius-seven AVX-512F leaf.
 pub(crate) const fn native_byte_blur_architectures(
     operation: OperationId,
     mode: Mode,
@@ -88,7 +92,10 @@ pub(crate) const fn native_byte_blur_architectures(
 // TODO(pillow-rs#3ptb): freeze native-byte MaxFilter/MinFilter architecture
 // and fallback receipts across exact byte modes. Focused output parity covers
 // L, LA, RGB, and RGBA under the current CPU Architecture.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): evaluate an AVX-512F native-byte extrema route against
+// the current 16-lane kernel and Default using complete-call latency. No
+// AVX-512F specialization is declared for this helper today.
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn execute_native_byte_extrema(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
@@ -114,6 +121,12 @@ pub(crate) fn execute_native_byte_extrema(
         || implementation.mode != mode
         || implementation.backend != Backend::Cpu
         || selection.requested_backend != Backend::Cpu
+        || !matches!(
+            selection.guard,
+            StrategyGuard::FilterNativeByteExtrema {
+                channels: selected_channels
+            } if selected_channels == channels
+        )
     {
         return Err(PilError::InternalError(
             "byte extrema strategy received a mismatched CPU selection".into(),
@@ -153,7 +166,7 @@ pub(crate) fn execute_native_byte_extrema(
     .ok_or_else(|| PilError::InternalError("byte extrema output mode shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn rank_filter_native_bytes(
     raw: &[u8],
     width: u32,

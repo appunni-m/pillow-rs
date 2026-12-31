@@ -5,7 +5,7 @@
 //! injected architecture selects the implementation before entering the loop.
 
 use crate::error::PilError;
-use crate::raster::{DynamicImage, GenericImageView, Mode};
+use crate::raster::{DynamicImage, Mode, RgbImage, RgbaImage};
 use wide::i32x8;
 
 const PRECISION_BITS: i32 = 6;
@@ -22,7 +22,7 @@ struct Color3DLutKernel<'a> {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn interpolate_vector(a: i32x8, b: i32x8, shift: i32x8) -> i32x8 {
     const SHIFT_BITS: u32 = 15;
     let one = i32x8::splat(1i32 << SHIFT_BITS);
@@ -30,7 +30,7 @@ fn interpolate_vector(a: i32x8, b: i32x8, shift: i32x8) -> i32x8 {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn table_indices(
     source: &[u8],
     first_pixel: usize,
@@ -69,7 +69,7 @@ fn table_indices(
     (bases, shift_x, shift_y, shift_z)
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn interpolate_channel(
     prepared: &[i16],
     bases: [usize; 8],
@@ -125,7 +125,7 @@ fn interpolate_channel(
 }
 
 impl Color3DLutKernel<'_> {
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     fn write_vector_batch(&self, output: &mut [u8], first_pixel: usize) {
         let (sx, sy, _) = self.size;
         let sxy = sx * sy;
@@ -167,7 +167,7 @@ impl Color3DLutKernel<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     fn write_scalar_tail(&self, output: &mut [u8], start: usize, end: usize) {
         for pixel_index in start..end {
             let source_offset = pixel_index * self.source_channels;
@@ -196,18 +196,7 @@ impl Color3DLutKernel<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
-fn source_channels(mode: Mode) -> Result<usize, PilError> {
-    match mode {
-        Mode::ImageRgb8 | Mode::ImageYCbCr8 | Mode::ImageLab8 | Mode::ImageHsv8 => Ok(3),
-        Mode::ImageRgba8 | Mode::ImageCmyk8 => Ok(4),
-        _ => Err(PilError::InternalError(
-            "validated Color3DLut source mode was not RGB, RGBA, or CMYK".into(),
-        )),
-    }
-}
-
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn target_channels(mode: Mode) -> Result<usize, PilError> {
     match mode {
         Mode::ImageRgb8 => Ok(3),
@@ -218,27 +207,76 @@ fn target_channels(mode: Mode) -> Result<usize, PilError> {
     }
 }
 
-/// Applies the vector interpolation path selected by the mode's architecture owner.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
-pub(crate) fn apply(
-    image: &DynamicImage,
-    source_mode: Mode,
+/// Applies the vector LUT path to a three-byte carrier selected by its mode owner.
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn apply_rgb_samples(
+    image: &RgbImage,
     size: (u32, u32, u32),
     table: &[f64],
     channels: u32,
     target_mode: Mode,
 ) -> Result<DynamicImage, PilError> {
-    if image.mode() != source_mode {
-        return Err(PilError::InternalError(
-            "prepared Color3DLut source mode changed before execution".into(),
-        ));
-    }
-    let source_channels = source_channels(source_mode)?;
-    let target_channels = target_channels(target_mode)?;
     let (width, height) = image.dimensions();
+    apply_source(
+        image.as_raw(),
+        image.hidden_pixel_lanes(),
+        3,
+        width,
+        height,
+        size,
+        table,
+        channels,
+        target_mode,
+    )
+}
+
+/// Applies the vector LUT path to a four-byte carrier selected by its mode owner.
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn apply_rgba_samples(
+    image: &RgbaImage,
+    size: (u32, u32, u32),
+    table: &[f64],
+    channels: u32,
+    target_mode: Mode,
+) -> Result<DynamicImage, PilError> {
+    let (width, height) = image.dimensions();
+    apply_source(
+        image.as_raw(),
+        None,
+        4,
+        width,
+        height,
+        size,
+        table,
+        channels,
+        target_mode,
+    )
+}
+
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
+fn apply_source(
+    source: &[u8],
+    source_hidden_lanes: Option<&crate::raster::buffer::HiddenPixelLanes>,
+    source_channels: usize,
+    width: u32,
+    height: u32,
+    size: (u32, u32, u32),
+    table: &[f64],
+    channels: u32,
+    target_mode: Mode,
+) -> Result<DynamicImage, PilError> {
+    let target_channels = target_channels(target_mode)?;
     let pixels = (width as usize)
         .checked_mul(height as usize)
         .ok_or_else(|| PilError::ValueError("SIMD Color3DLut pixel count overflow".into()))?;
+    let expected_source_len = pixels
+        .checked_mul(source_channels)
+        .ok_or_else(|| PilError::ValueError("SIMD Color3DLut source size overflow".into()))?;
+    if source.len() != expected_source_len {
+        return Err(PilError::InternalError(
+            "SIMD Color3DLut source shape mismatch".into(),
+        ));
+    }
     let output_len = pixels
         .checked_mul(target_channels)
         .ok_or_else(|| PilError::ValueError("SIMD Color3DLut output size overflow".into()))?;
@@ -246,7 +284,6 @@ pub(crate) fn apply(
     let channels = channels as usize;
     let prepared = super::lut::prepare_table(table)?;
     let scales = super::lut::color_scales(size);
-    let source = image.as_bytes();
     let mut output = Vec::new();
     output
         .try_reserve_exact(output_len)
@@ -260,7 +297,7 @@ pub(crate) fn apply(
         size,
         scales,
         channels,
-        preserve_source_fourth: matches!(source_mode, Mode::ImageRgba8 | Mode::ImageCmyk8),
+        preserve_source_fourth: source_channels == 4,
     };
     let vector_end = pixels - pixels % 8;
     for pixel in (0..vector_end).step_by(8) {
@@ -271,6 +308,14 @@ pub(crate) fn apply(
     crate::compute::record_pipeline_operation_vector_blocks((vector_end / 8) as u64);
     crate::compute::record_pipeline_operation_scalar_tail((pixels - vector_end) as u64);
     let mut output = super::lut::image_from_native_bytes(width, height, output, target_mode)?;
-    super::lut::preserve_target_padding(image, &mut output, channels as u32)?;
+    super::lut::preserve_target_padding(
+        source,
+        source_hidden_lanes,
+        source_channels,
+        width,
+        height,
+        &mut output,
+        channels as u32,
+    )?;
     Ok(output)
 }

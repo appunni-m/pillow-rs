@@ -525,8 +525,8 @@ fn load_byte_block(raw: &[u8], start: usize, active_bytes: usize) -> f32x8 {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-fn blend_value(original: u8, smooth: u8, alpha: f32) -> u8 {
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+pub(crate) fn blend_value(original: u8, smooth: u8, alpha: f32) -> u8 {
     blend_result(alpha.mul_add(f32::from(original) - f32::from(smooth), f32::from(smooth)))
 }
 

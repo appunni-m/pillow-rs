@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Mapping
@@ -93,9 +94,9 @@ def _input_paths(
     return resolved
 
 
-def _empty_reference(input_path: str) -> dict[str, Any]:
+def _empty_reference(input_source: str) -> dict[str, Any]:
     return {
-        "input_path": input_path,
+        "input_source": input_source,
         "relations": set(),
         "step_ids": set(),
         "target_profiles": set(),
@@ -109,7 +110,7 @@ def _serialize_references(records: Mapping[str, Mapping[str, Any]], id_field: st
     for reference_id, record in sorted(records.items()):
         row = {
             id_field: reference_id,
-            "input_path": record["input_path"],
+            "input_source": record["input_source"],
             "relations": sorted(record["relations"]),
             "target_profiles": sorted(record["target_profiles"]),
         }
@@ -143,88 +144,100 @@ def build_declared_evidence_index(
 
     parity_by_operation: dict[str, dict[str, dict[str, Any]]] = {}
     case_operation_links: dict[str, set[str]] = {}
-    parity_files: list[dict[str, str]] = []
+    parity_snapshot_digest: str | None = None
+    parity_input_source: str | None = None
     unmapped_operation_references: set[tuple[str, str, str, str, str | None]] = set()
     unmapped_requirement_references: set[tuple[str, str, str, str]] = set()
     seen_case_ids: set[str] = set()
     unmapped_parity_cases: set[tuple[str, str]] = set()
     parity_case_count = 0
 
-    for path, repository_path in _input_paths(root, manifest, "parity"):
-        contents = read_fixture_bytes(path)
-        parity_files.append({
-            "path": repository_path,
-            "sha256": hashlib.sha256(contents).hexdigest(),
-        })
-        document = json.loads(contents)
-        cases = document.get("cases") if isinstance(document, dict) else None
-        if not isinstance(cases, list):
-            raise ValueError(f"parity input must contain a cases list: {repository_path}")
-        for case in cases:
-            if not isinstance(case, dict) or not isinstance(case.get("case_id"), str):
-                raise ValueError(f"parity input contains a case without case_id: {repository_path}")
-            case_id = case["case_id"]
-            if not case_id:
-                raise ValueError(f"parity input contains an empty case_id: {repository_path}")
-            if case_id in seen_case_ids:
-                raise ValueError(f"duplicate parity case ID {case_id!r} in indexed inputs")
-            seen_case_ids.add(case_id)
-            parity_case_count += 1
-            profiles = set(_string_list(case.get("target_profiles", []), f"{case_id}.target_profiles"))
-            links: dict[str, dict[str, set[str]]] = defaultdict(
-                lambda: {"relations": set(), "step_ids": set()}
-            )
+    repository_path = str(root.resolve())
+    if repository_path not in sys.path:
+        sys.path.insert(0, repository_path)
 
-            target_operation = _operation_id(case.get("surface"), case.get("operation"))
-            if target_operation:
-                links[target_operation]["relations"].add("case_target")
-            for step in _steps(case, "steps", case_id):
-                stepped_operation = _operation_id(step.get("surface"), step.get("operation"))
-                if stepped_operation:
-                    links[stepped_operation]["relations"].add("workflow_step")
-                    step_id = step.get("step_id")
-                    if step_id is not None:
-                        if not isinstance(step_id, str) or not step_id:
-                            raise ValueError(f"{case_id}.steps contains an invalid step_id")
-                        links[stepped_operation]["step_ids"].add(step_id)
-            for requirement_id in _string_list(case.get("covers", []), f"{case_id}.covers"):
-                candidates = requirement_operations.get(requirement_id, set())
-                if len(candidates) == 1:
-                    links[next(iter(candidates))]["relations"].add("covers_requirement")
-                elif len(candidates) > 1:
-                    unmapped_requirement_references.add(
-                        ("parity", case_id, repository_path, requirement_id)
-                    )
-                elif isinstance(requirement_id, str):
-                    unmapped_requirement_references.add(
-                        ("parity", case_id, repository_path, requirement_id)
-                    )
+    from scripts.migration_parity.pillow_fixture_adapter import PROJECT_ID
+    from scripts.parity_store import MAX_CASE_BATCH_SIZE
+    from scripts.run_migration_parity import open_postgres_snapshot
 
-            mapped_operation_ids: set[str] = set()
-            for linked_operation, link in links.items():
-                if linked_operation not in operation_ids:
-                    unmapped_operation_references.add(
-                        (
-                            "parity",
-                            case_id,
-                            repository_path,
-                            linked_operation,
-                            min(link["step_ids"]) if link["step_ids"] else None,
-                        )
+    store, specification_digest, snapshot_validation = open_postgres_snapshot(
+        manifest
+    )
+    parity_snapshot_digest = specification_digest.hex()
+    parity_input_source = f"postgres-snapshot:{parity_snapshot_digest}"
+    manifest_documents = set(manifest.get("input_index", {}).get("parity", []))
+    try:
+        for records, _estimated_bytes in store.iter_case_batches(
+            PROJECT_ID,
+            specification_digest,
+            maximum_cases=MAX_CASE_BATCH_SIZE,
+            snapshot_validation=snapshot_validation,
+        ):
+            for case in records:
+                if case.source_document not in manifest_documents:
+                    raise ValueError(
+                        f"PostgreSQL case {case.case_id!r} references a document "
+                        "outside the manifest parity index"
                     )
-                    continue
-                mapped_operation_ids.add(linked_operation)
-                record = parity_by_operation.setdefault(linked_operation, {}).setdefault(
-                    case_id, _empty_reference(repository_path)
-                )
-                if record["input_path"] != repository_path:
+                case_id = case.case_id
+                if case_id in seen_case_ids:
                     raise ValueError(f"duplicate parity case ID {case_id!r}")
-                record["relations"].update(link["relations"])
-                record["step_ids"].update(link["step_ids"])
-                record["target_profiles"].update(profiles)
-            case_operation_links[case_id] = mapped_operation_ids
-            if not mapped_operation_ids:
-                unmapped_parity_cases.add((case_id, repository_path))
+                seen_case_ids.add(case_id)
+                parity_case_count += 1
+                profiles = set(case.profiles)
+                links: dict[str, dict[str, set[str]]] = defaultdict(
+                    lambda: {"relations": set(), "step_ids": set()}
+                )
+
+                target_operation = _operation_id(case.surface_id, case.operation_id)
+                if target_operation:
+                    links[target_operation]["relations"].add("case_target")
+                for step in case.steps:
+                    stepped_operation = _operation_id(
+                        step.surface_id, step.operation_id
+                    )
+                    if stepped_operation:
+                        links[stepped_operation]["relations"].add("workflow_step")
+                        if step.step_id:
+                            links[stepped_operation]["step_ids"].add(step.step_id)
+                for requirement_id in case.requirements:
+                    candidates = requirement_operations.get(requirement_id, set())
+                    if len(candidates) == 1:
+                        links[next(iter(candidates))]["relations"].add(
+                            "covers_requirement"
+                        )
+                    else:
+                        unmapped_requirement_references.add(
+                            ("parity", case_id, parity_input_source, requirement_id)
+                        )
+
+                mapped_operation_ids: set[str] = set()
+                for linked_operation, link in links.items():
+                    if linked_operation not in operation_ids:
+                        unmapped_operation_references.add(
+                            (
+                                "parity",
+                                case_id,
+                                parity_input_source,
+                                linked_operation,
+                                min(link["step_ids"]) if link["step_ids"] else None,
+                            )
+                        )
+                        continue
+                    mapped_operation_ids.add(linked_operation)
+                    record = parity_by_operation.setdefault(
+                        linked_operation, {}
+                    ).setdefault(case_id, _empty_reference(parity_input_source))
+                    if record["input_source"] != parity_input_source:
+                        raise ValueError(f"duplicate parity case ID {case_id!r}")
+                    record["relations"].update(link["relations"])
+                    record["step_ids"].update(link["step_ids"])
+                    record["target_profiles"].update(profiles)
+                case_operation_links[case_id] = mapped_operation_ids
+                if not mapped_operation_ids:
+                    unmapped_parity_cases.add((case_id, parity_input_source))
+    finally:
+        store.close()
 
     benchmark_by_operation: dict[str, dict[str, dict[str, Any]]] = {}
     benchmark_files: list[dict[str, str]] = []
@@ -314,7 +327,7 @@ def build_declared_evidence_index(
                 record = benchmark_by_operation.setdefault(linked_operation, {}).setdefault(
                     workload_id, _empty_reference(repository_path)
                 )
-                if record["input_path"] != repository_path:
+                if record["input_source"] != repository_path:
                     raise ValueError(f"duplicate benchmark workload ID {workload_id!r}")
                 record["relations"].update(link["relations"])
                 record["step_ids"].update(link["step_ids"])
@@ -338,7 +351,7 @@ def build_declared_evidence_index(
                 "operation_id": operation_id,
                 "public_target_path": public_path,
                 "review_only": True,
-                "reason_for_review": "No indexed parity input declares this public operation or one of its workflow steps.",
+                "reason_for_review": "The PostgreSQL parity snapshot has no case declaring this public operation or one of its workflow steps.",
             })
         if not benchmark_workloads:
             no_benchmark_workload.append({
@@ -360,18 +373,18 @@ def build_declared_evidence_index(
         {
             "input_kind": kind,
             "input_id": input_id,
-            "input_path": input_path,
+            "input_source": input_path,
             "public_api_path": api_path,
             "step_id": step_id,
             "review_only": True,
-            "reason_for_review": "The declared fixture references a public API path absent from the fixed manifest operation set.",
+            "reason_for_review": "The declared input references a public API path absent from the fixed manifest operation set.",
         }
         for kind, input_id, input_path, api_path, step_id in sorted(unmapped_operation_references)
     ]
     unresolved_case_rows = [
         {
             "workload_id": workload_id,
-            "input_path": input_path,
+            "input_source": input_path,
             "case_id": case_id,
             "review_only": True,
             "reason_for_review": "The benchmark references a parity case absent from the manifest parity input index.",
@@ -382,7 +395,7 @@ def build_declared_evidence_index(
         {
             "input_kind": kind,
             "input_id": input_id,
-            "input_path": input_path,
+            "input_source": input_path,
             "requirement_id": requirement_id,
             "review_only": True,
             "reason_for_review": "The declared evidence requirement did not resolve to exactly one manifest operation.",
@@ -392,7 +405,7 @@ def build_declared_evidence_index(
     unsupported_rows = [
         {
             "workload_id": workload_id,
-            "input_path": input_path,
+            "input_source": input_path,
             "input_kind": input_kind,
             "review_only": True,
             "reason_for_review": reason,
@@ -402,7 +415,7 @@ def build_declared_evidence_index(
     unmapped_parity_rows = [
         {
             "case_id": case_id,
-            "input_path": input_path,
+            "input_source": input_path,
             "review_only": True,
             "reason_for_review": "The declared parity case did not resolve to any operation in the fixed manifest set.",
         }
@@ -411,7 +424,7 @@ def build_declared_evidence_index(
     unmapped_benchmark_rows = [
         {
             "workload_id": workload_id,
-            "input_path": input_path,
+            "input_source": input_path,
             "review_only": True,
             "reason_for_review": "The declared benchmark workload did not resolve to any operation in the fixed manifest set.",
         }
@@ -427,7 +440,8 @@ def build_declared_evidence_index(
         },
         "summary": {
             "manifest_operations": len(operation_ids),
-            "parity_input_files": len(parity_files),
+            "parity_input_snapshots": int(parity_snapshot_digest is not None),
+            "parity_input_snapshot_sha256": parity_snapshot_digest,
             "parity_cases": parity_case_count,
             "operations_with_parity_cases": sum(bool(parity_by_operation.get(item)) for item in operation_ids),
             "operations_without_parity_cases": len(no_parity_case),
@@ -435,19 +449,19 @@ def build_declared_evidence_index(
             "benchmark_workloads": benchmark_workload_count,
             "operations_with_benchmark_workloads": sum(bool(benchmark_by_operation.get(item)) for item in operation_ids),
             "operations_without_benchmark_workloads": len(no_benchmark_workload),
-            "unmapped_fixture_operation_references": len(unmapped_operation_rows),
+            "unmapped_input_operation_references": len(unmapped_operation_rows),
             "parity_cases_without_public_operation": len(unmapped_parity_rows),
             "benchmark_workloads_without_public_operation": len(unmapped_benchmark_rows),
             "unresolved_benchmark_parity_case_references": len(unresolved_case_rows),
             "unmapped_requirement_references": len(requirement_rows),
             "unsupported_benchmark_input_kinds": len(unsupported_rows),
         },
-        "input_files": sorted(parity_files + benchmark_files, key=lambda item: item["path"]),
+        "input_files": sorted(benchmark_files, key=lambda item: item["path"]),
         "operations": operations,
         "review_queues": {
             "public_operation_without_parity_case": no_parity_case,
             "public_operation_without_benchmark_workload": no_benchmark_workload,
-            "unmapped_fixture_operation_reference": unmapped_operation_rows,
+            "unmapped_input_operation_reference": unmapped_operation_rows,
             "parity_case_without_public_operation": unmapped_parity_rows,
             "benchmark_workload_without_public_operation": unmapped_benchmark_rows,
             "unresolved_benchmark_parity_case_reference": unresolved_case_rows,
@@ -455,8 +469,8 @@ def build_declared_evidence_index(
             "unsupported_benchmark_input_kind": unsupported_rows,
         },
         "limits": [
-            "Declared parity inputs do not prove that a parity runner selected or executed the case.",
+            "The PostgreSQL parity snapshot declares case inputs but does not prove that a parity runner selected or executed them.",
             "Declared benchmark workloads do not prove a benchmark run, backend receipt, parity admission, or materialized result.",
-            "Fixture-to-operation links are static surface, operation, step, and requirement references; they do not prove the Rust source route executed.",
+            "Input-to-operation links are static surface, operation, step, and requirement references; they do not prove the Rust source route executed.",
         ],
     }

@@ -33,6 +33,15 @@ const TARGETS: &[Mode] = &[
     Mode::ImageI32,
     Mode::ImageF32,
 ];
+// NO_PILLOW_SUPPORT: Pillow 13.0 has no PA-to-I;16 conversion entries.
+// Keep these native u16 outputs as CoreOnly target cases in the parity matrix.
+const CORE_ONLY_TARGETS: &[Mode] = &[
+    Mode::ImageI16,
+    Mode::ImageI16L,
+    Mode::ImageI16B,
+    Mode::ImageI16N,
+];
+const CORE_ONLY_REASON: &str = "native PA-to-I;16 conversion extends Pillow's palette modes";
 // TODO(pillow-rs#3ptb): verify no-palette identity versus non-identity errors,
 // every PA target's samples/metadata/auxiliary lanes, and One cases where
 // varied per-pixel alpha is ignored by the palette-color threshold.
@@ -40,8 +49,8 @@ const INPUTS: &[InputContract] = &[
     InputContract::RequiredPaletteMetadata,
     InputContract::ConvertTarget {
         targets: TARGETS,
-        core_only_targets: &[],
-        core_only_reason: None,
+        core_only_targets: CORE_ONLY_TARGETS,
+        core_only_reason: Some(CORE_ONLY_REASON),
         rejection_reason: "image has wrong mode",
     },
 ];
@@ -57,6 +66,7 @@ const ARCHITECTURES: [ImplementationSupport; 1] = [ImplementationSupport::cpu(
     },
 )];
 
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Convert,
     Mode::ImagePaletteAlpha8,
@@ -65,7 +75,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &GrayAlphaImage,
     palette: PaletteInput<'_>,
@@ -86,6 +96,7 @@ pub(crate) fn execute_binary(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &GrayAlphaImage,
     palette: PaletteInput<'_>,
@@ -100,6 +111,7 @@ pub(crate) fn execute(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &GrayAlphaImage,
     target: Mode,

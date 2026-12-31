@@ -1,4 +1,9 @@
 //! Exact ImageI16 Transform support and typed affine strategy.
+// Source no-go for AVX-512F (2026-12-13): all four byte-order identities share
+// the typed nearest and byte-plane bilinear routes. Bilinear must serialize each
+// row, filter its first `width` bytes, then restore the second fill byte; AVX-512F
+// has no byte/word gather, and a direct kernel would retain the conversion while
+// adding scalar gathers. No complete-call opportunity is justified by this path.
 
 use crate::compute::pool_cpu::ops::transform::helpers::{
     architecture_support,
@@ -30,50 +35,35 @@ pub(crate) fn prepare<'a>(
     strategy::prepare(SUPPORT, image, request, context)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute(plan: Strategy<'_>) -> Result<DynamicImage, PilError> {
+    let DynamicImage::ImageI16(source) = plan.implementation.image else {
+        return Err(PilError::InternalError(
+            "Transform I;16 source identity mismatch".into(),
+        ));
+    };
+    let request = plan.implementation.request;
     match plan.selection().implementation.architecture {
-        Architecture::Default => super::default::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::Avx2 => super::avx2::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::Avx2Fma => super::avx2::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::Avx => super::avx::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::AvxFma => super::avx::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::Sse2 => super::sse2::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::Neon => super::neon::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::WasmSimd128 => super::wasm_simd128::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
+        Architecture::Default => super::default::transform_impl::execute(source, request),
+        Architecture::Avx2 | Architecture::Avx2Fma => {
+            super::avx2::transform_impl::execute(source, request)
+        }
+        Architecture::Avx | Architecture::AvxFma => {
+            super::avx::transform_impl::execute(source, request)
+        }
+        Architecture::Sse2 => super::sse2::transform_impl::execute(source, request),
+        Architecture::Neon => super::neon::transform_impl::execute(source, request),
+        Architecture::WasmSimd128 => super::wasm_simd128::transform_impl::execute(source, request),
         architecture => Err(PilError::InternalError(format!(
             "unexpected {architecture:?} architecture selected for Transform ImageI16"
         ))),
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute_into(plan: Strategy<'_>, output: &mut DynamicImage) -> Result<(), PilError> {
-    strategy::execute_into(
+    strategy::typed_execute_into!(
+        ImageI16,
         plan,
         output,
         super::default::transform_impl::execute_into,
@@ -81,13 +71,14 @@ pub(crate) fn execute_into(plan: Strategy<'_>, output: &mut DynamicImage) -> Res
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute_into_with_validity(
     plan: Strategy<'_>,
     output: &mut DynamicImage,
     validity: &mut [u8],
 ) -> Result<(), PilError> {
-    strategy::execute_into_with_validity(
+    strategy::typed_execute_into_with_validity!(
+        ImageI16,
         plan,
         output,
         validity,

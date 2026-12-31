@@ -49,7 +49,7 @@ const WEB_PALETTE: [u8; 678] = [
 ];
 
 /// Builds the palette whose entries map each index to the same grayscale byte.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn identity_grayscale_palette() -> Result<Vec<u8>, PilError> {
     let mut palette = crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity(
         usize::from(u8::MAX) * 3 + 3,
@@ -74,7 +74,7 @@ pub(crate) fn web_palette_colors() -> &'static [u8] {
 /// # Returns
 ///
 /// A tuple of palette index bytes and flat RGB palette bytes.
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn web_palette_quantize(
     pixels: &[u8],
     w: u32,
@@ -108,7 +108,7 @@ pub(crate) fn web_palette_quantize(
     Ok((out, copy_web_palette()?))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn copy_web_palette() -> Result<Vec<u8>, PilError> {
     let mut palette = Vec::new();
     palette
@@ -118,7 +118,7 @@ fn copy_web_palette() -> Result<Vec<u8>, PilError> {
     Ok(palette)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 fn web_palette_dither(pixels: &[u8], out: &mut [u8], w: u32, h: u32) -> Result<(), PilError> {
     // PIL-identical Floyd-Steinberg dither with WEB palette.
     // Uses PIL's 3x/5x/7x accumulator pattern (single division by 16 at read time)
@@ -214,7 +214,7 @@ struct WebPaletteCache {
 }
 
 impl WebPaletteCache {
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
     fn new() -> Result<Self, PilError> {
         let mut cells = Vec::new();
         cells
@@ -339,7 +339,7 @@ fn build_cell_cache(cell_idx: usize) -> [u8; 512] {
 
 /// PIL-style cached nearest-palette lookup.
 /// Uses thread-local cache to avoid Mutex overhead.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn find_nearest_web(r: u8, g: u8, b: u8) -> Result<(u8, u8, u8, u8), PilError> {
     use std::cell::RefCell;
     thread_local! {

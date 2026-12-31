@@ -1,5 +1,6 @@
 //! Original byte-prefix replacement, with source and payload strategies already chosen.
 
+use crate::checked_dims::CheckedDims;
 use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::registry::support::{
     PaletteKnowledge, PayloadOutput, RequestFacts, StrategyInputs,
@@ -147,7 +148,7 @@ pub(crate) fn apply_hidden_lane_update(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn apply_hidden_lanes<P, F>(
     image: &mut ImageBuffer<P, Vec<u8>>,
     source_lanes: Option<HiddenPixelLanes>,
@@ -169,7 +170,10 @@ where
     let pixel_count = (image.width() as usize)
         .checked_mul(image.height() as usize)
         .ok_or_else(|| PilError::DimensionError("hidden pixel lane extent overflow".into()))?;
-    let touched_bytes = data_len.min(image.as_raw().len());
+    let logical_bytes = pixel_count
+        .checked_mul(channels)
+        .ok_or_else(|| PilError::DimensionError("hidden pixel byte extent overflow".into()))?;
+    let touched_bytes = data_len.min(logical_bytes);
     let touched_pixels = touched_bytes.div_ceil(channels).min(pixel_count);
     if lane_data.len() % lane_count != 0 || lane_data.len() / lane_count > touched_pixels {
         return Err(PilError::InternalError(
@@ -319,15 +323,16 @@ struct Prefix {
 }
 
 impl Prefix {
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    fn new(width: u32, height: u32, channels: u8, data_len: usize) -> Self {
-        let expected = width as usize * height as usize * usize::from(channels);
-        Self {
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+    fn new(width: u32, height: u32, channels: u8, data_len: usize) -> Result<Self, PilError> {
+        let dimensions = CheckedDims::new_allow_empty(width, height, channels)?;
+        let expected = dimensions.total_bytes();
+        Ok(Self {
             width,
             height,
             expected,
             copy_len: data_len.min(expected),
-        }
+        })
     }
 
     // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
@@ -339,12 +344,16 @@ impl Prefix {
         self.apply_bytes(original.into_raw(), data)
     }
 
-    // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn apply_bytes<P: Pixel<Subpixel = u8>>(
         self,
         mut pixels: Vec<u8>,
         data: &[u8],
     ) -> Result<ImageBuffer<P, Vec<u8>>, PilError> {
+        if pixels.len() < self.expected {
+            return Err(PilError::ValueError("putdata: buffer error".into()));
+        }
+        pixels.truncate(self.expected);
         pixels[..self.copy_len].copy_from_slice(&data[..self.copy_len]);
         ImageBuffer::from_raw(self.width, self.height, pixels)
             .ok_or_else(|| PilError::ValueError("putdata: buffer error".into()))
@@ -354,7 +363,7 @@ impl Prefix {
 /// Builds the operation-declared payload carrier before applying its byte prefix.
 /// Callers use this only when the payload has a different native sample or
 /// channel layout; same-layout payloads stay on the source mode's native writer.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible-propagated; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn converted<P: Pixel<Subpixel = u8>>(
     width: u32,
@@ -362,17 +371,17 @@ pub(crate) fn converted<P: Pixel<Subpixel = u8>>(
     data: &[u8],
     convert: impl FnOnce() -> Result<ImageBuffer<P, Vec<u8>>, PilError>,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError> {
-    let prefix = Prefix::new(width, height, P::CHANNEL_COUNT, data.len());
+    let prefix = Prefix::new(width, height, P::CHANNEL_COUNT, data.len())?;
     prefix.apply(convert()?, data)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible-propagated; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn native<P: Pixel<Subpixel = u8>>(
     image: &ImageBuffer<P, Vec<u8>>,
     data: &[u8],
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError> {
-    let prefix = Prefix::new(image.width(), image.height(), P::CHANNEL_COUNT, data.len());
+    let prefix = Prefix::new(image.width(), image.height(), P::CHANNEL_COUNT, data.len())?;
     if prefix.expected != 0 && prefix.copy_len == prefix.expected {
         let mut pixels = try_buffer_with_capacity(prefix.expected)?;
         pixels.extend_from_slice(&data[..prefix.expected]);
@@ -380,7 +389,10 @@ pub(crate) fn native<P: Pixel<Subpixel = u8>>(
             return Ok(output);
         }
     }
-    let source = image.as_raw();
+    let source = image
+        .as_raw()
+        .get(..prefix.expected)
+        .ok_or_else(|| PilError::ValueError("putdata: buffer error".into()))?;
     let mut pixels = try_buffer_with_capacity(source.len())?;
     pixels.extend_from_slice(source);
     prefix.apply_bytes(pixels, data)

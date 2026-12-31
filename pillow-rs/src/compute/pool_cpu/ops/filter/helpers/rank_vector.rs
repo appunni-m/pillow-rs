@@ -1,7 +1,7 @@
 //! Prepared exact-mode adapter for native-byte order-statistic kernels.
 
 use crate::checked_dims::CheckedDims;
-use crate::compute::registry::support::{OperationId, StrategySelection};
+use crate::compute::registry::support::{OperationId, StrategyGuard, StrategySelection};
 use crate::compute::{Architecture, Backend};
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
@@ -14,7 +14,7 @@ const MAX_AREA: usize = 225;
 // TODO(pillow-rs#3ptb): freeze non-L native-byte MedianFilter/RankFilter
 // output and architecture/fallback receipts. L uses its exact-mode owner;
 // this shared kernel includes LA and RGB specializations plus native channels.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn execute_native_byte_rank(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
@@ -42,6 +42,12 @@ pub(crate) fn execute_native_byte_rank(
         || implementation.mode != mode
         || implementation.backend != Backend::Cpu
         || selection.requested_backend != Backend::Cpu
+        || !matches!(
+            selection.guard,
+            StrategyGuard::FilterNativeByteRankWindow {
+                channels: selected_channels
+            } if selected_channels == channels
+        )
     {
         return Err(PilError::InternalError(
             "byte rank strategy received a mismatched CPU selection".into(),

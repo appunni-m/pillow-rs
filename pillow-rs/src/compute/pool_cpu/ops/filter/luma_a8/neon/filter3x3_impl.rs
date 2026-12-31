@@ -6,16 +6,11 @@ use crate::compute::pool_cpu::ops::filter::ops::FilterRequest;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute(
-    image: &DynamicImage,
+    source: &GrayAlphaImage,
     request: FilterRequest,
 ) -> Result<DynamicImage, PilError> {
-    let DynamicImage::ImageLumaA8(source) = image else {
-        return Err(PilError::InternalError(
-            "NEON Filter3x3 strategy received a non-LA raster".into(),
-        ));
-    };
     let FilterRequest::Filter3x3 {
         kernel,
         scale,
@@ -31,8 +26,8 @@ pub(crate) fn execute(
         || !binomial3x3_parameters_match(&kernel, scale, offset)
         || source.width() < 16
     {
-        return super::super::ops::execute_filter3x3_vectorized(
-            image,
+        return super::super::ops::execute_filter3x3_vectorized_typed(
+            source,
             FilterRequest::Filter3x3 {
                 kernel,
                 scale,

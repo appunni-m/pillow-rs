@@ -102,7 +102,7 @@ pub(crate) fn native_sample_count(
 }
 
 /// Collect an exact-size native sample iterator into a fallibly reserved vector.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn try_collect_exact<I>(samples: I) -> Result<Vec<I::Item>, PilError>
 where
     I: ExactSizeIterator,

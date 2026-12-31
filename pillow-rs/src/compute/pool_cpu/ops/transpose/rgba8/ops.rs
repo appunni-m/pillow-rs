@@ -230,7 +230,7 @@ pub(crate) fn prepare_mirror<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn prepare_transpose<'a>(
     image: &'a Input,
     method: &TransposeMethod,
@@ -350,7 +350,7 @@ fn execute_native_mirror(image: &Input) -> Result<DynamicImage, PilError> {
 }
 
 impl TransposeStrategy<'_> {
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         self.prepared.selection()
     }
@@ -375,7 +375,7 @@ impl TransposeStrategy<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     #[allow(
         unsafe_code,
         reason = "the prepared AVX2 strategy validates host capability and transpose inputs"
@@ -387,7 +387,7 @@ impl TransposeStrategy<'_> {
             }
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
             TransposeArchitecture::Avx512F(image, method) => {
-                super::avx512f::execute(image, &method)
+                super::avx512f::execute(image, &method, &selection)
             }
             #[cfg(target_arch = "x86_64")]
             TransposeArchitecture::X86_64(image, method) => {

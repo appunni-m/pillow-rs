@@ -16,7 +16,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &[],
 );
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbaImage,
     selection: StrategySelection,

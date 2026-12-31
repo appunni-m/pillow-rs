@@ -30,7 +30,7 @@ impl BackendImpl for CpuPool {
         registry::cpu_supports(op)
     }
 
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn execute_batch(
         &self,
         ops: &[PipelineOp],
@@ -41,7 +41,7 @@ impl BackendImpl for CpuPool {
         batch_execution::execute_batch(ops, image, &context, Default::default())
     }
 
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn execute_batch_with_context(
         &self,
         ops: &[PipelineOp],
@@ -52,7 +52,7 @@ impl BackendImpl for CpuPool {
         batch_execution::execute_batch(ops, image, context, Default::default())
     }
 
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn execute_batch_with_context_and_palette(
         &self,
         ops: &[PipelineOp],

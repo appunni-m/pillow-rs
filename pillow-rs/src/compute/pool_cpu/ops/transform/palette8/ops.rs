@@ -29,40 +29,31 @@ pub(crate) fn prepare<'a>(
     strategy::prepare(SUPPORT, image, request, context)
 }
 
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute(plan: Strategy<'_>) -> Result<DynamicImage, PilError> {
+    let DynamicImage::ImagePalette8(source) = plan.implementation.image else {
+        return Err(PilError::InternalError(
+            "Transform ImagePalette8 source identity mismatch".into(),
+        ));
+    };
+    let request = plan.implementation.request;
     match plan.selection().implementation.architecture {
-        Architecture::Default => super::default::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::Avx2 => super::avx2::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::Avx => super::avx::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::Sse2 => super::sse2::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::Neon => super::neon::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::WasmSimd128 => super::wasm_simd128::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
+        Architecture::Default => super::default::transform_impl::execute(source, request),
+        Architecture::Avx2 => super::avx2::transform_impl::execute(source, request),
+        Architecture::Avx => super::avx::transform_impl::execute(source, request),
+        Architecture::Sse2 => super::sse2::transform_impl::execute(source, request),
+        Architecture::Neon => super::neon::transform_impl::execute(source, request),
+        Architecture::WasmSimd128 => super::wasm_simd128::transform_impl::execute(source, request),
         architecture => Err(PilError::InternalError(format!(
             "unexpected {architecture:?} architecture selected for Transform ImagePalette8"
         ))),
     }
 }
 
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute_into(plan: Strategy<'_>, output: &mut DynamicImage) -> Result<(), PilError> {
-    strategy::execute_into(
+    strategy::typed_execute_into!(
+        ImagePalette8,
         plan,
         output,
         super::default::transform_impl::execute_into,
@@ -70,13 +61,14 @@ pub(crate) fn execute_into(plan: Strategy<'_>, output: &mut DynamicImage) -> Res
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn execute_into_with_validity(
     plan: Strategy<'_>,
     output: &mut DynamicImage,
     validity: &mut [u8],
 ) -> Result<(), PilError> {
-    strategy::execute_into_with_validity(
+    strategy::typed_execute_into_with_validity!(
+        ImagePalette8,
         plan,
         output,
         validity,

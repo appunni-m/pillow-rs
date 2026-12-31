@@ -35,10 +35,10 @@
 //! backend, and nonempty guards; RGB storage with RGBA drawing context remains
 //! on the Draw owner to preserve the hidden ink lane. The wrapper evaluates
 //! that declaration. Source tracing confirms the queued child receipt is
-//! Paste; route parity remains TODO. Ordinary text masks dispatch without an
+//! Paste; route parity remains TODO(pillow-rs#3ptb). Ordinary text masks dispatch without an
 //! expanded intermediate buffer. Embedded-color text materializes an RGBA
 //! source and L coverage image for mode-aware Paste conversion; its complete
-//! mode and route receipt matrix remains TODO. The Python
+//! mode and route receipt matrix remains TODO(pillow-rs#3ptb). The Python
 //! facade and direct PyO3 Bitmap entry load the mask before fill
 //! parsing/palette resolution. Bitmap ordering
 //! is source-reviewed: both resolve fill before coordinates, then core validates
@@ -357,7 +357,7 @@ impl PreparedDraw<'_> {
 /// Direct Bitmap loops do not use the native span kernels selected by Draw's
 /// geometry batch, so a non-Default architecture request resolves to this
 /// mode's Default strategy.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 pub(crate) fn select_bitmap_strategy(
     support: ModeSupport,
     context: &ExecutionContext,
@@ -373,6 +373,7 @@ pub(crate) fn select_bitmap_strategy(
         RequestFacts::Draw {
             kind: DrawRequestKind::Bitmap,
             all_geometry_spans_eligible: false,
+            avx512f_spans_eligible: false,
             raster_mode: Some(raster_mode),
             context_mode: Some(context_mode),
             bitmap_mask_mode: Some(bitmap_mask_mode),
@@ -384,7 +385,7 @@ pub(crate) fn select_bitmap_strategy(
 }
 
 /// Selects the exact raster-mode strategy for direct Text composition.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 pub(crate) fn select_text_strategy(
     support: ModeSupport,
     context: &ExecutionContext,
@@ -402,6 +403,7 @@ pub(crate) fn select_text_strategy(
         RequestFacts::Draw {
             kind: DrawRequestKind::Text,
             all_geometry_spans_eligible: false,
+            avx512f_spans_eligible: false,
             raster_mode: Some(raster_mode),
             context_mode: Some(context_mode),
             bitmap_mask_mode: None,
@@ -413,7 +415,7 @@ pub(crate) fn select_text_strategy(
 }
 
 /// Executes Text through the exact mode selected by the shared Draw contract.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn apply_text(
     selection: StrategySelection,
     input: TextComposeInput<'_>,
@@ -426,7 +428,7 @@ pub(crate) fn apply_text(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn apply_text_for_mode<const RGBA_MASK: bool>(
     mode: Mode,
     input: TextComposeInput<'_>,
@@ -600,21 +602,30 @@ fn classify_mode(mode: Mode) -> ModeSupport {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 fn prepare_mode(
     image: &DynamicImage,
     ops: &[PipelineOp],
     mode: Mode,
     context: &ExecutionContext,
 ) -> Result<StrategySelection, PilError> {
-    let request = if context.architecture() == Architecture::Default
-        || !context.supports_architecture(context.architecture())
-    {
+    let request = if context.architecture() == Architecture::Default {
         RequestFacts::Unspecified
     } else {
         RequestFacts::Draw {
             kind: DrawRequestKind::GeometryBatch,
-            all_geometry_spans_eligible: super::helpers::simd::is_eligible(image, ops, mode),
+            all_geometry_spans_eligible: super::helpers::simd::is_eligible(
+                image,
+                ops,
+                mode,
+                Architecture::Sse2,
+            ),
+            avx512f_spans_eligible: super::helpers::simd::is_eligible(
+                image,
+                ops,
+                mode,
+                Architecture::Avx512F,
+            ),
             raster_mode: Some(mode),
             context_mode: Some(mode),
             bitmap_mask_mode: None,

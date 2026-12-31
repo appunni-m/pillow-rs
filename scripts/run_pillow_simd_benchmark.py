@@ -9,10 +9,7 @@ timing as a separate Pillow-SIMD subject.
 from __future__ import annotations
 
 import argparse
-import base64
-import binascii
 from functools import lru_cache
-import gzip
 import hashlib
 import json
 import os
@@ -35,7 +32,6 @@ try:
         load_benchmarks,
         load_manifest,
         load_parity_cases,
-        target_profile_for_backend,
     )
     from run_migration_parity import build_operation_index, compare_case
 except ModuleNotFoundError:  # imported as ``scripts.run_pillow_simd_benchmark`` in tests
@@ -45,7 +41,6 @@ except ModuleNotFoundError:  # imported as ``scripts.run_pillow_simd_benchmark``
         load_benchmarks,
         load_manifest,
         load_parity_cases,
-        target_profile_for_backend,
     )
     from scripts.run_migration_parity import build_operation_index, compare_case
 
@@ -154,6 +149,7 @@ def workload_contracts() -> dict[str, dict[str, Any]]:
     return selected
 
 
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 def run_source_cohort(
     *,
     source_python: str,
@@ -161,13 +157,9 @@ def run_source_cohort(
     source_version: str,
     oracle_python: str,
     output: Path,
-    parity_output: Path,
     workload_ids: list[str],
-    reuse_parity: Path | None = None,
-    reuse_parity_attestation: Path | None = None,
-    parity_attestation_output: Path | None = None,
     attestation_output: Path | None = None,
-) -> tuple[dict[str, Any], str]:
+) -> dict[str, Any]:
     env = os.environ.copy()
     env.update(
         {
@@ -188,23 +180,11 @@ def run_source_cohort(
         str(DEFAULT_MANIFEST),
         "--output",
         str(output),
-        "--parity-output",
-        str(parity_output),
     ]
     for workload_id in workload_ids:
         command.extend(("--workload-id", workload_id))
     if attestation_output is not None:
         command.extend(("--attestation-output", str(attestation_output)))
-    if reuse_parity is not None:
-        command.extend(("--reuse-parity", str(reuse_parity)))
-        if reuse_parity_attestation is not None:
-            command.extend(
-                ("--reuse-parity-attestation", str(reuse_parity_attestation))
-            )
-    if parity_attestation_output is not None:
-        command.extend(
-            ("--parity-attestation-output", str(parity_attestation_output))
-        )
     completed = subprocess.run(
         command,
         cwd=ROOT,
@@ -217,71 +197,40 @@ def run_source_cohort(
         detail = (completed.stderr or completed.stdout)[-4000:]
         raise RuntimeError(f"{source_name} benchmark run failed: {detail}")
     result = json.loads(output.read_text(encoding="utf-8"))
-    parity = json.loads(parity_output.read_text(encoding="utf-8"))
-    try:
-        validate_run(
-            result,
-            parity,
-            source_name,
-            source_version,
-            workload_ids,
-            oracle_name="Pillow",
-            oracle_version=PILLOW_VERSION,
-        )
-    except ValueError:
-        if parity.get("summary", {}).get("failed", 0) or any(
-            comparison.get("outcome") != "pass"
-            for comparison in parity.get("comparisons", [])
-        ):
-            source_slug = source_name.lower().replace(" ", "-")
-            diagnostic_path = parity_output.with_name(
-                f"pillow-simd-parity-failure-{source_slug}.json"
-            )
-            write_parity_failure_diagnostics(
-                diagnostic_path, source_name, source_version, parity
-            )
-        raise
-    return result, str(parity["identity"]["run_id"])
+    validate_run(result, source_name, source_version, workload_ids)
+    return result
 
 
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 def validate_run(
     result: dict[str, Any],
-    parity: dict[str, Any],
     source_name: str,
     source_version: str,
     workload_ids: list[str],
-    *,
-    oracle_name: str = "Pillow",
-    oracle_version: str = PILLOW_VERSION,
 ) -> None:
+    if not isinstance(result, dict):
+        raise ValueError(f"{source_name} result is not an object")
     identity = result.get("identity", {})
+    if not isinstance(identity, dict):
+        raise ValueError(f"{source_name} result omitted its benchmark identity")
     oracles = identity.get("oracles", [])
+    if not isinstance(oracles, list):
+        raise ValueError(f"{source_name} result omitted its benchmark identity")
     if result.get("schema") != "migration-parity/benchmark-result@1":
         raise ValueError(f"{source_name} result has an unknown benchmark schema")
-    if result.get("status") != "completed" or not oracles or (
+    if result.get("status") != "completed" or not oracles or not isinstance(oracles[0], dict) or (
         oracles[0].get("name"), oracles[0].get("version")
-    ) != (oracle_name, oracle_version):
+    ) != ("Pillow", PILLOW_VERSION):
         raise ValueError(
             f"{source_name} result identity/status is invalid: expected parity oracle "
-            f"{oracle_name} {oracle_version}"
+            f"Pillow {PILLOW_VERSION}"
         )
-    if [item.get("workload_id") for item in result.get("workloads", [])] != workload_ids:
+    workloads = result.get("workloads")
+    if not isinstance(workloads, list) or [
+        item.get("workload_id") if isinstance(item, dict) else None
+        for item in workloads
+    ] != workload_ids:
         raise ValueError(f"{source_name} result changed the selected workload set")
-    if parity.get("status") != "completed":
-        raise ValueError(f"{source_name} parity preflight did not complete")
-    failed = [
-        summarize_failed_comparison(comparison)
-        for comparison in parity.get("comparisons", [])
-        if comparison.get("outcome") != "pass"
-    ]
-    reported_failures = parity.get("summary", {}).get("failed")
-    if reported_failures != 0 or failed:
-        raise ValueError(
-            f"{source_name} parity preflight had {reported_failures} reported failing "
-            f"comparison(s), with {len(failed)} non-passing row(s): {failed[:40]}"
-        )
-    if parity.get("infrastructure_errors"):
-        raise ValueError(f"{source_name} parity preflight has infrastructure errors")
     timed_source_id = "pillow-simd" if source_name == "Pillow-SIMD" else "pillow"
     active_target_profiles = {
         item.get("target_profile")
@@ -296,8 +245,9 @@ def validate_run(
             f"observed {sorted(active_target_profiles)}"
         )
     contracts = workload_contracts()
-    for workload in result["workloads"]:
-        if workload["correctness"].get("outcome") != "pass":
+    for workload in workloads:
+        correctness = workload.get("correctness", {})
+        if correctness.get("outcome") != "pass":
             raise ValueError(
                 f"{source_name} parity gate failed for {workload['workload_id']}"
             )
@@ -341,112 +291,18 @@ def validate_run(
             )
 
 
-def summarize_failed_comparison(comparison: dict[str, Any]) -> dict[str, Any]:
-    """Keep failure summaries small while reporting exact byte mismatch locations."""
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+def compact_differences(differences: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep benchmark compatibility notes bounded while comparing full values."""
 
-    summary: dict[str, Any] = {
-        "case_id": comparison.get("case_id"),
-        "target_profile": comparison.get("target_profile"),
-        "outcome": comparison.get("outcome"),
-    }
-    source_observations = {
-        item.get("step_id"): item
-        for item in comparison.get("source", {}).get("observations", [])
-    }
-    target_observations = {
-        item.get("step_id"): item
-        for item in comparison.get("target", {}).get("observations", [])
-    }
-    compact_diffs: list[dict[str, Any]] = []
-    for diff in comparison.get("diffs", [])[:3]:
-        compact: dict[str, Any] = {
-            key: diff[key]
+    return [
+        {
+            key: difference[key]
             for key in ("path", "kind", "message")
-            if key in diff
+            if key in difference
         }
-        if diff.get("kind") == "bytes_mismatch":
-            step_id = diff.get("step_id")
-            source_value = source_observations.get(step_id, {}).get("value")
-            target_value = target_observations.get(step_id, {}).get("value")
-            source_data = _decode_byte_observation(source_value)
-            target_data = _decode_byte_observation(target_value)
-            if source_data is not None and target_data is not None:
-                mismatch_count = 0
-                first_differences = []
-                for index, (source_byte, target_byte) in enumerate(
-                    zip(source_data, target_data)
-                ):
-                    if source_byte == target_byte:
-                        continue
-                    mismatch_count += 1
-                    if len(first_differences) < 8:
-                        first_differences.append(
-                            {
-                                "offset": index,
-                                "source": source_byte,
-                                "target": target_byte,
-                            }
-                        )
-                compact["byte_comparison"] = {
-                    "source_length": len(source_data),
-                    "target_length": len(target_data),
-                    "different_bytes_in_shared_range": mismatch_count,
-                    "first_differences": first_differences,
-                }
-        compact_diffs.append(compact)
-    if compact_diffs:
-        summary["diffs"] = compact_diffs
-    return summary
-
-
-def write_parity_failure_diagnostics(
-    path: Path,
-    source_name: str,
-    source_version: str,
-    parity: dict[str, Any],
-) -> None:
-    """Persist compact mismatch summaries without copying full image payloads."""
-
-    failures = [
-        summarize_failed_comparison(comparison)
-        for comparison in parity.get("comparisons", [])
-        if comparison.get("outcome") != "pass"
+        for difference in differences[:3]
     ]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(
-            {
-                "schema": "pillow-simd/parity-failure-diagnostics@1",
-                "source": {"name": source_name, "version": source_version},
-                "parity_identity": parity.get("identity", {}),
-                "failed_comparisons": failures,
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-
-
-def _decode_byte_observation(value: Any) -> bytes | None:
-    if (
-        not isinstance(value, dict)
-        or value.get("kind") != "bytes"
-        or value.get("encoding") != "base64"
-        or not isinstance(value.get("data"), str)
-    ):
-        return None
-    try:
-        return base64.b64decode(value["data"], validate=True)
-    except (ValueError, binascii.Error):
-        return None
-
-
-def read_parity_artifact(path: Path) -> dict[str, Any]:
-    if path.name.endswith(".gz"):
-        with gzip.open(path, "rt", encoding="utf-8") as stream:
-            return json.load(stream)
-    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def compare_source_compatibility(
@@ -460,20 +316,83 @@ def compare_source_compatibility(
     return compare_case(case, pillow_source, pillow_simd_source, operation_index)
 
 
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+def run_source_adapter(
+    python_path: str,
+    source_name: str,
+    source_version: str,
+    cases: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Run a source adapter with PostgreSQL cases and transient result transport."""
+
+    env = os.environ.copy()
+    env.update(
+        {
+            "MIGRATION_ORACLE_NAME": source_name,
+            "MIGRATION_ORACLE_VERSION": source_version,
+            "MIGRATION_PARITY_BENCHMARK_ADAPTER": "0",
+            "MIGRATION_PARITY_INPUT_STORE": "postgres",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+    )
+    env.pop("MIGRATION_PARITY_TIMED_SOURCE", None)
+    for name in (
+        "MIGRATION_PARITY_EXECUTION_OUTPUT",
+        "MIGRATION_GPU_WGSL_COVERAGE_OUTPUT",
+        "MIGRATION_EXECUTION_ATTESTATION_OUTPUT",
+        "MIGRATION_PRODUCER_ATTESTATION_OUTPUT",
+    ):
+        env.pop(name, None)
+    env.pop("PYTHONPATH", None)
+    completed = subprocess.run(
+        [python_path, str(ROOT / "scripts" / "run_migration_parity.py"), "--side", "source"],
+        cwd=ROOT,
+        env=env,
+        check=False,
+        text=True,
+        input=json.dumps(cases, separators=(",", ":")),
+        capture_output=True,
+        timeout=7200,
+    )
+    if completed.returncode:
+        detail = completed.stderr.strip().replace("\n", " ")[-3000:]
+        raise RuntimeError(f"{source_name} source adapter failed: {detail}")
+    try:
+        envelope = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"{source_name} source adapter returned invalid JSON") from exc
+    if not isinstance(envelope, dict) or set(envelope) != {"identity", "results"}:
+        raise RuntimeError(f"{source_name} source adapter returned an invalid envelope")
+    identity = envelope["identity"]
+    if (
+        not isinstance(identity, dict)
+        or identity.get("side") != "source"
+        or identity.get("implementation") != source_name
+        or identity.get("version") != source_version
+    ):
+        raise RuntimeError(f"{source_name} source adapter identity did not match")
+    expected_ids = [case["case_id"] for case in cases]
+    results = envelope["results"]
+    if not isinstance(results, list) or any(
+        not isinstance(item, dict) for item in results
+    ) or [item.get("case_id") for item in results] != expected_ids:
+        raise RuntimeError(f"{source_name} source adapter returned the wrong case set")
+    if any(item.get("status") != "completed" for item in results):
+        raise RuntimeError(f"{source_name} source adapter left selected cases not run")
+    return {item["case_id"]: item for item in results}
+
+
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 def run_source_compatibility(
     *,
     pillow_python: str,
     pillow_simd_python: str,
-    pillow_parity_path: Path,
     workload_ids: list[str],
-    output: Path,
-) -> tuple[dict[str, dict[str, Any]], list[Path]]:
-    """Compare Pillow-SIMD's outputs directly with Pillow before using its times."""
+) -> tuple[dict[str, dict[str, Any]], str]:
+    """Compare Pillow-SIMD with Pillow in memory before using its timings."""
 
     manifest_data = load_manifest(DEFAULT_MANIFEST)
-    cases_by_id, _ = load_parity_cases(manifest_data)
     workloads = workload_contracts()
-    selected_profiles_by_case: dict[str, set[str]] = {}
     selected_case_ids: list[str] = []
     for workload_id in workload_ids:
         workload = workloads.get(workload_id)
@@ -481,201 +400,64 @@ def run_source_compatibility(
             raise ValueError(
                 f"Pillow-SIMD compatibility has an unknown workload: {workload_id}"
             )
-        case_id = workload["input"]["case_id"]
-        declared_profiles = {
-            subject["id"]
+        if not any(
+            subject["kind"] == "target_profile"
+            and subject["id"] in {"python-cpu", "python-simd"}
             for subject in workload["subjects"]
-            if subject["kind"] == "target_profile"
-        }
-        profiles = declared_profiles & {"python-cpu", "python-simd"}
-        if not profiles:
+        ):
             raise ValueError(
                 f"Pillow-SIMD compatibility workload has no CPU/SIMD profile: {workload_id}"
             )
-        selected_profiles_by_case.setdefault(case_id, set()).update(profiles)
+        case_id = workload["input"]["case_id"]
         if case_id not in selected_case_ids:
             selected_case_ids.append(case_id)
-    cases = {case_id: cases_by_id[case_id] for case_id in selected_case_ids}
+    cases_by_id, _case_digests, _snapshot_digest = load_parity_cases(
+        manifest_data, selected_case_ids
+    )
+    cases = [cases_by_id[case_id] for case_id in selected_case_ids]
+    pillow_results = run_source_adapter(
+        pillow_python, "Pillow", PILLOW_VERSION, cases
+    )
+    simd_results = run_source_adapter(
+        pillow_simd_python, "Pillow-SIMD", PILLOW_SIMD_VERSION, cases
+    )
     operation_index = build_operation_index(manifest_data)
-    pillow_parity = read_parity_artifact(pillow_parity_path)
-    pillow_comparisons = {
-        (item["case_id"], item["target_profile"]): item
-        for item in pillow_parity.get("comparisons", [])
-    }
-
     compatibility_by_case: dict[str, dict[str, Any]] = {}
-    run_ids: list[dict[str, str]] = []
-    artifacts: list[Path] = []
-    for backend in ("cpu", "simd"):
-        profile = target_profile_for_backend(backend)
-        backend_cases = [
-            cases[case_id]
-            for case_id in selected_case_ids
-            if profile in selected_profiles_by_case[case_id]
-        ]
-        if not backend_cases:
-            continue
-        artifact_path = output.parent / (
-            f"benchmark-source-compatibility-{profile}.json.gz"
+    for case in cases:
+        case_id = case["case_id"]
+        outcome, differences = compare_source_compatibility(
+            case,
+            pillow_results[case_id],
+            simd_results[case_id],
+            operation_index,
         )
-        artifacts.append(artifact_path)
-        command = [
-            sys.executable,
-            str(ROOT / "scripts" / "run_migration_parity.py"),
-            "--manifest",
-            str(DEFAULT_MANIFEST),
-            "--output",
-            str(artifact_path),
-            "--timeout",
-            "7200",
-        ]
-        for case in backend_cases:
-            command.extend(("--case-id", case["case_id"]))
-        env = os.environ.copy()
-        env.update(
-            {
-                "MIGRATION_ORACLE_PYTHON": pillow_simd_python,
-                "MIGRATION_ORACLE_NAME": "Pillow-SIMD",
-                "MIGRATION_ORACLE_VERSION": PILLOW_SIMD_VERSION,
-                "MIGRATION_TARGET_BACKEND": backend,
-                "MIGRATION_STRICT_TARGET_BACKEND": "1",
-            }
-        )
-        env.pop("MIGRATION_PARITY_TIMED_SOURCE", None)
-        target_python = str((ROOT / "pillow-rs-py" / "python").resolve())
-        inherited_pythonpath = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = (
-            target_python + os.pathsep + inherited_pythonpath
-            if inherited_pythonpath
-            else target_python
-        )
-        completed = subprocess.run(
-            command,
-            cwd=ROOT,
-            env=env,
-            check=False,
-            text=True,
-            capture_output=True,
-            timeout=7200,
-        )
-        if not artifact_path.is_file():
-            detail = (completed.stderr or completed.stdout)[-3000:]
+        if outcome == "not_run":
+            outcome = "not_proven"
+        if outcome not in {"pass", "fail", "not_proven"}:
             raise RuntimeError(
-                f"Pillow-SIMD compatibility parity did not emit {profile}: {detail}"
+                f"source comparison returned an invalid outcome for {case_id}: {outcome}"
             )
-        parity = read_parity_artifact(artifact_path)
-        if (
-            parity.get("status") != "completed"
-            or parity.get("infrastructure_errors")
-            or completed.returncode not in {0, 1}
-        ):
-            raise RuntimeError(
-                f"Pillow-SIMD compatibility parity infrastructure failed for {profile}: "
-                f"{parity.get('infrastructure_errors', [])}"
-            )
-        identity = parity.get("identity", {})
-        oracle = (identity.get("oracles") or [{}])[0]
-        if (oracle.get("name"), oracle.get("version")) != (
-            "Pillow-SIMD",
-            PILLOW_SIMD_VERSION,
-        ):
-            raise ValueError(f"{profile} compatibility run used the wrong source")
-        run_ids.append({"target_profile": profile, "run_id": identity.get("run_id", "")})
-
-        expected_keys = {
-            (case["case_id"], profile) for case in backend_cases
+        compatibility_by_case[case_id] = {
+            "outcome": outcome,
+            "differences": compact_differences(differences),
         }
-        actual_keys = {
-            (item.get("case_id"), item.get("target_profile"))
-            for item in parity.get("comparisons", [])
-        }
-        if actual_keys != expected_keys:
-            raise ValueError(
-                f"Pillow-SIMD compatibility receipt has the wrong case set for {profile}"
-            )
-
-        for item in parity.get("comparisons", []):
-            case_id = item["case_id"]
-            reference = pillow_comparisons.get((case_id, profile))
-            if reference is None:
-                raise ValueError(
-                    f"Pillow parity receipt is missing {case_id} for {profile}"
-                )
-            if reference.get("outcome") != "pass":
-                raise ValueError(
-                    f"regular Pillow parity did not pass for {case_id} on {profile}"
-                )
-            stable_target, stable_diffs = compare_case(
-                cases[case_id], reference["target"], item["target"], operation_index
-            )
-            if stable_target != "pass":
-                raise RuntimeError(
-                    f"target output changed between parity cohorts for {case_id} on "
-                    f"{profile}: {stable_diffs[:3]}"
-                )
-            outcome, diffs = compare_source_compatibility(
-                cases[case_id], reference["source"], item["source"], operation_index
-            )
-            if (outcome == "pass") != (item.get("outcome") == "pass"):
-                raise RuntimeError(
-                    f"Pillow-SIMD source compatibility conflicts with target comparison "
-                    f"for {case_id} on {profile}"
-                )
-            compact_diffs = [
-                {
-                    key: diff[key]
-                    for key in ("path", "kind", "message")
-                    if key in diff
-                }
-                for diff in diffs
-            ]
-            previous = compatibility_by_case.get(case_id)
-            current = {"outcome": outcome, "differences": compact_diffs}
-            if previous is not None and previous != current:
-                raise RuntimeError(
-                    f"Pillow-SIMD compatibility changed across target profiles for {case_id}"
-                )
-            compatibility_by_case[case_id] = current
-
-    report = {
-        "schema": "pillow-simd/source-compatibility@1",
+    compatibility = {
+        workload_id: compatibility_by_case[workloads[workload_id]["input"]["case_id"]]
+        for workload_id in workload_ids
+    }
+    source_identity = {
         "reference": {"name": "Pillow", "version": PILLOW_VERSION},
         "subject": {"name": "Pillow-SIMD", "version": PILLOW_SIMD_VERSION},
-        "status": "completed",
-        "parity_runs": run_ids,
-        "workloads": [
-            {
-                "workload_id": workload_id,
-                "case_id": workloads[workload_id]["input"]["case_id"],
-                **compatibility_by_case.get(
-                    workloads[workload_id]["input"]["case_id"],
-                    {"outcome": "not_proven", "differences": []},
-                ),
-            }
-            for workload_id in workload_ids
-        ],
+        "case_ids": selected_case_ids,
     }
-    missing = [
-        workload_id
-        for workload_id in workload_ids
-        if workloads[workload_id]["input"]["case_id"] not in compatibility_by_case
-    ]
-    if missing:
-        raise ValueError(
-            f"Pillow-SIMD compatibility is unproven for selected workloads: {missing}"
-        )
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    return (
-        {
-            item["workload_id"]: {
-                "outcome": item["outcome"],
-                "differences": item["differences"],
-            }
-            for item in report["workloads"]
-        },
-        [*artifacts, output],
-    )
+    compatibility_digest = hashlib.sha256(
+        json.dumps(
+            {"identity": source_identity, "results": compatibility},
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    return compatibility, compatibility_digest
 
 
 def gate_pillow_simd_suite_comparisons(
@@ -758,7 +540,6 @@ def combine_results(
     pillow_simd: dict[str, Any],
     source_digest: str,
     *,
-    parity_run_ids: tuple[str, str] = ("", ""),
     source_compatibility: dict[str, dict[str, Any]] | None = None,
     workload_ids: list[str] | None = None,
 ) -> dict[str, Any]:
@@ -872,13 +653,11 @@ def combine_results(
         {
             "id": "pillow",
             "run_id": first_identity["run_id"],
-            "parity_run_id": parity_run_ids[0],
             "version": PILLOW_VERSION,
         },
         {
             "id": "pillow-simd",
             "run_id": simd_identity["run_id"],
-            "parity_run_id": parity_run_ids[1],
             "version": PILLOW_SIMD_VERSION,
             "compatibility_outcome": (
                 "not_proven" if not_proven else "fail" if incompatible else "pass"
@@ -897,6 +676,7 @@ def combine_results(
     return snapshot
 
 
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pillow-python", default=os.environ.get("PILLOW_ORACLE_PYTHON"))
@@ -921,69 +701,56 @@ def main() -> int:
     output, root = output_paths(args.output, args.workload_ids)
     output.parent.mkdir(parents=True, exist_ok=True)
     root.mkdir(parents=True, exist_ok=True)
-    results = []
-    parity_run_ids = []
-    pillow_parity_path = root / "benchmark-parity-result-pillow.json"
-    pillow_parity_attestation_path = root / "benchmark-parity-attestation-pillow.json"
-    for name, version, python_path, suffix in (
-        ("Pillow", PILLOW_VERSION, args.pillow_python, "pillow"),
-        ("Pillow-SIMD", PILLOW_SIMD_VERSION, args.pillow_simd_python, "pillow-simd"),
-    ):
-        result_path = root / f"benchmark-result-{suffix}.json"
-        parity_path = root / f"benchmark-parity-result-{suffix}.json"
-        try:
-            result, parity_run_id = run_source_cohort(
-                source_python=python_path,
-                source_name=name,
-                source_version=version,
-                oracle_python=args.pillow_python,
-                output=result_path,
-                parity_output=parity_path,
-                workload_ids=ids,
-                reuse_parity=(pillow_parity_path if suffix == "pillow-simd" else None),
-                reuse_parity_attestation=(
-                    pillow_parity_attestation_path if suffix == "pillow-simd" else None
-                ),
-                parity_attestation_output=(
-                    pillow_parity_attestation_path if suffix == "pillow" else None
-                ),
-                attestation_output=root / f"benchmark-attestation-{suffix}.json",
-            )
-        except Exception as error:
-            append_github_failure_summary(name, error)
-            raise
-        results.append(result)
-        parity_run_ids.append(parity_run_id)
-    source_compatibility, compatibility_files = run_source_compatibility(
+    pillow_result_path = root / "benchmark-result-pillow.json"
+    try:
+        pillow_result = run_source_cohort(
+            source_python=args.pillow_python,
+            source_name="Pillow",
+            source_version=PILLOW_VERSION,
+            oracle_python=args.pillow_python,
+            output=pillow_result_path,
+            workload_ids=ids,
+            attestation_output=root / "benchmark-attestation-pillow.json",
+        )
+    except Exception as error:
+        append_github_failure_summary("Pillow", error)
+        raise
+    pillow_simd_result_path = root / "benchmark-result-pillow-simd.json"
+    try:
+        pillow_simd_result = run_source_cohort(
+            source_python=args.pillow_simd_python,
+            source_name="Pillow-SIMD",
+            source_version=PILLOW_SIMD_VERSION,
+            oracle_python=args.pillow_python,
+            output=pillow_simd_result_path,
+            workload_ids=ids,
+            attestation_output=root / "benchmark-attestation-pillow-simd.json",
+        )
+    except Exception as error:
+        append_github_failure_summary("Pillow-SIMD", error)
+        raise
+    source_compatibility, compatibility_digest = run_source_compatibility(
         pillow_python=args.pillow_python,
         pillow_simd_python=args.pillow_simd_python,
-        pillow_parity_path=pillow_parity_path,
         workload_ids=ids,
-        output=root / "benchmark-source-compatibility-pillow-simd.json",
     )
-    pillow_simd_result_path = root / "benchmark-result-pillow-simd.json"
-    gate_pillow_simd_suite_comparisons(results[1], source_compatibility)
+    gate_pillow_simd_suite_comparisons(pillow_simd_result, source_compatibility)
     pillow_simd_result_path.write_text(
-        json.dumps(results[1], indent=2) + "\n", encoding="utf-8"
+        json.dumps(pillow_simd_result, indent=2) + "\n", encoding="utf-8"
     )
     append_github_source_compatibility_summary(source_compatibility)
     source_files = [
-        root / filename
-        for filename in (
-            "benchmark-result-pillow.json",
-            "benchmark-parity-result-pillow.json",
-            "benchmark-result-pillow-simd.json",
-            "benchmark-parity-result-pillow-simd.json",
-        )
-    ] + compatibility_files
+        pillow_result_path,
+        pillow_simd_result_path,
+    ]
     digest = hashlib.sha256(
         b"".join(path.name.encode() + path.read_bytes() for path in source_files)
+        + compatibility_digest.encode("ascii")
     ).hexdigest()
     snapshot = combine_results(
-        results[0],
-        results[1],
+        pillow_result,
+        pillow_simd_result,
         digest,
-        parity_run_ids=tuple(parity_run_ids),
         source_compatibility=source_compatibility,
         workload_ids=ids,
     )

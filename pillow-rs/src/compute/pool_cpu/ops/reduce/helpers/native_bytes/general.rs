@@ -26,7 +26,7 @@ struct Geometry {
 }
 
 impl Geometry {
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     fn new(width: u32, height: u32, x_factor: u32, y_factor: u32) -> Self {
         let main_width = width / x_factor;
         let main_height = height / y_factor;
@@ -47,7 +47,7 @@ impl Geometry {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     fn block(&self, x: u32, y: u32) -> (u32, u32, u32, u32, Rounding) {
         let full_x = x < self.main_width;
         let full_y = y < self.main_height;
@@ -78,7 +78,7 @@ impl Geometry {
 // fall back to Default for this case; matrix receipts remain pending.
 // TODO(pillow-rs#3ptb): Include the large-block case in focused Reduce
 // architecture-fallback and benchmark verification before the CPU gate.
-// VERIFY: source=reviewed@2026-12-08; parity=pass@migration-parity-4dd19d5ceb5944eeafa8a7131bb1b41e; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pass@migration-parity-4dd19d5ceb5944eeafa8a7131bb1b41e; benchmark=pending
 fn rounding(divider: u64) -> Rounding {
     let divider = divider.max(1);
     Rounding {
@@ -88,7 +88,7 @@ fn rounding(divider: u64) -> Rounding {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pass@migration-parity-4dd19d5ceb5944eeafa8a7131bb1b41e; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pass@migration-parity-4dd19d5ceb5944eeafa8a7131bb1b41e; benchmark=pending
 #[inline(always)]
 fn average(sum: u64, rounding: Rounding) -> u8 {
     #[expect(
@@ -110,7 +110,7 @@ fn average(sum: u64, rounding: Rounding) -> u8 {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 #[inline(always)]
 fn premultiply(sample: u8, alpha: u8) -> u8 {
     let value = (u16::from(sample) * u16::from(alpha) + 127) / 255;
@@ -123,7 +123,7 @@ fn premultiply(sample: u8, alpha: u8) -> u8 {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 #[inline(always)]
 fn unpremultiply(sample: u8, alpha: u8) -> u8 {
     if alpha == 0 {
@@ -139,7 +139,7 @@ fn unpremultiply(sample: u8, alpha: u8) -> u8 {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 #[inline(always)]
 fn rgba_block_sums(
     source: &[u8],
@@ -164,7 +164,7 @@ fn rgba_block_sums(
     sums
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 #[inline(always)]
 fn average_rgba_block(
     source: &[u8],
@@ -193,7 +193,7 @@ fn average_rgba_block(
 /// With `false`, samples are averaged as stored, including premultiplied modes
 /// and layouts without alpha. Each stored byte is averaged directly, including
 /// the centered A/B bytes in the Rust LAB carrier.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 #[inline(always)]
 fn average_interleaved_block<const CHANNELS: usize, const PREMULTIPLIED: bool>(
     source: &[u8],
@@ -431,7 +431,7 @@ pub(crate) fn reduce_bytes<const CHANNELS: usize, const PREMULTIPLIED: bool>(
 /// averages all four physical bytes for partial right, bottom, and corner
 /// blocks, so those edge results are retained in the sidecar. Public LA's
 /// Convert-through-La route rebuilds its omitted bytes from output luma instead.
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn reduce_hidden_pixel_lanes<F>(
     source: Option<&HiddenPixelLanes>,
     lane_count: usize,
@@ -538,7 +538,7 @@ where
     Ok(Some(output))
 }
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 fn set_hidden_lane_block<F>(
     output: &mut HiddenPixelLanes,
     source: Option<&HiddenPixelLanes>,

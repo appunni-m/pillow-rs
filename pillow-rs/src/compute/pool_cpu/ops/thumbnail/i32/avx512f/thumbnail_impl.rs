@@ -11,7 +11,7 @@ use crate::raster::RgbaImage;
 
 const LANES: usize = crate::compute::pool_cpu::ops::reduce::helpers::i32_avx512f::LANES;
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(
     context: &ExecutionContext,
     input: &RgbaImage,
@@ -68,7 +68,7 @@ pub(crate) fn execute(
     Ok(result)
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn reduce_source_row_pair_avx512f(
     source: &[i32],
     source_width: usize,
@@ -84,8 +84,9 @@ fn reduce_source_row_pair_avx512f(
     let mut output_x = 0usize;
     while reduced_row.len() - output_x >= LANES {
         let source_x = output_x * 2;
-        // SAFETY: this strategy checks even source dimensions and requires at least one complete
-        // block. The row pair contains 32 readable samples from both top and bottom pointers.
+        // SAFETY: the AVX-512F entry validates host support and even source dimensions.
+        // `execute_stream` sets reduced-row width to source_width / 2; this loop guard therefore
+        // keeps source_x..source_x + 32 inside each full-width top and bottom row slice.
         let values = unsafe {
             crate::compute::pool_cpu::ops::reduce::helpers::i32_avx512f::reduce_quartet_block(
                 top.as_ptr().add(source_x),

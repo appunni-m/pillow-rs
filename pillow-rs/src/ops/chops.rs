@@ -283,9 +283,10 @@ pub fn logical_xor(image1: &Image, image2: &Image) -> Result<Image, PilError> {
 
 /// Duplicate an image through the compute pipeline.
 ///
-/// Keeping this as a real operation preserves the public ImageChops entry
-/// point for backend selection, including the SIMD duplicate path, while
-/// retaining Pillow's mode and palette metadata through `Image::push_op`.
+/// The typed pipeline entry preserves the exact raster mode and wrapper
+/// metadata. `ChopsDuplicate` currently uses its fallible mode-owned Default
+/// clone and records the selected fallback for non-Default CPU requests.
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 pub fn duplicate(image: &Image) -> Image {
     Image::push_op(image, PipelineOp::Duplicate)
 }

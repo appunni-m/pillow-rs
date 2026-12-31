@@ -29,7 +29,7 @@ pub(crate) fn f_resize_samples_allow_finite_fma<F: F64MulAdd>(fma: &F, samples: 
 /// ordered f64 accumulator stays well within the finite range. F-mode samples
 /// are f32, so a row's sum of absolute weighted sample bounds proves every
 /// intermediate f64 accumulator finite.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn f_resize_coefficients_allow_finite_fma(coefficients: &FilterCoeffsF64) -> bool {
     let max_accumulator = f64::MAX * 0.5;
     let max_sample = f64::from(f32::MAX);
@@ -52,7 +52,7 @@ pub(crate) fn f_resize_coefficients_allow_finite_fma(coefficients: &FilterCoeffs
 pub(crate) struct PortableSeparateMulAdd;
 
 impl F64MulAdd for PortableSeparateMulAdd {
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     #[inline(always)]
     fn mul_add(&self, weight: f64, sample: f64, accumulator: f64) -> f64 {
         weight * sample + accumulator
@@ -77,7 +77,7 @@ pub(crate) struct X86FmaToken {
 
 #[cfg(target_arch = "x86_64")]
 impl X86FmaToken {
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     pub(crate) fn from_context(
         context: &ExecutionContext,
         implementation: Architecture,

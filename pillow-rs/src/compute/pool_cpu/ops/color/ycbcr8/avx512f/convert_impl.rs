@@ -13,7 +13,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &RgbImage,
     selection: StrategySelection,
@@ -52,7 +52,7 @@ pub(crate) fn execute_binary(
 /// AVX-512F must be available. `source` and `output` must cover at least
 /// `blocks * 48` and `blocks * 16` bytes respectively. Gather lane 15 is
 /// masked off before scalar processing.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn threshold_blocks(source: &[u8], output: &mut [u8], blocks: usize) {
     let offsets =
@@ -85,7 +85,7 @@ unsafe fn threshold_blocks(source: &[u8], output: &mut [u8], blocks: usize) {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 /// Converts the first fifteen packed YCbCr pixels of one block into RGB dword lanes.
 ///
 /// # Safety
@@ -137,7 +137,7 @@ pub(super) unsafe fn ycbcr_rgb_lanes(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 /// Clamps sixteen AVX-512F dword lanes to the RGB byte range.
 ///
 /// # Safety
@@ -145,7 +145,7 @@ pub(super) unsafe fn ycbcr_rgb_lanes(
 #[target_feature(enable = "avx512f")]
 unsafe fn clamp_rgb(value: arch::__m512i) -> arch::__m512i {
     // SAFETY: the caller enters this helper only from the AVX-512F block leaf.
-    unsafe {
+    {
         arch::_mm512_min_epi32(
             arch::_mm512_max_epi32(value, arch::_mm512_setzero_si512()),
             arch::_mm512_set1_epi32(255),

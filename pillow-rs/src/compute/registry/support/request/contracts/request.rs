@@ -300,7 +300,7 @@ fn assess_point_float_lut_request(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn assess_point_i32_lut_request(
     contract: InputContract,
     request: RequestFacts,
@@ -317,7 +317,7 @@ fn assess_point_i32_lut_request(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn assess_point_mode_output_lut_request(
     request: RequestFacts,
 ) -> Result<Option<UnresolvedGuard>, PilError> {

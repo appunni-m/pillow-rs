@@ -21,7 +21,7 @@ pub(crate) const fn effective_filter(_requested: ResampleFilter) -> ResampleFilt
     ResampleFilter::Nearest
 }
 
-// VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) fn resize(
     context: &ExecutionContext,
     selection: &StrategySelection,
@@ -41,14 +41,6 @@ pub(crate) fn resize(
         filter,
         bounds,
         || super::default::resize_impl::execute(image, width, height, filter, bounds),
-        |bytes| {
-            let mut output = GrayImage::from_raw(width, height, bytes).ok_or_else(|| {
-                PilError::ValueError("one-byte Resize failed to create its output plane".into())
-            })?;
-            for pixel in output.pixels_mut() {
-                pixel[0] = if pixel[0] >= 128 { 255 } else { 0 };
-            }
-            Ok(output)
-        },
+        |bytes| super::default::resize_impl::from_nearest_bytes(bytes, width, height),
     )
 }

@@ -8,7 +8,7 @@ use crate::compute::registry::support::{
 };
 use crate::compute::{Architecture, Backend};
 use crate::error::PilError;
-use crate::raster::{DynamicImage, GrayAlphaImage, Mode};
+use crate::raster::{DynamicImage, GrayAlphaImage, GrayImage, Mode};
 
 pub(crate) const MODE: Mode = Mode::ImageLumaA8;
 
@@ -109,9 +109,11 @@ impl Strategy<'_> {
                 super::default::alpha_composite_impl::execute(source, self.destination)?
             }
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-            ArchitectureStrategy::Avx512F => {
-                super::avx512f::alpha_composite_impl::execute(source, self.destination)?
-            }
+            ArchitectureStrategy::Avx512F => super::avx512f::alpha_composite_impl::execute(
+                source,
+                self.destination,
+                &self.selection,
+            )?,
             #[cfg(all(
                 any(target_arch = "x86", target_arch = "x86_64"),
                 target_feature = "sse2"
@@ -182,9 +184,9 @@ pub(crate) fn prepare<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn merge(
-    source: &DynamicImage,
+    source: &GrayImage,
     remaining: &[Arc<DynamicImage>],
     selection: &StrategySelection,
 ) -> Result<DynamicImage, PilError> {

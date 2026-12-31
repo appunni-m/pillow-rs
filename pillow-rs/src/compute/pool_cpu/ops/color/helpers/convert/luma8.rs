@@ -5,7 +5,7 @@ use crate::raster::{
     DynamicImage, GrayAlphaImage, GrayImage, LumaA, Mode, Rgb, RgbImage, Rgba, RgbaImage,
 };
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-target-allocations; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible-target-allocations; parity=pending; benchmark=pending
 pub(crate) fn execute<I>(
     width: u32,
     height: u32,
@@ -33,7 +33,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target<I>(
     width: u32,
     height: u32,
@@ -73,7 +73,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_luma8<I: Iterator<Item = u8>>(
     width: u32,
     height: u32,
@@ -86,7 +86,7 @@ fn to_luma8<I: Iterator<Item = u8>>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_luma_a8<I: Iterator<Item = u8>>(
     width: u32,
     height: u32,
@@ -102,7 +102,7 @@ fn to_luma_a8<I: Iterator<Item = u8>>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_rgb8<I: Iterator<Item = u8>>(
     width: u32,
     height: u32,
@@ -115,7 +115,7 @@ fn to_rgb8<I: Iterator<Item = u8>>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_rgba8<I: Iterator<Item = u8>>(
     width: u32,
     height: u32,
@@ -128,7 +128,7 @@ fn to_rgba8<I: Iterator<Item = u8>>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_rgbx8<I: Iterator<Item = u8>>(
     width: u32,
     height: u32,
@@ -141,7 +141,7 @@ fn to_rgbx8<I: Iterator<Item = u8>>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_cmyk8<I: Iterator<Item = u8>>(
     width: u32,
     height: u32,
@@ -154,7 +154,7 @@ fn to_cmyk8<I: Iterator<Item = u8>>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_ycbcr8<I: Iterator<Item = u8>>(
     width: u32,
     height: u32,
@@ -167,7 +167,7 @@ fn to_ycbcr8<I: Iterator<Item = u8>>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_hsv8<I: Iterator<Item = u8>>(
     width: u32,
     height: u32,
@@ -180,7 +180,7 @@ fn to_hsv8<I: Iterator<Item = u8>>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_i32<I: Iterator<Item = u8>>(
     width: u32,
     height: u32,
@@ -193,7 +193,7 @@ fn to_i32<I: Iterator<Item = u8>>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_f32<I: Iterator<Item = u8>>(
     width: u32,
     height: u32,

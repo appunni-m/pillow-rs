@@ -27,7 +27,7 @@ const PIXELS_PER_BLOCK: usize = 16;
 /// # Safety
 /// The selection must be admitted for this source and target by Convert after
 /// the injected execution context confirms AVX-512F on the host.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) unsafe fn execute(
     source: &RgbImage,
     target: Mode,
@@ -85,7 +85,7 @@ pub(crate) unsafe fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 fn validate_selection(target: Mode, selection: &StrategySelection) -> Result<(), PilError> {
     if !matches!(target, Mode::ImageI32 | Mode::ImageF32)
         || selection.requested_backend != Backend::Cpu
@@ -94,6 +94,7 @@ fn validate_selection(target: Mode, selection: &StrategySelection) -> Result<(),
         || selection.implementation.mode != Mode::ImageHsv8
         || selection.implementation.backend != Backend::Cpu
         || selection.implementation.architecture != Architecture::Avx512F
+        || !selection.selects_available_architecture(Architecture::Avx512F)
         || selection.guard
             != (StrategyGuard::ConvertFourByteAvx512F {
                 target_mode: target,
@@ -107,7 +108,7 @@ fn validate_selection(target: Mode, selection: &StrategySelection) -> Result<(),
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn write_scalar_pixel(source: &[u8], target: Mode, output: &mut [u8], pixel_index: usize) {
     let input_offset = pixel_index * 3;
     let [red, green, blue] = crate::color::hsv_pixel_to_rgb(
@@ -129,7 +130,7 @@ fn write_scalar_pixel(source: &[u8], target: Mode, output: &mut [u8], pixel_inde
 /// # Safety
 /// AVX-512F must be available; each block has 48 readable source bytes and 64
 /// writable output bytes, and the factor table contains 65,536 entries.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn store_i32_blocks(source: &[u8], factors: &[[f32; 3]], output: &mut [u8], blocks: usize) {
     for block in 0..blocks {
@@ -147,7 +148,7 @@ unsafe fn store_i32_blocks(source: &[u8], factors: &[[f32; 3]], output: &mut [u8
 /// # Safety
 /// AVX-512F must be available; each block has 48 readable source bytes and 64
 /// writable output bytes, and the factor table contains 65,536 entries.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn store_f32_blocks(source: &[u8], factors: &[[f32; 3]], output: &mut [u8], blocks: usize) {
     let red_weight = arch::_mm512_set1_epi32(299);
@@ -160,13 +161,13 @@ unsafe fn store_f32_blocks(source: &[u8], factors: &[[f32; 3]], output: &mut [u8
         // shared HSV gather masks lane fifteen for scalar correction.
         let (red, green, blue) =
             unsafe { super::convert_impl::hsv_rgb_lanes(source, factors, pixel * 3) };
-        let weighted = unsafe {
+        let weighted = {
             let red = arch::_mm512_mullo_epi32(red, red_weight);
             let green = arch::_mm512_mullo_epi32(green, green_weight);
             let blue = arch::_mm512_mullo_epi32(blue, blue_weight);
             arch::_mm512_add_epi32(arch::_mm512_add_epi32(red, green), blue)
         };
-        let values = unsafe { arch::_mm512_div_ps(arch::_mm512_cvtepi32_ps(weighted), divisor) };
+        let values = { arch::_mm512_div_ps(arch::_mm512_cvtepi32_ps(weighted), divisor) };
         // SAFETY: sixteen f32 output slots are available in this block.
         unsafe { arch::_mm512_storeu_ps(output.as_mut_ptr().add(pixel * 4).cast(), values) };
     }
@@ -177,7 +178,7 @@ unsafe fn store_f32_blocks(source: &[u8], factors: &[[f32; 3]], output: &mut [u8
 /// # Safety
 /// AVX-512F must be available. `byte_offset` must address a complete 48-byte
 /// HSV block in `source`, and `factors` must contain 65,536 entries.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn luma_lanes(source: &[u8], factors: &[[f32; 3]], byte_offset: usize) -> arch::__m512i {
     // SAFETY: caller guarantees one complete packed block; its gather masks

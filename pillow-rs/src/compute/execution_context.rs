@@ -8,7 +8,10 @@ use std::sync::OnceLock;
 /// CPU implementation architecture selected for one routed operation or pipeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Architecture {
-    /// Portable scalar implementation.
+    /// Portable scalar fallback and default CPU request policy.
+    ///
+    /// A Default request may select a declared build-target baseline strategy;
+    /// the selected implementation identity records that strategy explicitly.
     Default,
     /// AArch64 baseline implementation for target-specific serial arithmetic.
     Aarch64,
@@ -43,9 +46,10 @@ pub enum Architecture {
 impl Architecture {
     /// Returns the architecture policy selected once for this process.
     ///
-    /// Portable builds detect host capabilities at this boundary. Leaf
-    /// implementations receive the resulting value and never probe again.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    /// Host capabilities are captured once and reused by strategy admission.
+    /// The prepared selection carries that snapshot into safe target-feature
+    /// entries, so kernels do not probe the hardware again.
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     #[must_use]
     pub fn detected_host() -> Self {
         CpuCapabilities::host().preferred()
@@ -158,7 +162,7 @@ impl CpuCapabilities {
         *HOST.get_or_init(Self::detect)
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     const fn supports(self, architecture: Architecture) -> bool {
         match architecture {
             Architecture::Default => true,
@@ -179,7 +183,7 @@ impl CpuCapabilities {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     fn preferred(self) -> Architecture {
         if self.avx512f {
             Architecture::Avx512F
@@ -322,7 +326,7 @@ impl ExecutionContext {
     /// architecture. Ordinary CPU injects serial Default policy; an operation may
     /// still select its declared target-baseline strategy without changing that
     /// requested policy.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(crate) fn for_routed_backend(backend: Backend) -> Self {
         let requested_architecture = test_architecture();
         let (backend, architecture) = match backend {
@@ -339,6 +343,14 @@ impl ExecutionContext {
         Self::new(backend, architecture)
     }
 
+    /// Uses the injected CPU policy for fallback work, or resolves CPU routing.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+    pub(crate) fn for_cpu_fallback(injected: Option<Self>) -> Self {
+        injected
+            .filter(|context| context.backend() == Backend::Cpu)
+            .unwrap_or_else(|| Self::for_routed_backend(Backend::Cpu))
+    }
+
     /// Captures routing policy and the host capabilities detected once.
     ///
     /// Strategy admission checks [`Self::supports_architecture`] before optional
@@ -348,7 +360,7 @@ impl ExecutionContext {
     /// explicitly supplied architecture remains unchanged.
     // TODO(pillow-rs#3ptb): add a Rust-only parity route that constructs this
     // context directly and verifies the selected/fallback architecture receipt.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[must_use]
     pub fn new(backend: Backend, architecture: Architecture) -> Self {
         Self {
@@ -379,9 +391,18 @@ impl ExecutionContext {
     ///
     /// Required instruction sets are checked independently after this policy
     /// relation; AVX2 alone does not establish SSSE3 or FMA availability.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     #[must_use]
     pub const fn permits_architecture(self, implementation: Architecture) -> bool {
+        // A missing or unavailable specialization may use the same build-target
+        // baseline that a Default request would select.
+        if matches!(implementation, Architecture::Aarch64) && cfg!(target_arch = "aarch64")
+            || matches!(implementation, Architecture::X86_64) && cfg!(target_arch = "x86_64")
+            || matches!(implementation, Architecture::X86) && cfg!(target_arch = "x86")
+            || matches!(implementation, Architecture::Wasm32) && cfg!(target_arch = "wasm32")
+        {
+            return true;
+        }
         match self.architecture {
             Architecture::Default => match implementation {
                 Architecture::Default => true,
@@ -428,14 +449,23 @@ impl ExecutionContext {
     }
 
     /// Whether the captured host supports the exact required instructions.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     #[must_use]
     pub const fn supports_architecture(self, architecture: Architecture) -> bool {
         self.capabilities.supports(architecture)
     }
+
+    /// Reads one host capability from the process-wide detection snapshot.
+    /// Safe architecture adapters use this only as a target-feature entry
+    /// guard; strategy choice remains in the injected context.
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    pub(crate) fn host_supports_architecture(architecture: Architecture) -> bool {
+        CpuCapabilities::host().supports(architecture)
+    }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 const fn permits_x86_architecture(policy: Architecture, implementation: Architecture) -> bool {
     match policy {
         Architecture::Sse2 => matches!(

@@ -55,7 +55,10 @@ const SSE2_AVAILABLE: bool = cfg!(any(
 ));
 const WASM_SIMD128_AVAILABLE: bool = cfg!(all(target_arch = "wasm32", target_feature = "simd128"));
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): verify CMYK-to-One AVX-512F and same-mode Default
+// output/fault parity, selection/fallback receipts, native x86 execution, and
+// complete-call latency.
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 static ARCHITECTURES: [ImplementationSupport; 5] = [
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -101,6 +104,7 @@ static ARCHITECTURES: [ImplementationSupport; 5] = [
     ),
 ];
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Convert,
     Mode::ImageCmyk8,
@@ -109,7 +113,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 /// Executes the CMYK8 strategy selected from its exact support declaration.
 ///
 /// # Safety
@@ -146,7 +150,7 @@ pub(crate) unsafe fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbaImage,
     target: Mode,

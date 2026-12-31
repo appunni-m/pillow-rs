@@ -1,7 +1,8 @@
 //! Exact ImageI32 mode dispatch for Resize.
 //!
 //! Filtered requests use declared AVX/FMA or NEON strategies when eligible.
-//! Unboxed nearest can use AVX-512F or NEON; boxed nearest remains scalar.
+//! Unboxed nearest can use AVX-512F; boxed and other nearest requests use
+//! Default.
 
 use crate::compute::registry::support::{
     ImplementationSupport, ModeSupport, OperationId, OutputModeRule, StrategyGuard,
@@ -62,7 +63,7 @@ pub(crate) const BOXED_SUPPORT: ModeSupport = ModeSupport::cpu(
     &RESIZE_BOXED_ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn resize(
     context: &ExecutionContext,
     input: &RgbaImage,

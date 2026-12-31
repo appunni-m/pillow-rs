@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Build the fixed project-wide migration-parity manifest.
+"""Build the fixed project-wide migration-parity contract.
 
-This is a deterministic migration aid for the manifest@3 conversion.
-It joins the frozen deprecated authority inventory with the pinned Pillow
-13.0.0 public signatures and the current public PIL facade signatures backed
-by the internal pillow_rs binding.
-It writes specification only: no test outcomes, counts, percentages, timings,
-coverage observations, or current target revision.
+The parity route consumes ``build_manifest()`` in memory. The CLI can also
+write YAML for the separate coverage and benchmark evidence lanes. The builder
+joins the frozen public inventory with pinned Pillow and pillow-rs signatures.
+It writes specification only: no outcomes, counts, timings, coverage
+observations, or current target revision.
 """
 
 from __future__ import annotations
@@ -59,6 +58,7 @@ try:
         CROP_PILLOW_MODE_CASES,
         CORE_ONLY_RAW_MODES,
         DIRECT_INVERT_AVX512F_BYTE_MODES,
+        DIRECT_EXPAND_AVX512F_BYTE_MODES,
         DIRECT_POSTERIZE_MODES,
         DIRECT_STAT_MODES,
         DIRECT_ROTATE_MODES,
@@ -94,6 +94,7 @@ except ModuleNotFoundError:
         CROP_PILLOW_MODE_CASES,
         CORE_ONLY_RAW_MODES,
         DIRECT_INVERT_AVX512F_BYTE_MODES,
+        DIRECT_EXPAND_AVX512F_BYTE_MODES,
         DIRECT_POSTERIZE_MODES,
         DIRECT_STAT_MODES,
         DIRECT_ROTATE_MODES,
@@ -108,15 +109,26 @@ except ModuleNotFoundError:
         MODE_SIZE_PARITY_SPLIT_SIZES,
     )
 
-from migration_parity_inventory import (
-    AUTHORITY_PATH,
-    EXPECTED_AUTHORITY_SHA256,
-    EXPECTED_PILLOW_VERSION,
-    Endpoint,
-    LegacyRef,
-    derive_inventory,
-    load_authority,
-)
+try:
+    from migration_parity_inventory import (
+        AUTHORITY_PATH,
+        EXPECTED_AUTHORITY_SHA256,
+        EXPECTED_PILLOW_VERSION,
+        Endpoint,
+        LegacyRef,
+        derive_inventory,
+        load_authority,
+    )
+except ModuleNotFoundError:  # imported as scripts.build_migration_parity_manifest
+    from scripts.migration_parity_inventory import (
+        AUTHORITY_PATH,
+        EXPECTED_AUTHORITY_SHA256,
+        EXPECTED_PILLOW_VERSION,
+        Endpoint,
+        LegacyRef,
+        derive_inventory,
+        load_authority,
+    )
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
 AVX512F_STRATEGY_SURFACES = frozenset(
@@ -168,12 +180,17 @@ TARGET_OUTPUT_MATRIX_OPERATIONS = {
         "invert": ("",),
         "offset": ("",),
     },
+    "PIL.ImageOps": {
+        "expand": ("",),
+        "pad": ("",),
+    },
     "PIL.Image.Image": {
         "crop": ("",),
         "_migration_direct_invert": ("",),
         "getbbox": ("",),
         "getdata": ("",),
         "get_flattened_data": ("",),
+        "getprojection": ("",),
         "histogram": ("",),
         "reduce": tuple(REDUCE_MATRIX_FACTORS),
         "resize": ("",),
@@ -196,6 +213,10 @@ TARGET_OUTPUT_MATRIX_MODES = {
         "invert": tuple(mode_id for _mode, mode_id, *_ in CHOPS_INVERT_CORE_ONLY_MODES),
         "offset": tuple(mode_id for _mode, mode_id, *_ in CHOPS_OFFSET_CORE_ONLY_MODES),
     },
+    "PIL.ImageOps": {
+        "expand": tuple(mode_id for _mode, mode_id, _raw in CORE_ONLY_RAW_MODES),
+        "pad": tuple(mode_id for _mode, mode_id, _raw in CORE_ONLY_RAW_MODES),
+    },
     "PIL.Image.Image": {
         "crop": tuple(mode_id for _mode, mode_id, *_ in CROP_CORE_ONLY_MODES),
         "_migration_direct_invert": tuple(
@@ -206,6 +227,7 @@ TARGET_OUTPUT_MATRIX_MODES = {
         "get_flattened_data": tuple(
             mode_id for _mode, mode_id, *_ in CORE_ONLY_RAW_MODES
         ),
+        "getprojection": tuple(mode_id for _mode, mode_id, _raw in CORE_ONLY_RAW_MODES),
         "histogram": tuple(
             mode_id for _mode, mode_id, *_ in CORE_ONLY_RAW_MODES
         ),
@@ -661,6 +683,8 @@ def target_candidates(endpoint: Endpoint) -> list[str]:
     surface = endpoint.surface
     operation = endpoint.operation
     if endpoint.authority == "target-only-contract":
+        if endpoint.operation in {"_migration_direct_colorize", "_migration_direct_expand"}:
+            return [f"pillow_rs._core.Image.{endpoint.operation}"]
         if endpoint.operation == "_migration_direct_stat":
             return ["pillow_rs._core.Image._migration_direct_stat"]
         if endpoint.operation == "_migration_direct_rotate":
@@ -778,6 +802,8 @@ def result_shape(
         "_migration_direct_rotate",
         "_migration_direct_posterize",
         "_migration_direct_invert",
+        "_migration_direct_colorize",
+        "_migration_direct_expand",
     }:
         return "image", ["image"]
     if endpoint.source_path == "PIL.ImageText.Text":
@@ -1042,7 +1068,7 @@ def looks_like_error(edge: str) -> bool:
     )
 
 
-# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 def operation_requirements(
     endpoint: Endpoint,
     parameters: list[dict[str, Any]],
@@ -1133,11 +1159,31 @@ def operation_requirements(
             *(mode for mode, _mode_id, *_rest in CROP_PILLOW_MODE_CASES),
             *(mode for mode, _mode_id, *_rest in CROP_CORE_ONLY_MODES),
         ]))
+    elif endpoint.source_path == "PIL.ImageOps.pad":
+        # ImageOps.pad has no top-level mode filter. Keep every public Pillow
+        # identity visible, alongside target-only contracts for internal modes.
+        supported_modes = list(dict.fromkeys([
+            *MODE_SIZE_PILLOW_MODES,
+            *supported_modes,
+            *(mode for mode, _mode_id, _raw in CORE_ONLY_RAW_MODES),
+        ]))
+    elif endpoint.source_path == "PIL.ImageOps.expand":
+        # Pillow's ImageOps path has no mode filter. Its generated pattern
+        # bytes stay in memory and are imported into PostgreSQL in bounded
+        # batches; the five internal carriers retain target-only contracts.
+        supported_modes = list(dict.fromkeys([
+            *MODE_SIZE_PILLOW_MODES,
+            *supported_modes,
+            *(mode for mode, _mode_id, _raw in CORE_ONLY_RAW_MODES),
+        ]))
     elif endpoint.source_path == "PIL.Image.Image.resize":
         # Resize has a native typed strategy for every Pillow raster identity,
         # including premultiplied, palette-alpha, LAB/HSV, and I;16 byte-order
         # variants that the frozen historical summary omitted.
         supported_modes = list(MODE_SIZE_PILLOW_MODES)
+    elif endpoint.source_path == "PIL.Image.Image.filter":
+        # Native I-mode Kernel filtering extends Pillow's L/RGB contract.
+        supported_modes = list(dict.fromkeys([*supported_modes, "I"]))
     elif endpoint.source_path == "PIL.Image.Image.reduce":
         # Reduce has a native strategy for all Pillow identities and extends
         # the exact typed I;16 and internal component modes without converting
@@ -1182,6 +1228,10 @@ def operation_requirements(
         supported_modes = list(dict.fromkeys([
             *supported_modes,
             *(mode for mode, _mode_id, _raw in CORE_ONLY_RAW_MODES),
+        ]))
+    elif endpoint.source_path == "PIL.Image.Image.getprojection":
+        supported_modes = list(dict.fromkeys([
+            *supported_modes, "I;16", "I;16L", "I;16B", "I;16N",
         ]))
     if (
         endpoint.surface == "PIL.ImageEnhance"
@@ -1262,6 +1312,18 @@ def operation_requirements(
                 for mode_name, mode_id, *_rest in CROP_CORE_ONLY_MODES
                 if mode_name == mode
             )
+        elif endpoint.source_path in {
+            "PIL.ImageOps.expand",
+            "PIL.ImageOps.pad",
+        }:
+            mode_id = next(
+                (
+                    mode_id
+                    for mode_name, mode_id, _raw in CORE_ONLY_RAW_MODES
+                    if mode_name == mode
+                ),
+                mode_slug(str(mode)),
+            )
         elif endpoint.source_path == "PIL.Image.Image.resize":
             mode_id = mode_slug(str(mode))
         elif endpoint.source_path == "PIL.Image.Image.transform":
@@ -1300,6 +1362,8 @@ def operation_requirements(
                 ),
                 mode_slug(str(mode)),
             )
+        elif endpoint.source_path == "PIL.Image.Image.getprojection":
+            mode_id = mode_slug(str(mode))
         elif endpoint.source_path in {
             "PIL.Image.Image.getdata",
             "PIL.Image.Image.get_flattened_data",
@@ -1324,6 +1388,20 @@ def operation_requirements(
             and any(
                 mode_name == mode
                 for mode_name, _mode_id, *_rest in CROP_CORE_ONLY_MODES
+            )
+        )
+        pad_core_only_output = (
+            endpoint.source_path == "PIL.ImageOps.pad"
+            and any(
+                mode_name == mode
+                for mode_name, _mode_id, _raw in CORE_ONLY_RAW_MODES
+            )
+        )
+        expand_core_only_output = (
+            endpoint.source_path == "PIL.ImageOps.expand"
+            and any(
+                mode_name == mode
+                for mode_name, _mode_id, _raw in CORE_ONLY_RAW_MODES
             )
         )
         putdata_core_only_output = (
@@ -1352,6 +1430,9 @@ def operation_requirements(
                 for mode_name, _mode_id, _sample_kind in REDUCE_CORE_ONLY_MODES
             )
         )
+        filter_i_target_output = (
+            endpoint.source_path == "PIL.Image.Image.filter" and mode == "I"
+        )
         getbbox_pillow_mode = (
             endpoint.source_path == "PIL.Image.Image.getbbox"
             and not getbbox_core_only_output
@@ -1359,17 +1440,24 @@ def operation_requirements(
         lanes = (
             ["target_output", "benchmark", "coverage"]
             if crop_core_only_output
+            or pad_core_only_output
+            or expand_core_only_output
             or putdata_core_only_output
             or getbbox_core_only_output
             or getdata_core_only_output
             or histogram_core_only_output
             or reduce_core_only_output
+            or filter_i_target_output
             else ["parity", "benchmark", "coverage"]
             if getbbox_pillow_mode
             else ["parity", "coverage"]
         )
         if crop_core_only_output:
             description = f"Native Crop output for {mode_id} (NO_PILLOW_SUPPORT)."
+        elif pad_core_only_output:
+            description = f"Native typed Pad output for {mode_id} (NO_PILLOW_SUPPORT)."
+        elif expand_core_only_output:
+            description = f"Native typed Expand output for {mode_id} (NO_PILLOW_SUPPORT)."
         elif putdata_core_only_output:
             description = f"Native typed PutData output for {mode_id} (NO_PILLOW_SUPPORT)."
         elif getbbox_core_only_output:
@@ -1380,6 +1468,11 @@ def operation_requirements(
             description = f"Native Histogram output for {mode_id} (NO_PILLOW_SUPPORT)."
         elif reduce_core_only_output:
             description = f"Native typed Reduce output for {mode_id} (NO_PILLOW_SUPPORT)."
+        elif filter_i_target_output:
+            description = (
+                "Native I32 Filter output; Pillow Kernel supports L and RGB only "
+                "(NO_PILLOW_SUPPORT)."
+            )
         elif getbbox_pillow_mode:
             description = f"Pillow GetBBox behavior for image mode {mode!r}."
         else:
@@ -1392,6 +1485,21 @@ def operation_requirements(
                 lanes,
             )
         )
+    if endpoint.source_path == "PIL.Image.Image.getprojection":
+        requirements.append(requirement(
+            f"{prefix}.nuanced.avx512f-tail-repeated-column", "boundary",
+            "Repeated scalar-tail column in each row of a 17-pixel image.",
+            ["parity", "coverage"],
+        ))
+        for _mode_name, mode_id, _raw in CORE_ONLY_RAW_MODES:
+            requirements.append(
+                requirement(
+                    f"{prefix}.mode.{mode_id}",
+                    "mode",
+                    f"Native GetProjection output for {mode_id} (NO_PILLOW_SUPPORT).",
+                    ["target_output", "coverage"],
+                )
+            )
     if endpoint.source_path == "PIL.Image.Image.resize":
         for _mode_name, mode_id, _raw in CORE_ONLY_RAW_MODES:
             requirements.append(
@@ -1594,6 +1702,78 @@ def operation_requirements(
     if endpoint.source_path == "PIL.Image.Image.convert":
         requirements.extend(
             [
+                requirement(
+                    f"{prefix}.avx512f.la-to-la.below-block-fallback",
+                    "boundary",
+                    "La-to-LA conversion below sixteen pixels uses the same-mode fallback because the AVX-512F strategy requires one complete block.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.la-to-la.full-block",
+                    "boundary",
+                    "La-to-LA conversion unpremultiplies all sixteen pixels in a complete AVX-512F block with Pillow's exact integer arithmetic.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.la-to-la.scalar-tail",
+                    "boundary",
+                    "La-to-LA conversion preserves exact unpremultiplication for pixels after one or more complete AVX-512F blocks.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.la-to-la.minimum-block-performance",
+                    "performance",
+                    "Measure the first complete 16-pixel La-to-LA AVX-512F block as a full public call including materialization, against Default and SSE2.",
+                    ["parity", "benchmark", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.la-to-la.performance",
+                    "performance",
+                    "Measure 1024x768 La-to-LA full-call conversion plus materialization under AVX-512F, Default, and SSE2 profiles.",
+                    ["parity", "benchmark", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.one-to-i16.empty-fallback",
+                    "boundary",
+                    "Empty One images converted to I;16, I;16L, I;16B, or I;16N preserve exact output mode and remain on Default because the AVX-512F strategy requires nonempty input.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.one-to-i16.below-block-scalar",
+                    "boundary",
+                    "One-to-I;16 conversion below sixteen pixels maps nonzero source samples to 255 and produces native u16 output with the AVX-512F strategy's scalar tail.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.one-to-i16.scalar-only-performance",
+                    "performance",
+                    "Measure 1x1 and 15x1 One-to-I;16 calls plus materialization under AVX-512F and Default; neither workload contains a complete vector block.",
+                    ["parity", "benchmark", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.one-to-i16.full-block",
+                    "boundary",
+                    "One-to-I;16 conversion maps a complete sixteen-pixel block from expanded 0/255 One samples into native u16 samples for all four I;16 byte-order identities.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.one-to-i16.scalar-tail",
+                    "boundary",
+                    "One-to-I;16 conversion preserves the same nonzero-to-255 rule for the pixels after a complete AVX-512F block.",
+                    ["parity", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.one-to-i16.performance",
+                    "performance",
+                    "Measure 1024x768 One-to-I;16 conversion and materialization for I;16, I;16L, I;16B, and I;16N under AVX-512F and Default profiles.",
+                    ["parity", "benchmark", "coverage"],
+                ),
+                requirement(
+                    f"{prefix}.avx512f.one-to-i16.minimum-block-performance",
+                    "performance",
+                    "Measure One-to-I;16 AVX-512F full-call latency at the first complete sixteen-pixel vector block for all four I;16 byte-order identities.",
+                    ["parity", "benchmark", "coverage"],
+                ),
                 requirement(
                     f"{prefix}.avx512f.no-dither.full-block",
                     "boundary",
@@ -1853,6 +2033,8 @@ def component_for(endpoint: Endpoint) -> str:
             "_migration_direct_rotate",
             "_migration_direct_posterize",
             "_migration_direct_invert",
+            "_migration_direct_colorize",
+            "_migration_direct_expand",
         }:
             return "image-core"
         return "gpu-batch"
@@ -1903,6 +2085,56 @@ def surface_kind(surface: str) -> str:
     return "type" if surface in type_surfaces else "namespace"
 
 
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=n/a
+def direct_colorize_expand_contract(
+    endpoint: Endpoint, target_path: str, signature: inspect.Signature,
+    parameters: list[dict[str, Any]],
+) -> dict[str, Any]:
+    prefix = f"{endpoint.surface}.{endpoint.operation}"
+    modes = (
+        ("l",) if endpoint.operation == "_migration_direct_colorize"
+        else tuple(mode_id for _mode, mode_id, _channels in DIRECT_EXPAND_AVX512F_BYTE_MODES)
+    )
+    requirements = [
+        requirement(f"{prefix}.behavior.default", "success_path",
+                    "Execute the direct native image operation.", ["target_output", "coverage"]),
+        *[
+            requirement(f"{prefix}.mode.{mode}", "mode",
+                        f"Native output for {mode}.", ["target_output", "coverage"])
+            for mode in modes
+        ],
+        *[
+            requirement(f"{prefix}.avx512f.{branch}", "boundary",
+                        f"AVX-512F {branch} route.", ["target_output", "coverage"])
+            for branch in ("fallback", "full-block", "scalar-tail", "material")
+        ],
+        requirement(f"{prefix}.performance.standard", "performance",
+                    "Measure the material native operation.", ["target_output", "benchmark", "coverage"]),
+    ]
+    if endpoint.operation == "_migration_direct_expand":
+        requirements.append(requirement(
+            f"{prefix}.mode.padded-three-channel-fill", "mode",
+            "Expand a three-channel image with a fill.", ["target_output", "coverage"],
+        ))
+    return {
+        "id": endpoint.operation, "kind": endpoint.kind,
+        "classification": endpoint.classification, "lifecycle": {"status": "current"},
+        "source": {"oracle_id": None, "path": endpoint.source_path,
+                   "signature": signature_text(endpoint, signature),
+                   "parameters": parameters, "result": result_contract(endpoint, signature)},
+        "targets": [{"target_id": TARGET_ID, "path": target_path,
+                     "signature": signature_text(endpoint, signature),
+                     "support": {"status": "supported"}}],
+        "requirements": requirements,
+        "parity": {"applicability": "not_applicable", "reason": "Direct Rust test API."},
+        "coverage": {"applicability": "required", "target_profiles": [TARGET_PROFILE],
+                     "component_ids": [component_for(endpoint)]},
+        "benchmark": {"applicability": "required", "target_profiles": ["python-cpu"],
+                      "metrics": ["latency", "throughput"]},
+        "fault_contract": {"applicability": "not_applicable", "reason": "No fault contract."},
+    }
+
+
 # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
 def operation_contract(
     endpoint: Endpoint,
@@ -1914,6 +2146,10 @@ def operation_contract(
         parameters = parameters_from_signature(
             target_signature, kind=endpoint.kind
         )
+        if endpoint.operation in {"_migration_direct_colorize", "_migration_direct_expand"}:
+            return direct_colorize_expand_contract(
+                endpoint, target_path, target_signature, parameters
+            )
         if endpoint.operation == "_migration_direct_stat":
             for parameter in parameters:
                 if parameter["id"] == "mask":
@@ -2951,8 +3187,6 @@ def build_manifest() -> dict[str, Any]:
                 "docs/generated/migration-parity-public-contract.md"
             ],
             "evidence_outputs": [
-                "docs/generated/migration-parity-status.md",
-                "docs/generated/migration-parity-target-output-status.md",
                 "docs/generated/migration-coverage-status.md",
                 "docs/generated/migration-benchmark-status.md",
             ],

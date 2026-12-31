@@ -1,14 +1,15 @@
 pub(crate) type Input = crate::raster::RgbaImage;
-use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_mode;
+use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_invert_byte_avx512_mode;
 
 // NO_PILLOW_SUPPORT: Pillow ImageOps.invert rejects `RGBX`; this Rust strategy
 // inverts native RGB and padding bytes independently.
-declare_invert_mode!(
+declare_invert_byte_avx512_mode!(
     ImageRgbx8,
     Input,
-    super::default::invert_impl::execute,
     4,
-    Some("Invert extends Pillow with native RGBX inversion"),
+    4,
+    true,
+    "Invert extends Pillow with native RGBX inversion",
 );
 
 use crate::compute::pool_cpu::ops::imageops::helpers::strategy::declare_quantize_native_mode;
@@ -21,7 +22,7 @@ declare_quantize_native_mode!(u8, "ImageRgbx8", ImageRgbx8);
 /// Maps the stored RGB lanes and ignores RGBX padding like Pillow's native mapper.
 // Pillow wrapper-mode overrides can admit visible L/RGB while the exact raster
 // remains RGBX; the native palette mapper reads its RGB lanes directly.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn execute_quantize_with_palette(
     image: &Input,
     palette: &[[u8; 3]],

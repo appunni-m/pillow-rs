@@ -6,7 +6,7 @@ use crate::image::FormattedExtrema;
 use crate::raster::{ImageBuffer, Pixel};
 
 /// Reduce native byte channels without inspecting a mode tag or changing pixels.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn bytes<P>(image: &ImageBuffer<P, Vec<u8>>) -> Result<FormattedExtrema, PilError>
 where
     P: Pixel<Subpixel = u8>,
@@ -26,7 +26,7 @@ where
 }
 
 /// Reduce native u16 channels for exact CoreOnly multiband modes.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn u16_bands<P>(image: &ImageBuffer<P, Vec<u16>>) -> Result<FormattedExtrema, PilError>
 where
     P: Pixel<Subpixel = u16>,
@@ -51,7 +51,7 @@ where
 ///
 /// Initialize from the first sample and keep Pillow C's ordered comparisons;
 /// using `f32::min` would change the result when the first sample is NaN.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn f32_bands<P>(image: &ImageBuffer<P, Vec<f32>>) -> Result<FormattedExtrema, PilError>
 where
     P: Pixel<Subpixel = f32>,
@@ -81,7 +81,7 @@ where
 }
 
 /// Reduce Pillow's scalar `I` carrier using signed native samples.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn i32_scalar(image: &crate::raster::RgbaImage) -> Result<FormattedExtrema, PilError> {
     let logical_samples = super::extrema_bytes::logical_samples(image);
     let (minimum, maximum) = logical_samples
@@ -101,7 +101,7 @@ pub(crate) fn i32_scalar(image: &crate::raster::RgbaImage) -> Result<FormattedEx
 ///
 /// Preserve `ImagingGetExtrema`'s first-sample initialization and ordered
 /// comparisons so NaN samples have the same behavior as Pillow.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn f32_scalar(image: &crate::raster::RgbaImage) -> Result<FormattedExtrema, PilError> {
     let logical_samples = super::extrema_bytes::logical_samples(image);
     let mut samples = logical_samples
@@ -125,7 +125,7 @@ pub(crate) fn f32_scalar(image: &crate::raster::RgbaImage) -> Result<FormattedEx
 }
 
 /// Reduce the declared native unsigned 16-bit single-band samples.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn u16_scalar(
     image: &crate::compute::pool_cpu::ops::analysis::helpers::get_data::Luma16Image,
 ) -> Result<FormattedExtrema, PilError> {
@@ -147,10 +147,10 @@ pub(crate) fn u16_scalar(
 }
 
 /// Generate the exact-mode architecture dispatcher for GetExtrema.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible-propagated; parity=pending; benchmark=pending
 macro_rules! declare_getextrema_owner {
     ($mode:ident, $image_ty:ty, $implementation:path $(,)?) => {
-        // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-10; allocation=fallible-propagated; parity=pending; benchmark=pending
         pub(crate) fn execute_getextrema(
             image: &$image_ty,
             selection: crate::compute::registry::support::StrategySelection,

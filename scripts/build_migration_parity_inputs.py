@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Build fixed parity, coverage, and benchmark input documents.
+"""Generate parity inputs into their versioned PostgreSQL snapshot.
 
 Every manifest requirement receives a deterministic input mapping. Parity
 cases contain public workflows only and never contain expected source or target
 outputs. Coverage plans select those cases, and benchmark workloads reuse
 correctness-gated parity cases.
 
-This is the initial project-wide definition generator. Runtime execution may
-classify semantic defects in individual stimuli, but static completeness never
-hides an endpoint or requirement.
+Parity cases and generated parity assets are written to PostgreSQL, not files.
+Coverage and benchmark input documents keep their existing file-backed policy.
 """
 
 from __future__ import annotations
@@ -26,6 +25,7 @@ import re
 import struct
 import sys
 import tempfile
+from collections.abc import Callable
 
 # Fixture generation is an explicit, reproducible operation. Do not leave
 # Python bytecode caches alongside the generator or its imported helpers.
@@ -35,18 +35,16 @@ import zlib
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 import yaml
 
 try:
     from migration_parity.fixture_io import (
-        exists as fixture_exists,
         read_json as read_fixture_json,
     )
 except ModuleNotFoundError:
     from scripts.migration_parity.fixture_io import (
-        exists as fixture_exists,
         read_json as read_fixture_json,
     )
 
@@ -96,14 +94,23 @@ except ModuleNotFoundError:
     from scripts.migration_parity.gpu_batch_inputs import gpu_batch_fault_case
 
 try:
+    from migration_parity.grayscale_inputs import rgb_domain_cases
+except ModuleNotFoundError:
+    from scripts.migration_parity.grayscale_inputs import rgb_domain_cases
+
+try:
     from migration_parity.projection_inputs import (
+        getprojection_avx512f_tail_vertical_cases,
         getprojection_cmyk_parity_cases,
         getprojection_hidden_lane_parity_cases,
+        getprojection_i16_prefix_parity_cases,
     )
 except ModuleNotFoundError:
     from scripts.migration_parity.projection_inputs import (
+        getprojection_avx512f_tail_vertical_cases,
         getprojection_cmyk_parity_cases,
         getprojection_hidden_lane_parity_cases,
+        getprojection_i16_prefix_parity_cases,
     )
 
 try:
@@ -111,6 +118,7 @@ try:
         brightness_target_output_cases,
         brightness_core_only_matrix_cases,
         f32_to_i32_conversion_target_output_cases,
+        i32_filter_identity_target_expectation,
         convert_to_one_i16_target_expectation,
         convert_to_one_high_depth_target_expectation,
         chops_invert_core_only_matrix_cases,
@@ -138,11 +146,14 @@ try:
         chops_binary_target_output_cases,
         chops_logical_target_output_cases,
         CHOPS_OFFSET_PILLOW_MODES,
+        CHOPS_OFFSET_CORE_ONLY_MODES,
         chops_offset_target_output_cases,
         core_only_frombytes_cases,
         core_only_frombytes_matrix_cases,
         core_only_getbbox_cases,
         core_only_getbbox_matrix_cases,
+        core_only_getprojection_cases,
+        core_only_getprojection_matrix_cases,
         core_only_getdata_cases,
         core_only_getdata_matrix_cases,
         core_only_histogram_cases,
@@ -155,14 +166,25 @@ try:
         direct_invert_avx512f_boundary_cases,
         direct_invert_avx512f_byte_material_cases,
         direct_invert_avx512f_benchmark_workloads,
+        direct_colorize_avx512f_target_output_cases,
+        direct_colorize_avx512f_benchmark_workloads,
+        direct_expand_avx512f_target_output_cases,
+        direct_expand_avx512f_benchmark_workloads,
         direct_stat_target_output_cases,
+        direct_stat_core_only_matrix_cases,
         rotate_direct_target_output_cases,
+        set_target_only_asset_writer,
+        point_l_to_rgb_target_expectation,
         putdata_core_only_matrix_cases,
         REDUCE_CORE_ONLY_MODES,
         REDUCE_MATRIX_FACTORS,
         reduce_core_only_matrix_cases,
         resize_core_only_matrix_cases,
         resize_i16_reducing_gap_target_expectation,
+        expand_core_only_matrix_cases,
+        expand_core_only_target_output_cases,
+        pad_core_only_matrix_cases,
+        pad_core_only_target_output_cases,
         sharpness_core_only_cases,
         sharpness_core_only_matrix_cases,
     )
@@ -171,6 +193,7 @@ except ModuleNotFoundError:
         brightness_target_output_cases,
         brightness_core_only_matrix_cases,
         f32_to_i32_conversion_target_output_cases,
+        i32_filter_identity_target_expectation,
         convert_to_one_i16_target_expectation,
         convert_to_one_high_depth_target_expectation,
         chops_invert_core_only_matrix_cases,
@@ -198,11 +221,14 @@ except ModuleNotFoundError:
         chops_binary_target_output_cases,
         chops_logical_target_output_cases,
         CHOPS_OFFSET_PILLOW_MODES,
+        CHOPS_OFFSET_CORE_ONLY_MODES,
         chops_offset_target_output_cases,
         core_only_frombytes_cases,
         core_only_frombytes_matrix_cases,
         core_only_getbbox_cases,
         core_only_getbbox_matrix_cases,
+        core_only_getprojection_cases,
+        core_only_getprojection_matrix_cases,
         core_only_getdata_cases,
         core_only_getdata_matrix_cases,
         core_only_histogram_cases,
@@ -215,14 +241,25 @@ except ModuleNotFoundError:
         direct_invert_avx512f_boundary_cases,
         direct_invert_avx512f_byte_material_cases,
         direct_invert_avx512f_benchmark_workloads,
+        direct_colorize_avx512f_target_output_cases,
+        direct_colorize_avx512f_benchmark_workloads,
+        direct_expand_avx512f_target_output_cases,
+        direct_expand_avx512f_benchmark_workloads,
         direct_stat_target_output_cases,
+        direct_stat_core_only_matrix_cases,
         rotate_direct_target_output_cases,
+        set_target_only_asset_writer,
+        point_l_to_rgb_target_expectation,
         putdata_core_only_matrix_cases,
         REDUCE_CORE_ONLY_MODES,
         REDUCE_MATRIX_FACTORS,
         reduce_core_only_matrix_cases,
         resize_core_only_matrix_cases,
         resize_i16_reducing_gap_target_expectation,
+        expand_core_only_matrix_cases,
+        expand_core_only_target_output_cases,
+        pad_core_only_matrix_cases,
+        pad_core_only_target_output_cases,
         sharpness_core_only_cases,
         sharpness_core_only_matrix_cases,
     )
@@ -249,6 +286,11 @@ except ModuleNotFoundError:
     )
 
 try:
+    from migration_parity.putdata_inputs import putdata_avx512f_boundary_cases
+except ModuleNotFoundError:
+    from scripts.migration_parity.putdata_inputs import putdata_avx512f_boundary_cases
+
+try:
     from validate_migration_parity_contract import validate_manifest as validate_fixed_manifest
 except ModuleNotFoundError:  # imported as ``scripts.build_migration_parity_inputs`` in tests
     from scripts.validate_migration_parity_contract import validate_manifest as validate_fixed_manifest
@@ -273,6 +315,18 @@ DIRECT_INVERT_AVX512F_STRATEGY_INPUT = (
 )
 TARGET_PROFILE = "python-cpu"
 BENCHMARK_TARGET_PROFILES = ("python-cpu", "python-simd", "python-gpu")
+
+_POSTGRES_CASE_SINK: Any | None = None
+_POSTGRES_OUTPUT_ROOT: Path | None = None
+_IN_MEMORY_GENERATED_ASSETS: dict[str, bytes] | None = None
+_IN_MEMORY_SEED_ASSETS: Mapping[str, bytes] | None = None
+SEED_IMAGE_PATH = "image/rgb-small.jpg"
+SEED_FONT_PATH = "font/fonts/DejaVuSans.ttf"
+SEED_ASSET_PATHS = (SEED_IMAGE_PATH, SEED_FONT_PATH)
+SEED_ASSET_SHA256 = {
+    SEED_IMAGE_PATH: "c4eac9a1418c51055cec8c68c907eab4115f8b9bd6ef42e4516b7300519ecf03",
+    SEED_FONT_PATH: "4c44206cbb0238b4a07bac4c557a9254a2dc87941f6ebebfa1147c32dd73b29a",
+}
 FILTER_BLUR_RGB_NOISE_CASE_ID = (
     "PIL.Image.Image.filter.nuanced.rgb-blur-5x5-noise-1024x768"
 )
@@ -1466,26 +1520,6 @@ PIPELINE_SIMD_RGB_LUT_SIZES: tuple[tuple[int, int], ...] = (
     (1024, 768),
     (1024, 1024),
 )
-CRASH_QUARANTINE_RELATIVE = (
-    "inputs/quarantine/pil-imagefont-freetypefont.json"
-)
-CRASH_QUARANTINE_REASON = (
-    "Pillow 12.2.0 source execution exits with SIGSEGV (-11) while "
-    "collecting this malformed variable-font name result; retain the "
-    "input for isolated crash analysis, but do not execute it in active "
-    "parity or coverage lanes."
-)
-CRASH_QUARANTINE_SPECS: tuple[dict[str, Any], ...] = (
-    {
-        "surface": "PIL.ImageFont.FreeTypeFont",
-        "operation": "get_variation_names",
-        "requirement_suffix": "behavior.default",
-        "name": "missing-subfamily-name",
-        "font": "font/fonts/variable-name-missing-subfamily.ttf",
-    },
-)
-
-
 def slug(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "-", value).strip("-").lower()
 
@@ -2209,8 +2243,16 @@ def asset_value(asset_id: str) -> dict[str, str]:
     return {"kind": "asset", "asset_id": asset_id}
 
 
-def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def _seed_asset_bytes(path: str) -> bytes:
+    if _IN_MEMORY_SEED_ASSETS is None:
+        raise RuntimeError("parity seed assets require the PostgreSQL importer")
+    content = _IN_MEMORY_SEED_ASSETS.get(path)
+    if content is None:
+        raise FileNotFoundError(
+            f"reference asset {path!r} is not a pinned seed input"
+        )
+    return content
 
 
 def operation_key(surface: str, operation: str) -> tuple[str, str]:
@@ -2492,6 +2534,17 @@ def coverage_draw_inks(mode: str) -> tuple[Any, Any]:
 inspect_missing = object()
 
 
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+def _i32_reduce_reciprocal_tie_input(pixel_count: int) -> bytes:
+    """Build the 2,998-sample mean that separates reciprocal from division."""
+
+    if pixel_count != 2_998:
+        raise ValueError("I32 reciprocal-tie input requires exactly 2,998 pixels")
+    half = pixel_count // 2
+    lower = 493_376_322
+    return struct.pack("<i", lower) * half + struct.pack("<i", lower + 1) * half
+
+
 @dataclass
 class WorkflowBuilder:
     operations: dict[tuple[str, str], dict[str, Any]]
@@ -2583,41 +2636,32 @@ class WorkflowBuilder:
         return asset_value(asset_id)
 
     def ref_bytes(self, asset_id: str, data: bytes) -> dict[str, str]:
-        digest = hashlib.sha256(data).hexdigest()
-        relative = Path("generated") / f"{digest}.bin"
-        path = self.assets_root / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if path.exists():
-            if path.read_bytes() != data:
-                raise ValueError(f"content-addressed asset mismatch: {relative}")
-        else:
-            path.write_bytes(data)
+        relative_name, digest = _write_content_addressed_asset(
+            data, self.assets_root
+        )
         self.add_asset(
             {
                 "id": asset_id,
                 "kind": "ref_bytes",
-                "path": relative.as_posix(),
+                "path": relative_name,
                 "sha256": digest,
                 "media_type": "application/octet-stream",
             }
         )
         return asset_value(asset_id)
 
+    # VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
     def ref(
         self,
         asset_id: str,
         path: str,
         media_type: str,
     ) -> dict[str, str]:
-        full_path = self.assets_root / path
-        if not full_path.is_file():
-            raise ValueError(f"missing active stimulus asset: {path}")
         self.add_asset(
             {
                 "id": asset_id,
                 "kind": "ref",
                 "path": path,
-                "sha256": sha256(full_path),
                 "media_type": media_type,
             }
         )
@@ -2707,11 +2751,9 @@ class WorkflowBuilder:
         if cache_key in self._image_steps:
             return self._image_steps[cache_key]
         if self.scenario_exif_variant is not None:
-            base_path = self.assets_root / "image/rgb-small.jpg"
-            if not base_path.is_file():
-                raise ValueError("missing EXIF variant base asset: image/rgb-small.jpg")
             data = jpeg_with_exif_variant(
-                base_path.read_bytes(), self.scenario_exif_variant
+                _seed_asset_bytes(SEED_IMAGE_PATH),
+                self.scenario_exif_variant,
             )
             data_descriptor = self.inline_bytes(
                 f"{label}-exif-{slug(self.scenario_exif_variant)}",
@@ -3536,6 +3578,7 @@ class WorkflowBuilder:
             "blend-avx512f-noise",
             "f32-orderable-noise-ref-fill",
             "i32-orderable-noise-ref-fill",
+            "i32-reduce-reciprocal-tie",
         }:
             # Deterministic diverse images are built through the public
             # frombytes endpoint from the same fixed bytes. Small cases can
@@ -3560,7 +3603,9 @@ class WorkflowBuilder:
             elif requested_mode == "L":
                 data = bytes(rng.randrange(256) for _ in range(n_pixels))
             elif requested_mode == "I":
-                if self.edge == "i32-orderable-noise-ref-fill":
+                if self.edge == "i32-reduce-reciprocal-tie":
+                    data = _i32_reduce_reciprocal_tie_input(n_pixels)
+                elif self.edge == "i32-orderable-noise-ref-fill":
                     samples = [rng.randrange(-(1 << 31), 1 << 31) for _ in range(n_pixels)]
                     if len(samples) >= 2:
                         samples[0] = -(1 << 31)
@@ -3586,6 +3631,7 @@ class WorkflowBuilder:
                 "noise-ref-fill",
                 "f32-orderable-noise-ref-fill",
                 "i32-orderable-noise-ref-fill",
+                "i32-reduce-reciprocal-tie",
             }:
                 data_desc = self.ref_bytes(f"{label}-noise", data)
             else:
@@ -5157,10 +5203,9 @@ class WorkflowBuilder:
                     "font/ttf",
                 )
             if parameter_id == "font" and variant_value == "bytes":
-                font_path = self.assets_root / "font/fonts/DejaVuSans.ttf"
                 return self.inline_bytes(
                     "font-bytes",
-                    font_path.read_bytes(),
+                    _seed_asset_bytes(SEED_FONT_PATH),
                     "font/ttf",
                 )
             if parameter_id == "font" and variant_value == "stream":
@@ -7375,12 +7420,20 @@ class WorkflowBuilder:
             elif chain in {
                 "filter-i-mode-avx512-3x3",
                 "filter-i-mode-avx512-5x5",
+                "filter-i-mode-avx512-5x5-identity",
             }:
                 image_step = self.ensure_image(mode="I")
                 if chain.endswith("3x3"):
                     size = [3, 3]
                     kernel = [-1.0, -2.0, -1.0, -2.0, 12.0, -2.0, -1.0, -2.0, -1.0]
                     scale = 1.0
+                    offset = 0.25
+                elif chain.endswith("5x5-identity"):
+                    size = [5, 5]
+                    kernel = [0.0] * 25
+                    kernel[12] = 1.0
+                    scale = 1.0
+                    offset = 0.0
                 else:
                     size = [5, 5]
                     kernel = [
@@ -7391,6 +7444,7 @@ class WorkflowBuilder:
                         21.0, -22.0, 23.0, -24.0, 25.0,
                     ]
                     scale = 31.0
+                    offset = 0.25
                 filter_step = self.add_step(
                     "PIL.ImageFilter",
                     "Kernel",
@@ -7399,7 +7453,7 @@ class WorkflowBuilder:
                         "size": literal(size),
                         "kernel": literal(kernel),
                         "scale": literal(scale),
-                        "offset": literal(0.25),
+                        "offset": literal(offset),
                     },
                     step_id=f"setup-i-mode-avx512-{chain.rsplit('-', 1)[-1]}-kernel",
                 )
@@ -13515,19 +13569,38 @@ def imageops_palette_lut_parity_cases(surface_id: str) -> list[dict[str, Any]]:
     return cases
 
 
-# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-16; parity=pass@04eea6ab325749cf8011612b09845b6f; benchmark=pending
+def _match_expected_output_observations(case: dict[str, Any]) -> None:
+    """Select exactly the public values present in a recorded target contract."""
+
+    if case.get("verification") != "expected-output":
+        return
+    expected = case.get("target_expectation", {}).get("observations")
+    if not isinstance(expected, list) or not expected or any(
+        not isinstance(item, dict)
+        or not isinstance(item.get("step_id"), str)
+        or not item["step_id"]
+        for item in expected
+    ):
+        raise ValueError(
+            f"{case.get('case_id', '<unknown>')}: expected-output case has invalid observations"
+        )
+    case["observations"] = [item["step_id"] for item in expected]
+
+
+# VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 def build_nuanced_cases(
     manifest: dict[str, Any],
     operations: dict[tuple[str, str], dict[str, Any]],
     assets_root: Path,
     surface_id: str,
 ) -> list[dict[str, Any]]:
-    """Add a small reviewed set of high-signal interaction stimuli.
+    """Add reviewed interaction and dense-domain parity stimuli.
 
-    These cases are intentionally not generated once per requirement.  They
-    exercise values that broad parameter/default matrices routinely miss:
-    Unicode and multiline text, nontrivial geometry, resampling/rotation,
-    valid color syntax, and a real filter kernel.  They reuse existing
+    Most cases exercise high-signal values that broad parameter/default
+    matrices routinely miss, including Unicode, nontrivial geometry, and
+    interaction sequences. Some cases exhaust a bounded input domain, such as
+    all RGB triples for grayscale conversion. They reuse existing
     requirements; coverage selection remains tied to the canonical case for
     each requirement while parity executes these additional workflows.
     """
@@ -22829,6 +22902,60 @@ def build_nuanced_cases(
             "pixel": [180, 120, 60, 128],
             "observe_result": "tobytes",
             "values": {"factor": literal([1, 1])},
+        },
+        {
+            "surface": "PIL.Image.Image",
+            "operation": "reduce",
+            "requirement_suffix": "behavior.default",
+            "additional_requirement_suffixes": ["mode.la"],
+            "name": "list-factor-one-low-alpha-la",
+            "mode": "LA",
+            "size": [1, 1],
+            "edge": "nonzero-pixel",
+            "pixel": [180, 1],
+            "observe_result": "tobytes",
+            "values": {"factor": list_literal([1, 1])},
+        },
+        {
+            "surface": "PIL.Image.Image",
+            "operation": "reduce",
+            "requirement_suffix": "behavior.default",
+            "additional_requirement_suffixes": ["mode.rgba"],
+            "name": "list-factor-one-low-alpha-rgba",
+            "mode": "RGBA",
+            "size": [1, 1],
+            "edge": "nonzero-pixel",
+            "pixel": [180, 120, 60, 1],
+            "observe_result": "tobytes",
+            "values": {"factor": list_literal([1, 1])},
+        },
+        {
+            "surface": "PIL.Image.Image",
+            "operation": "reduce",
+            "requirement_suffix": "parameter.box",
+            "name": "list-factor-one-empty-box",
+            "mode": "L",
+            "size": [2, 1],
+            "edge": "nonzero-pixel",
+            "pixel": 180,
+            "values": {
+                "factor": list_literal([1, 1]),
+                "box": literal([1, 0, 1, 1]),
+            },
+        },
+        {
+            "surface": "PIL.Image.Image",
+            "operation": "reduce",
+            "requirement_suffix": "parameter.box",
+            "name": "list-factor-one-out-of-bounds-box",
+            "mode": "L",
+            "size": [2, 1],
+            "edge": "nonzero-pixel",
+            "pixel": 180,
+            "values": {
+                "factor": list_literal([1, 1]),
+                "box": literal([-1, 0, 1, 1]),
+            },
         },
         {
             "surface": "PIL.Image.Image",
@@ -34389,6 +34516,19 @@ def build_nuanced_cases(
         {
             "surface": "PIL.Image.Image",
             "operation": "filter",
+            "requirement_suffix": "mode.i",
+            "name": "avx512f-i-filter5x5-uniform-identity-shortcut-20x5",
+            "mode": "I",
+            "size": [20, 5],
+            "edge": "uniform-fill",
+            "pixel": 37,
+            "chain": "filter-i-mode-avx512-5x5-identity",
+            "observe_result": "tobytes",
+            "target_expectation": i32_filter_identity_target_expectation(20, 5, 37),
+        },
+        {
+            "surface": "PIL.Image.Image",
+            "operation": "filter",
             "requirement_suffix": "behavior.default",
             "name": "avx512f-i-filter5x5-minimum-block-20x5",
             "mode": "I",
@@ -44419,6 +44559,49 @@ def build_nuanced_cases(
             "seed": 20260932, "observe_result": "tobytes",
             "values": {"lut": literal(point_lut)},
         },)
+        point_rgb_lut = [
+            ((sample * 73) + 19 + 61 * channel) & 0xFF
+            for channel in range(3)
+            for sample in range(256)
+        ]
+        for case_name, size, seed, performance in (
+            ("below-threshold-fallback-4095x1", [4095, 1], 20261213, False),
+            ("complete-block-4096x1", [4096, 1], 20261214, False),
+            ("complete-block-scalar-tail-4097x1", [4097, 1], 20261215, False),
+            ("material-1024x768", [1024, 768], 20261216, True),
+        ):
+            requirements = ["parameter.lut", "mode.l"]
+            if performance:
+                requirements.append("performance.standard")
+            specs += ({
+                "surface": "PIL.Image.Image", "operation": "point",
+                "requirement_suffix": "parameter.mode",
+                "additional_requirement_suffixes": requirements,
+                "name": f"avx512f-point-l-to-rgb-{case_name}",
+                "mode": "L", "size": size, "edge": "noise-fill",
+                "seed": seed, "observe_result": "tobytes",
+                "values": {
+                    "lut": literal(point_rgb_lut),
+                    "mode": literal("RGB"),
+                },
+                "target_only_point_l_to_rgb": True,
+                "_point_rgb_lut": point_rgb_lut,
+            },)
+        point_callable_lut = [min(sample + 100, 255) for sample in range(256)]
+        specs += ({
+            "surface": "PIL.Image.Image", "operation": "point",
+            "requirement_suffix": "parameter.mode",
+            "additional_requirement_suffixes": ["parameter.lut", "mode.l"],
+            "name": "rust-only-l-to-rgb-callable",
+            "mode": "L", "size": [17, 9], "edge": "noise-fill",
+            "seed": 20261217, "observe_result": "tobytes",
+            "values": {
+                "lut": literal(["clamp-shift-callable"]),
+                "mode": literal("RGB"),
+            },
+            "target_only_point_l_to_rgb": True,
+            "_point_rgb_lut": point_callable_lut * 3,
+        },)
         for mode, channels, seed in (
             ("L", 1, 20260936),
             ("LA", 2, 20260933),
@@ -44497,6 +44680,16 @@ def build_nuanced_cases(
             "mode": "I", "size": [1024, 768], "edge": "noise-ref-fill",
             "seed": 20261130, "observe_result": "tobytes",
             "values": {"factor": literal([2, 2])},
+        },)
+
+        specs += ({
+            "surface": "PIL.Image.Image", "operation": "reduce",
+            "requirement_suffix": "mode.i",
+            "name": "i32-reciprocal-half-rounding-factor-2998x1",
+            "mode": "I", "size": [2998, 1],
+            "edge": "i32-reduce-reciprocal-tie",
+            "observe_result": "tobytes",
+            "values": {"factor": literal([2998, 1])},
         },)
 
         # Preserve Pillow's fixed-point reciprocal edge where the block area
@@ -45143,6 +45336,29 @@ def build_nuanced_cases(
             scenario_outline_empty=spec.get("outline_empty", False),
             scenario_comparisons=spec.get("comparisons"),
         )
+        if "target_expectation" in spec:
+            case["verification"] = "expected-output"
+            case["target_expectation"] = copy.deepcopy(spec["target_expectation"])
+        if spec.get("target_only_point_l_to_rgb"):
+            inline_assets = [
+                asset
+                for asset in case["assets"]
+                if asset.get("kind") == "inline"
+                and asset.get("encoding") == "base64"
+            ]
+            if len(inline_assets) != 1:
+                raise ValueError(
+                    f"{case['case_id']}: expected one inline L source asset"
+                )
+            source = base64.b64decode(inline_assets[0]["data"], validate=True)
+            width, height = spec["size"]
+            case["verification"] = "expected-output"
+            case["target_expectation"] = point_l_to_rgb_target_expectation(
+                source,
+                spec["_point_rgb_lut"],
+                width,
+                height,
+            )
         if spec.get("mode_size_matrix"):
             case["_mode_size_matrix"] = True
         independent_steps = spec.get("independent_steps_after_call", [])
@@ -45209,6 +45425,11 @@ def build_nuanced_cases(
             observe_filter["receiver"]["step_id"] = "call"
             case["steps"] = [setup_image, setup_filter, apply_filter, observe_filter]
             case["observations"] = ["setup-filter", "call", "observe-result"]
+            if case.get("verification") == "expected-output":
+                # The recorded contract observes the terminal bytes. Intermediate
+                # calls still execute and determine the workflow status.
+                case["observations"] = ["observe-result"]
+        _match_expected_output_observations(case)
         for suffix in spec.get("additional_requirement_suffixes", []):
             additional = requirements[key].get(suffix)
             if additional is None:
@@ -45235,6 +45456,7 @@ def build_nuanced_cases(
     cases.extend(native_blend_mode_parity_cases(surface_id))
     cases.extend(putdata_materialized_parity_cases(surface_id))
     cases.extend(putdata_pillow_mode_size_parity_cases(surface_id))
+    cases.extend(putdata_avx512f_boundary_cases(surface_id))
     cases.extend(putdata_i16_mode_size_parity_cases(surface_id))
     cases.extend(effect_noise_size_matrix_parity_cases(surface_id))
     cases.extend(fromarray_resize_matrix_parity_cases(surface_id))
@@ -45258,6 +45480,8 @@ def build_nuanced_cases(
     cases.extend(quantize_boundary_parity_cases(surface_id))
     cases.extend(color_pixel_parity_cases(surface_id))
     cases.extend(convert_mode_audit_parity_cases(surface_id))
+    cases.extend(la_to_luma_a_avx512f_parity_cases(surface_id))
+    cases.extend(convert_one_to_i16_avx512f_parity_cases(surface_id))
     cases.extend(rgba_to_pa_performance_parity_cases(surface_id))
     cases.extend(pa_to_rgba_performance_parity_cases(surface_id))
     cases.extend(rgb_to_l_performance_parity_cases(surface_id))
@@ -45270,6 +45494,16 @@ def build_nuanced_cases(
     cases.extend(ycbcr_four_byte_avx512f_parity_cases(surface_id, assets_root))
     cases.extend(hsv_four_byte_avx512f_parity_cases(surface_id, assets_root))
     cases.extend(cmyk_grayscale_parity_cases(surface_id))
+    cases.extend(
+        rgb_domain_cases(
+            surface_id,
+            assets_root=assets_root,
+            binding=binding,
+            literal=literal,
+            asset_value=asset_value,
+            write_asset=_write_content_addressed_asset,
+        )
+    )
     cases.extend(getbbox_f_signed_zero_parity_cases(surface_id))
     cases.extend(getprojection_performance_parity_cases(surface_id))
     cases.extend(
@@ -45280,6 +45514,16 @@ def build_nuanced_cases(
     cases.extend(
         getprojection_hidden_lane_parity_cases(
             surface_id, literal=literal, binding=binding, asset_value=asset_value
+        )
+    )
+    cases.extend(
+        getprojection_i16_prefix_parity_cases(
+            surface_id, literal=literal, binding=binding, asset_value=asset_value
+        )
+    )
+    cases.extend(
+        getprojection_avx512f_tail_vertical_cases(
+            surface_id, literal=literal, binding=binding
         )
     )
     cases.extend(putpixel_input_parity_cases(surface_id))
@@ -46790,6 +47034,233 @@ def convert_mode_audit_parity_cases(surface_id: str) -> list[dict[str, Any]]:
     return cases
 
 
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+def la_to_luma_a_avx512f_parity_cases(surface_id: str) -> list[dict[str, Any]]:
+    """Cover La-to-LA AVX-512F block, tail, fallback, and material cases."""
+    if surface_id != "PIL.Image.Image":
+        return []
+
+    requirement_prefix = f"{surface_id}.convert.avx512f.la-to-la."
+    cases = []
+    sizes = (
+        (0, 1, "empty-width-0x1", "below-block-fallback"),
+        (1, 0, "empty-height-1x0", "below-block-fallback"),
+        (1, 1, "below-block-1x1", "below-block-fallback"),
+        (15, 1, "below-block-15x1", "below-block-fallback"),
+        (16, 1, "full-block-16x1", "full-block"),
+        (17, 1, "scalar-tail-17x1", "scalar-tail"),
+        (33, 2, "multi-block-tail-33x2", "scalar-tail"),
+        (1024, 768, "performance-1024x768", "performance"),
+    )
+    pixels = (
+        (0, 0), (1, 255), (2, 1), (127, 128), (254, 255), (255, 0),
+        (200, 10), (17, 255), (93, 127), (254, 1), (111, 254), (4, 3),
+        (255, 1), (0, 255), (33, 64), (128, 127),
+    )
+
+    for width, height, case_slug, contract in sizes:
+        raw = bytes(
+            component
+            for index in range(width * height)
+            for component in pixels[index % len(pixels)]
+        )
+        case_id = f"{requirement_prefix}{case_slug}"
+        case = {
+            "case_id": case_id,
+            "surface": surface_id,
+            "operation": "convert",
+            "covers": [
+                f"{surface_id}.convert.behavior.default",
+                requirement_prefix + contract,
+            ],
+            "assets": [
+                {
+                    "id": "pixels",
+                    "kind": "inline",
+                    "encoding": "base64",
+                    "data": base64.b64encode(raw).decode("ascii"),
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                    "media_type": "application/octet-stream",
+                }
+            ],
+            "steps": [
+                {
+                    "step_id": "image",
+                    "surface": "PIL.Image",
+                    "operation": "frombytes",
+                    "receiver": None,
+                    "arguments": {
+                        "mode": literal("La"),
+                        "size": literal([width, height]),
+                        "data": asset_value("pixels"),
+                    },
+                },
+                {
+                    "step_id": "call",
+                    "surface": surface_id,
+                    "operation": "convert",
+                    "receiver": binding("image"),
+                    "arguments": {"mode": literal("LA")},
+                },
+                {
+                    "step_id": "materialize",
+                    "surface": surface_id,
+                    "operation": "tobytes",
+                    "receiver": binding("call"),
+                    "arguments": {},
+                },
+            ],
+            "observations": ["call", "materialize"],
+        }
+        if width == 16:
+            case["covers"].append(requirement_prefix + "minimum-block-performance")
+        if contract == "performance":
+            case["covers"].append(f"{surface_id}.convert.performance.standard")
+        cases.append(case)
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+def convert_one_to_i16_avx512f_parity_cases(surface_id: str) -> list[dict[str, Any]]:
+    """Cover the One-to-I;16 AVX-512F block, tail, and empty guard contracts."""
+    if surface_id != "PIL.Image.Image":
+        return []
+
+    targets = (
+        ("I;16", "i16"),
+        ("I;16L", "i16l"),
+        ("I;16B", "i16b"),
+        ("I;16N", "i16n"),
+    )
+    sizes = (
+        (0, 1, "empty-width", "empty-fallback"),
+        (1, 0, "empty-height", "empty-fallback"),
+        (1, 1, "single-pixel", "below-block-scalar"),
+        (15, 1, "below-block", "below-block-scalar"),
+        (16, 1, "full-block", "full-block"),
+        (17, 1, "scalar-tail", "scalar-tail"),
+    )
+    requirements = "PIL.Image.Image.convert.avx512f.one-to-i16."
+
+    def packed_one(width: int, height: int) -> bytes:
+        row_bytes = (width + 7) // 8
+        raw = bytearray(row_bytes * height)
+        for y in range(height):
+            for x in range(width):
+                if (3 * x + 5 * y) % 4:
+                    raw[y * row_bytes + x // 8] |= 1 << (7 - x % 8)
+        return bytes(raw)
+
+    def make_case(
+        target: str,
+        target_slug: str,
+        width: int,
+        height: int,
+        case_slug: str,
+        requirement: str,
+        raw: bytes,
+    ) -> dict[str, Any]:
+        case_id = f"{surface_id}.convert.avx512f.one-to-i16.{target_slug}-{case_slug}"
+        if width and height:
+            data_asset = {
+                "id": "pixels",
+                "kind": "inline",
+                "encoding": "base64",
+                "data": base64.b64encode(raw).decode("ascii"),
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "media_type": "application/octet-stream",
+            }
+            source = {
+                "step_id": "image",
+                "surface": "PIL.Image",
+                "operation": "frombytes",
+                "receiver": None,
+                "arguments": {
+                    "mode": literal("1"),
+                    "size": literal([width, height]),
+                    "data": asset_value("pixels"),
+                },
+            }
+            assets = [data_asset]
+        else:
+            source = {
+                "step_id": "image",
+                "surface": "PIL.Image",
+                "operation": "new",
+                "receiver": None,
+                "arguments": {
+                    "mode": literal("1"),
+                    "size": literal([width, height]),
+                    "color": literal(0),
+                },
+            }
+            assets = []
+        return {
+            "case_id": case_id,
+            "surface": surface_id,
+            "operation": "convert",
+            "covers": [
+                f"{surface_id}.convert.behavior.default",
+                requirements + requirement,
+            ],
+            "assets": assets,
+            "steps": [
+                source,
+                {
+                    "step_id": "call",
+                    "surface": surface_id,
+                    "operation": "convert",
+                    "receiver": binding("image"),
+                    "arguments": {"mode": literal(target)},
+                },
+                {
+                    "step_id": "materialize",
+                    "surface": surface_id,
+                    "operation": "tobytes",
+                    "receiver": binding("call"),
+                    "arguments": {},
+                },
+            ],
+            "observations": ["call", "materialize"],
+        }
+
+    cases = []
+    for target, target_slug in targets:
+        for width, height, case_slug, requirement in sizes:
+            case = make_case(
+                target,
+                target_slug,
+                width,
+                height,
+                case_slug,
+                requirement,
+                packed_one(width, height),
+            )
+            if requirement == "full-block":
+                case["covers"].append(requirements + "minimum-block-performance")
+            if case_slug in {"single-pixel", "below-block"}:
+                case["covers"].append(requirements + "scalar-only-performance")
+            cases.append(case)
+        material_size = 1024 * 768
+        material_raw = random.Random("convert-one-i16-avx512f-1024x768").randbytes(
+            material_size // 8
+        )
+        material_case = make_case(
+            target,
+            target_slug,
+            1024,
+            768,
+            "material-1024x768",
+            "performance",
+            material_raw,
+        )
+        material_case["covers"].append(
+            f"{surface_id}.convert.performance.standard"
+        )
+        cases.append(material_case)
+    return cases
+
+
 def rgba_to_pa_performance_parity_cases(surface_id: str) -> list[dict[str, Any]]:
     """Benchmark RGBA-to-PA conversion with a material varied source image."""
     if surface_id != "PIL.Image.Image":
@@ -48104,15 +48575,8 @@ def convert_to_one_avx512f_parity_cases(
                     * 768
                     * {"P": 1, "PA": 2, "RGBa": 4}[mode]
                 )
-            digest = hashlib.sha256(raw).hexdigest()
-            relative = Path("generated") / f"{digest}.bin"
-            asset_path = assets_root / relative
-            asset_path.parent.mkdir(parents=True, exist_ok=True)
-            if asset_path.exists():
-                if asset_path.read_bytes() != raw:
-                    raise ValueError(f"content-addressed asset mismatch: {relative}")
-            else:
-                asset_path.write_bytes(raw)
+            relative_name, digest = _write_content_addressed_asset(raw, assets_root)
+            relative = Path(relative_name)
             image_arguments = case["steps"][0]["arguments"]
             image_arguments.pop("color")
             image_arguments["data"] = asset_value("pixels")
@@ -48168,15 +48632,8 @@ def ycbcr_four_byte_avx512f_parity_cases(
     material = random.Random("convert-ycbcr-four-byte-avx512f-1024x768").randbytes(
         material_width * material_height * 3
     )
-    digest = hashlib.sha256(material).hexdigest()
-    relative = Path("generated") / f"{digest}.bin"
-    asset_path = assets_root / relative
-    asset_path.parent.mkdir(parents=True, exist_ok=True)
-    if asset_path.exists():
-        if asset_path.read_bytes() != material:
-            raise ValueError(f"content-addressed asset mismatch: {relative}")
-    else:
-        asset_path.write_bytes(material)
+    relative_name, digest = _write_content_addressed_asset(material, assets_root)
+    relative = Path(relative_name)
     cases = []
     targets = (
         ("RGBA", "rgba"),
@@ -48314,15 +48771,8 @@ def hsv_four_byte_avx512f_parity_cases(
     material = random.Random("convert-hsv-four-byte-avx512f-1024x768").randbytes(
         material_width * material_height * 3
     )
-    digest = hashlib.sha256(material).hexdigest()
-    relative = Path("generated") / f"{digest}.bin"
-    asset_path = assets_root / relative
-    asset_path.parent.mkdir(parents=True, exist_ok=True)
-    if asset_path.exists():
-        if asset_path.read_bytes() != material:
-            raise ValueError(f"content-addressed asset mismatch: {relative}")
-    else:
-        asset_path.write_bytes(material)
+    relative_name, digest = _write_content_addressed_asset(material, assets_root)
+    relative = Path(relative_name)
 
     cases = []
     targets = (
@@ -50152,15 +50602,8 @@ def l_filter_materialized_parity_cases(
     width, height = 1024, 768
     rng = random.Random(20261004)
     raw = bytes(rng.randrange(256) for _ in range(width * height))
-    digest = hashlib.sha256(raw).hexdigest()
-    relative = Path("generated") / f"{digest}.bin"
-    asset_path = assets_root / relative
-    asset_path.parent.mkdir(parents=True, exist_ok=True)
-    if asset_path.exists():
-        if asset_path.read_bytes() != raw:
-            raise ValueError(f"content-addressed asset mismatch: {relative}")
-    else:
-        asset_path.write_bytes(raw)
+    relative_name, digest = _write_content_addressed_asset(raw, assets_root)
+    relative = Path(relative_name)
 
     kernel = [
         1.0, 4.0, 6.0, 4.0, 1.0,
@@ -50237,14 +50680,10 @@ def l_filter_materialized_parity_cases(
             (index * 73 + index // flat_width * 29 + 17) % 256
             for index in range(flat_width * flat_height)
         )
-        flat_digest = hashlib.sha256(flat_raw).hexdigest()
-        flat_relative = Path("generated") / f"{flat_digest}.bin"
-        flat_asset = assets_root / flat_relative
-        if flat_asset.exists():
-            if flat_asset.read_bytes() != flat_raw:
-                raise ValueError(f"content-addressed asset mismatch: {flat_relative}")
-        else:
-            flat_asset.write_bytes(flat_raw)
+        flat_relative_name, flat_digest = _write_content_addressed_asset(
+            flat_raw, assets_root
+        )
+        flat_relative = Path(flat_relative_name)
         case = copy.deepcopy(cases[0])
         case["case_id"] = (
             f"{surface_id}.filter.nuanced.l-mode-flat-kernel-5x5-noise-"
@@ -50331,15 +50770,8 @@ def la_filter_materialized_parity_cases(
     width, height = 1024, 768
     rng = random.Random(20261005)
     raw = bytes(rng.randrange(256) for _ in range(width * height * 2))
-    digest = hashlib.sha256(raw).hexdigest()
-    relative = Path("generated") / f"{digest}.bin"
-    asset_path = assets_root / relative
-    asset_path.parent.mkdir(parents=True, exist_ok=True)
-    if asset_path.exists():
-        if asset_path.read_bytes() != raw:
-            raise ValueError(f"content-addressed asset mismatch: {relative}")
-    else:
-        asset_path.write_bytes(raw)
+    relative_name, digest = _write_content_addressed_asset(raw, assets_root)
+    relative = Path(relative_name)
     material = make_case(
         f"la-mode-kernel-5x5-noise-{width}x{height}",
         width,
@@ -50478,15 +50910,8 @@ def la_filter3x3_materialized_parity_cases(
     width, height = 1024, 768
     rng = random.Random(20261006)
     raw = bytes(rng.randrange(256) for _ in range(width * height * 2))
-    digest = hashlib.sha256(raw).hexdigest()
-    relative = Path("generated") / f"{digest}.bin"
-    asset_path = assets_root / relative
-    asset_path.parent.mkdir(parents=True, exist_ok=True)
-    if asset_path.exists():
-        if asset_path.read_bytes() != raw:
-            raise ValueError(f"content-addressed asset mismatch: {relative}")
-    else:
-        asset_path.write_bytes(raw)
+    relative_name, digest = _write_content_addressed_asset(raw, assets_root)
+    relative = Path(relative_name)
     material = make_case(
         f"la-mode-kernel-3x3-smooth-noise-{width}x{height}",
         width,
@@ -51836,6 +52261,40 @@ def chops_offset_mode_parity_cases(surface_id: str) -> list[dict[str, Any]]:
         mode_case(mode, mode_id, bytes_per_pixel, 31, 17, "mode-active")
         for mode, mode_id, bytes_per_pixel in CHOPS_OFFSET_PILLOW_MODES
     ]
+    for mode, mode_id, bytes_per_pixel in CHOPS_OFFSET_PILLOW_MODES:
+        storage_bytes_per_pixel = max(1, bytes_per_pixel)
+        selected_width = (127 // storage_bytes_per_pixel) + 1
+        fallback_width = max(1, 127 // storage_bytes_per_pixel)
+        cases.append(
+            mode_case(
+                mode,
+                mode_id,
+                bytes_per_pixel,
+                selected_width,
+                17,
+                "avx512f-selected",
+            )
+        )
+        cases.append(
+            mode_case(
+                mode,
+                mode_id,
+                bytes_per_pixel,
+                fallback_width,
+                17,
+                "avx512f-fallback",
+            )
+        )
+        cases.append(
+            mode_case(
+                mode,
+                mode_id,
+                bytes_per_pixel,
+                1024,
+                768,
+                "avx512f-performance-material-1024x768",
+            )
+        )
     mode_rows = {mode: (mode_id, bpp) for mode, mode_id, bpp in CHOPS_OFFSET_PILLOW_MODES}
     for mode, width, height in (
         ("1", 3, 6),
@@ -54243,59 +54702,6 @@ def metadata_result_parity_cases(surface_id: str) -> list[dict[str, Any]]:
     return []
 
 
-def build_crash_quarantine_cases(
-    manifest: dict[str, Any],
-    operations: dict[tuple[str, str], dict[str, Any]],
-    assets_root: Path,
-) -> list[dict[str, Any]]:
-    """Build input-only cases that are retained outside active execution.
-
-    These workflows are deliberately not part of ``manifest.input_index``.
-    They are preserved as reproducible stimuli for later crash analysis after
-    the source adapter can report an isolated crash status safely.
-    """
-
-    requirements: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
-    for surface in manifest["surfaces"]:
-        for operation in surface["operations"]:
-            key = (surface["id"], operation["id"])
-            prefix = operation_prefix(*key)
-            requirements[key] = {
-                item["id"].removeprefix(prefix + "."): item
-                for item in operation["requirements"]
-            }
-
-    cases: list[dict[str, Any]] = []
-    for spec in CRASH_QUARANTINE_SPECS:
-        key = (spec["surface"], spec["operation"])
-        operation = operations.get(key)
-        if operation is None:
-            raise ValueError(f"crash quarantine case references unknown operation: {key}")
-        requirement = requirements[key].get(spec["requirement_suffix"])
-        if requirement is None:
-            raise ValueError(
-                f"crash quarantine requirement missing: {key}"
-                f".{spec['requirement_suffix']}"
-            )
-        prefix = operation_prefix(*key)
-        cases.append(
-            build_parity_case(
-                spec["surface"],
-                operation,
-                requirement,
-                operations,
-                assets_root,
-                case_id=f"{prefix}.nuanced.{slug(spec['name'])}",
-                scenario_font=spec.get("font"),
-                scenario_observe_receiver=spec.get("observe_receiver", False),
-            scenario_observe_receiver_operations=spec.get(
-                "observe_receiver_operations", []
-            ),
-            )
-        )
-    return cases
-
-
 MAX_INPUT_JSON_BYTES = 90 * 1024 * 1024
 EXTERNAL_ASSET_MIN_BYTES = 64 * 1024
 
@@ -54615,17 +55021,34 @@ def _patterned_raw_bytes(
     return None
 
 
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
 def _write_content_addressed_asset(data: bytes, assets_root: Path) -> tuple[str, str]:
     digest = hashlib.sha256(data).hexdigest()
     relative = Path("generated") / f"{digest}.bin"
-    asset_path = assets_root / relative
-    asset_path.parent.mkdir(parents=True, exist_ok=True)
-    if asset_path.exists():
-        if asset_path.read_bytes() != data:
-            raise ValueError(f"content-addressed asset mismatch: {relative}")
-    else:
-        asset_path.write_bytes(data)
-    return relative.as_posix(), digest
+    if _IN_MEMORY_GENERATED_ASSETS is None:
+        raise RuntimeError("generated parity assets require the PostgreSQL importer")
+    key = relative.as_posix()
+    existing = _IN_MEMORY_GENERATED_ASSETS.get(key)
+    if existing is not None and existing != data:
+        raise ValueError(f"content-addressed asset mismatch: {relative}")
+    _IN_MEMORY_GENERATED_ASSETS[key] = data
+    return key, digest
+
+
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
+def _read_generated_asset(asset_path: Path, assets_root: Path) -> bytes:
+    try:
+        relative = asset_path.relative_to(assets_root).as_posix()
+    except ValueError:
+        relative = ""
+    if not relative.startswith("generated/") or _IN_MEMORY_GENERATED_ASSETS is None:
+        raise RuntimeError("generated parity assets must stay in importer memory")
+    try:
+        return _IN_MEMORY_GENERATED_ASSETS[relative]
+    except KeyError as exc:
+        raise FileNotFoundError(
+            f"generated asset was not retained in memory: {relative}"
+        ) from exc
 
 
 _PATTERN_ASSET_CACHE: dict[
@@ -55233,44 +55656,6 @@ def image_open_mode_size_parity_cases(
     return base_cases, matrix_cases
 
 
-def regenerate_image_open_mode_size_inputs(
-    manifest: dict[str, Any],
-    output_root: Path,
-    assets_root: Path,
-) -> dict[str, int]:
-    """Refresh only the indexed Image.open mode input documents."""
-
-    base_cases, matrix_cases = image_open_mode_size_parity_cases(
-        manifest,
-        assets_root,
-    )
-    base_path = output_root / "inputs/parity/pil-image.json"
-    base_document = read_fixture_json(base_path)
-    base_document["cases"] = [
-        case
-        for case in base_document["cases"]
-        if not case["case_id"].startswith("PIL.Image.open.mode.")
-    ] + base_cases
-    write_json(base_path, base_document)
-
-    matrix_path = output_root / "inputs/parity/pil-image-mode-size-matrix.json"
-    matrix_document = read_fixture_json(matrix_path)
-    matrix_document["cases"] = [
-        case
-        for case in matrix_document["cases"]
-        if not (
-            case["case_id"].startswith("PIL.Image.open.mode.")
-            and ".matrix-size-" in case["case_id"]
-        )
-    ] + matrix_cases
-    write_json(matrix_path, matrix_document)
-    return {
-        "image_open_mode_cases": len(base_cases),
-        "image_open_mode_size_matrix_cases": len(matrix_cases),
-        "image_open_mode_matrix_documents": 1,
-    }
-
-
 def resize_mks_filter_matrix_cases(
     cases: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
@@ -55598,14 +55983,20 @@ def strengthen_pixel_parity_cases(
                 )
 
 
-def _externalize_large_inline_assets(value: Any, assets_root: Path) -> int:
-    """Move large generated byte assets out of oversized input documents.
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
+def _externalize_large_inline_assets(
+    value: Any,
+    assets_root: Path,
+    *,
+    asset_writer: Callable[[bytes, Path], tuple[str, str]] | None = None,
+) -> int:
+    """Replace large inline byte values with content-addressed asset references.
 
-    Keep parity data byte-for-byte identical while preventing a single JSON
-    fixture from growing beyond common Git hosting limits. Ref-backed assets
-    carry the same SHA-256 that inline assets use, so validation still checks
-    the exact source bytes.
+    The selected writer decides whether asset bytes stay in importer memory or
+    follow a file-backed lane's existing policy.
     """
+    if asset_writer is None:
+        asset_writer = _write_content_addressed_asset
     if isinstance(value, dict):
         if value.get("kind") == "inline" and value.get("encoding") == "base64":
             encoded = value.get("data")
@@ -55619,14 +56010,8 @@ def _externalize_large_inline_assets(value: Any, assets_root: Path) -> int:
                     media_type = value.get(
                         "media_type", "application/octet-stream"
                     )
-                    relative = Path("generated") / f"{digest}.bin"
-                    asset_path = assets_root / relative
-                    asset_path.parent.mkdir(parents=True, exist_ok=True)
-                    if asset_path.exists():
-                        if asset_path.read_bytes() != raw:
-                            raise ValueError(f"content-addressed asset mismatch: {relative}")
-                    else:
-                        asset_path.write_bytes(raw)
+                    relative_name, digest = asset_writer(raw, assets_root)
+                    relative = Path(relative_name)
                     kind = (
                         "ref"
                         if str(media_type).startswith("image/")
@@ -55644,135 +56029,19 @@ def _externalize_large_inline_assets(value: Any, assets_root: Path) -> int:
                     )
                     return 1
         return sum(
-            _externalize_large_inline_assets(child, assets_root)
+            _externalize_large_inline_assets(
+                child, assets_root, asset_writer=asset_writer
+            )
             for child in value.values()
         )
     if isinstance(value, list):
-        return sum(_externalize_large_inline_assets(child, assets_root) for child in value)
+        return sum(
+            _externalize_large_inline_assets(
+                child, assets_root, asset_writer=asset_writer
+            )
+            for child in value
+        )
     return 0
-
-
-def prepare_asset_overlay(destination: Path, source: Path) -> Path:
-    """Expose canonical source assets while keeping generated writes local."""
-
-    destination = destination.resolve()
-    source = source.resolve()
-    if destination == source:
-        return destination
-    if not source.is_dir():
-        raise FileNotFoundError(f"active parity asset directory is missing: {source}")
-    destination.mkdir(parents=True, exist_ok=True)
-    for entry in source.iterdir():
-        target = destination / entry.name
-        if entry.name != "generated":
-            if not target.exists():
-                target.symlink_to(entry, target_is_directory=entry.is_dir())
-            continue
-        target.mkdir(parents=True, exist_ok=True)
-        for source_file in entry.rglob("*"):
-            if not source_file.is_file():
-                continue
-            relative = source_file.relative_to(entry)
-            target_file = target / relative
-            target_file.parent.mkdir(parents=True, exist_ok=True)
-            if not target_file.exists():
-                target_file.symlink_to(source_file)
-    return destination
-
-
-def indexed_generated_asset_paths(
-    input_root: Path,
-    manifest: dict[str, Any],
-) -> set[str]:
-    """Return generated-cache paths referenced by the indexed input corpus."""
-
-    input_paths = {
-        relative
-        for lane_paths in manifest["input_index"].values()
-        for relative in lane_paths
-    }
-    input_paths.add(CRASH_QUARANTINE_RELATIVE)
-    referenced: set[str] = set()
-
-    def visit(value: Any) -> None:
-        if isinstance(value, dict):
-            asset_path = value.get("path")
-            if (
-                value.get("kind") in {"ref", "ref_bytes"}
-                and isinstance(asset_path, str)
-                and asset_path.startswith("generated/")
-            ):
-                referenced.add(asset_path.removeprefix("generated/"))
-            for child in value.values():
-                visit(child)
-        elif isinstance(value, list):
-            for child in value:
-                visit(child)
-
-    for relative in sorted(input_paths):
-        path = input_root / relative
-        if not fixture_exists(path):
-            raise FileNotFoundError(f"missing indexed parity input: {relative}")
-        visit(read_fixture_json(path))
-    return referenced
-
-
-def retained_unindexed_generated_asset_paths(
-    input_root: Path,
-    manifest: dict[str, Any],
-) -> set[str]:
-    """Keep generated assets referenced by ignored, unindexed input snapshots."""
-
-    indexed_paths = {
-        relative
-        for lane_paths in manifest["input_index"].values()
-        for relative in lane_paths
-    }
-    indexed_paths.add(CRASH_QUARANTINE_RELATIVE)
-    referenced: set[str] = set()
-
-    def visit(value: Any) -> None:
-        if isinstance(value, dict):
-            asset_path = value.get("path")
-            if (
-                value.get("kind") in {"ref", "ref_bytes"}
-                and isinstance(asset_path, str)
-                and asset_path.startswith("generated/")
-            ):
-                referenced.add(asset_path.removeprefix("generated/"))
-            for child in value.values():
-                visit(child)
-        elif isinstance(value, list):
-            for child in value:
-                visit(child)
-
-    for lane in ("parity", "coverage", "benchmark"):
-        lane_root = input_root / "inputs" / lane
-        if not lane_root.is_dir():
-            continue
-        for path in (*lane_root.rglob("*.json"), *lane_root.rglob("*.json.gz")):
-            relative = path.relative_to(input_root).as_posix().removesuffix(".gz")
-            if relative in indexed_paths:
-                continue
-            visit(read_fixture_json(path))
-    return referenced
-
-
-def prune_unreferenced_generated_assets(
-    assets_root: Path,
-    referenced_paths: set[str],
-) -> None:
-    """Remove stale generated cache entries without touching source assets."""
-
-    generated_root = assets_root / "generated"
-    if not generated_root.is_dir():
-        return
-    for path in generated_root.rglob("*"):
-        if not path.is_file():
-            continue
-        relative = path.relative_to(generated_root).as_posix()
-        if relative not in referenced_paths:
-            path.unlink()
 
 
 def _serialized_json_digest(payload: dict[str, Any]) -> tuple[int, str]:
@@ -55787,13 +56056,31 @@ def _serialized_json_digest(payload: dict[str, Any]) -> tuple[int, str]:
     return size + 1, digest.hexdigest()
 
 
-# VERIFY: source=reviewed@2026-11-14; parity=pending; benchmark=n/a
-def write_json(path: Path, payload: dict[str, Any]) -> None:
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
+def _write_content_addressed_asset_file(
+    data: bytes, assets_root: Path
+) -> tuple[str, str]:
+    digest = hashlib.sha256(data).hexdigest()
+    relative = Path("generated") / f"{digest}.bin"
+    asset_path = assets_root / relative
+    asset_path.parent.mkdir(parents=True, exist_ok=True)
+    if asset_path.exists():
+        if asset_path.read_bytes() != data:
+            raise ValueError(f"content-addressed asset mismatch: {relative}")
+    else:
+        asset_path.write_bytes(data)
+    return relative.as_posix(), digest
+
+
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
+def _write_file_backed_input(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     serialized_size, serialized_digest = _serialized_json_digest(payload)
     if serialized_size > MAX_INPUT_JSON_BYTES:
         externalized = _externalize_large_inline_assets(
-            payload, path.parents[2] / "assets"
+            payload,
+            path.parents[2] / "assets",
+            asset_writer=_write_content_addressed_asset_file,
         )
         serialized_size, serialized_digest = _serialized_json_digest(payload)
         if serialized_size > MAX_INPUT_JSON_BYTES:
@@ -55830,7 +56117,9 @@ def write_json(path: Path, payload: dict[str, Any]) -> None:
                 compresslevel=6,
                 mtime=0,
             ) as output_bytes:
-                output = io.TextIOWrapper(output_bytes, encoding="utf-8", newline="\n")
+                output = io.TextIOWrapper(
+                    output_bytes, encoding="utf-8", newline="\n"
+                )
                 json.dump(payload, output, indent=2, sort_keys=False)
                 output.write("\n")
                 output.flush()
@@ -55845,6 +56134,32 @@ def write_json(path: Path, payload: dict[str, Any]) -> None:
         path.unlink(missing_ok=True)
     finally:
         temporary_path.unlink(missing_ok=True)
+
+
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
+def write_json(path: Path, payload: dict[str, Any]) -> None:
+    if _POSTGRES_OUTPUT_ROOT is None:
+        raise RuntimeError("generated inputs require an initialized output root")
+    relative = path.resolve().relative_to(_POSTGRES_OUTPUT_ROOT).as_posix()
+    if relative.startswith("inputs/parity/"):
+        if _POSTGRES_CASE_SINK is None:
+            raise RuntimeError(
+                "generated parity inputs must be written through the PostgreSQL importer"
+            )
+        _externalize_large_inline_assets(
+            payload,
+            _POSTGRES_OUTPUT_ROOT / "assets",
+            asset_writer=_write_content_addressed_asset,
+        )
+        _POSTGRES_CASE_SINK.write_document(relative, payload)
+        return
+    if not relative.startswith(("inputs/coverage/", "inputs/benchmark/")):
+        raise ValueError(f"generated input path is outside a declared lane: {relative}")
+    if _POSTGRES_CASE_SINK is not None:
+        # The parity importer only needs parity documents. Other lanes are
+        # indexed in memory here and generated separately by their own tools.
+        return
+    _write_file_backed_input(path, payload)
 
 
 def benchmark_subjects(
@@ -56561,6 +56876,7 @@ def _long_point_pipeline_workflow(length: int) -> dict[str, Any]:
     }
 
 
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
 def _loaded_ten_action_pipeline_workflow(spec: dict[str, str]) -> dict[str, Any]:
     """Build a ten-action chain over one decoded public image asset."""
 
@@ -56581,7 +56897,6 @@ def _loaded_ten_action_pipeline_workflow(spec: dict[str, str]) -> dict[str, Any]
                 "id": asset_id,
                 "kind": "ref",
                 "path": spec["path"],
-                "sha256": sha256(FIXTURE_ROOT / "assets" / spec["path"]),
                 "media_type": spec["media_type"],
             }
         ],
@@ -56854,7 +57169,7 @@ def _resize_f64_coeff_cache_workflow() -> dict[str, Any]:
 def build_pipeline_workflow(
     variant: str,
     spec: PipelineBenchmarkSpec,
-    cases_by_id: dict[str, dict[str, Any]],
+    cases_by_id: Mapping[str, dict[str, Any]],
 ) -> dict[str, Any]:
     if variant == "Color3DLut":
         workflow = _color3dlut_pipeline_workflow()
@@ -56924,7 +57239,7 @@ def _restore_benchmark_only_constant_inputs(workflow: dict[str, Any]) -> None:
     ]
 
 
-# VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 def _scalar_convert_benchmark_workloads(
     operations: dict[tuple[str, str], dict[str, Any]],
     cases_by_id: dict[str, dict[str, Any]],
@@ -57161,6 +57476,54 @@ def _scalar_convert_benchmark_workloads(
                 ),
             }
         )
+    for target_slug in ("i16", "i16l", "i16b", "i16n"):
+        for case_slug, dimensions, boundary, warmups, iterations, samples in (
+            ("single-pixel", "1x1", "scalar-only-performance", 25, 100, 10),
+            ("below-block", "15x1", "scalar-only-performance", 25, 100, 10),
+            ("full-block", "16x1", "minimum-block-performance", 25, 100, 10),
+            ("material-1024x768", "1024x768", "performance", 5, 20, 5),
+        ):
+            case_id = (
+                "PIL.Image.Image.convert.avx512f.one-to-i16."
+                f"{target_slug}-{case_slug}"
+            )
+            case = cases_by_id.get(case_id)
+            if case is None:
+                raise ValueError(
+                    "One-to-I;16 AVX-512F benchmark references missing parity case: "
+                    f"{case_id}"
+                )
+            variant = f"convert-avx512f-one-to-{target_slug}-{dimensions}"
+            workloads.append(
+                {
+                    "workload_id": f"pipeline-op.{variant}",
+                    "covers": [
+                        _performance_requirement(
+                            operations, "PIL.Image.Image", "convert"
+                        ),
+                        "PIL.Image.Image.convert.avx512f.one-to-i16." + boundary,
+                    ],
+                    "subjects": benchmark_subjects(convert_operation),
+                    "input": {"kind": "parity_case", "case_id": case_id},
+                    "measurement": {
+                        "boundary": "observed_steps",
+                        "step_ids": ["call", "materialize"],
+                        "metrics": ["latency", "throughput"],
+                        "warmup_iterations": warmups,
+                        "measurement_iterations": iterations,
+                        "samples": samples,
+                        "concurrency": 1,
+                        "cache_state": "warm",
+                        "correctness_gate": "parity_pass",
+                    },
+                    "context": _workflow_benchmark_context(
+                        case,
+                        variant=variant,
+                        surface="PIL.Image.Image",
+                        operation="convert",
+                    ),
+                }
+            )
     for target_name in (
         "rgba",
         "rgbx",
@@ -57329,13 +57692,75 @@ def _scalar_convert_benchmark_workloads(
                 ),
             }
         )
+    la_strategy = "PIL.Image.Image.convert.avx512f.la-to-la"
+    for case_slug, variant_size, boundary, warmups, iterations, samples in (
+        (
+            "full-block-16x1",
+            "16x1",
+            "minimum-block-performance",
+            25,
+            100,
+            10,
+        ),
+        (
+            "performance-1024x768",
+            "1024x768",
+            "performance",
+            5,
+            20,
+            5,
+        ),
+    ):
+        case_id = f"{la_strategy}.{case_slug}"
+        case = cases_by_id.get(case_id)
+        if case is None:
+            raise ValueError(
+                f"La-to-LA AVX-512F benchmark references missing parity case: {case_id}"
+            )
+        variant = f"convert-avx512f-la-to-la-{variant_size}"
+        requirement = f"{la_strategy}.{boundary}"
+        covers = [
+            _performance_requirement(operations, "PIL.Image.Image", "convert"),
+            requirement,
+        ]
+        if boundary == "minimum-block-performance":
+            covers.append(
+                "PIL.Image.Image.convert.avx512f.minimum-block-performance"
+            )
+        else:
+            covers.append("PIL.Image.Image.convert.avx512f.performance")
+        workloads.append(
+            {
+                "workload_id": f"pipeline-op.{variant}",
+                "covers": covers,
+                "subjects": benchmark_subjects(convert_operation),
+                "input": {"kind": "parity_case", "case_id": case_id},
+                "measurement": {
+                    "boundary": "observed_steps",
+                    "step_ids": ["call", "materialize"],
+                    "metrics": ["latency", "throughput"],
+                    "warmup_iterations": warmups,
+                    "measurement_iterations": iterations,
+                    "samples": samples,
+                    "concurrency": 1,
+                    "cache_state": "warm",
+                    "correctness_gate": "parity_pass",
+                },
+                "context": _workflow_benchmark_context(
+                    case,
+                    variant=variant,
+                    surface="PIL.Image.Image",
+                    operation="convert",
+                ),
+            }
+        )
     return workloads
 
 
 def build_pipeline_parity_case(
     variant: str,
     spec: PipelineBenchmarkSpec,
-    cases_by_id: dict[str, dict[str, Any]],
+    cases_by_id: Mapping[str, dict[str, Any]],
     operations: dict[tuple[str, str], dict[str, Any]],
 ) -> dict[str, Any]:
     requirement_id = _performance_requirement(operations, spec.surface, spec.operation)
@@ -59221,10 +59646,10 @@ def _lifecycle_pipeline_workloads(
     return workloads
 
 
-# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 def build_pipeline_benchmark_document(
     operations: dict[tuple[str, str], dict[str, Any]],
-    cases_by_id: dict[str, dict[str, Any]],
+    cases_by_id: Mapping[str, dict[str, Any]],
 ) -> dict[str, Any]:
     policy = {
         "boundary": "whole_workflow",
@@ -64129,12 +64554,139 @@ def avx512f_chops_invert_benchmark_workloads(
     return workloads
 
 
-# VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+def avx512f_chops_offset_benchmark_workloads(
+    operations: dict[tuple[str, str], dict[str, Any]],
+    cases_by_id: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Build selected and fallback AVX-512F Offset workloads by exact mode."""
+
+    surface = "PIL.ImageChops"
+    operation = operations[(surface, "offset")]
+    requirement_id = _performance_requirement(operations, surface, "offset")
+    mode_cases = [
+        (
+            f"{surface}.offset.nuanced.avx512f-performance-material-1024x768-"
+            f"{mode_id}",
+            mode_id,
+            False,
+        )
+        for _mode, mode_id, _bytes_per_pixel in CHOPS_OFFSET_PILLOW_MODES
+    ]
+    mode_cases.extend(
+        (
+            f"{surface}.offset.expected-output.{mode_id}."
+            "avx512f-performance-material-1024x768",
+            mode_id,
+            True,
+        )
+        for _mode, mode_id, _sample_kind, _samples in CHOPS_OFFSET_CORE_ONLY_MODES
+    )
+    workloads = []
+    for case_id, mode_id, target_only in mode_cases:
+        case = cases_by_id.get(case_id)
+        if case is None:
+            raise ValueError(f"AVX-512F Chops Offset workload case is missing: {case_id}")
+        context = _workflow_benchmark_context(
+            case,
+            variant=f"avx512f-chops-offset-{slug(mode_id)}-1024x768",
+            surface=surface,
+            operation="offset",
+        )
+        context["chain_length"] = 1
+        context["operation_class"] = "point"
+        workloads.append(
+            {
+                "workload_id": (
+                    f"pipeline-op.chops-offset.avx512f-{slug(mode_id)}.1024x768"
+                ),
+                "covers": [requirement_id, f"{surface}.offset.mode.{mode_id}"],
+                "subjects": (
+                    target_only_benchmark_subjects(operation, case)
+                    if target_only
+                    else benchmark_subjects(operation)
+                ),
+                "input": {"kind": "parity_case", "case_id": case_id},
+                "measurement": {
+                    "boundary": "observed_steps",
+                    "step_ids": ["result"],
+                    "metrics": operation["benchmark"]["metrics"],
+                    "warmup_iterations": 5,
+                    "measurement_iterations": 20,
+                    "samples": 5,
+                    "concurrency": 1,
+                    "cache_state": "warm",
+                    "correctness_gate": "parity_pass",
+                },
+                "context": context,
+            }
+        )
+    return workloads
+
+
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+def avx512f_point_l_to_rgb_benchmark_workloads(
+    operations: dict[tuple[str, str], dict[str, Any]],
+    cases_by_id: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Build the target-only material L-to-RGB Point workload."""
+
+    surface = "PIL.Image.Image"
+    operation = operations[(surface, "point")]
+    case_id = (
+        f"{surface}.point.nuanced."
+        "avx512f-point-l-to-rgb-material-1024x768"
+    )
+    case = cases_by_id.get(case_id)
+    if case is None:
+        raise ValueError(
+            f"AVX-512F Point L-to-RGB workload case is missing: {case_id}"
+        )
+    context = _workflow_benchmark_context(
+        case,
+        variant="avx512f-point-l-to-rgb-1024x768",
+        surface=surface,
+        operation="point",
+    )
+    context["chain_length"] = 1
+    context["operation_class"] = "point"
+    return [
+        {
+            "workload_id": "pipeline-op.point.avx512f-l-to-rgb.1024x768",
+            "covers": [
+                _performance_requirement(operations, surface, "point"),
+                f"{surface}.point.parameter.mode",
+                f"{surface}.point.mode.l",
+            ],
+            "subjects": target_only_benchmark_subjects(operation, case),
+            "input": {"kind": "parity_case", "case_id": case_id},
+            "measurement": {
+                "boundary": "observed_steps",
+                "step_ids": ["call", "observe-result"],
+                "metrics": operation["benchmark"]["metrics"],
+                "warmup_iterations": 5,
+                "measurement_iterations": 20,
+                "samples": 5,
+                "concurrency": 1,
+                "cache_state": "warm",
+                "correctness_gate": "parity_pass",
+            },
+            "context": context,
+        },
+    ]
+
+
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 def build_inputs(
     manifest: dict[str, Any],
     output_root: Path,
     active_assets_root: Path,
 ) -> dict[str, int]:
+    set_target_only_asset_writer(
+        _write_content_addressed_asset
+        if _IN_MEMORY_GENERATED_ASSETS is not None
+        else None
+    )
     operations = operation_index(manifest)
     indexed = {
         lane: set(paths)
@@ -64142,7 +64694,7 @@ def build_inputs(
     }
     generated = {"parity": set(), "coverage": set(), "benchmark": set()}
     case_by_requirement: dict[str, str] = {}
-    all_cases_by_id: dict[str, dict[str, Any]] = {}
+    all_case_lookup_ids: set[str] = set()
     all_case_ids: set[str] = set()
     all_case_aliases: dict[str, str] = {}
     counts = {
@@ -64154,25 +64706,6 @@ def build_inputs(
     indexed_parity_case_count = 0
     avx512_strategy_cases_all: list[dict[str, Any]] = []
     direct_invert_avx512f_strategy_cases_all: list[dict[str, Any]] = []
-    crash_quarantine_cases = build_crash_quarantine_cases(
-        manifest,
-        operations,
-        active_assets_root,
-    )
-    if any("target_profiles" in case for case in crash_quarantine_cases):
-        raise ValueError("crash-quarantine cases cannot declare target profiles")
-    write_json(
-        output_root / CRASH_QUARANTINE_RELATIVE,
-        {
-            "schema": "migration-parity/crash-quarantine-input@2",
-            "status": "quarantined",
-            "active": False,
-            "execution": "manual",
-            "reason": CRASH_QUARANTINE_REASON,
-            "cases": crash_quarantine_cases,
-        },
-    )
-
     for surface in manifest["surfaces"]:
         surface_id = surface["id"]
         storage_slug = surface["storage_slug"]
@@ -64261,6 +64794,19 @@ def build_inputs(
             active_assets_root,
             surface_id,
         )
+        if surface_id == "PIL.ImageOps":
+            nuanced_cases.extend(expand_core_only_target_output_cases())
+            expand_matrix_cases = expand_core_only_matrix_cases(active_assets_root)
+            nuanced_cases.extend(expand_matrix_cases)
+            counts["expand_core_only_mode_size_matrix_cases"] = len(
+                expand_matrix_cases
+            )
+            nuanced_cases.extend(pad_core_only_target_output_cases())
+            pad_matrix_cases = pad_core_only_matrix_cases(active_assets_root)
+            nuanced_cases.extend(pad_matrix_cases)
+            counts["pad_core_only_mode_size_matrix_cases"] = len(
+                pad_matrix_cases
+            )
         if surface_id == "PIL.Image":
             # Target-only expected-output contracts still enter through the
             # public Python facade and are selected by the ordinary coverage
@@ -64357,6 +64903,18 @@ def build_inputs(
             # GetBBox covers every exact Mode; the five internal typed
             # carriers use explicit target-only results and the same varied
             # size matrix as Pillow modes.
+            getprojection_core_only_cases = core_only_getprojection_cases()
+            nuanced_cases.extend(getprojection_core_only_cases)
+            getprojection_core_only_matrix = core_only_getprojection_matrix_cases(
+                active_assets_root
+            )
+            nuanced_cases.extend(getprojection_core_only_matrix)
+            counts["getprojection_core_only_target_output_cases"] = len(
+                getprojection_core_only_cases
+            )
+            counts["getprojection_core_only_mode_size_matrix_cases"] = len(
+                getprojection_core_only_matrix
+            )
             nuanced_cases.extend(core_only_getbbox_cases())
             getbbox_core_only_matrix = core_only_getbbox_matrix_cases(
                 active_assets_root
@@ -64443,6 +65001,20 @@ def build_inputs(
             nuanced_cases.extend(direct_invert_avx512f_byte_material)
             counts["direct_invert_avx512f_byte_material_cases"] = len(
                 direct_invert_avx512f_byte_material
+            )
+            direct_colorize_avx512f_cases = (
+                direct_colorize_avx512f_target_output_cases(active_assets_root)
+            )
+            nuanced_cases.extend(direct_colorize_avx512f_cases)
+            counts["direct_colorize_avx512f_target_output_cases"] = len(
+                direct_colorize_avx512f_cases
+            )
+            direct_expand_avx512f_cases = (
+                direct_expand_avx512f_target_output_cases(active_assets_root)
+            )
+            nuanced_cases.extend(direct_expand_avx512f_cases)
+            counts["direct_expand_avx512f_target_output_cases"] = len(
+                direct_expand_avx512f_cases
             )
             nuanced_cases.extend(get_child_images_target_output_cases())
             crop_generic_mode_ids = {
@@ -64566,10 +65138,9 @@ def build_inputs(
                     and requirement_id not in case_by_requirement
                 ):
                     case_by_requirement[requirement_id] = nuanced_case["case_id"]
-        pipeline_case_pool = {
-            **all_cases_by_id,
-            **{case["case_id"]: case for case in parity_cases},
-        }
+        # Pipeline specs are scoped to this surface, so their source cases and
+        # duplicate candidates come from this surface's generated documents.
+        pipeline_case_pool = {case["case_id"]: case for case in parity_cases}
         for variant, spec in PIPELINE_OP_BENCHMARK_SPECS.items():
             if spec.surface != surface_id:
                 continue
@@ -64811,6 +65382,14 @@ def build_inputs(
             )
             parity_cases.extend(putdata_contract_cases)
             counts["putdata_sequence_contract_cases"] = len(putdata_contract_cases)
+            direct_stat_matrix_cases = direct_stat_core_only_matrix_cases(
+                active_assets_root
+            )
+            parity_cases.extend(direct_stat_matrix_cases)
+            counts["direct_stat_core_only_mode_size_matrix_cases"] = len(
+                direct_stat_matrix_cases
+            )
+        surface_case_by_id: dict[str, dict[str, Any]] = {}
         for case in parity_cases:
             ensure_pipeline_execution_observations(case)
 
@@ -64834,11 +65413,11 @@ def build_inputs(
             if case_id in all_case_ids:
                 raise ValueError(f"parity case mapped twice: {case_id}")
             all_case_ids.add(case_id)
-            # Matrix cases are written to parity shards below but are never
-            # referenced by coverage or benchmark workflows. Keep only
-            # addressable workflow cases in this global pipeline lookup map.
+            # Matrix cases are not addressable by coverage or benchmark
+            # workflows. Keep only the IDs needed by later PostgreSQL lookups.
             if ".matrix-size-" not in case_id:
-                all_cases_by_id[case_id] = case
+                all_case_lookup_ids.add(case_id)
+                surface_case_by_id[case_id] = case
 
         surface_parity_case_count = len(parity_cases)
         avx512_strategy_cases: list[dict[str, Any]] = []
@@ -64886,6 +65465,7 @@ def build_inputs(
             "PIL.Image",
             "PIL.ImageChops",
             "PIL.Image.Image",
+            "PIL.ImageOps",
             "PIL.ImageEnhance.Brightness",
             "PIL.ImageEnhance.Sharpness",
         }:
@@ -64894,6 +65474,7 @@ def build_inputs(
                     case
                     for case in matrix_cases
                     if case.get("verification") == "expected-output"
+                    and case.get("operation") != "_migration_direct_stat"
                     and case.get("case_id", "").endswith(
                         f".matrix-size-{size[0]}x{size[1]}"
                     )
@@ -64987,6 +65568,7 @@ def build_inputs(
             "PIL.Image",
             "PIL.ImageChops",
             "PIL.Image.Image",
+            "PIL.ImageOps",
             "PIL.ImageEnhance.Brightness",
             "PIL.ImageEnhance.Sharpness",
         }:
@@ -65012,6 +65594,11 @@ def build_inputs(
         counts["parity_cases"] += surface_parity_case_count
         counts.setdefault("duplicate_parity_cases", 0)
         counts["duplicate_parity_cases"] += duplicate_count
+
+        if _POSTGRES_CASE_SINK is not None:
+            # The parity snapshot does not consume coverage plans or benchmark
+            # workloads. Their lookup and serialization belong to their lanes.
+            continue
 
         selected_cases = [
             case_by_requirement[requirement_id]
@@ -65066,9 +65653,13 @@ def build_inputs(
         workloads: list[dict[str, Any]] = []
         members: list[dict[str, Any]] = []
         for operation, requirement in benchmark_requirements:
-            if operation["id"] == "_migration_direct_invert":
-                # Its target-only 1024x768 material case is held in the
-                # dedicated AVX-512F input shard and is benchmarked below.
+            if operation["id"] in {
+                "_migration_direct_invert",
+                "_migration_direct_colorize",
+                "_migration_direct_expand",
+            }:
+                # Direct strategy operations use their target-only material
+                # cases in an architecture-specific workload below.
                 continue
             if (
                 requirement.get("dimension") == "mode"
@@ -65261,7 +65852,7 @@ def build_inputs(
             context_source = (
                 workflow_override
                 if workflow_override is not None
-                else all_cases_by_id[case_id]
+                else surface_case_by_id[case_id]
             )
             isolated_display = (surface_id, operation["id"]) in DISPLAY_OPERATIONS
             workloads.append(
@@ -65402,7 +65993,7 @@ def build_inputs(
                     "PIL.Image.Image.split.nuanced."
                     "performance-scalar-f-1024x768"
                 )
-                f_case = all_cases_by_id[f_case_id]
+                f_case = surface_case_by_id[f_case_id]
                 f_workload = copy.deepcopy(workloads[-1])
                 f_workload["workload_id"] = (
                     "pil-image-image.split.scalar-f-1024x768"
@@ -65426,7 +66017,7 @@ def build_inputs(
                     "PIL.ImageFilter.GaussianBlur.nuanced."
                     "performance-material-l-noise-1024x768-radius-2"
                 )
-                l_case = all_cases_by_id[l_case_id]
+                l_case = surface_case_by_id[l_case_id]
                 l_workload = copy.deepcopy(workloads[-1])
                 l_workload["workload_id"] = (
                     "pipeline-op.gaussianblur.material-l-noise-1024x768"
@@ -65452,7 +66043,7 @@ def build_inputs(
                     "PIL.ImageFilter.GaussianBlur.nuanced."
                     "performance-material-la-noise-1024x768-radius-2"
                 )
-                la_case = all_cases_by_id[la_case_id]
+                la_case = surface_case_by_id[la_case_id]
                 la_workload = copy.deepcopy(workloads[-1])
                 la_workload["workload_id"] = (
                     "pipeline-op.gaussianblur.material-la-noise-1024x768"
@@ -65479,7 +66070,7 @@ def build_inputs(
                     "PIL.ImageFilter.BoxBlur.nuanced."
                     "performance-material-l-noise-1024x768-radius-1"
                 )
-                l_case = all_cases_by_id[l_case_id]
+                l_case = surface_case_by_id[l_case_id]
                 l_workload = copy.deepcopy(workloads[-1])
                 l_workload["workload_id"] = (
                     "pipeline-op.boxblur.material-l-noise-1024x768-radius-1"
@@ -65512,7 +66103,7 @@ def build_inputs(
                     "PIL.ImageFilter.BoxBlur.nuanced."
                     "performance-material-rgb-noise-1024x768-radius-1"
                 )
-                rgb_case = all_cases_by_id[rgb_case_id]
+                rgb_case = surface_case_by_id[rgb_case_id]
                 rgb_workload = copy.deepcopy(l_workload)
                 rgb_workload["workload_id"] = (
                     "pipeline-op.boxblur.material-rgb-noise-1024x768-radius-1"
@@ -65540,7 +66131,7 @@ def build_inputs(
                     "PIL.ImageFilter.UnsharpMask.nuanced."
                     "performance-material-rgb-noise-1024x768-radius-2"
                 )
-                rgb_case = all_cases_by_id[rgb_case_id]
+                rgb_case = surface_case_by_id[rgb_case_id]
                 rgb_workload = copy.deepcopy(workloads[-1])
                 rgb_workload["workload_id"] = (
                     "pipeline-op.unsharpmask.material-rgb-noise-1024x768-radius-2"
@@ -65575,7 +66166,7 @@ def build_inputs(
                     "PIL.Image.Image.convert.nuanced."
                     "performance-material-pa-to-rgba-noise-1024x768"
                 )
-                pa_rgba_case = all_cases_by_id[pa_rgba_case_id]
+                pa_rgba_case = surface_case_by_id[pa_rgba_case_id]
                 pa_rgba_workload = copy.deepcopy(standard_workload)
                 pa_rgba_workload["workload_id"] = (
                     "pil-image-image.convert.pa-to-rgba-material"
@@ -65601,7 +66192,7 @@ def build_inputs(
                     "PIL.Image.Image.convert.nuanced."
                     "performance-material-rgb-to-l-noise-1024x768"
                 )
-                rgb_l_case = all_cases_by_id[rgb_l_case_id]
+                rgb_l_case = surface_case_by_id[rgb_l_case_id]
                 rgb_l_workload = copy.deepcopy(standard_workload)
                 rgb_l_workload["workload_id"] = (
                     "pil-image-image.convert.rgb-to-l-material"
@@ -65627,7 +66218,7 @@ def build_inputs(
                     "PIL.Image.Image.convert.nuanced."
                     "performance-material-l-to-rgb-noise-1024x768"
                 )
-                l_rgb_case = all_cases_by_id[l_rgb_case_id]
+                l_rgb_case = surface_case_by_id[l_rgb_case_id]
                 l_rgb_workload = copy.deepcopy(standard_workload)
                 l_rgb_workload["workload_id"] = (
                     "pil-image-image.convert.l-to-rgb-material"
@@ -65653,7 +66244,7 @@ def build_inputs(
                     "PIL.Image.Image.convert.nuanced."
                     "performance-material-l-to-rgba-noise-1024x768"
                 )
-                l_rgba_case = all_cases_by_id[l_rgba_case_id]
+                l_rgba_case = surface_case_by_id[l_rgba_case_id]
                 l_rgba_workload = copy.deepcopy(standard_workload)
                 l_rgba_workload["workload_id"] = (
                     "pil-image-image.convert.l-to-rgba-material"
@@ -65679,7 +66270,7 @@ def build_inputs(
                     "PIL.Image.Image.convert.nuanced."
                     "performance-material-rgb-to-rgba-noise-1024x768"
                 )
-                rgb_rgba_case = all_cases_by_id[rgb_rgba_case_id]
+                rgb_rgba_case = surface_case_by_id[rgb_rgba_case_id]
                 rgb_rgba_workload = copy.deepcopy(standard_workload)
                 rgb_rgba_workload["workload_id"] = (
                     "pil-image-image.convert.rgb-to-rgba-material"
@@ -65706,7 +66297,7 @@ def build_inputs(
                     "PIL.ImageDraw.ImageDraw.text.nuanced."
                     "performance-rgb-rgba-context-noise-1024x768"
                 )
-                rgba_context_case = all_cases_by_id[rgba_context_case_id]
+                rgba_context_case = surface_case_by_id[rgba_context_case_id]
                 rgba_context_workload = copy.deepcopy(workloads[-1])
                 rgba_context_workload["workload_id"] = (
                     "pil-imagedraw-imagedraw.text."
@@ -65734,7 +66325,7 @@ def build_inputs(
                     "PIL.ImageOps.flip.nuanced."
                     "performance-material-rgb-noise-1024x768"
                 )
-                flip_case = all_cases_by_id[flip_case_id]
+                flip_case = surface_case_by_id[flip_case_id]
                 flip_workload = copy.deepcopy(workloads[-1])
                 flip_workload["workload_id"] = (
                     "pil-imageops.flip.materialized-rgb-noise-1024x768"
@@ -65762,7 +66353,7 @@ def build_inputs(
                     mode_case_id = (
                         f"PIL.ImageOps.flip.nuanced.performance-native-{label}-1024x768"
                     )
-                    mode_case = all_cases_by_id[mode_case_id]
+                    mode_case = surface_case_by_id[mode_case_id]
                     mode_workload = copy.deepcopy(flip_workload)
                     mode_workload["workload_id"] = (
                         f"pil-imageops.flip.native-{label}-1024x768"
@@ -65786,7 +66377,7 @@ def build_inputs(
                     "PIL.ImageOps.mirror.nuanced."
                     "performance-material-rgb-noise-1024x768"
                 )
-                mirror_case = all_cases_by_id[mirror_case_id]
+                mirror_case = surface_case_by_id[mirror_case_id]
                 mirror_workload = copy.deepcopy(workloads[-1])
                 mirror_workload["workload_id"] = (
                     "pil-imageops.mirror.materialized-rgb-noise-1024x768"
@@ -65827,7 +66418,7 @@ def build_inputs(
                     "PIL.ImageEnhance.Sharpness.enhance.nuanced."
                     "performance-material-rgb-noise-1024x768-identity"
                 )
-                identity_case = all_cases_by_id[identity_case_id]
+                identity_case = surface_case_by_id[identity_case_id]
                 identity_workload_id = (
                     "pil-imageenhance-sharpness.enhance."
                     "identity-material-rgb-noise-1024x768"
@@ -65868,7 +66459,7 @@ def build_inputs(
                     "PIL.ImageEnhance.Sharpness.enhance.nuanced."
                     "coverage-batch-enhance-large-sharpness-la-4"
                 )
-                la_case = all_cases_by_id[la_case_id]
+                la_case = surface_case_by_id[la_case_id]
                 la_workload_id = (
                     "pil-imageenhance-sharpness.enhance.material-la-520x512"
                 )
@@ -65905,7 +66496,7 @@ def build_inputs(
                     "PIL.ImageEnhance.Sharpness.enhance.nuanced."
                     "performance-material-l-noise-1024x768-active"
                 )
-                l_case = all_cases_by_id[l_case_id]
+                l_case = surface_case_by_id[l_case_id]
                 l_workload_id = (
                     "pil-imageenhance-sharpness.enhance."
                     "material-l-noise-1024x768"
@@ -65943,7 +66534,7 @@ def build_inputs(
                     "PIL.ImageEnhance.Sharpness.enhance.nuanced."
                     "performance-material-rgbx-x-byte-1024x768-active"
                 )
-                rgbx_case = all_cases_by_id[rgbx_case_id]
+                rgbx_case = surface_case_by_id[rgbx_case_id]
                 rgbx_workload_id = (
                     "pil-imageenhance-sharpness.enhance."
                     "material-rgbx-x-byte-1024x768"
@@ -65979,7 +66570,7 @@ def build_inputs(
                     "PIL.Image.Image.point.nuanced."
                     "performance-material-l-noise-1024x768-nonidentity-lut"
                 )
-                point_case = all_cases_by_id[point_case_id]
+                point_case = surface_case_by_id[point_case_id]
                 point_workload_id = (
                     "pil-image-image.point.materialized."
                     "l-noise-1024x768-nonidentity-lut"
@@ -66011,7 +66602,7 @@ def build_inputs(
                     "performance-material-rgb-noise-1024x768-"
                     "full-width-box-0-65-1024-704"
                 )
-                full_width_case = all_cases_by_id[full_width_case_id]
+                full_width_case = surface_case_by_id[full_width_case_id]
                 full_width_workload_id = (
                     "pil-image-image.crop.materialized.full-width-rgb-1024x768"
                 )
@@ -66044,7 +66635,7 @@ def build_inputs(
                     "PIL.ImageEnhance.Color.enhance.nuanced."
                     "coverage-batch-enhance-large-color-rgb-0"
                 )
-                case = all_cases_by_id[case_id]
+                case = surface_case_by_id[case_id]
                 workload_id = (
                     "pil-imageenhance-color.enhance."
                     "material-rgb-520x512-factor-zero"
@@ -66100,7 +66691,7 @@ def build_inputs(
                     case_id = (
                         f"{surface_id}.enhance.nuanced.performance-{slug(name)}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66149,7 +66740,7 @@ def build_inputs(
                         "PIL.ImageOps.expand.nuanced.performance-"
                         f"{slug(name)}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66197,7 +66788,7 @@ def build_inputs(
                         "PIL.ImageOps.pad.nuanced.performance-native-"
                         f"{slug(name)}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66235,7 +66826,7 @@ def build_inputs(
                         "PIL.ImageOps.pad.nuanced.performance-native-"
                         f"{slug(name)}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66278,7 +66869,7 @@ def build_inputs(
                 for name, _mode, _size, _seed in COVER_PERFORMANCE_CASES:
                     workload_id = f"{storage_slug}.cover.materialized.{slug(name)}"
                     case_id = f"PIL.ImageOps.cover.nuanced.performance-material-{slug(name)}"
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66319,7 +66910,7 @@ def build_inputs(
                     "PIL.ImageOps.colorize.nuanced."
                     "performance-large-l-noise-1024x768"
                 )
-                case = all_cases_by_id[case_id]
+                case = surface_case_by_id[case_id]
                 workload_id = "pil-imageops.colorize.materialized-noise-l-1024x768"
                 workloads.append(
                     {
@@ -66362,7 +66953,7 @@ def build_inputs(
                     "PIL.ImageDraw.ImageDraw.bitmap.nuanced."
                     "performance-rgb-1024x768"
                 )
-                case = all_cases_by_id[case_id]
+                case = surface_case_by_id[case_id]
                 workload_id = (
                     "pil-imagedraw-imagedraw.bitmap.native-rgb-1024x768"
                 )
@@ -66396,7 +66987,7 @@ def build_inputs(
                     "PIL.ImageDraw.ImageDraw.bitmap.nuanced."
                     "performance-cmyk-1024x768"
                 )
-                cmyk_case = all_cases_by_id[cmyk_case_id]
+                cmyk_case = surface_case_by_id[cmyk_case_id]
                 cmyk_workload = copy.deepcopy(workloads[-1])
                 cmyk_workload["workload_id"] = (
                     "pil-imagedraw-imagedraw.bitmap.cmyk-1024x768"
@@ -66422,7 +67013,7 @@ def build_inputs(
                     "PIL.ImageDraw.ImageDraw.bitmap.nuanced."
                     "performance-rgb-rgba-context-1024x768"
                 )
-                rgba_context_case = all_cases_by_id[rgba_context_case_id]
+                rgba_context_case = surface_case_by_id[rgba_context_case_id]
                 rgba_context_workload = copy.deepcopy(workloads[-1])
                 rgba_context_workload["workload_id"] = (
                     "pil-imagedraw-imagedraw.bitmap."
@@ -66464,7 +67055,7 @@ def build_inputs(
                         "PIL.Image.Image.entropy.nuanced.performance-"
                         f"{slug(name)}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66512,7 +67103,7 @@ def build_inputs(
                         "PIL.Image.Image.putalpha.nuanced.performance-"
                         f"{slug(name)}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66550,7 +67141,7 @@ def build_inputs(
                         "PIL.Image.Image.putalpha.nuanced.performance-mask-"
                         f"{slug(name)}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66598,7 +67189,7 @@ def build_inputs(
                         "PIL.Image.Image.paste.nuanced.performance-"
                         f"{slug(name)}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66636,7 +67227,7 @@ def build_inputs(
                         "PIL.Image.Image.paste.nuanced.performance-"
                         f"{slug(name)}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66690,7 +67281,7 @@ def build_inputs(
                         "PIL.Image.Image.getbbox.nuanced.performance-"
                         f"{slug(name)}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66738,7 +67329,7 @@ def build_inputs(
                     case_id = (
                         "PIL.Image.Image.getbbox.nuanced." f"{case_name}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66791,7 +67382,7 @@ def build_inputs(
                         "PIL.Image.Image.getchannel.nuanced.performance-"
                         f"{slug(name)}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66839,7 +67430,7 @@ def build_inputs(
                         "PIL.Image.Image.getcolors.nuanced.performance-"
                         f"{slug(name)}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66877,7 +67468,7 @@ def build_inputs(
                         "PIL.Image.Image.getcolors.nuanced.performance-"
                         f"{slug(name)}"
                     )
-                    case = all_cases_by_id[case_id]
+                    case = surface_case_by_id[case_id]
                     workloads.append(
                         {
                             "workload_id": workload_id,
@@ -66908,15 +67499,23 @@ def build_inputs(
                     )
                     members.append({"workload_id": workload_id, "weight": 1})
         if surface_id == "PIL.Image.Image":
+            avx512f_point_workloads = avx512f_point_l_to_rgb_benchmark_workloads(
+                operations, surface_case_by_id
+            )
+            workloads.extend(avx512f_point_workloads)
+            members.extend(
+                {"workload_id": workload["workload_id"], "weight": 1}
+                for workload in avx512f_point_workloads
+            )
             boundary_workload = reduce_fixed_point_boundary_benchmark_workload(
-                operations, all_cases_by_id
+                operations, surface_case_by_id
             )
             workloads.append(boundary_workload)
             members.append(
                 {"workload_id": REDUCE_FIXED_POINT_BOUNDARY_WORKLOAD_ID, "weight": 1}
             )
             avx512f_reduce_workloads = avx512f_reduce_four_byte_benchmark_workloads(
-                operations, all_cases_by_id
+                operations, surface_case_by_id
             )
             workloads.extend(avx512f_reduce_workloads)
             members.extend(
@@ -66934,15 +67533,58 @@ def build_inputs(
                 {"workload_id": workload["workload_id"], "weight": 1}
                 for workload in direct_invert_workloads
             )
+            direct_colorize_cases = [
+                case
+                for case in avx512_strategy_cases_all
+                if case.get("operation") == "_migration_direct_colorize"
+            ]
+            direct_colorize_workloads = (
+                direct_colorize_avx512f_benchmark_workloads(
+                    operations,
+                    direct_colorize_cases,
+                    workflow_benchmark_context=_workflow_benchmark_context,
+                    target_only_benchmark_subjects=target_only_benchmark_subjects,
+                )
+            )
+            workloads.extend(direct_colorize_workloads)
+            members.extend(
+                {"workload_id": workload["workload_id"], "weight": 1}
+                for workload in direct_colorize_workloads
+            )
+            direct_expand_cases = [
+                case
+                for case in avx512_strategy_cases_all
+                if case.get("operation") == "_migration_direct_expand"
+            ]
+            direct_expand_workloads = direct_expand_avx512f_benchmark_workloads(
+                operations,
+                direct_expand_cases,
+                workflow_benchmark_context=_workflow_benchmark_context,
+                target_only_benchmark_subjects=target_only_benchmark_subjects,
+            )
+            workloads.extend(direct_expand_workloads)
+            members.extend(
+                {"workload_id": workload["workload_id"], "weight": 1}
+                for workload in direct_expand_workloads
+            )
         if surface_id == "PIL.ImageChops":
             avx512f_chops_workloads = avx512f_chops_invert_benchmark_workloads(
                 operations,
-                all_cases_by_id,
+                surface_case_by_id,
             )
             workloads.extend(avx512f_chops_workloads)
             members.extend(
                 {"workload_id": workload["workload_id"], "weight": 1}
                 for workload in avx512f_chops_workloads
+            )
+            avx512f_offset_workloads = avx512f_chops_offset_benchmark_workloads(
+                operations,
+                surface_case_by_id,
+            )
+            workloads.extend(avx512f_offset_workloads)
+            members.extend(
+                {"workload_id": workload["workload_id"], "weight": 1}
+                for workload in avx512f_offset_workloads
             )
 
         mode_size_workloads: list[dict[str, Any]] = []
@@ -66977,6 +67619,7 @@ def build_inputs(
             if result_shape != "image" and operation["id"] not in {
                 "putdata",
                 "getbbox",
+                "getprojection",
                 "getdata",
                 "get_flattened_data",
             }:
@@ -67040,6 +67683,7 @@ def build_inputs(
                         or operation["id"] == "_migration_direct_invert"
                         or operation["id"] in {
                             "getbbox",
+                            "getprojection",
                             "getdata",
                             "get_flattened_data",
                         }
@@ -67057,6 +67701,7 @@ def build_inputs(
                         else ["call"]
                         if operation["id"] in {
                             "getbbox",
+                            "getprojection",
                             "getdata",
                             "get_flattened_data",
                         }
@@ -67204,14 +67849,23 @@ def build_inputs(
             f"generated={counts['parity_cases']}"
         )
 
+    if _POSTGRES_CASE_SINK is not None:
+        # The manifest indexes some empty shards for surfaces without matrix
+        # cases. Register their empty documents so snapshot identity includes
+        # the same complete index as the file-backed contract.
+        for relative in sorted(indexed["parity"] - generated["parity"]):
+            write_json(
+                output_root / relative,
+                {"schema": "migration-parity/parity-input@3", "cases": []},
+            )
+        return counts
+
     pipeline_relative = "inputs/benchmark/pipeline-operations.json"
-    pipeline_case_pool = dict(all_cases_by_id)
-    pipeline_case_pool.update(
-        {
-            alias: all_cases_by_id[canonical]
-            for alias, canonical in all_case_aliases.items()
-            if canonical in all_cases_by_id
-        }
+    if _POSTGRES_CASE_SINK is None:
+        raise RuntimeError("generated parity inputs require the PostgreSQL importer")
+    pipeline_case_pool = _POSTGRES_CASE_SINK.case_lookup(
+        all_case_lookup_ids,
+        all_case_aliases,
     )
     pipeline_document = build_pipeline_benchmark_document(
         operations,
@@ -67259,22 +67913,8 @@ def build_inputs(
                 f"missing={sorted(indexed[lane] - generated[lane])}, "
                 f"extra={sorted(generated[lane] - indexed[lane])}"
             )
-    referenced_assets = indexed_generated_asset_paths(output_root, manifest)
-    referenced_assets.update(
-        retained_unindexed_generated_asset_paths(output_root, manifest)
-    )
-    prune_unreferenced_generated_assets(active_assets_root, referenced_assets)
-    generated_assets = active_assets_root / "generated"
-    available_assets = {
-        path.relative_to(generated_assets).as_posix()
-        for path in generated_assets.rglob("*")
-        if path.is_file()
-    } if generated_assets.is_dir() else set()
-    missing_assets = referenced_assets - available_assets
-    if missing_assets:
-        raise ValueError(
-            f"generated parity assets are missing: {sorted(missing_assets)}"
-        )
+    if _POSTGRES_CASE_SINK is None:
+        raise RuntimeError("generated parity inputs require the PostgreSQL importer")
     return counts
 
 
@@ -67356,6 +67996,14 @@ def build_target_output_matrix_inputs(
             "histogram",
             ("",),
             lambda mode_id, _factor: core_only_histogram_matrix_cases(
+                assets_root, mode_id
+            ),
+        ),
+        (
+            "PIL.Image.Image",
+            "getprojection",
+            ("",),
+            lambda mode_id, _factor: core_only_getprojection_matrix_cases(
                 assets_root, mode_id
             ),
         ),
@@ -67730,63 +68378,10 @@ def build_target_output_matrix_inputs(
     return counts
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--manifest",
-        type=Path,
-        default=DEFAULT_MANIFEST,
-        help="Fixed manifest@3 path.",
+    raise SystemExit(
+        "filesystem input generation is disabled; use "
+        "make migration-parity-inputs-postgres"
     )
-    parser.add_argument(
-        "--output-root",
-        type=Path,
-        default=DEFAULT_OUTPUT_ROOT,
-        help="Fixture root receiving indexed input documents.",
-    )
-    parser.add_argument(
-        "--target-output-matrix-only",
-        action="store_true",
-        help=(
-            "Regenerate only the CoreOnly mode/size parity shards and their "
-            "target-only benchmark workloads."
-        ),
-    )
-    parser.add_argument(
-        "--image-open-mode-size-matrix-only",
-        action="store_true",
-        help=(
-            "Regenerate only the encoded Image.open mode cases and their "
-            "varied-size parity matrix."
-        ),
-    )
-    args = parser.parse_args()
-    if args.target_output_matrix_only and args.image_open_mode_size_matrix_only:
-        parser.error("select only one focused matrix generator")
-    manifest = load_manifest(args.manifest.resolve())
-    output_root = args.output_root.resolve()
-    assets_root = prepare_asset_overlay(
-        output_root / "assets",
-        FIXTURE_ROOT / "assets",
-    )
-    if args.target_output_matrix_only:
-        counts = build_target_output_matrix_inputs(
-            manifest,
-            output_root,
-            assets_root,
-        )
-    elif args.image_open_mode_size_matrix_only:
-        counts = regenerate_image_open_mode_size_inputs(
-            manifest,
-            output_root,
-            assets_root,
-        )
-    else:
-        counts = build_inputs(
-            manifest,
-            output_root,
-            assets_root,
-        )
-    print(json.dumps(counts, sort_keys=True))
 
 
 if __name__ == "__main__":

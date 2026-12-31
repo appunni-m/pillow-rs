@@ -16,7 +16,7 @@ use crate::compute::{
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
-pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
+pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     OperationId::Grayscale,
     Mode::ImageLab8,
     OutputModeRule::Fixed(Mode::ImageLuma8),
@@ -25,6 +25,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
         allow_empty: true,
     }],
     &[],
+    "LAB grayscale is a Rust extension; Pillow rejects this conversion",
 );
 
 pub(crate) enum ArchitectureStrategy<'a> {

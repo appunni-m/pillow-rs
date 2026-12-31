@@ -19,6 +19,7 @@ pub(crate) enum SplitPath {
     Bands,
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn mode_route(mode: Mode, core_only: bool, path: SplitPath) -> OperationModeRoute {
     let support = if core_only {
         ModeSupport::cpu_core_only(
@@ -52,6 +53,7 @@ pub(crate) fn mode_route(mode: Mode, core_only: bool, path: SplitPath) -> Operat
 
 macro_rules! declare_split_support {
     ($mode:ident, pillow, $path:ident $(,)?) => {
+        // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
         pub(crate) fn split_mode_route() -> $crate::compute::registry::support::OperationModeRoute {
             $crate::compute::pool_cpu::ops::analysis::helpers::split_support::mode_route(
                 $crate::raster::Mode::$mode,
@@ -61,6 +63,7 @@ macro_rules! declare_split_support {
         }
     };
     ($mode:ident, core_only, $path:ident $(,)?) => {
+        // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
         pub(crate) fn split_mode_route() -> $crate::compute::registry::support::OperationModeRoute {
             $crate::compute::pool_cpu::ops::analysis::helpers::split_support::mode_route(
                 $crate::raster::Mode::$mode,

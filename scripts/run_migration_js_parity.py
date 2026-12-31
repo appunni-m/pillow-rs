@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Run the public migration-parity workflows through the JS/WASM facade.
 
-The active workflow documents are shared with the Python lane.  Every selected
-workflow is sent to JavaScript, including cases whose values or operations are
-not yet implemented by the current wasm-bindgen API.  Those cases must still
-produce a completed workflow result (normally a structured public target
-error), so the execution denominator is honest.  A separate diagnostic report
-retains stable hints about known facade limits; those hints do not filter cases
-and are never a pending count.
+The active workflow documents are shared with the Python lane. Every selected
+case is read from PostgreSQL in a page of at most 100 and sent to JavaScript,
+including cases whose values or operations are not yet implemented by the
+current wasm-bindgen API. Those cases must still produce a completed workflow
+result (normally a structured public target error), so the execution
+denominator is honest. Raw outcomes remain transient; compact success counts
+and failed-case errors are retained for completed run windows.
 
 Pillow remains the oracle: every selected case is executed by the existing
 source adapter and by one selected WASM host, then compared with the
-canonical parity comparison policy.  The Node and browser hosts use the same
+canonical parity comparison policy. PostgreSQL stores immutable inputs and
+compact completed-run summaries.
+The Node and browser hosts use the same
 workflow adapter and the same input payload.  Browser WebGPU capability is
 reported separately; a capability probe is not counted as a shader dispatch.
 """
@@ -22,9 +24,8 @@ import argparse
 import base64
 import collections
 import copy
-import datetime as _dt
-import gzip
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -33,52 +34,52 @@ import selectors
 import subprocess
 import struct
 import sys
-import tempfile
-from typing import Any
+from typing import Any, Callable
 
 try:
     from run_migration_parity import (
-        ENCODED_INPUTS,
-        FIXTURE_ROOT,
-        FROMBYTES_RGB_THROUGHPUT_DATA,
+        builtin_asset_sha256,
         build_operation_index,
         compare_case,
+        case_ids_from_stdin,
         classify_pipeline_case,
         comparison_policy,
-        load_cases,
         load_manifest,
+        open_postgres_snapshot,
+        failure_record,
+        comparison_failure_record,
         receipt_is_meaningful,
         receipt_terminal_complete,
         kill_process_group,
         process_group_options,
+        reject_parity_file_outputs,
         run_side_subprocess,
     )
 except ModuleNotFoundError:  # imported as ``scripts.run_migration_js_parity``
     from scripts.run_migration_parity import (
-        ENCODED_INPUTS,
-        FIXTURE_ROOT,
-        FROMBYTES_RGB_THROUGHPUT_DATA,
+        builtin_asset_sha256,
         build_operation_index,
         compare_case,
+        case_ids_from_stdin,
         classify_pipeline_case,
         comparison_policy,
-        load_cases,
         load_manifest,
+        open_postgres_snapshot,
+        failure_record,
+        comparison_failure_record,
         receipt_is_meaningful,
         receipt_terminal_complete,
         kill_process_group,
         process_group_options,
+        reject_parity_file_outputs,
         run_side_subprocess,
     )
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "pillow-rs" / "tests" / "fixtures" / "manifest.yaml"
-DEFAULT_OUTPUT = ROOT / "build" / "migration-parity" / "js-wasm-parity-result.json"
-DEFAULT_BROWSER_OUTPUT = ROOT / "build" / "migration-parity" / "browser-wasm-parity-result.json"
 NODE_RUNNER = ROOT / "pillow-rs-js" / "scripts" / "run_parity.mjs"
 BROWSER_RUNNER = ROOT / "pillow-rs-js" / "scripts" / "run_browser_parity.mjs"
-DEFAULT_CHUNK_SIZE = 128
 
 
 IMAGE_METHODS = {
@@ -208,10 +209,6 @@ PROCESS_GLOBAL_STATE_OPS = {
     ("PIL.Image", "effect_noise"),
     ("PIL.Image.Image", "effect_spread"),
 }
-
-
-def now() -> str:
-    return _dt.datetime.now(_dt.timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def case_digest(cases: list[dict[str, Any]]) -> str:
@@ -466,23 +463,20 @@ def normalize_js_workflow(
     return normalized
 
 
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
 def js_asset_payload(
     cases: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     """Embed input assets for the JS hosts without embedding oracle outputs.
 
-    Python can resolve a ``ref`` asset as a path and can create its small
-    callable/file builtins locally. Node and a browser page cannot read the
-    repository or a Python temporary directory, so the host-neutral runner
-    sends the original stimulus bytes (or an explicit protocol marker) in the
-    batch envelope. Asset IDs are shared by generated cases; duplicate
-    definitions must remain byte-for-byte identical.
+    PostgreSQL pages carry referenced asset bytes with each case. The host
+    adapter transports those bytes (or an explicit protocol marker) without
+    reopening fixture files. Asset IDs are shared by generated cases;
+    duplicate definitions must remain byte-for-byte identical.
     """
 
     payload: dict[str, dict[str, Any]] = {}
     target_cases: list[dict[str, Any]] = []
-    assets_root = FIXTURE_ROOT / "assets"
-
     def add(asset_id: str, value: dict[str, Any]) -> None:
         existing = payload.get(asset_id)
         if existing is not None and existing != value:
@@ -490,6 +484,11 @@ def js_asset_payload(
         payload[asset_id] = value
 
     for case in cases:
+        stored_assets = case.get("_parity_asset_contents")
+        auxiliary_assets = case.get("_parity_auxiliary_asset_contents", {})
+        if not isinstance(stored_assets, dict) or not isinstance(auxiliary_assets, dict):
+            raise ValueError("JS/WASM parity requires PostgreSQL-resolved asset bytes")
+
         # Asset IDs are only unique within a workflow.  The shared JS
         # envelope is batch-scoped, so two unrelated workflows may both use
         # names such as ``image-asset`` for different bytes.  Give each
@@ -563,9 +562,9 @@ def js_asset_payload(
                     },
                 )
             elif kind == "ref_bytes":
-                path = assets_root / asset["path"]
-                if not path.is_file():
-                    raise ValueError(f"missing JS input asset: {asset['path']}")
+                encoded = stored_assets.get(source_id)
+                if not isinstance(encoded, str):
+                    raise ValueError(f"PostgreSQL omitted JS input asset: {source_id}")
                 add(
                     asset_id,
                     {
@@ -575,37 +574,27 @@ def js_asset_payload(
                             and not asset.get("media_type", "").startswith("image/")
                             else "bytes"
                         ),
-                        "data_base64": base64.b64encode(path.read_bytes()).decode("ascii"),
+                        "data_base64": encoded,
                         "media_type": asset.get("media_type"),
                     },
                 )
             elif kind == "ref":
-                path = assets_root / asset["path"]
-                if not path.is_file():
-                    raise ValueError(f"missing JS input asset: {asset['path']}")
+                encoded = stored_assets.get(source_id)
+                if not isinstance(encoded, str):
+                    raise ValueError(f"PostgreSQL omitted JS input asset: {source_id}")
                 if asset.get("media_type") == "application/x-pilfont":
-                    glyph_path = next(
-                        (
-                            path.with_suffix(extension)
-                            for extension in (".png", ".gif", ".pbm")
-                            if path.with_suffix(extension).is_file()
-                        ),
-                        None,
-                    )
-                    if glyph_path is None:
+                    glyph_id = f"__pillow_rs_support__/{source_id}/glyph"
+                    glyph_encoded = auxiliary_assets.get(glyph_id)
+                    if not isinstance(glyph_encoded, str):
                         raise ValueError(
-                            f"missing PILfont glyph asset for {asset['path']}"
+                            f"PostgreSQL omitted PILfont glyph input: {source_id}"
                         )
                     add(
                         asset_id,
                         {
                             "kind": "pilfont",
-                            "metrics_base64": base64.b64encode(
-                                path.read_bytes()
-                            ).decode("ascii"),
-                            "glyph_base64": base64.b64encode(
-                                glyph_path.read_bytes()
-                            ).decode("ascii"),
+                            "metrics_base64": encoded,
+                            "glyph_base64": glyph_encoded,
                         },
                     )
                 else:
@@ -613,9 +602,7 @@ def js_asset_payload(
                         asset_id,
                         {
                             "kind": "bytes",
-                            "data_base64": base64.b64encode(path.read_bytes()).decode(
-                                "ascii"
-                            ),
+                            "data_base64": encoded,
                             "media_type": asset.get("media_type"),
                         },
                     )
@@ -623,29 +610,17 @@ def js_asset_payload(
                 add(asset_id, {"kind": "missing", "path": asset.get("path")})
             elif kind == "builtin":
                 name = asset.get("name")
-                if name in ENCODED_INPUTS:
+                if isinstance(name, str) and builtin_asset_sha256(name) is not None:
+                    encoded = stored_assets.get(source_id)
+                    if not isinstance(encoded, str):
+                        raise ValueError(
+                            f"PostgreSQL omitted JS built-in input asset: {source_id}"
+                        )
                     add(
                         asset_id,
                         {
                             "kind": "bytes",
-                            "data_base64": base64.b64encode(
-                                ENCODED_INPUTS[name]
-                            ).decode("ascii"),
-                        },
-                    )
-                elif name and name.startswith("encoded-") and name.endswith(
-                    "-input-stream"
-                ):
-                    encoded_name = name.removesuffix("-stream")
-                    if encoded_name not in ENCODED_INPUTS:
-                        raise ValueError(f"unknown encoded builtin asset: {name}")
-                    add(
-                        asset_id,
-                        {
-                            "kind": "bytes",
-                            "data_base64": base64.b64encode(
-                                ENCODED_INPUTS[encoded_name]
-                            ).decode("ascii"),
+                            "data_base64": encoded,
                         },
                     )
                 elif name in {
@@ -662,26 +637,6 @@ def js_asset_payload(
                     add(asset_id, {"kind": "callable", "name": name})
                 elif name in {"font-byte-stream", "in-memory-byte-stream"}:
                     add(asset_id, {"kind": "bytes", "data_base64": ""})
-                elif name == "frombytes-rgb-bytearray":
-                    add(
-                        asset_id,
-                        {
-                            "kind": "bytes",
-                            "data_base64": base64.b64encode(b"\x10\x20\x30").decode(
-                                "ascii"
-                            ),
-                        },
-                    )
-                elif name == "frombytes-rgb-throughput-bytearray":
-                    add(
-                        asset_id,
-                        {
-                            "kind": "bytes",
-                            "data_base64": base64.b64encode(
-                                FROMBYTES_RGB_THROUGHPUT_DATA
-                            ).decode("ascii"),
-                        },
-                    )
                 elif name in {
                     "temporary-output-path",
                     "temporary-output-no-extension-path",
@@ -1164,18 +1119,6 @@ def run_browser(
     )
 
 
-def write_result(path: Path, result: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.name.endswith(".gz"):
-        with gzip.open(path, "wt", encoding="utf-8") as handle:
-            json.dump(result, handle, indent=2, sort_keys=True)
-            handle.write("\n")
-    else:
-        path.write_text(
-            json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-        )
-
-
 def execution_evidence_document(
     cases: list[dict[str, Any]],
     identity: dict[str, Any] | None,
@@ -1319,679 +1262,348 @@ def execution_evidence_document(
     }
 
 
-def _execution_batches(
-    cases: list[dict[str, Any]], chunk_size: int
-) -> list[tuple[int, list[dict[str, Any]]]]:
-    """Partition cases without sharing a JS host across RNG-consuming cases."""
+def _record_postgres_js_batch(
+    args: argparse.Namespace,
+    manifest_path: Path,
+    operation_index: dict[tuple[str, str], dict[str, Any]],
+    browser_worker: BrowserWorker | None,
+    cases: list[dict[str, Any]],
+    state: dict[str, Any],
+) -> None:
+    """Compare one bounded PostgreSQL page, isolating adapter failures by case."""
 
-    batches: list[tuple[int, list[dict[str, Any]]]] = []
-    index = 0
-    while index < len(cases):
-        if uses_process_global_state(cases[index]):
-            batches.append((index, [cases[index]]))
-            index += 1
-            continue
-        end = min(index + chunk_size, len(cases))
-        stateful_index = next(
-            (
-                candidate
-                for candidate in range(index, end)
-                if uses_process_global_state(cases[candidate])
-            ),
-            end,
-        )
-        if stateful_index == index:
-            batches.append((index, [cases[index]]))
-            index += 1
-        else:
-            batches.append((index, cases[index:stateful_index]))
-            index = stateful_index
-    return batches
-
-
-def _compact_execution_result(result: dict[str, Any]) -> dict[str, Any]:
-    """Retain only status/error fields needed by pipeline classification."""
-
-    observations: list[dict[str, Any]] = []
-    for observation in result.get("observations", []):
-        if not isinstance(observation, dict):
-            continue
-        status = observation.get("status")
-        step_id = observation.get("step_id")
-        if not isinstance(step_id, str) or status not in {"ok", "error", "not_run"}:
-            continue
-        compact = {"step_id": step_id, "status": status}
-        if status == "error":
-            compact["error"] = observation.get("error")
-        elif status == "not_run":
-            compact["reason"] = observation.get("reason", "")
-        observations.append(compact)
-    execution_errors = [
-        {
-            "step_id": error.get("step_id"),
-            "error": error.get("error"),
-        }
-        for error in result.get("execution_errors", [])
-        if isinstance(error, dict) and isinstance(error.get("step_id"), str)
-    ]
-    compact_result: dict[str, Any] = {
-        "case_id": result.get("case_id"),
-        "status": result.get("status"),
-        "observations": observations,
-    }
-    if execution_errors:
-        compact_result["execution_errors"] = execution_errors
-    return compact_result
-
-
-class _StreamingResult:
-    """Write a parity result without retaining its comparison envelope."""
-
-    def __init__(self, output: Path) -> None:
-        self.output = output.resolve()
-        self.output.parent.mkdir(parents=True, exist_ok=True)
-        descriptor, temporary_name = tempfile.mkstemp(
-            dir=self.output.parent,
-            prefix=f".{self.output.name}.",
-            suffix=".tmp",
-        )
-        os.close(descriptor)
-        self.temporary_path = Path(temporary_name)
-        self.handle = (
-            gzip.open(self.temporary_path, "wt", encoding="utf-8")
-            if self.output.name.endswith(".gz")
-            else self.temporary_path.open("w", encoding="utf-8")
-        )
-        self.first = True
-        self.handle.write('{"comparisons":[')
-
-    def write_comparison(self, comparison: dict[str, Any]) -> None:
-        if not self.first:
-            self.handle.write(",")
-        json.dump(comparison, self.handle, separators=(",", ":"))
-        self.first = False
-
-    def finish(self, metadata: dict[str, Any]) -> None:
-        self.handle.write("],")
-        for index, (key, value) in enumerate(metadata.items()):
-            if index:
-                self.handle.write(",")
-            json.dump(key, self.handle, separators=(",", ":"))
-            self.handle.write(":")
-            json.dump(value, self.handle, separators=(",", ":"))
-        self.handle.write("}\n")
-        self.handle.close()
-        os.replace(self.temporary_path, self.output)
-
-    def discard(self) -> None:
-        self.handle.close()
-        self.temporary_path.unlink(missing_ok=True)
-
-
-def _summary_path_for_compressed_result(output: Path) -> Path | None:
-    if not output.name.endswith(".gz"):
-        return None
-    plain = Path(str(output)[:-3])
-    return plain.with_name(f"{plain.stem}.summary.json")
-
-
-def run_streaming(args: argparse.Namespace, output: Path) -> int:
-    """Run JS/WASM parity in bounded source/target batches.
-
-    The default runner keeps its historical in-memory result for local
-    diagnostics.  CI enables this path so the exact full corpus is retained
-    on disk while only one source/target batch and compact receipt metadata
-    remain live at a time.
-    """
-
-    manifest_path = args.manifest.resolve()
-    manifest = load_manifest(manifest_path)
-    requested = set(args.case_id or [])
-    cases, _case_inputs = load_cases(
-        manifest, case_ids=requested or None, surface=args.surface
-    )
-    cases = select_oracle_parity_cases(cases, explicitly_selected=requested)
-    if args.limit is not None:
-        cases = cases[: args.limit]
     if not cases:
-        raise ValueError("no active parity cases selected")
-    if args.chunk_size <= 0:
-        raise ValueError("JS/WASM chunk size must be positive")
-    operation_index = build_operation_index(manifest)
-    diagnostic_hints: collections.Counter[str] = collections.Counter()
-    for case in cases:
-        reason = compatible_case(case, operation_index)
-        if reason is not None:
-            diagnostic_hints[reason] += 1
-
-    target_profile = (
-        "browser-wasm-core" if args.host == "browser" else "javascript-wasm-core"
-    )
-    browser_worker: BrowserWorker | None = None
-
-    def execute_target(
-        cases_for_batch: list[dict[str, Any]],
-        operation_index_for_batch: dict[tuple[str, str], dict[str, Any]],
-        timeout_seconds: int,
-        assets_for_batch: dict[str, dict[str, Any]],
-    ) -> tuple[
-        dict[str, Any],
-        dict[str, dict[str, Any]],
-        dict[str, Any] | None,
-        dict[str, list[dict[str, Any]]] | None,
-    ]:
-        nonlocal browser_worker
-        if args.host == "browser":
-            if browser_worker is None:
-                browser_worker = BrowserWorker()
-            return browser_worker.run(
-                cases_for_batch,
-                operation_index_for_batch,
-                timeout_seconds,
-                assets_for_batch,
-            )
-        return run_node(
-            cases_for_batch,
-            operation_index_for_batch,
-            timeout_seconds,
-            assets_for_batch,
-        )
-
-    started_at = now()
-    source_identity: dict[str, Any] | None = None
-    js_identity: dict[str, Any] | None = None
-    host_capabilities: dict[str, Any] | None = None
-    execution_identity: dict[str, Any] | None = None
-    target_execution: dict[str, list[dict[str, Any]]] = {}
-    evidence_results: dict[str, dict[str, Any]] = {}
-    infrastructure_errors: list[dict[str, Any]] = []
-    comparisons = passed = failed = 0
-    stream = _StreamingResult(output)
-
-    def record_target_batch(
-        batch: list[dict[str, Any]],
-        start: int,
-        root: int,
-        source_results: dict[str, dict[str, Any]],
-    ) -> None:
-        nonlocal js_identity, host_capabilities, execution_identity
-        nonlocal comparisons, passed, failed
-        if not batch:
-            return
-        case_ids = [case["case_id"] for case in batch]
-        try:
-            target_batch, target_assets = js_asset_payload(batch)
-            (
-                batch_identity,
-                js_results,
-                batch_capabilities,
-                batch_execution,
-            ) = execute_target(
-                target_batch, operation_index, args.timeout, target_assets
-            )
-        except RuntimeError as exc:
-            if len(batch) > 1:
-                midpoint = len(batch) // 2
-                record_target_batch(batch[:midpoint], start, root, source_results)
-                record_target_batch(
-                    batch[midpoint:], start + midpoint, root, source_results
-                )
-                return
-            infrastructure_errors.append(
-                {
-                    "scope": "runner",
-                    "id": None,
-                    "kind": "adapter_failure",
-                    "message": (
-                        f"JS/WASM chunk {root // args.chunk_size + 1} "
-                        f"(1 case; index={start}; case={case_ids[0]!r}): {exc}"
-                    ),
-                }
-            )
-            return
-        if js_identity is None:
-            js_identity = batch_identity
-        elif batch_identity != js_identity:
-            infrastructure_errors.append(
-                {
-                    "scope": "runner",
-                    "id": None,
-                    "kind": "identity_changed",
-                    "message": "WASM adapter identity changed between chunks",
-                }
-            )
-            return
-        if host_capabilities is None and batch_capabilities is not None:
-            host_capabilities = batch_capabilities
-        if execution_identity is None and batch_execution is not None:
-            execution_identity = batch_identity
-        if batch_execution is not None:
-            for case_id, receipts in batch_execution.items():
-                if isinstance(case_id, str) and isinstance(receipts, list):
-                    target_execution[case_id] = receipts
-        for case in batch:
-            case_id = case["case_id"]
-            target_result = js_results[case_id]
-            public_target = {
-                key: value
-                for key, value in target_result.items()
-                if key != "execution_errors"
-            }
-            outcome, diffs = compare_case(
-                case,
-                normalize_js_workflow(case, source_results[case_id], operation_index),
-                normalize_js_workflow(case, public_target, operation_index),
-                operation_index,
-            )
-            stream.write_comparison(
-                {
-                    "case_id": case_id,
-                    "target_profile": target_profile,
-                    "requirements": case.get("covers", []),
-                    "source": source_results[case_id],
-                    "target": public_target,
-                    "outcome": outcome,
-                    "diffs": diffs,
-                }
-            )
-            compact = _compact_execution_result(target_result)
-            evidence_results[case_id] = compact
-            comparisons += 1
-            if outcome == "pass":
-                passed += 1
-            elif outcome == "fail":
-                failed += 1
-
-    def record_source_batch(
-        batch: list[dict[str, Any]],
-        start: int,
-        root: int,
-    ) -> None:
-        """Run the Pillow oracle, bisecting failures before target execution.
-
-        A single source-side crash must not discard every later case in the
-        streamed corpus.  Smaller retries preserve all unaffected source
-        results and leave only the failing input explicitly unrecorded, just
-        as target-side adapter failures are isolated above.
-        """
-
-        nonlocal source_identity
-        if not batch:
-            return
-        case_ids = [case["case_id"] for case in batch]
-        try:
-            batch_source_identity, source_results = run_side_subprocess(
-                "source", manifest_path, batch, args.timeout
-            )
-        except RuntimeError as exc:
-            if len(batch) > 1:
-                midpoint = len(batch) // 2
-                record_source_batch(batch[:midpoint], start, root)
-                record_source_batch(batch[midpoint:], start + midpoint, root)
-                return
-            infrastructure_errors.append(
-                {
-                    "scope": "oracle",
-                    "id": None,
-                    "kind": "source_failure",
-                    "message": (
-                        f"Pillow oracle failed for chunk {root // args.chunk_size + 1} "
-                        f"(1 case; index={start}; case={case_ids[0]!r}): {exc}"
-                    ),
-                }
-            )
-            return
-        if source_identity is None:
-            source_identity = batch_source_identity
-        elif batch_source_identity != source_identity:
-            infrastructure_errors.append(
-                {
-                    "scope": "oracle",
-                    "id": None,
-                    "kind": "identity_changed",
-                    "message": "Pillow oracle identity changed between chunks",
-                }
-            )
-            return
-        record_target_batch(batch, start, root, source_results)
-
-    try:
-        for start, batch in _execution_batches(cases, args.chunk_size):
-            record_source_batch(batch, start, start)
-    except BaseException as exc:
-        infrastructure_errors.append(
-            {
-                "scope": "runner",
-                "id": None,
-                "kind": "streaming_failure",
-                "message": str(exc),
-            }
-        )
-    finally:
-        if browser_worker is not None:
-            browser_worker.close()
-
-    summary = {
-        "selected": len(cases),
-        "executed": comparisons,
-        "passed": passed,
-        "failed": failed,
-        "not_run": len(cases) - comparisons,
-        "infrastructure_errors": len(infrastructure_errors),
-    }
-    result_metadata = {
-        "schema": "migration-parity/js-wasm-parity-result@1",
-        "status": "completed" if not infrastructure_errors else "infrastructure_failed",
-        "started_at": started_at,
-        "finished_at": now(),
-        "identity": {
-            "manifest": str(manifest_path.relative_to(ROOT)),
-            "source": source_identity,
-            "target": js_identity,
-        },
-        "scope": {
-            "kind": "public-parity-corpus",
-            "selected": len(cases),
-            "executed": comparisons,
-            "pending": summary["not_run"],
-            "pending_definition": "summary.not_run: selected cases without a completed target comparison",
-            "case_ids_sha256": case_digest(cases),
-            "filter": sorted(requested) if requested else None,
-            "diagnostics": {
-                "kind": "static-adapter-hints",
-                "does_not_filter_or_change_execution": True,
-                "not_pending": True,
-                "hints": dict(sorted(diagnostic_hints.items())),
-            },
-        },
-        "summary": summary,
-        "infrastructure_errors": infrastructure_errors,
-        "shader_coverage": {
-            "status": "not_measured",
-            "reason": (
-                "The browser WASM package is currently built without the core GPU "
-                "feature and the browser adapter reports capability separately; "
-                "no WGSL dispatch is claimed."
-                if args.host == "browser"
-                else "The Node WASM package does not expose a GPU adapter or WGSL "
-                "instrumentation; shader coverage remains a separate GPU/WGSL lane."
-            ),
-        },
-        "capabilities": host_capabilities
-        or {
-            "webgpu": {
-                "api": "not_measured",
-                "adapter": "not_measured",
-                "device": "not_measured",
-                "shader_dispatch": "not_measured",
-                "reason": "no WASM workflow batch completed",
-            }
-        },
-        "execution_evidence": execution_evidence_document(
-            cases, execution_identity, target_execution, evidence_results
-        ),
-    }
-    try:
-        stream.finish(result_metadata)
-    except BaseException:
-        stream.discard()
-        raise
-    summary_path = _summary_path_for_compressed_result(output)
-    if summary_path is not None:
-        write_result(summary_path, summary)
-    print(json.dumps(summary, sort_keys=True))
-    return 1 if infrastructure_errors or failed else 0
-
-
-def run(args: argparse.Namespace) -> int:
-    output = (
-        args.output
-        if args.output is not None
-        else DEFAULT_BROWSER_OUTPUT if args.host == "browser" else DEFAULT_OUTPUT
-    )
-    if os.environ.get("MIGRATION_JS_STREAM_OUTPUT") == "1":
-        return run_streaming(args, output)
-    manifest_path = args.manifest.resolve()
-    manifest = load_manifest(manifest_path)
-    requested = set(args.case_id or [])
-    cases, _case_inputs = load_cases(
-        manifest,
-        case_ids=requested or None,
-        surface=args.surface,
-    )
-    cases = select_oracle_parity_cases(cases, explicitly_selected=requested)
-    if args.limit is not None:
-        cases = cases[: args.limit]
-    if not cases:
-        raise ValueError("no active parity cases selected")
-    if args.chunk_size <= 0:
-        raise ValueError("JS/WASM chunk size must be positive")
-    operation_index = build_operation_index(manifest)
-    diagnostic_hints: collections.Counter[str] = collections.Counter()
-    for case in cases:
-        reason = compatible_case(case, operation_index)
-        if reason is not None:
-            diagnostic_hints[reason] += 1
-
-    comparisons: list[dict[str, Any]] = []
-    infrastructure_errors: list[dict[str, Any]] = []
-    source_identity: dict[str, Any] | None = None
-    js_identity: dict[str, Any] | None = None
-    host_capabilities: dict[str, Any] | None = None
-    target_execution: dict[str, list[dict[str, Any]]] = {}
-    target_results: dict[str, dict[str, Any]] = {}
-    execution_identity: dict[str, Any] | None = None
-    target_profile = (
-        "browser-wasm-core" if args.host == "browser" else "javascript-wasm-core"
-    )
-    run_target = run_browser if args.host == "browser" else run_node
-
-    # The oracle is independent of the selected WASM host.  Run it once for
-    # the selected corpus and reuse its keyed results while target adapter
-    # chunks are retried/bisected.  Re-running Pillow for every target chunk
-    # made an incremental run look like a stalled browser run and obscured the
-    # fact that all selected inputs were being attempted.
-    source_results: dict[str, dict[str, Any]] = {}
+        return
     try:
         source_identity, source_results = run_side_subprocess(
             "source", manifest_path, cases, args.timeout
         )
+        target_batch, target_assets = js_asset_payload(cases)
+        if args.host == "browser":
+            assert browser_worker is not None
+            target_identity, target_results, _capabilities, _execution = browser_worker.run(
+                target_batch, operation_index, args.timeout, target_assets
+            )
+        else:
+            target_identity, target_results, _capabilities, _execution = run_node(
+                target_batch, operation_index, args.timeout, target_assets
+            )
     except RuntimeError as exc:
-        infrastructure_errors.append(
-            {
-                "scope": "runner",
-                "id": None,
-                "kind": "source_failure",
-                "message": f"Pillow oracle failed for the selected corpus: {exc}",
-            }
+        if len(cases) > 1:
+            midpoint = len(cases) // 2
+            _record_postgres_js_batch(
+                args, manifest_path, operation_index, browser_worker,
+                cases[:midpoint], state,
+            )
+            _record_postgres_js_batch(
+                args, manifest_path, operation_index, browser_worker,
+                cases[midpoint:], state,
+            )
+            return
+        state["infrastructure_errors"] += 1
+        state["failed"] += 1
+        state["failures"].append(
+            failure_record(cases[0]["case_id"], "adapter_failure", str(exc))
+        )
+        return
+
+    if state["source_identity"] is None:
+        state["source_identity"] = source_identity
+    if state["target_identity"] is None:
+        state["target_identity"] = target_identity
+    if (
+        source_identity != state["source_identity"]
+        or target_identity != state["target_identity"]
+    ):
+        state["infrastructure_errors"] += 1
+        state["failed"] += len(cases)
+        state["failures"].extend(
+            failure_record(
+                case["case_id"], "adapter_identity_changed",
+                "adapter identity changed during the PostgreSQL run",
+            )
+            for case in cases
+        )
+        return
+
+    for case in cases:
+        case_id = case["case_id"]
+        outcome, diffs = compare_case(
+            case,
+            normalize_js_workflow(case, source_results[case_id], operation_index),
+            normalize_js_workflow(case, target_results[case_id], operation_index),
+            operation_index,
+        )
+        state["executed"] += 1
+        if outcome == "pass":
+            state["passed"] += 1
+        elif outcome == "fail":
+            state["failed"] += 1
+            state["failures"].append(comparison_failure_record(case_id, diffs))
+        else:
+            state["not_run"] += 1
+            state["not_run_case_ids"].append(case_id)
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def _run_postgres_js_window(
+    args: argparse.Namespace,
+    manifest: dict[str, Any],
+    manifest_path: Path,
+    operation_index: dict[tuple[str, str], dict[str, Any]],
+    store: Any,
+    project_id: str,
+    specification_digest: bytes,
+    snapshot_validation: tuple[str, bytes, str, str] | None,
+    target_profile: str,
+    case_ids: list[str] | None,
+    after_case_id: str | None,
+    window_limit: int,
+    browser_worker: BrowserWorker | None,
+) -> tuple[dict[str, Any], str, bool]:
+    """Execute at most 10,000 selected inputs using PostgreSQL pages of 100."""
+
+    from scripts.migration_parity.pillow_fixture_adapter import record_to_runner_case
+    from scripts.parity_store import MAX_CASE_BATCH_SIZE
+
+    verification_kind = None if case_ids is not None else "parity"
+    pages = iter(store.iter_case_pages(
+        project_id,
+        specification_digest,
+        maximum_cases=MAX_CASE_BATCH_SIZE,
+        after_case_id=after_case_id,
+        surface_id=args.surface,
+        verification_kind=verification_kind,
+        case_ids=case_ids,
+        case_limit=window_limit,
+        snapshot_validation=snapshot_validation,
+    ))
+    first_page = next(pages, None)
+    if first_page is None:
+        raise ValueError("no active PostgreSQL parity cases selected")
+
+    state: dict[str, Any] = {
+        "selected": 0, "executed": 0, "passed": 0, "failed": 0,
+        "not_run": 0, "infrastructure_errors": 0, "failures": [],
+        "selected_case_ids": [], "not_run_case_ids": [],
+        "source_identity": None, "target_identity": None,
+    }
+    last_case_id = ""
+    has_more = False
+    for records, _estimated_bytes, has_more in itertools.chain((first_page,), pages):
+        if not 0 < len(records) <= MAX_CASE_BATCH_SIZE:
+            raise ValueError("PostgreSQL JS/WASM page exceeded 100 cases")
+        cases = [record_to_runner_case(record) for record in records]
+        invalid = [
+            case["case_id"] for case in cases
+            if case.get("verification", "parity") != "parity"
+        ]
+        if invalid:
+            raise ValueError(
+                "target-only cases cannot run in JS/WASM parity: "
+                + ", ".join(invalid)
+            )
+        if any(case.get("_parity_asset_contents") is None for case in cases):
+            raise ValueError("PostgreSQL cases must keep all assets in memory")
+        state["selected"] += len(cases)
+        state["selected_case_ids"].extend(case["case_id"] for case in cases)
+        last_case_id = cases[-1]["case_id"]
+        _record_postgres_js_batch(
+            args, manifest_path, operation_index, browser_worker, cases, state
+        )
+        del records, cases
+    state.pop("source_identity")
+    state.pop("target_identity")
+    return state, last_case_id, has_more
+
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+def run_postgres(args: argparse.Namespace) -> int:
+    """Run JS/WASM parity from PostgreSQL and print transient summaries."""
+
+    reject_parity_file_outputs()
+    manifest_path = args.manifest
+    manifest = load_manifest(input_store="postgres")
+    requested = args.case_id or []
+    if len(requested) != len(set(requested)):
+        raise ValueError("duplicate explicit parity case IDs are not allowed")
+    if args.limit is not None and args.limit <= 0:
+        raise ValueError("PostgreSQL parity case limit must be positive")
+    operation_index = build_operation_index(manifest)
+    target_profile = (
+        "browser-wasm-core" if args.host == "browser" else "javascript-wasm-core"
+    )
+    execution_selector = f"host:{args.host}"
+    store, specification_digest, snapshot_validation = open_postgres_snapshot(
+        manifest
+    )
+    from scripts.migration_parity.pillow_fixture_adapter import PROJECT_ID
+    from scripts.parity_store import (
+        CompactFailure,
+        MAX_CASE_BATCH_SIZE,
+        MAX_CASES_PER_WINDOW,
+    )
+
+    browser_worker = BrowserWorker() if args.host == "browser" else None
+    total = {
+        "selected": 0, "executed": 0, "passed": 0, "failed": 0,
+        "not_run": 0, "infrastructure_errors": 0,
+    }
+    persisted_run_ids: list[str] = []
+    snapshot_validation_pending = True
+
+    retry_run_id = args.retry_failed_run
+    if retry_run_id:
+        if requested:
+            raise ValueError(
+                "--retry-failed-run cannot be combined with case-ID selection"
+            )
+        prior_run = store.get_compact_run(retry_run_id)
+        if (
+            prior_run is None
+            or prior_run.project_id != PROJECT_ID
+            or prior_run.specification_digest != specification_digest
+            or prior_run.target_profile != target_profile
+            or prior_run.execution_selector != execution_selector
+            or prior_run.selection_sha256 is None
+        ):
+            raise ValueError(
+                "retry run is missing or belongs to a different snapshot, profile, "
+                "or lacks its execution/window identity"
+            )
+
+    # VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
+    def execute_window(
+        execute: Callable[
+            [tuple[str, bytes, str, str] | None], tuple[dict[str, Any], str, bool]
+        ],
+    ) -> tuple[dict[str, Any], str, bool]:
+        nonlocal snapshot_validation_pending
+        validation = snapshot_validation if snapshot_validation_pending else None
+        summary, last_case_id, has_more = execute(validation)
+        snapshot_validation_pending = False
+        if summary["infrastructure_errors"]:
+            summary.pop("failures", None)
+            summary.pop("selected_case_ids", None)
+            summary.pop("not_run_case_ids", None)
+            return summary, last_case_id, has_more
+        from scripts.parity_store.campaign import (
+            case_selection_identity,
+            validate_window_accounting,
         )
 
-    def process_batch(batch: list[dict[str, Any]], start: int, root: int) -> None:
-        """Run a batch, bisecting adapter failures to preserve case evidence."""
-
-        nonlocal source_identity, js_identity, host_capabilities
-        nonlocal target_execution, execution_identity
-        if not batch:
-            return
-        case_ids = [case["case_id"] for case in batch]
-        try:
-            target_batch, target_assets = js_asset_payload(batch)
-            (
-                batch_js_identity,
-                js_results,
-                batch_capabilities,
-                batch_execution,
-            ) = run_target(
-                target_batch,
-                operation_index,
-                args.timeout,
-                target_assets,
-            )
-        except RuntimeError as exc:
-            if len(batch) > 1:
-                midpoint = len(batch) // 2
-                process_batch(batch[:midpoint], start, root)
-                process_batch(batch[midpoint:], start + midpoint, root)
-                return
-            infrastructure_errors.append(
-                {
-                    "scope": "runner",
-                    "id": None,
-                    "kind": "adapter_failure",
-                    "message": (
-                        f"JS/WASM chunk {root // args.chunk_size + 1} "
-                        f"({len(batch)} case; index={start}; case={case_ids[0]!r}): {exc}"
-                    ),
-                }
-            )
-            return
-        if js_identity is None:
-            js_identity = batch_js_identity
-        if host_capabilities is None and batch_capabilities is not None:
-            host_capabilities = batch_capabilities
-        if execution_identity is None and batch_execution is not None:
-            execution_identity = batch_js_identity
-        if batch_execution is not None:
-            for case_id in case_ids:
-                receipts = batch_execution.get(case_id)
-                if isinstance(receipts, list):
-                    target_execution[case_id] = receipts
-        for case_id in case_ids:
-            target_results[case_id] = js_results[case_id]
-        for case in batch:
-            public_target = {
-                key: value
-                for key, value in js_results[case["case_id"]].items()
-                if key != "execution_errors"
-            }
-            outcome, diffs = compare_case(
-                case,
-                normalize_js_workflow(
-                    case, source_results[case["case_id"]], operation_index
-                ),
-                normalize_js_workflow(case, public_target, operation_index),
-                operation_index,
-            )
-            comparisons.append(
-                {
-                    "case_id": case["case_id"],
-                    "target_profile": target_profile,
-                    "requirements": case.get("covers", []),
-                    "source": source_results[case["case_id"]],
-                    "target": public_target,
-                    "outcome": outcome,
-                    "diffs": diffs,
-                }
-            )
-
-    if source_results:
-        # Keep RNG-consuming workflows in their original relative order, but
-        # restart the host for each complete public case.  This preserves the
-        # random sequence within a workflow while preventing an explicitly
-        # unsupported strict-backend operation in one case from changing the
-        # stream observed by a later case.
-        stateful_cases = [case for case in cases if uses_process_global_state(case)]
-        ordinary_cases = [case for case in cases if not uses_process_global_state(case)]
-        for chunk_start in range(0, len(ordinary_cases), args.chunk_size):
-            process_batch(
-                ordinary_cases[chunk_start : chunk_start + args.chunk_size],
-                chunk_start,
-                chunk_start,
-            )
-        if stateful_cases:
-            for case in stateful_cases:
-                process_batch([case], 0, 0)
-
-        # Batches above are intentionally scheduled by execution class, but
-        # the result contract remains in manifest order.
-        case_order = {case["case_id"]: index for index, case in enumerate(cases)}
-        comparisons.sort(key=lambda comparison: case_order[comparison["case_id"]])
-    passed = sum(1 for comparison in comparisons if comparison["outcome"] == "pass")
-    failed = sum(1 for comparison in comparisons if comparison["outcome"] == "fail")
-    chunk_failures = len(cases) - len(comparisons)
-    if chunk_failures:
-        diagnostic_hints["js-adapter-chunk-failure"] += chunk_failures
-
-    summary = {
-        "selected": len(cases),
-        "executed": len(comparisons),
-        "passed": passed,
-        "failed": failed,
-        "not_run": len(cases) - len(comparisons),
-        "infrastructure_errors": len(infrastructure_errors),
-    }
-    result = {
-        "schema": "migration-parity/js-wasm-parity-result@1",
-        "status": "completed" if not infrastructure_errors else "infrastructure_failed",
-        "started_at": now(),
-        "finished_at": now(),
-        "identity": {
-            "manifest": str(manifest_path.relative_to(ROOT)),
-            "source": source_identity,
-            "target": js_identity,
-        },
-        "scope": {
-            "kind": "public-parity-corpus",
-            "selected": len(cases),
-            "executed": len(comparisons),
-            "pending": summary["not_run"],
-            "pending_definition": "summary.not_run: selected cases without a completed target comparison",
-            "case_ids_sha256": case_digest(cases),
-            "filter": sorted(requested) if requested else None,
-            "diagnostics": {
-                "kind": "static-adapter-hints",
-                "does_not_filter_or_change_execution": True,
-                "not_pending": True,
-                "hints": dict(
-                    sorted(
-                        (reason, count)
-                        for reason, count in diagnostic_hints.items()
-                        if reason != "js-adapter-chunk-failure"
-                    )
-                ),
+        selected_case_ids = summary.pop("selected_case_ids")
+        not_run_case_ids = summary.pop("not_run_case_ids", [])
+        validate_window_accounting(
+            summary["selected"],
+            {
+                "pass": summary["passed"],
+                "fail": summary["failed"],
+                "not_run": summary["not_run"],
             },
-        },
-        "summary": summary,
-        "comparisons": comparisons,
-        "infrastructure_errors": infrastructure_errors,
-        "shader_coverage": {
-            "status": "not_measured",
-            "reason": (
-                "The browser WASM package is currently built without the core GPU "
-                "feature and the browser adapter reports capability separately; "
-                "no WGSL dispatch is claimed."
-                if args.host == "browser"
-                else "The Node WASM package does not expose a GPU adapter or WGSL "
-                "instrumentation; shader coverage remains a separate GPU/WGSL lane."
-            ),
-        },
+            selected_case_ids,
+            [case_id for case_id, _kind, _message in summary["failures"]],
+            not_run_case_ids,
+            infrastructure_errors=summary["infrastructure_errors"],
+        )
+        if summary["not_run"] == 0:
+            selection_sha256 = case_selection_identity(selected_case_ids)
+            persisted_run_ids.append(
+                store.record_completed_run(
+                    PROJECT_ID,
+                    specification_digest,
+                    target_profile,
+                    execution_selector,
+                    selection_sha256,
+                    summary["selected"],
+                    summary["passed"],
+                    [
+                        CompactFailure(case_id, kind, message)
+                        for case_id, kind, message in summary["failures"]
+                    ],
+                )
+            )
+        summary.pop("failures", None)
+        return summary, last_case_id, has_more
+
+    try:
+        if retry_run_id:
+            from scripts.parity_store.campaign import iter_failed_case_windows
+
+            retry_windows = iter_failed_case_windows(
+                store.iter_compact_failure_pages(retry_run_id),
+                maximum_cases=MAX_CASES_PER_WINDOW,
+                case_limit=args.limit,
+            )
+            retried_any = False
+            for window_ids in retry_windows:
+                retried_any = True
+                summary, _last, _more = execute_window(
+                    lambda validation, ids=window_ids: _run_postgres_js_window(
+                        args, manifest, manifest_path, operation_index, store,
+                        PROJECT_ID, specification_digest, validation,
+                        target_profile, list(ids), None, len(ids), browser_worker,
+                    )
+                )
+                for key in total:
+                    total[key] += summary[key]
+            if not retried_any:
+                raise ValueError("retry run has no failed cases")
+        elif requested:
+            selected_ids = sorted(requested)
+            if args.limit is not None:
+                selected_ids = selected_ids[:args.limit]
+            for start in range(0, len(selected_ids), MAX_CASES_PER_WINDOW):
+                window_ids = selected_ids[start : start + MAX_CASES_PER_WINDOW]
+                summary, _last, _more = execute_window(
+                    lambda validation: _run_postgres_js_window(
+                        args, manifest, manifest_path, operation_index, store,
+                        PROJECT_ID, specification_digest, validation,
+                        target_profile, window_ids, None, len(window_ids), browser_worker,
+                    )
+                )
+                for key in total:
+                    total[key] += summary[key]
+        else:
+            cursor = None
+            remaining = args.limit
+            has_more = True
+            while has_more and (remaining is None or remaining > 0):
+                window_limit = (
+                    MAX_CASES_PER_WINDOW if remaining is None
+                    else min(MAX_CASES_PER_WINDOW, remaining)
+                )
+                summary, cursor, has_more = execute_window(
+                    lambda validation: _run_postgres_js_window(
+                        args, manifest, manifest_path, operation_index, store,
+                        PROJECT_ID, specification_digest, validation,
+                        target_profile, None, cursor, window_limit, browser_worker,
+                    )
+                )
+                for key in total:
+                    total[key] += summary[key]
+                if remaining is not None:
+                    remaining -= summary["selected"]
+    finally:
+        if browser_worker is not None:
+            browser_worker.close()
+        store.close()
+    final_summary = {
+        **total,
+        "target_profile": target_profile,
+        "run_ids": persisted_run_ids,
     }
-    result["capabilities"] = host_capabilities or {
-        "webgpu": {
-            "api": "not_measured",
-            "adapter": "not_measured",
-            "device": "not_measured",
-            "shader_dispatch": "not_measured",
-            "reason": "no WASM workflow batch completed",
-        }
-    }
-    result["execution_evidence"] = execution_evidence_document(
-        cases,
-        execution_identity,
-        target_execution,
-        target_results,
-    )
-    write_result(output.resolve(), result)
-    print(json.dumps(summary, sort_keys=True))
-    if infrastructure_errors or failed:
-        return 1
-    return 0
+    print(json.dumps(final_summary, sort_keys=True))
+    return 1 if total["failed"] or total["not_run"] or total["infrastructure_errors"] else 0
+
+
+def run(args: argparse.Namespace) -> int:
+    return run_postgres(args)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
-    parser.add_argument("--output", type=Path)
     parser.add_argument(
         "--host",
         choices=("node", "browser"),
@@ -1999,16 +1611,26 @@ def main() -> int:
         help="WASM host to execute: Node or a real browser page",
     )
     parser.add_argument("--case-id", action="append")
+    parser.add_argument(
+        "--retry-failed-run",
+        help="rerun failed case IDs from a compact PostgreSQL parity run",
+    )
+    parser.add_argument(
+        "--case-ids-stdin",
+        action="store_true",
+        help="read explicit case IDs from stdin",
+    )
     parser.add_argument("--surface")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--timeout", type=int, default=3600)
-    parser.add_argument(
-        "--chunk-size",
-        type=int,
-        default=DEFAULT_CHUNK_SIZE,
-        help="number of public workflows sent to one host process/page",
-    )
-    return run(parser.parse_args())
+    args = parser.parse_args()
+    if args.case_ids_stdin:
+        if args.case_id or args.retry_failed_run:
+            raise ValueError(
+                "--case-ids-stdin cannot be combined with case IDs or retry"
+            )
+        args.case_id = case_ids_from_stdin()
+    return run(args)
 
 
 if __name__ == "__main__":

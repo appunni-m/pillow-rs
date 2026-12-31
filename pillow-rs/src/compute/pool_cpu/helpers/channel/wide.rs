@@ -9,7 +9,7 @@ use wide::{i16x8, u8x16, u16x8, u16x16};
     ),
     all(target_arch = "wasm32", target_feature = "simd128"),
 ))]
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn gather<const CHANNELS: usize, const CHANNEL: usize>(
     source: &[u8],
 ) -> Result<(Vec<u8>, u64, u64), crate::error::PilError> {
@@ -70,6 +70,7 @@ pub(crate) fn gather<const CHANNELS: usize, const CHANNEL: usize>(
     ),
     all(target_arch = "wasm32", target_feature = "simd128"),
 ))]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn gather_into<const CHANNELS: usize, const CHANNEL: usize>(
     source: &[u8],
     output: &mut [u8],

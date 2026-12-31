@@ -33,6 +33,7 @@ class FlatValue:
     reference_id: str | None = None
     numeric_array_dtype: str | None = None
     numeric_array_shape: tuple[int, ...] | None = None
+    value_digest: bytes | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,13 +52,16 @@ class FlatTree:
     root_local_id: int
 
 
+# VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
 def flatten_value(root: Any) -> FlatTree:
     nodes: list[FlatValue] = []
     children: list[FlatChild] = []
     path_ids: dict[tuple[str | int, ...], int] = {}
     active_containers: set[int] = set()
 
-    def visit(value: Any, path: tuple[str | int, ...], depth: int) -> int:
+    def visit(
+        value: Any, path: tuple[str | int, ...], depth: int
+    ) -> tuple[int, bytes]:
         if depth > MAX_VALUE_DEPTH:
             raise ValueError(f"typed value exceeds maximum depth {MAX_VALUE_DEPTH}")
         if len(nodes) >= MAX_VALUE_NODES:
@@ -68,29 +72,35 @@ def flatten_value(root: Any) -> FlatTree:
         nodes.append(node)
         path_ids[path] = local_id
 
-        if node.numeric_array_dtype is not None:
-            return local_id
+        child_digests: list[tuple[str | None, bytes]] = []
         if isinstance(value, Mapping):
             _enter_container(value, active_containers)
             try:
                 for ordinal, (key, child) in enumerate(value.items()):
                     if not isinstance(key, str):
                         raise TypeError("object keys must be strings")
-                    child_id = visit(child, path + (key,), depth + 1)
+                    child_id, child_digest = visit(child, path + (key,), depth + 1)
                     children.append(FlatChild(local_id, ordinal, key, child_id))
+                    child_digests.append((key, child_digest))
             finally:
                 active_containers.remove(id(value))
-        elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        elif (
+            node.numeric_array_dtype is None
+            and isinstance(value, Sequence)
+            and not isinstance(value, (str, bytes, bytearray))
+        ):
             _enter_container(value, active_containers)
             try:
                 for ordinal, child in enumerate(value):
-                    child_id = visit(child, path + (ordinal,), depth + 1)
+                    child_id, child_digest = visit(child, path + (ordinal,), depth + 1)
                     children.append(FlatChild(local_id, ordinal, None, child_id))
+                    child_digests.append((None, child_digest))
             finally:
                 active_containers.remove(id(value))
-        return local_id
+        node.value_digest = _flat_value_digest(node, child_digests)
+        return local_id, node.value_digest
 
-    root_local_id = visit(root, (), 0)
+    root_local_id, _root_digest = visit(root, (), 0)
     return FlatTree(nodes, children, path_ids, root_local_id)
 
 
@@ -140,6 +150,50 @@ def _flat_scalar(local_id: int, path: tuple[str | int, ...], value: Any) -> Flat
     if isinstance(value, Sequence):
         return FlatValue(local_id, path, "array")
     raise TypeError(f"unsupported typed value: {type(value).__name__}")
+
+
+def _flat_value_digest(
+    node: FlatValue, children: Sequence[tuple[str | None, bytes]]
+) -> bytes:
+    """Return a stable digest for one typed node and its ordered child edges."""
+
+    kind = "numeric-array" if node.numeric_array_dtype is not None else node.kind
+    digest = hashlib.sha256(b"parity-typed-value-node-v2\0")
+
+    def feed(raw: bytes) -> None:
+        digest.update(len(raw).to_bytes(8, "big"))
+        digest.update(raw)
+
+    feed(kind.encode("ascii"))
+    if kind == "boolean":
+        digest.update(b"\x01" if node.boolean_value else b"\x00")
+    elif kind == "integer":
+        feed(str(node.integer_value).encode("ascii"))
+    elif kind == "float64":
+        feed(node.float64_bits or b"")
+    elif kind == "text":
+        feed((node.text_value or "").encode("utf-8", "surrogatepass"))
+    elif kind in {"bytes", "numeric-array"}:
+        raw = node.blob_raw or b""
+        digest.update(len(raw).to_bytes(8, "big"))
+        digest.update(hashlib.sha256(raw).digest())
+        if kind == "numeric-array":
+            feed((node.numeric_array_dtype or "").encode("ascii"))
+            shape = node.numeric_array_shape or ()
+            digest.update(len(shape).to_bytes(8, "big"))
+            for dimension in shape:
+                digest.update(dimension.to_bytes(8, "big"))
+    elif kind in {"asset-reference", "step-binding"}:
+        feed((node.reference_id or "").encode("utf-8", "surrogatepass"))
+    elif kind in {"array", "object"}:
+        digest.update(len(children).to_bytes(8, "big"))
+        for object_key, child_digest in children:
+            if kind == "object":
+                feed((object_key or "").encode("utf-8", "surrogatepass"))
+            feed(child_digest)
+    elif kind != "null":
+        raise ValueError(f"unsupported typed value node: {kind!r}")
+    return digest.digest()
 
 
 def _enter_container(value: Any, active: set[int]) -> None:
@@ -307,61 +361,45 @@ def expand_blob(compression: str, payload: bytes, expected_length: int, digest: 
     return value
 
 
+# VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
 def canonical_value_digest(value: Any) -> bytes:
-    """Hash a typed value tree without JSON or map-order dependence."""
+    """Hash a typed value tree without JSON, preserving ordered containers."""
 
-    digest = hashlib.sha256()
+    active_containers: set[int] = set()
 
-    def feed(raw: bytes) -> None:
-        digest.update(len(raw).to_bytes(8, "big"))
-        digest.update(raw)
-
-    def visit(item: Any, depth: int) -> None:
+    def visit(item: Any, depth: int) -> bytes:
         if depth > MAX_VALUE_DEPTH:
             raise ValueError(f"typed value exceeds maximum depth {MAX_VALUE_DEPTH}")
-        if item is None:
-            digest.update(b"n")
-        elif isinstance(item, bool):
-            digest.update(b"b1" if item else b"b0")
-        elif isinstance(item, int):
-            digest.update(b"i")
-            feed(str(item).encode("ascii"))
-        elif isinstance(item, float):
-            digest.update(b"f")
-            digest.update(struct.pack(">d", item))
-        elif isinstance(item, str):
-            digest.update(b"s")
-            feed(item.encode("utf-8", "surrogatepass"))
-        elif isinstance(item, (bytes, bytearray, memoryview)):
-            raw = bytes(item)
-            digest.update(b"x")
-            digest.update(len(raw).to_bytes(8, "big"))
-            digest.update(hashlib.sha256(raw).digest())
-        elif isinstance(item, AssetReference):
-            digest.update(b"r")
-            feed(item.asset_id.encode("utf-8"))
-        elif isinstance(item, StepBinding):
-            digest.update(b"q")
-            feed(item.step_id.encode("utf-8"))
-        elif isinstance(item, Mapping):
-            digest.update(b"o")
-            keys = sorted(item)
-            digest.update(len(keys).to_bytes(8, "big"))
-            for key in keys:
-                if not isinstance(key, str):
-                    raise TypeError("object keys must be strings")
-                feed(key.encode("utf-8", "surrogatepass"))
-                visit(item[key], depth + 1)
-        elif isinstance(item, Sequence) and not isinstance(item, (str, bytes, bytearray)):
-            digest.update(b"a")
-            digest.update(len(item).to_bytes(8, "big"))
-            for child in item:
-                visit(child, depth + 1)
-        else:
-            raise TypeError(f"unsupported typed value: {type(item).__name__}")
+        node = _flat_scalar(0, (), item)
+        if node.numeric_array_dtype is not None:
+            return _flat_value_digest(node, ())
+        if isinstance(item, Mapping):
+            _enter_container(item, active_containers)
+            try:
+                children = []
+                for key, child in item.items():
+                    if not isinstance(key, str):
+                        raise TypeError("object keys must be strings")
+                    children.append(
+                        (key, visit(child, depth + 1))
+                    )
+            finally:
+                active_containers.remove(id(item))
+            return _flat_value_digest(node, children)
+        if isinstance(item, Sequence) and not isinstance(
+            item, (str, bytes, bytearray)
+        ):
+            _enter_container(item, active_containers)
+            try:
+                children = [
+                    (None, visit(child, depth + 1)) for child in item
+                ]
+            finally:
+                active_containers.remove(id(item))
+            return _flat_value_digest(node, children)
+        return _flat_value_digest(node, ())
 
-    visit(value, 0)
-    return digest.digest()
+    return visit(value, 0)
 
 
 def case_set_digest(cases: Sequence[tuple[str, bytes]]) -> bytes:
@@ -381,6 +419,7 @@ def case_set_digest(cases: Sequence[tuple[str, bytes]]) -> bytes:
     return digest.digest()
 
 
+# VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
 def rebuild_value_tree(
     root_id: int,
     rows: Sequence[Mapping[str, Any]],
@@ -388,48 +427,122 @@ def rebuild_value_tree(
     blobs: Mapping[bytes, bytes],
 ) -> Any:
     by_id = {int(row["value_id"]): row for row in rows}
-    cache: dict[int, Any] = {}
+    active: set[int] = set()
 
-    def build(value_id: int) -> Any:
-        if value_id in cache:
-            return cache[value_id]
-        row = by_id[value_id]
+    def build(value_id: int) -> tuple[Any, bytes]:
+        if value_id in active:
+            raise ValueError("stored parity value graph contains a cycle")
+        try:
+            row = by_id[value_id]
+        except KeyError as exc:
+            raise ValueError(f"stored parity value {value_id} is missing") from exc
+        active.add(value_id)
         kind = row["value_kind"]
-        if kind == "numeric-array":
-            digest = bytes(row["blob_sha256"])
-            value = unpack_numeric_array(
-                blobs[digest], row["numeric_array_dtype"], row["numeric_array_shape"]
-            )
-        elif kind == "null":
-            value: Any = None
-        elif kind == "boolean":
-            value = bool(row["boolean_value"])
-        elif kind == "integer":
-            value = int(row["integer_value"])
-        elif kind == "float64":
-            value = struct.unpack(">d", bytes(row["float64_bits"]))[0]
-        elif kind == "text":
-            stored_text = row["text_value"]
-            if isinstance(stored_text, str):
-                value = stored_text
-            else:
-                value = bytes(stored_text).decode("utf-8", "surrogatepass")
-        elif kind == "bytes":
-            digest = bytes(row["blob_sha256"])
-            value = blobs[digest]
-        elif kind == "asset-reference":
-            value = AssetReference(row["reference_id"])
-        elif kind == "step-binding":
-            value = StepBinding(row["reference_id"])
-        elif kind == "array":
-            ordered = sorted(children.get(value_id, ()))
-            value = [build(child_id) for _ordinal, _key, child_id in ordered]
-        elif kind == "object":
-            ordered = sorted(children.get(value_id, ()))
-            value = {key: build(child_id) for _ordinal, key, child_id in ordered}
-        else:
-            raise ValueError(f"unknown parity value kind: {kind}")
-        cache[value_id] = value
-        return value
+        try:
+            edges = sorted(children.get(value_id, ()))
+            ordinals = [ordinal for ordinal, _key, _child in edges]
+            if ordinals != list(range(len(edges))):
+                raise ValueError(
+                    f"stored parity value {value_id} has unordered child ordinals"
+                )
+            child_values = []
+            child_digests: list[tuple[str | None, bytes]] = []
+            for _ordinal, key, child_id in edges:
+                child_value, child_digest = build(child_id)
+                child_values.append(child_value)
+                child_digests.append((key, child_digest))
 
-    return build(root_id)
+            if kind == "numeric-array":
+                if edges:
+                    raise ValueError("packed numeric arrays cannot have child edges")
+                blob_digest = bytes(row["blob_sha256"])
+                try:
+                    raw = blobs[blob_digest]
+                except KeyError as exc:
+                    raise ValueError(
+                        "packed numeric array references a missing blob"
+                    ) from exc
+                value = unpack_numeric_array(
+                    raw, row["numeric_array_dtype"], row["numeric_array_shape"]
+                )
+                flat = FlatValue(
+                    value_id,
+                    (),
+                    "array",
+                    blob_sha256=blob_digest,
+                    blob_raw=raw,
+                    numeric_array_dtype=row["numeric_array_dtype"],
+                    numeric_array_shape=tuple(row["numeric_array_shape"]),
+                )
+            elif kind == "null":
+                value = None
+                flat = FlatValue(value_id, (), "null")
+            elif kind == "boolean":
+                value = bool(row["boolean_value"])
+                flat = FlatValue(value_id, (), "boolean", boolean_value=value)
+            elif kind == "integer":
+                value = int(row["integer_value"])
+                flat = FlatValue(value_id, (), "integer", integer_value=value)
+            elif kind == "float64":
+                bits = bytes(row["float64_bits"])
+                value = struct.unpack(">d", bits)[0]
+                flat = FlatValue(value_id, (), "float64", float64_bits=bits)
+            elif kind == "text":
+                stored_text = row["text_value"]
+                if isinstance(stored_text, str):
+                    value = stored_text
+                else:
+                    value = bytes(stored_text).decode("utf-8", "surrogatepass")
+                flat = FlatValue(value_id, (), "text", text_value=value)
+            elif kind == "bytes":
+                blob_digest = bytes(row["blob_sha256"])
+                try:
+                    value = blobs[blob_digest]
+                except KeyError as exc:
+                    raise ValueError("byte value references a missing blob") from exc
+                flat = FlatValue(
+                    value_id,
+                    (),
+                    "bytes",
+                    blob_sha256=blob_digest,
+                    blob_raw=value,
+                )
+            elif kind == "asset-reference":
+                value = AssetReference(row["reference_id"])
+                flat = FlatValue(
+                    value_id, (), "asset-reference", reference_id=row["reference_id"]
+                )
+            elif kind == "step-binding":
+                value = StepBinding(row["reference_id"])
+                flat = FlatValue(
+                    value_id, (), "step-binding", reference_id=row["reference_id"]
+                )
+            elif kind == "array":
+                if any(key is not None for _ordinal, key, _child in edges):
+                    raise ValueError("stored array value has object keys")
+                value = child_values
+                flat = FlatValue(value_id, (), "array")
+            elif kind == "object":
+                if any(key is None for _ordinal, key, _child in edges):
+                    raise ValueError("stored object value is missing a key")
+                keys = [key for _ordinal, key, _child in edges]
+                if len(keys) != len(set(keys)):
+                    raise ValueError("stored object value has duplicate keys")
+                value = dict(zip(keys, child_values, strict=True))
+                flat = FlatValue(value_id, (), "object")
+            else:
+                raise ValueError(f"unknown parity value kind: {kind}")
+
+            if kind not in {"array", "object", "numeric-array"} and edges:
+                raise ValueError(f"scalar parity value {value_id} has child edges")
+            digest = _flat_value_digest(flat, child_digests)
+            expected_digest = row.get("value_digest")
+            if expected_digest is not None and bytes(expected_digest) != digest:
+                raise ValueError(
+                    f"stored parity value {value_id} failed its content digest"
+                )
+            return value, digest
+        finally:
+            active.remove(value_id)
+
+    return build(root_id)[0]

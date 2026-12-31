@@ -12,7 +12,8 @@ pub(crate) struct Kernel<'a> {
     fill: [u16; 3],
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// NO_PILLOW_SUPPORT: native RGB16 expansion clamps each fill channel to u16.
+// VERIFY: source=reviewed@2026-12-16; parity=pass@6dae7414c919418fb6bd25cd28205826; benchmark=n/a
 pub(super) fn prepare(
     input: &Input,
     border: crate::pipeline::ExpandMargins,
@@ -21,9 +22,9 @@ pub(super) fn prepare(
 ) -> Kernel<'_> {
     let fill = match native_fill {
         Some(input) => [
-            input.component(0, i64::from(fill.0)) as u16,
-            input.component(1, i64::from(fill.1)) as u16,
-            input.component(2, i64::from(fill.2)) as u16,
+            input.u16_component(0, 0),
+            input.u16_component(1, 0),
+            input.u16_component(2, 0),
         ],
         None => [u16::from(fill.0), u16::from(fill.1), u16::from(fill.2)],
     };
@@ -34,7 +35,7 @@ pub(super) fn prepare(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(super) fn execute(kernel: Kernel<'_>) -> Result<Input, PilError> {
     crate::compute::pool_cpu::ops::imageops::helpers::expand::expand_buffer(
         kernel.input,

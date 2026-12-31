@@ -72,7 +72,7 @@ pub(crate) fn execute_with_distance_one_identity<P: Pixel>(
     execute(kernel)
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 fn gather_native_samples<P: Pixel>(
     input: &ImageBuffer<P, Vec<P::Subpixel>>,
     mapping: &[usize],
@@ -89,7 +89,7 @@ fn gather_native_samples<P: Pixel>(
         ));
     }
 
-    let mut output = try_filled_buffer(source.len(), P::Subpixel::default())?;
+    let mut output = try_filled_buffer(expected_samples, P::Subpixel::default())?;
     for (destination, &source_pixel) in mapping.iter().enumerate() {
         let destination_start = destination.checked_mul(channels).ok_or_else(|| {
             PilError::ValueError("effect_spread destination sample offset overflow".into())

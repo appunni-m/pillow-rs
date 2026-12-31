@@ -4,6 +4,7 @@ use crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode, RgbImage, RgbaImage};
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     match target {
         Mode::ImageLumaA8 => convert_luma_alpha(source),
@@ -21,12 +22,14 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
     }
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn convert_luma_alpha(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let (output, blocks, allocation) = super::luma_alpha::execute(source)?;
     record_vector_output(blocks, allocation);
     Ok(DynamicImage::ImageLumaA8(output))
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn convert_cmyk(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = native_rgb::to_cmyk::<4>(
         source.as_raw(),
@@ -41,6 +44,7 @@ fn convert_cmyk(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageCmyk8(output))
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn convert_ycbcr(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = native_rgb::to_ycbcr::<4>(
         source.as_raw(),
@@ -56,6 +60,7 @@ fn convert_ycbcr(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageYCbCr8(output))
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn convert_hsv(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = native_rgb::to_hsv::<4>(
         source.as_raw(),
@@ -70,6 +75,7 @@ fn convert_hsv(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageHsv8(output))
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn convert_i32(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = native_rgb::to_i32::<4>(
         source.as_raw(),
@@ -84,6 +90,7 @@ fn convert_i32(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageI32(output))
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn convert_f32(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = native_rgb::to_f32::<4>(
         source.as_raw(),
@@ -98,6 +105,7 @@ fn convert_f32(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageF32(output))
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn record_vector_output(vector_blocks: u64, allocation_bytes: usize) {
     if vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");

@@ -284,7 +284,7 @@ pub(crate) fn validate_imaging_core_convert_into(
     )))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn try_convert_prestandard(
     image: &Image,
     source_mode: Mode,
@@ -334,7 +334,7 @@ fn try_convert_prestandard(
 }
 
 /// Executes the LAB path declared by Convert's exact source/target contract.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(super) fn execute_convert_lab_composition(
     image: &Image,
     composition: crate::compute::registry::support::OperationTargetComposition,

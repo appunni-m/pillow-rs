@@ -3,7 +3,7 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage, GrayImage, Mode, RgbImage, RgbaImage};
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &GrayImage, target: Mode) -> Result<DynamicImage, PilError> {
     match target {
         Mode::ImageRgb8 => super::expand_color::to_rgb(source).map(DynamicImage::ImageRgb8),
@@ -23,6 +23,7 @@ pub(crate) fn execute(source: &GrayImage, target: Mode) -> Result<DynamicImage, 
     }
 }
 
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn luma_alpha(source: &GrayImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = super::luma_alpha::execute(source)?;
     record_vector_output(blocks, bytes.capacity());
@@ -31,6 +32,7 @@ fn luma_alpha(source: &GrayImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageLumaA8(output))
 }
 
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn luma16(source: &GrayImage, target: Mode) -> Result<DynamicImage, PilError> {
     let (output, blocks) = super::typed::to_i16(source)?;
     crate::compute::record_pipeline_operation_vector_blocks(blocks);
@@ -46,6 +48,7 @@ fn luma16(source: &GrayImage, target: Mode) -> Result<DynamicImage, PilError> {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn cmyk(source: &GrayImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = super::cmyk::execute(source)?;
     record_vector_output(blocks, bytes.capacity());
@@ -54,6 +57,7 @@ fn cmyk(source: &GrayImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageCmyk8(output))
 }
 
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn ycbcr(source: &GrayImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = super::ycbcr::execute(source)?;
     record_vector_output(blocks, bytes.capacity());
@@ -63,6 +67,7 @@ fn ycbcr(source: &GrayImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageYCbCr8(output))
 }
 
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn hsv(source: &GrayImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = super::hsv::execute(source)?;
     record_vector_output(blocks, bytes.capacity());
@@ -71,6 +76,7 @@ fn hsv(source: &GrayImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageHsv8(output))
 }
 
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn integer(source: &GrayImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = super::typed::to_i32(source)?;
     record_vector_output(blocks, bytes.capacity());
@@ -79,6 +85,7 @@ fn integer(source: &GrayImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageI32(output))
 }
 
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn float(source: &GrayImage) -> Result<DynamicImage, PilError> {
     let (bytes, blocks) = super::typed::to_f32(source)?;
     record_vector_output(blocks, bytes.capacity());
@@ -87,6 +94,7 @@ fn float(source: &GrayImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageF32(output))
 }
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn record_sample_allocation(sample_capacity: usize) {
     let allocation = sample_capacity.saturating_mul(std::mem::size_of::<u16>());
     if allocation != 0 {
@@ -94,6 +102,7 @@ fn record_sample_allocation(sample_capacity: usize) {
     }
 }
 
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn record_vector_output(vector_blocks: u64, allocation_bytes: usize) {
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
     crate::compute::record_pipeline_operation_scalar_tail(0);

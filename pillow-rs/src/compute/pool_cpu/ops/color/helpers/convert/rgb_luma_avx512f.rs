@@ -15,7 +15,7 @@ use core::arch::x86_64 as arch;
 /// # Safety
 /// AVX-512F must be available. Every input lane must contain an integer in
 /// `0..=255`; the weighted sum then fits in signed 32-bit arithmetic.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 pub(crate) unsafe fn rounded_luma_lanes(
     red: arch::__m512i,
@@ -23,7 +23,7 @@ pub(crate) unsafe fn rounded_luma_lanes(
     blue: arch::__m512i,
 ) -> arch::__m512i {
     // Keep the Default RGB8 coefficients and 32768 rounding bias.
-    unsafe {
+    {
         let weighted = arch::_mm512_add_epi32(
             arch::_mm512_add_epi32(
                 arch::_mm512_mullo_epi32(red, arch::_mm512_set1_epi32(19_595)),

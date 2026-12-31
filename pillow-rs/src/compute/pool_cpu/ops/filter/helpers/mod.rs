@@ -61,9 +61,10 @@ pub(in crate::compute::pool_cpu::ops::filter) use i16_kernel::{
 };
 pub(crate) use mode_leaf::{
     execute_filter3x3_vectorized_bytes, execute_native_filter_identity_copy,
-    execute_native_filter3x3_bytes, native_filter_mode_leaf, native_filter3x3_arch_leaf,
-    native_filter3x3_architectures, native_filter5x5_arch_dispatch, native_filter5x5_arch_leaf,
-    native_filter5x5_architectures, native_filter5x5_mode_fast_path, record_filter3x3_vector_work,
+    execute_native_filter3x3_bytes, logical_filter_bytes, native_filter_mode_leaf,
+    native_filter3x3_arch_leaf, native_filter3x3_architectures, native_filter5x5_arch_dispatch,
+    native_filter5x5_arch_leaf, native_filter5x5_architectures, native_filter5x5_mode_fast_path,
+    record_filter3x3_vector_work,
 };
 pub(crate) use rank::SMALL_RANK_AREA;
 pub(crate) use rank_vector::execute_native_byte_rank;

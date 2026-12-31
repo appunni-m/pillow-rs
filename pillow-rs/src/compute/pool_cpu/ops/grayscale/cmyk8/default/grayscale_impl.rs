@@ -40,7 +40,7 @@ pub(crate) fn prepare(input: &Input) -> Result<Kernel<'_>, PilError> {
 pub(crate) fn execute(input: Kernel<'_>) -> Result<GrayImage, PilError> {
     let source = input.input;
     let (w, h) = source.dimensions();
-    let cmyk = source.as_raw();
+    let cmyk = input.samples;
     // The validated source contains exactly one four-byte sample per output
     // pixel. Collecting writes the final grayscale bytes once and avoids
     // zero-initializing a buffer that is immediately overwritten.

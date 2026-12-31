@@ -20,6 +20,19 @@ from typing import Any
 import numpy as np
 
 _DEFAULT_TARGET_IMAGE_INFO = object()
+_TARGET_ONLY_ASSET_WRITER: Callable[[bytes, Path], tuple[str, str]] | None = None
+
+
+# VERIFY: source=pending; parity=pending; benchmark=n/a
+def set_target_only_asset_writer(
+    writer: Callable[[bytes, Path], tuple[str, str]] | None,
+) -> Callable[[bytes, Path], tuple[str, str]] | None:
+    """Route generated target-only blobs through the active input sink."""
+
+    global _TARGET_ONLY_ASSET_WRITER
+    previous_writer = _TARGET_ONLY_ASSET_WRITER
+    _TARGET_ONLY_ASSET_WRITER = writer
+    return previous_writer
 
 try:
     from migration_parity.mode_size_matrix import (
@@ -597,6 +610,44 @@ CHOPS_DUPLICATE_CORE_ONLY_MODES = tuple(
 )
 CHOPS_CONSTANT_CORE_ONLY_MODES = CHOPS_DUPLICATE_CORE_ONLY_MODES
 
+# NO_PILLOW_SUPPORT: These internal high-depth identities have no Pillow Pad mode.
+PAD_CORE_ONLY_MODES: tuple[
+    tuple[str, str, str, int | list[int | float], tuple[int | float, ...]], ...
+] = (
+    ("ImageLumaA16", "core-only-luma-a16", "u16n", 70000, (65535, 65535)),
+    (
+        "ImageRgb16",
+        "core-only-rgb16",
+        "u16n",
+        [70000, -1, 257],
+        (65535, 0, 257),
+    ),
+    (
+        "ImageRgba16",
+        "core-only-rgba16",
+        "u16n",
+        [70000, -1, 257],
+        (65535, 0, 257, 65535),
+    ),
+    (
+        "ImageRgb32F",
+        "core-only-rgb32f",
+        "f32n",
+        [0.1, -0.2, 3.4],
+        (0.1, -0.2, 3.4),
+    ),
+    (
+        "ImageRgba32F",
+        "core-only-rgba32f",
+        "f32n",
+        [0.1, -0.2, 3.4],
+        (0.1, -0.2, 3.4, 1.0),
+    ),
+)
+
+# Expand and Pad use the same native typed fill casts for these identities.
+EXPAND_CORE_ONLY_MODES = PAD_CORE_ONLY_MODES
+
 
 CHOPS_OFFSET_PILLOW_MODES: tuple[tuple[str, str, int], ...] = (
     *CHOPS_INVERT_PILLOW_MODES,
@@ -750,6 +801,582 @@ def chops_invert_target_output_cases() -> list[dict[str, Any]]:
             }
         )
     return cases
+
+
+# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
+DIRECT_COLORIZE_BLACK = (11, 23, 41)
+DIRECT_COLORIZE_WHITE = (243, 229, 197)
+DIRECT_COLORIZE_BLACKPOINT = 7
+DIRECT_COLORIZE_WHITEPOINT = 249
+
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+def _direct_colorize_lut() -> tuple[tuple[int, ...], ...]:
+    """Build the fixed target-only Colorize LUT with native floor interpolation."""
+
+    channels = []
+    span = DIRECT_COLORIZE_WHITEPOINT - DIRECT_COLORIZE_BLACKPOINT
+    for start, end in zip(DIRECT_COLORIZE_BLACK, DIRECT_COLORIZE_WHITE, strict=True):
+        values = []
+        for sample in range(256):
+            if sample < DIRECT_COLORIZE_BLACKPOINT:
+                value = start
+            elif sample < DIRECT_COLORIZE_WHITEPOINT:
+                value = start + (
+                    (sample - DIRECT_COLORIZE_BLACKPOINT) * (end - start) // span
+                )
+            else:
+                value = end
+            values.append(max(0, min(255, value)))
+        channels.append(tuple(values))
+    return tuple(channels)
+
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+def _direct_colorize_source(size: tuple[int, int], variant: str) -> bytes:
+    width, height = size
+    pixel_count = width * height
+    if variant == "boundary":
+        samples = (0, 6, 7, 8, 126, 127, 128, 248, 249, 250, 255)
+        return bytes(samples[index % len(samples)] for index in range(pixel_count))
+    if variant == "material":
+        return bytes(
+            seeded_noise_sample(index, 0xC010_512F) & 0xFF
+            for index in range(pixel_count)
+        )
+    raise ValueError(f"unknown direct Colorize input variant: {variant!r}")
+
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+def _direct_colorize_raw(source: bytes) -> bytes:
+    lut = _direct_colorize_lut()
+    return bytes(lut[channel][sample] for sample in source for channel in range(3))
+
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+def _direct_colorize_steps(
+    size: tuple[int, int], asset_id: str
+) -> list[dict[str, Any]]:
+    width, height = size
+    return [
+        {
+            "step_id": "image",
+            "surface": "PIL.Image",
+            "operation": "frombytes",
+            "receiver": None,
+            "arguments": {
+                "mode": {"kind": "literal", "value": "L"},
+                "size": {"kind": "literal", "value": [width, height]},
+                "data": {"kind": "asset", "asset_id": asset_id},
+            },
+        },
+        {
+            "step_id": "handle",
+            "surface": "PIL.Image.Image",
+            "operation": "getim",
+            "receiver": {"kind": "binding", "step_id": "image"},
+            "arguments": {},
+        },
+        {
+            "step_id": "colorized",
+            "surface": "PIL.Image.Image",
+            "operation": "_migration_direct_colorize",
+            "receiver": {"kind": "binding", "step_id": "handle"},
+            "arguments": {
+                "black": {"kind": "literal", "value": DIRECT_COLORIZE_BLACK},
+                "white": {"kind": "literal", "value": DIRECT_COLORIZE_WHITE},
+                "mid": {"kind": "literal", "value": None},
+                "blackpoint": {
+                    "kind": "literal",
+                    "value": DIRECT_COLORIZE_BLACKPOINT,
+                },
+                "midpoint": {"kind": "literal", "value": 127},
+                "whitepoint": {
+                    "kind": "literal",
+                    "value": DIRECT_COLORIZE_WHITEPOINT,
+                },
+            },
+        },
+    ]
+
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+def _direct_colorize_expected_case(
+    source: bytes,
+    size: tuple[int, int],
+    suffix: str,
+    branch: str,
+    asset: dict[str, str],
+) -> dict[str, Any]:
+    width, height = size
+    return {
+        "case_id": (
+            "PIL.Image.Image._migration_direct_colorize.expected-output."
+            f"l.{suffix}"
+        ),
+        "surface": "PIL.Image.Image",
+        "operation": "_migration_direct_colorize",
+        "verification": "expected-output",
+        "covers": [
+            "PIL.Image.Image._migration_direct_colorize.behavior.default",
+            "PIL.Image.Image._migration_direct_colorize.mode.l",
+            f"PIL.Image.Image._migration_direct_colorize.avx512f.{branch}",
+            *(
+                [
+                    "PIL.Image.Image._migration_direct_colorize.performance.standard"
+                ]
+                if branch == "material"
+                else []
+            ),
+        ],
+        "assets": [asset],
+        "steps": _direct_colorize_steps(size, asset["id"]),
+        "observations": ["colorized"],
+        "target_expectation": {
+            "observations": [
+                {
+                    "step_id": "colorized",
+                    "value": _native_image_result_record(
+                        "RGB", _direct_colorize_raw(source), width, height, info=None
+                    ),
+                }
+            ]
+        },
+    }
+
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+def direct_colorize_avx512f_target_output_cases(
+    assets_root: Path,
+) -> list[dict[str, Any]]:
+    """Cover AVX-512F guard edges, vector tail, and material Colorize output."""
+
+    layouts = (
+        ("fallback-below-guard-4095x1", (4095, 1), "boundary", "fallback"),
+        ("full-block-at-guard-4096x1", (4096, 1), "boundary", "full-block"),
+        ("scalar-tail-after-guard-4097x1", (4097, 1), "boundary", "scalar-tail"),
+        ("material-varied-1024x768", (1024, 768), "material", "material"),
+    )
+    cases = []
+    for suffix, size, variant, branch in layouts:
+        source = _direct_colorize_source(size, variant)
+        asset = _write_target_only_matrix_asset(
+            source, assets_root, "colorize-source"
+        )
+        cases.append(
+            _direct_colorize_expected_case(
+                source, size, f"avx512f-{suffix}", branch, asset
+            )
+        )
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+def direct_colorize_avx512f_benchmark_workloads(
+    operations: dict[tuple[str, str], dict[str, Any]],
+    strategy_cases: list[dict[str, Any]],
+    *,
+    workflow_benchmark_context: Callable[..., dict[str, Any]],
+    target_only_benchmark_subjects: Callable[..., list[dict[str, str]]],
+) -> list[dict[str, Any]]:
+    """Measure direct L Colorize and materialization on its AVX-512F input."""
+
+    surface = "PIL.Image.Image"
+    operation_name = "_migration_direct_colorize"
+    operation = operations[(surface, operation_name)]
+    requirement_id = f"{surface}.{operation_name}.performance.standard"
+    case_id = (
+        f"{surface}.{operation_name}.expected-output.l."
+        "avx512f-material-varied-1024x768"
+    )
+    case = next(
+        (item for item in strategy_cases if item["case_id"] == case_id),
+        None,
+    )
+    if case is None:
+        raise ValueError(f"direct Colorize benchmark case is missing: {case_id}")
+    context = workflow_benchmark_context(
+        case,
+        variant="avx512f-direct-colorize-l-1024x768",
+        surface=surface,
+        operation=operation_name,
+    )
+    context["chain_length"] = 1
+    context["operation_class"] = "point"
+    return [
+        {
+            "workload_id": "pipeline-op.direct-colorize.avx512f-l.1024x768",
+            "covers": [requirement_id, f"{surface}.{operation_name}.mode.l"],
+            "subjects": target_only_benchmark_subjects(operation, case),
+            "input": {"kind": "parity_case", "case_id": case_id},
+            "measurement": {
+                "boundary": "observed_steps",
+                "step_ids": ["colorized"],
+                "metrics": operation["benchmark"]["metrics"],
+                "warmup_iterations": 5,
+                "measurement_iterations": 20,
+                "samples": 5,
+                "concurrency": 1,
+                "cache_state": "warm",
+                "correctness_gate": "parity_pass",
+            },
+            "context": context,
+        }
+    ]
+
+
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+DIRECT_EXPAND_FILL = (213, 67, 149, 31)
+DIRECT_EXPAND_AVX512F_BYTE_MODES: tuple[tuple[str, str, int], ...] = (
+    ("1", "one", 1),
+    ("L", "l", 1),
+    ("LA", "la", 2),
+    ("La", "la-premultiplied", 2),
+    ("P", "p", 1),
+    ("PA", "pa", 2),
+    ("RGB", "rgb", 3),
+    ("RGBA", "rgba", 4),
+    ("RGBa", "rgba-premultiplied", 4),
+    ("RGBX", "rgbx", 4),
+    ("CMYK", "cmyk", 4),
+    ("YCbCr", "ycbcr", 3),
+    ("LAB", "lab", 3),
+    ("HSV", "hsv", 3),
+)
+
+
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=n/a
+def _direct_expand_source(
+    mode: str, size: tuple[int, int], variant: str
+) -> bytes:
+    width, height = size
+    channels = next(
+        channels
+        for mode_name, _mode_id, channels in DIRECT_EXPAND_AVX512F_BYTE_MODES
+        if mode_name == mode
+    )
+    seed = sum((index + 1) * ord(char) for index, char in enumerate(mode))
+    if mode == "1":
+        row_bytes = (width + 7) // 8
+        output = bytearray(row_bytes * height)
+        for pixel in range(width * height):
+            sample = (
+                (pixel + seed) & 1
+                if variant == "boundary"
+                else seeded_noise_sample(pixel, seed) & 1
+            )
+            if sample:
+                y, x = divmod(pixel, width)
+                output[y * row_bytes + x // 8] |= 1 << (7 - x % 8)
+        return bytes(output)
+    if variant == "boundary":
+        samples = (0, 1, 127, 128, 254, 255)
+        return bytes(
+            samples[(pixel * channels + lane + seed) % len(samples)]
+            for pixel in range(width * height)
+            for lane in range(channels)
+        )
+    if variant == "material":
+        return bytes(
+            seeded_noise_sample(pixel, seed, lane) & 0xFF
+            for pixel in range(width * height)
+            for lane in range(channels)
+        )
+    raise ValueError(f"unknown direct Expand input variant: {variant!r}")
+
+
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=n/a
+def _pack_direct_expand_one(pixels: bytes, width: int, height: int) -> bytes:
+    row_bytes = (width + 7) // 8
+    packed = bytearray(row_bytes * height)
+    for y in range(height):
+        for x in range(width):
+            if pixels[y * width + x] != 0:
+                packed[y * row_bytes + x // 8] |= 1 << (7 - x % 8)
+    return bytes(packed)
+
+
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=n/a
+def _direct_expand_output(
+    mode: str,
+    source: bytes,
+    width: int,
+    height: int,
+    border: int,
+) -> tuple[bytes, int, int]:
+    channels = next(
+        channels
+        for mode_name, _mode_id, channels in DIRECT_EXPAND_AVX512F_BYTE_MODES
+        if mode_name == mode
+    )
+    if mode == "1":
+        row_bytes = (width + 7) // 8
+        if len(source) != row_bytes * height:
+            raise ValueError("direct Expand packed One input does not match its extent")
+        unpacked = bytearray(width * height)
+        for y in range(height):
+            for x in range(width):
+                packed = source[y * row_bytes + x // 8]
+                unpacked[y * width + x] = (
+                    255 if packed & (1 << (7 - x % 8)) else 0
+                )
+        if border:
+            expanded, output_width, output_height = _expand_core_only_output(
+                bytes(unpacked), bytes([DIRECT_EXPAND_FILL[0]]), width, height
+            )
+        else:
+            expanded, output_width, output_height = bytes(unpacked), width, height
+        return (
+            _pack_direct_expand_one(expanded, output_width, output_height),
+            output_width,
+            output_height,
+        )
+    if border == 0:
+        if len(source) != width * height * channels:
+            raise ValueError("direct Expand source does not match its native extent")
+        return source, width, height
+    fill = bytes(DIRECT_EXPAND_FILL[:channels])
+    if mode in {"LA", "La", "PA"}:
+        fill = bytes((DIRECT_EXPAND_FILL[0], DIRECT_EXPAND_FILL[3]))
+    elif mode == "LAB":
+        # The native fill uses logical LAB channels, while raw LAB shifts A/B.
+        fill = bytes((DIRECT_EXPAND_FILL[0], DIRECT_EXPAND_FILL[1] ^ 128,
+                      DIRECT_EXPAND_FILL[2] ^ 128))
+    return _expand_core_only_output(source, fill, width, height)
+
+
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=n/a
+def _direct_expand_steps(
+    mode: str,
+    size: tuple[int, int],
+    border: int,
+    asset_id: str,
+) -> list[dict[str, Any]]:
+    width, height = size
+    return [
+        {
+            "step_id": "image",
+            "surface": "PIL.Image",
+            "operation": "frombytes",
+            "receiver": None,
+            "arguments": {
+                "mode": {"kind": "literal", "value": mode},
+                "size": {"kind": "literal", "value": [width, height]},
+                "data": {"kind": "asset", "asset_id": asset_id},
+            },
+        },
+        {
+            "step_id": "handle",
+            "surface": "PIL.Image.Image",
+            "operation": "getim",
+            "receiver": {"kind": "binding", "step_id": "image"},
+            "arguments": {},
+        },
+        {
+            "step_id": "expanded",
+            "surface": "PIL.Image.Image",
+            "operation": "_migration_direct_expand",
+            "receiver": {"kind": "binding", "step_id": "handle"},
+            "arguments": {
+                "border": {"kind": "literal", "value": border},
+                "fill": {"kind": "literal", "value": DIRECT_EXPAND_FILL},
+            },
+        },
+    ]
+
+
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+def _direct_expand_expected_case(
+    mode: str,
+    mode_id: str,
+    source: bytes,
+    size: tuple[int, int],
+    border: int,
+    suffix: str,
+    branch: str | None,
+    asset: dict[str, str],
+    extra_requirements: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    width, height = size
+    output, output_width, output_height = _direct_expand_output(
+        mode, source, width, height, border
+    )
+    strategy_tag = "avx512f" if branch is not None else "default"
+    expected = _native_image_result_record(
+        mode, output, output_width, output_height, info=None
+    )
+    if mode in {"P", "PA"}:
+        expected["palette"] = _native_bytes_result_record(b"")
+    return {
+        "case_id": (
+            "PIL.Image.Image._migration_direct_expand.expected-output."
+            f"{mode_id}.{strategy_tag}-{suffix}-{width}x{height}"
+        ),
+        "surface": "PIL.Image.Image",
+        "operation": "_migration_direct_expand",
+        "verification": "expected-output",
+        "covers": [
+            "PIL.Image.Image._migration_direct_expand.behavior.default",
+            f"PIL.Image.Image._migration_direct_expand.mode.{mode_id}",
+            *(
+                [f"PIL.Image.Image._migration_direct_expand.avx512f.{branch}"]
+                if branch is not None
+                else []
+            ),
+            *extra_requirements,
+            *(
+                [
+                    "PIL.Image.Image._migration_direct_expand.performance.standard"
+                ]
+                if branch == "material"
+                else []
+            ),
+        ],
+        "assets": [asset],
+        "steps": _direct_expand_steps(mode, size, border, asset["id"]),
+        "observations": ["expanded"],
+        "target_expectation": {
+            "observations": [
+                {
+                    "step_id": "expanded",
+                    "value": expected,
+                }
+            ]
+        },
+    }
+
+
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+def direct_expand_avx512f_target_output_cases(
+    assets_root: Path,
+) -> list[dict[str, Any]]:
+    """Record AVX-512F Expand guard, block, tail, and material outputs by mode."""
+
+    cases = []
+    for mode, mode_id, channels in DIRECT_EXPAND_AVX512F_BYTE_MODES:
+        if channels == 1:
+            layouts = (
+                ("fallback-below-guard", (61, 62), 1, "fallback", "boundary"),
+                ("full-block-at-guard", (62, 62), 1, "full-block", "boundary"),
+                ("scalar-tail-above-guard", (63, 62), 1, "scalar-tail", "boundary"),
+            )
+        elif channels == 2:
+            layouts = (
+                ("fallback-below-guard", (29, 62), 1, "fallback", "boundary"),
+                ("full-block-at-guard", (30, 62), 1, "full-block", "boundary"),
+                ("scalar-tail-above-guard", (31, 62), 1, "scalar-tail", "boundary"),
+            )
+        elif channels == 3:
+            layouts = (
+                ("fallback-below-guard", (65, 21), 0, "fallback", "boundary"),
+                ("full-block-above-guard", (683, 2), 0, "full-block", "boundary"),
+                ("scalar-tail-above-guard", (1367, 1), 0, "scalar-tail", "boundary"),
+            )
+        else:
+            layouts = (
+                ("fallback-below-guard", (29, 30), 1, "fallback", "boundary"),
+                ("full-block-at-guard", (30, 30), 1, "full-block", "boundary"),
+                ("scalar-tail-above-guard", (31, 30), 1, "scalar-tail", "boundary"),
+            )
+        layouts = (
+            *layouts,
+            (
+                "material-varied",
+                (1024, 768),
+                0 if channels == 3 else 1,
+                "material",
+                "material",
+            ),
+        )
+        if channels == 3:
+            layouts = (
+                *layouts,
+                ("padded-fill", (17, 9), 1, None, "boundary"),
+            )
+        for suffix, size, border, branch, variant in layouts:
+            source = _direct_expand_source(mode, size, variant)
+            asset = _write_target_only_matrix_asset(
+                source, assets_root, "expand-source"
+            )
+            cases.append(
+                _direct_expand_expected_case(
+                    mode,
+                    mode_id,
+                    source,
+                    size,
+                    border,
+                    suffix,
+                    branch,
+                    asset,
+                    (
+                        (
+                            "PIL.Image.Image._migration_direct_expand.mode."
+                            "padded-three-channel-fill",
+                        )
+                        if channels == 3 and branch is None
+                        else ()
+                    ),
+                )
+            )
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+def direct_expand_avx512f_benchmark_workloads(
+    operations: dict[tuple[str, str], dict[str, Any]],
+    strategy_cases: list[dict[str, Any]],
+    *,
+    workflow_benchmark_context: Callable[..., dict[str, Any]],
+    target_only_benchmark_subjects: Callable[..., list[dict[str, str]]],
+) -> list[dict[str, Any]]:
+    """Measure direct Expand materialization on the varied AVX-512F cases."""
+
+    surface = "PIL.Image.Image"
+    operation_name = "_migration_direct_expand"
+    operation = operations[(surface, operation_name)]
+    workloads = []
+    for _mode, mode_id, _channels in DIRECT_EXPAND_AVX512F_BYTE_MODES:
+        case_id = (
+            f"{surface}.{operation_name}.expected-output.{mode_id}."
+            "avx512f-material-varied-1024x768"
+        )
+        case = next(
+            (item for item in strategy_cases if item["case_id"] == case_id),
+            None,
+        )
+        if case is None:
+            raise ValueError(f"direct Expand benchmark case is missing: {case_id}")
+        context = workflow_benchmark_context(
+            case,
+            variant=f"avx512f-direct-expand-{mode_id}-1024x768",
+            surface=surface,
+            operation=operation_name,
+        )
+        context["chain_length"] = 1
+        context["operation_class"] = "geometry"
+        workloads.append(
+            {
+                "workload_id": (
+                    f"pipeline-op.direct-expand.avx512f-{mode_id}.1024x768"
+                ),
+                "covers": [f"{surface}.{operation_name}.performance.standard"],
+                "subjects": target_only_benchmark_subjects(operation, case),
+                "input": {"kind": "parity_case", "case_id": case_id},
+                "measurement": {
+                    "boundary": "observed_steps",
+                    "step_ids": ["expanded"],
+                    "metrics": operation["benchmark"]["metrics"],
+                    "warmup_iterations": 5,
+                    "measurement_iterations": 20,
+                    "samples": 5,
+                    "concurrency": 1,
+                    "cache_state": "warm",
+                    "correctness_gate": "parity_pass",
+                },
+                "context": context,
+            }
+        )
+    return workloads
 
 
 # VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
@@ -1380,6 +2007,180 @@ def core_only_getbbox_cases() -> list[dict[str, Any]]:
     return cases
 
 
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+def core_only_getprojection_cases() -> list[dict[str, Any]]:
+    """Record native-byte GetProjection outputs for each internal carrier."""
+
+    return [
+        _core_only_getprojection_case(
+            mode, mode_id, _core_only_projection_input(mode)
+        )
+        for mode, mode_id, _initial in CORE_ONLY_RAW_MODES
+    ]
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+def core_only_getprojection_matrix_cases(
+    assets_root: Path,
+    selected_mode_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """Expand typed GetProjection expected outputs over shared size patterns."""
+
+    base_cases = {
+        case["covers"][-1].rsplit(".", 1)[-1]: case
+        for case in core_only_getprojection_cases()
+    }
+    expanded = []
+    for mode, mode_id, _raw in CORE_ONLY_RAW_MODES:
+        if selected_mode_id is not None and mode_id != selected_mode_id:
+            continue
+        for variant, width, height in _core_only_matrix_points():
+            source = _core_only_matrix_input(
+                mode, _core_only_sample_kind(mode), width, height, variant
+            )
+            zero = bytes(len(source))
+            case = copy.deepcopy(base_cases[mode_id])
+            case["case_id"] = (
+                "PIL.Image.Image.getprojection.expected-output."
+                f"{mode_id}.matrix-input-{variant}.matrix-size-{width}x{height}"
+            )
+            case["assets"] = [
+                _write_target_only_matrix_asset(
+                    source, assets_root, f"getprojection-{mode_id}-source"
+                ),
+                _write_target_only_matrix_asset(
+                    zero, assets_root, f"getprojection-{mode_id}-zero"
+                ),
+            ]
+            _set_projection_case_size(case, width, height)
+            case["target_expectation"]["observations"][0]["value"] = (
+                _core_only_projection_value(source, width, height)
+            )
+            case["target_expectation"]["observations"][1]["value"] = [
+                [0] * width,
+                [0] * height,
+            ]
+            expanded.append(case)
+    return expanded
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def _core_only_getprojection_case(
+    mode: str, mode_id: str, source: bytes
+) -> dict[str, Any]:
+    zero = bytes(len(source))
+    source_asset = f"getprojection-{mode_id}-source"
+    zero_asset = f"getprojection-{mode_id}-zero"
+    return {
+        "case_id": (
+            "PIL.Image.Image.getprojection.expected-output."
+            f"{mode_id}.native-3x3"
+        ),
+        "surface": "PIL.Image.Image",
+        "operation": "getprojection",
+        "verification": "expected-output",
+        "covers": [
+            "PIL.Image.Image.getprojection.behavior.default",
+            f"PIL.Image.Image.getprojection.mode.{mode_id}",
+        ],
+        "assets": [
+            _target_output_inline_asset(source_asset, source),
+            _target_output_inline_asset(zero_asset, zero),
+        ],
+        "steps": [
+            _core_only_projection_image_step(mode, source_asset, "image"),
+            _projection_call_step("image", "call"),
+            _core_only_projection_image_step(mode, zero_asset, "zero-image"),
+            _projection_call_step("zero-image", "zero-projection"),
+        ],
+        "observations": ["call", "zero-projection"],
+        "target_expectation": {
+            "observations": [
+                {
+                    "step_id": "call",
+                    "value": _core_only_projection_value(source, 3, 3),
+                },
+                {
+                    "step_id": "zero-projection",
+                    "value": [[0] * 3, [0] * 3],
+                },
+            ]
+        },
+    }
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def _projection_call_step(receiver: str, step_id: str) -> dict[str, Any]:
+    return {
+        "step_id": step_id,
+        "surface": "PIL.Image.Image",
+        "operation": "getprojection",
+        "receiver": {"kind": "binding", "step_id": receiver},
+        "arguments": {},
+    }
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def _set_projection_case_size(
+    case: dict[str, Any], width: int, height: int
+) -> None:
+    for step in case["steps"]:
+        if step["surface"] == "PIL.Image" and step["operation"] == "frombytes":
+            step["arguments"]["size"]["value"] = [width, height]
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def _core_only_projection_image_step(
+    mode: str, asset_id: str, step_id: str
+) -> dict[str, Any]:
+    return {
+        "step_id": step_id,
+        "surface": "PIL.Image",
+        "operation": "frombytes",
+        "receiver": None,
+        "arguments": {
+            "mode": {"kind": "literal", "value": mode},
+            "size": {"kind": "literal", "value": [3, 3]},
+            "data": {"kind": "asset", "asset_id": asset_id},
+        },
+    }
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def _core_only_projection_input(mode: str) -> bytes:
+    channels = CORE_ONLY_CHANNELS[mode]
+    sample_kind = _core_only_sample_kind(mode)
+    sample_code = "H" if sample_kind == "u16n" else "f"
+    pixel_format = f"={channels}{sample_code}"
+    zero_pixel = [0] * channels
+    first_nonzero = [1] * channels
+    tail_nonzero = [0] * channels
+    tail_nonzero[0] = 0x8000 if sample_kind == "u16n" else -0.0
+    pixels = [zero_pixel.copy() for _ in range(9)]
+    pixels[1] = first_nonzero
+    pixels[8] = tail_nonzero
+    return b"".join(struct.pack(pixel_format, *pixel) for pixel in pixels)
+
+
+# VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=n/a
+def _core_only_projection_value(
+    source: bytes, width: int, height: int
+) -> list[list[int]]:
+    pixel_size = len(source) // (width * height)
+    if pixel_size == 0 or len(source) != pixel_size * width * height:
+        raise ValueError("GetProjection source bytes and dimensions must match")
+    horizontal = [0] * width
+    vertical = [0] * height
+    for index, pixel in enumerate(
+        source[offset : offset + pixel_size]
+        for offset in range(0, len(source), pixel_size)
+    ):
+        if any(pixel):
+            horizontal[index % width] = 1
+            vertical[index // width] = 1
+    return [horizontal, vertical]
+
+
 def core_only_getbbox_matrix_cases(
     assets_root: Path,
     selected_mode_id: str | None = None,
@@ -1715,7 +2516,7 @@ def core_only_histogram_cases() -> list[dict[str, Any]]:
     return cases
 
 
-# VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 def _core_only_histogram_matrix_value(
     mode: str,
     sample_kind: str,
@@ -1730,8 +2531,7 @@ def _core_only_histogram_matrix_value(
             if sample_kind == "u16n":
                 bin_index = (int(sample) + 128) // 257
             else:
-                normalized = max(float(sample), 0.0) if sample < 1.0 else 1.0
-                bin_index = math.floor(normalized * 255.0 + 0.5)
+                bin_index = _core_only_f32_byte_bin(float(sample))
             bands[channel].append(bin_index)
     if mode == "ImageRgb32F":
         bands.append([255] * (len(source) // struct.calcsize(pixel_format)))
@@ -1742,6 +2542,15 @@ def _core_only_histogram_matrix_value(
             counts[bin_index] += 1
         histogram.extend(counts)
     return histogram
+
+
+# VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
+def _core_only_f32_byte_bin(sample: float) -> int:
+    """Mirror the f32 multiply-and-round used by native CoreOnly Histogram."""
+
+    normalized = max(sample, 0.0) if sample < 1.0 else 1.0
+    scaled = struct.unpack("=f", struct.pack("=f", normalized * 255.0))[0]
+    return math.floor(scaled + 0.5)
 
 
 # VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
@@ -2098,34 +2907,24 @@ def _reduce_native_samples(
     return bytes(output), output_width, output_height
 
 
-# VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=n/a
+# VERIFY: source=pending; parity=pending; benchmark=n/a
 def _write_target_only_matrix_asset(
     data: bytes,
     assets_root: Path,
     asset_id: str = "resize-source",
 ) -> dict[str, str]:
-    digest = hashlib.sha256(data).hexdigest()
-    relative = Path("generated") / f"{digest}.bin"
-    path = assets_root / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
-    validated_path = relative.as_posix()
-    if path.exists() and validated_path not in _VALIDATED_TARGET_MATRIX_ASSETS:
-        if path.read_bytes() != data:
-            raise ValueError(f"content-addressed asset mismatch: {relative}")
-        _VALIDATED_TARGET_MATRIX_ASSETS.add(validated_path)
-    elif not path.exists():
-        path.write_bytes(data)
-        _VALIDATED_TARGET_MATRIX_ASSETS.add(validated_path)
+    if _TARGET_ONLY_ASSET_WRITER is None:
+        raise RuntimeError(
+            "target-only parity assets must be sent through the PostgreSQL importer"
+        )
+    relative_name, digest = _TARGET_ONLY_ASSET_WRITER(data, assets_root)
     return {
         "id": asset_id,
         "kind": "ref_bytes",
-        "path": relative.as_posix(),
+        "path": relative_name,
         "sha256": digest,
         "media_type": "application/octet-stream",
     }
-
-
-_VALIDATED_TARGET_MATRIX_ASSETS: set[str] = set()
 
 
 # VERIFY: source=reviewed@2026-11-12; parity=pending; benchmark=n/a
@@ -2469,6 +3268,340 @@ def crop_core_only_matrix_cases(
     return expanded
 
 
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+def _pad_core_only_output(
+    source: bytes,
+    fill: bytes,
+    width: int,
+    height: int,
+) -> bytes:
+    pixel_size = len(fill)
+    if pixel_size == 0 or len(source) != width * height * pixel_size:
+        raise ValueError("CoreOnly Pad source does not match its native pixel extent")
+    row_size = width * pixel_size
+    output = bytearray()
+    for y in range(height):
+        row_start = y * row_size
+        output.extend(fill)
+        output.extend(source[row_start : row_start + row_size])
+        output.extend(fill)
+    return bytes(output)
+
+
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+def pad_core_only_target_output_cases() -> list[dict[str, Any]]:
+    """Record native fill casts and horizontal padding for internal modes."""
+
+    source_pixels = {mode: raw for mode, _mode_id, raw in CORE_ONLY_RAW_MODES}
+    cases: list[dict[str, Any]] = []
+    for mode, mode_id, sample_kind, color, fill_values in PAD_CORE_ONLY_MODES:
+        source = source_pixels[mode] * 3
+        fill = _native_samples(sample_kind, fill_values)
+        output = _pad_core_only_output(source, fill, 3, 1)
+        case_id = f"PIL.ImageOps.pad.expected-output.{mode_id}.native-fill"
+        cases.append(
+            {
+                "case_id": case_id,
+                "surface": "PIL.ImageOps",
+                "operation": "pad",
+                "verification": "expected-output",
+                "covers": [f"PIL.ImageOps.pad.mode.{mode_id}"],
+                "assets": [
+                    {
+                        "id": "pad-source",
+                        "kind": "inline",
+                        "encoding": "base64",
+                        "data": base64.b64encode(source).decode("ascii"),
+                        "sha256": hashlib.sha256(source).hexdigest(),
+                        "media_type": "application/octet-stream",
+                    }
+                ],
+                "steps": [
+                    {
+                        "step_id": "image",
+                        "surface": "PIL.Image",
+                        "operation": "frombytes",
+                        "receiver": None,
+                        "arguments": {
+                            "mode": {"kind": "literal", "value": mode},
+                            "size": {"kind": "literal", "value": [3, 1]},
+                            "data": {"kind": "asset", "asset_id": "pad-source"},
+                        },
+                    },
+                    {
+                        "step_id": "result",
+                        "surface": "PIL.ImageOps",
+                        "operation": "pad",
+                        "receiver": None,
+                        "arguments": {
+                            "image": {"kind": "binding", "step_id": "image"},
+                            "size": {"kind": "literal", "value": [5, 1]},
+                            "method": {"kind": "literal", "value": 0},
+                            "color": {"kind": "literal", "value": color},
+                            "centering": {
+                                "kind": "literal",
+                                "value": [0.5, 0.5],
+                            },
+                        },
+                    },
+                ],
+                "observations": ["result"],
+                "target_expectation": {
+                    "observations": [
+                        {
+                            "step_id": "result",
+                            "value": _native_image_result_record(
+                                mode, output, width=5, height=1
+                            ),
+                        }
+                    ]
+                },
+            }
+        )
+    nonfinite_specs = (
+        (
+            "ImageRgb32F",
+            "core-only-rgb32f",
+            [math.nan, math.inf, -math.inf],
+            (math.nan, math.inf, -math.inf),
+        ),
+        (
+            "ImageRgba32F",
+            "core-only-rgba32f",
+            [math.nan, math.inf, -math.inf],
+            (math.nan, math.inf, -math.inf, 1.0),
+        ),
+    )
+    for mode, mode_id, color, fill_values in nonfinite_specs:
+        base_case_id = f"PIL.ImageOps.pad.expected-output.{mode_id}.native-fill"
+        case = copy.deepcopy(
+            next(case for case in cases if case["case_id"] == base_case_id)
+        )
+        case["case_id"] = base_case_id.replace(
+            ".native-fill", ".nonfinite-fill"
+        )
+        pad_step = next(
+            step
+            for step in case["steps"]
+            if step["surface"] == "PIL.ImageOps" and step["operation"] == "pad"
+        )
+        pad_step["arguments"]["color"]["value"] = color
+        fill = _native_samples("f32n", fill_values)
+        output = _pad_core_only_output(source_pixels[mode] * 3, fill, 3, 1)
+        case["target_expectation"]["observations"][0]["value"] = (
+            _native_image_result_record(mode, output, width=5, height=1)
+        )
+        cases.append(case)
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+def pad_core_only_matrix_cases(
+    assets_root: Path,
+    selected_mode_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """Record Pad fills and native row copies over the shared size matrix."""
+
+    base_cases = {
+        case["covers"][0].rsplit(".mode.", 1)[1]: case
+        for case in pad_core_only_target_output_cases()
+        if case["case_id"].endswith(".native-fill")
+    }
+    expanded: list[dict[str, Any]] = []
+    for mode, mode_id, sample_kind, _color, fill_values in PAD_CORE_ONLY_MODES:
+        if selected_mode_id is not None and selected_mode_id != mode_id:
+            continue
+        fill = _native_samples(sample_kind, fill_values)
+        for variant, width, height in _core_only_matrix_points():
+            source = _core_only_matrix_input(
+                mode, sample_kind, width, height, variant
+            )
+            case = _target_only_matrix_case(
+                base_cases[mode_id], source, width, height, variant, assets_root
+            )
+            pad_step = next(
+                step
+                for step in case["steps"]
+                if step["surface"] == "PIL.ImageOps"
+                and step["operation"] == "pad"
+            )
+            pad_step["arguments"]["size"]["value"] = [width + 2, height]
+            output = _pad_core_only_output(source, fill, width, height)
+            case["target_expectation"]["observations"][0]["value"] = (
+                _native_image_result_record(
+                    mode, output, width=width + 2, height=height
+                )
+            )
+            expanded.append(case)
+    return expanded
+
+
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+def _expand_core_only_output(
+    source: bytes,
+    fill: bytes,
+    width: int,
+    height: int,
+) -> tuple[bytes, int, int]:
+    pixel_size = len(fill)
+    if pixel_size == 0 or len(source) != width * height * pixel_size:
+        raise ValueError("CoreOnly Expand source does not match its native pixel extent")
+    output_width, output_height = width + 2, height + 2
+    source_row_size = width * pixel_size
+    fill_row = fill * output_width
+    output = bytearray()
+    for y in range(output_height):
+        source_y = y - 1
+        if source_y < 0 or source_y >= height:
+            output.extend(fill_row)
+            continue
+        output.extend(fill)
+        source_start = source_y * source_row_size
+        output.extend(source[source_start : source_start + source_row_size])
+        output.extend(fill)
+    return bytes(output), output_width, output_height
+
+
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+def expand_core_only_target_output_cases() -> list[dict[str, Any]]:
+    """Record native CoreOnly fill casts and one-pixel borders."""
+
+    source_pixels = {mode: raw for mode, _mode_id, raw in CORE_ONLY_RAW_MODES}
+    cases: list[dict[str, Any]] = []
+    for mode, mode_id, sample_kind, color, fill_values in EXPAND_CORE_ONLY_MODES:
+        source = source_pixels[mode] * 3
+        fill = _native_samples(sample_kind, fill_values)
+        output, output_width, output_height = _expand_core_only_output(
+            source, fill, 3, 1
+        )
+        case_id = f"PIL.ImageOps.expand.expected-output.{mode_id}.native-fill"
+        cases.append(
+            {
+                "case_id": case_id,
+                "surface": "PIL.ImageOps",
+                "operation": "expand",
+                "verification": "expected-output",
+                "covers": [f"PIL.ImageOps.expand.mode.{mode_id}"],
+                "assets": [
+                    {
+                        "id": "expand-source",
+                        "kind": "inline",
+                        "encoding": "base64",
+                        "data": base64.b64encode(source).decode("ascii"),
+                        "sha256": hashlib.sha256(source).hexdigest(),
+                        "media_type": "application/octet-stream",
+                    }
+                ],
+                "steps": [
+                    {
+                        "step_id": "image",
+                        "surface": "PIL.Image",
+                        "operation": "frombytes",
+                        "receiver": None,
+                        "arguments": {
+                            "mode": {"kind": "literal", "value": mode},
+                            "size": {"kind": "literal", "value": [3, 1]},
+                            "data": {"kind": "asset", "asset_id": "expand-source"},
+                        },
+                    },
+                    {
+                        "step_id": "result",
+                        "surface": "PIL.ImageOps",
+                        "operation": "expand",
+                        "receiver": None,
+                        "arguments": {
+                            "image": {"kind": "binding", "step_id": "image"},
+                            "border": {"kind": "literal", "value": 1},
+                            "fill": {"kind": "literal", "value": color},
+                        },
+                    },
+                ],
+                "observations": ["result"],
+                "target_expectation": {
+                    "observations": [
+                        {
+                            "step_id": "result",
+                            "value": _native_image_result_record(
+                                mode, output, output_width, output_height
+                            ),
+                        }
+                    ]
+                },
+            }
+        )
+    nonfinite_specs = (
+        (
+            "ImageRgb32F",
+            "core-only-rgb32f",
+            [math.nan, math.inf, -math.inf],
+            (math.nan, math.inf, -math.inf),
+        ),
+        (
+            "ImageRgba32F",
+            "core-only-rgba32f",
+            [math.nan, math.inf, -math.inf],
+            (math.nan, math.inf, -math.inf, 1.0),
+        ),
+    )
+    for mode, mode_id, color, fill_values in nonfinite_specs:
+        base_case_id = f"PIL.ImageOps.expand.expected-output.{mode_id}.native-fill"
+        case = copy.deepcopy(
+            next(case for case in cases if case["case_id"] == base_case_id)
+        )
+        case["case_id"] = base_case_id.replace(".native-fill", ".nonfinite-fill")
+        expand_step = next(
+            step
+            for step in case["steps"]
+            if step["surface"] == "PIL.ImageOps" and step["operation"] == "expand"
+        )
+        expand_step["arguments"]["fill"]["value"] = color
+        fill = _native_samples("f32n", fill_values)
+        output, output_width, output_height = _expand_core_only_output(
+            source_pixels[mode] * 3, fill, 3, 1
+        )
+        case["target_expectation"]["observations"][0]["value"] = (
+            _native_image_result_record(mode, output, output_width, output_height)
+        )
+        cases.append(case)
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+def expand_core_only_matrix_cases(
+    assets_root: Path,
+    selected_mode_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """Record native Expand fills across the shared CoreOnly matrix."""
+
+    base_cases = {
+        case["covers"][0].rsplit(".mode.", 1)[1]: case
+        for case in expand_core_only_target_output_cases()
+        if case["case_id"].endswith(".native-fill")
+    }
+    expanded: list[dict[str, Any]] = []
+    for mode, mode_id, sample_kind, _color, fill_values in EXPAND_CORE_ONLY_MODES:
+        if selected_mode_id is not None and selected_mode_id != mode_id:
+            continue
+        fill = _native_samples(sample_kind, fill_values)
+        for variant, width, height in _core_only_matrix_points():
+            source = _core_only_matrix_input(
+                mode, sample_kind, width, height, variant
+            )
+            case = _target_only_matrix_case(
+                base_cases[mode_id], source, width, height, variant, assets_root
+            )
+            output, output_width, output_height = _expand_core_only_output(
+                source, fill, width, height
+            )
+            case["target_expectation"]["observations"][0]["value"] = (
+                _native_image_result_record(
+                    mode, output, output_width, output_height
+                )
+            )
+            expanded.append(case)
+    return expanded
+
+
 def chops_offset_core_only_matrix_cases(
     assets_root: Path,
     selected_mode_id: str | None = None,
@@ -2505,6 +3638,16 @@ def chops_offset_core_only_matrix_cases(
             case = _target_only_matrix_case(
                 base_case, source, width, height, variant, assets_root
             )
+            if variant == "varied" and (width, height) == (1024, 768):
+                case["case_id"] = (
+                    f"PIL.ImageChops.offset.expected-output.{mode_id}."
+                    "avx512f-performance-material-1024x768"
+                )
+            elif variant == "varied" and (width, height) == (1, 1):
+                case["case_id"] = (
+                    f"PIL.ImageChops.offset.expected-output.{mode_id}."
+                    "avx512f-fallback-1x1"
+                )
             offset_step = next(
                 step for step in case["steps"] if step["operation"] == "offset"
             )
@@ -2604,7 +3747,7 @@ def resize_core_only_matrix_cases(
     return cases
 
 
-# VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=n/a
 def reduce_core_only_matrix_cases(
     assets_root: Path,
     selected_mode_id: str | None = None,
@@ -3307,8 +4450,44 @@ def _native_image_result_record(
         "size": [width, height],
         "format": None,
         "info": {} if info is _DEFAULT_TARGET_IMAGE_INFO else info,
-        "palette": None,
+        "palette": _native_bytes_result_record(b"") if mode in {"P", "PA"} else None,
         "bytes": base64.b64encode(raw).decode("ascii"),
+    }
+
+
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
+def point_l_to_rgb_target_expectation(
+    source: bytes,
+    lut: Sequence[int],
+    width: int,
+    height: int,
+) -> dict[str, Any]:
+    """Record the Rust-only callable L-to-RGB Point output."""
+
+    if len(lut) != 768:
+        raise ValueError("L-to-RGB Point target LUT must contain 768 entries")
+    if len(source) != width * height:
+        raise ValueError("L-to-RGB Point source size does not match its dimensions")
+    output = bytearray(len(source) * 3)
+    for pixel, sample in enumerate(source):
+        destination = pixel * 3
+        output[destination] = lut[sample]
+        output[destination + 1] = lut[256 + sample]
+        output[destination + 2] = lut[512 + sample]
+    output_bytes = bytes(output)
+    return {
+        "observations": [
+            {
+                "step_id": "call",
+                "value": _native_image_result_record(
+                    "RGB", output_bytes, width, height
+                ),
+            },
+            {
+                "step_id": "observe-result",
+                "value": _native_bytes_result_record(output_bytes),
+            },
+        ]
     }
 
 
@@ -3320,6 +4499,32 @@ def _native_bytes_result_record(raw: bytes) -> dict[str, Any]:
         "kind": "bytes",
         "encoding": "base64",
         "data": base64.b64encode(raw).decode("ascii"),
+    }
+
+
+# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
+def i32_filter_identity_target_expectation(
+    width: int,
+    height: int,
+    sample: int,
+) -> dict[str, Any]:
+    """Record the native I32 output for an identity Kernel (NO_PILLOW_SUPPORT)."""
+
+    if width <= 0 or height <= 0:
+        raise ValueError("I32 Filter identity dimensions must be positive")
+    if isinstance(sample, bool) or not isinstance(sample, int):
+        raise TypeError("I32 Filter identity sample must be an integer")
+    if not -(1 << 31) <= sample < (1 << 31):
+        raise ValueError("I32 Filter identity sample must fit a signed 32-bit value")
+
+    raw = struct.pack("<i", sample) * (width * height)
+    return {
+        "observations": [
+            {
+                "step_id": "observe-result",
+                "value": _native_bytes_result_record(raw),
+            }
+        ]
     }
 
 
@@ -4374,6 +5579,191 @@ def direct_stat_target_output_cases() -> list[dict[str, Any]]:
     return cases
 
 
+# VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
+def direct_stat_core_only_matrix_cases(assets_root: Path) -> list[dict[str, Any]]:
+    """Record native CoreOnly Stat outputs across the shared size matrix."""
+
+    cases = []
+    stat_mode_ids = dict(DIRECT_STAT_MODES)
+    for mode, _core_only_mode_id, _initial in CORE_ONLY_RAW_MODES:
+        mode_id = stat_mode_ids[mode]
+        sample_kind = _core_only_sample_kind(mode)
+        for width, height in MODE_SIZE_MATRIX_SIZES:
+            size = (width, height)
+            source = _core_only_matrix_input(
+                mode, sample_kind, width, height, "varied"
+            )
+            mask = _direct_stat_checkerboard_mask(width, height)
+            source_asset_id = f"stat-{mode_id}-{width}x{height}-source"
+            mask_asset_id = f"stat-{mode_id}-{width}x{height}-mask"
+            steps = _direct_stat_steps(mode, size, source_asset_id)
+            steps.extend(
+                [
+                    {
+                        "step_id": "mask",
+                        "surface": "PIL.Image",
+                        "operation": "frombytes",
+                        "receiver": None,
+                        "arguments": {
+                            "mode": {"kind": "literal", "value": "L"},
+                            "size": {"kind": "literal", "value": list(size)},
+                            "data": {"kind": "asset", "asset_id": mask_asset_id},
+                        },
+                    },
+                    {
+                        "step_id": "masked-statistics",
+                        "surface": "PIL.Image.Image",
+                        "operation": "_migration_direct_stat",
+                        "receiver": {"kind": "binding", "step_id": "handle"},
+                        "arguments": {
+                            "mask": {"kind": "binding", "step_id": "mask"}
+                        },
+                    },
+                ]
+            )
+            cases.append(
+                {
+                    "case_id": (
+                        "PIL.Image.Image._migration_direct_stat.expected-output."
+                        f"{mode_id}.matrix-input-varied.matrix-size-{width}x{height}"
+                    ),
+                    "surface": "PIL.Image.Image",
+                    "operation": "_migration_direct_stat",
+                    "verification": "expected-output",
+                    "covers": [
+                        "PIL.Image.Image._migration_direct_stat.behavior.default",
+                        f"PIL.Image.Image._migration_direct_stat.mode.{mode_id}",
+                        "PIL.Image.Image._migration_direct_stat.mask.nonzero",
+                    ],
+                    "assets": [
+                        _write_target_only_matrix_asset(
+                            source, assets_root, source_asset_id
+                        ),
+                        _write_target_only_matrix_asset(
+                            mask, assets_root, mask_asset_id
+                        ),
+                    ],
+                    "steps": steps,
+                    "observations": ["statistics", "masked-statistics"],
+                    "target_expectation": {
+                        "observations": [
+                            {
+                                "step_id": "statistics",
+                                "value": _direct_stat_core_only_result(
+                                    mode, source, width, height
+                                ),
+                            },
+                            {
+                                "step_id": "masked-statistics",
+                                "value": _direct_stat_core_only_result(
+                                    mode, source, width, height, mask
+                                ),
+                            },
+                        ]
+                    },
+                }
+            )
+    return cases
+
+
+# VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
+def _direct_stat_checkerboard_mask(width: int, height: int) -> bytes:
+    return bytes(
+        1 if (x + y) % 2 == 0 else 0
+        for y in range(height)
+        for x in range(width)
+    )
+
+
+# VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
+def _direct_stat_core_only_result(
+    mode: str,
+    source: bytes,
+    width: int,
+    height: int,
+    mask: bytes | None = None,
+) -> dict[str, Any]:
+    channels = CORE_ONLY_CHANNELS[mode]
+    sample_kind = _core_only_sample_kind(mode)
+    sample_code = "H" if sample_kind == "u16n" else "f"
+    pixel_format = f"={channels}{sample_code}"
+    pixel_count = width * height
+    if len(source) != pixel_count * struct.calcsize(pixel_format):
+        raise ValueError("Stat source bytes and image dimensions must match")
+    if mask is not None and len(mask) != pixel_count:
+        raise ValueError("Stat mask and source dimensions must match")
+    histograms = [[0] * 256 for _ in range(DIRECT_STAT_BANDS[mode])]
+    for index, pixel in enumerate(struct.iter_unpack(pixel_format, source)):
+        if mask is not None and mask[index] == 0:
+            continue
+        for channel, sample in enumerate(pixel):
+            if sample_kind == "u16n":
+                bin_index = (int(sample) + 128) // 257
+            else:
+                bin_index = _core_only_f32_byte_bin(float(sample))
+            histograms[channel][bin_index] += 1
+        if mode == "ImageRgb32F":
+            histograms[-1][255] += 1
+    return _direct_stat_histograms_result(histograms)
+
+
+# VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=n/a
+def _direct_stat_histograms_result(
+    histograms: list[list[int]],
+) -> dict[str, Any]:
+    counts = [sum(histogram) for histogram in histograms]
+    sums = [
+        sum(value * frequency for value, frequency in enumerate(histogram))
+        for histogram in histograms
+    ]
+    sums2 = [
+        sum(value * value * frequency for value, frequency in enumerate(histogram))
+        for histogram in histograms
+    ]
+    medians = []
+    extrema = []
+    for count, histogram in zip(counts, histograms):
+        if count == 0:
+            medians.append(255)
+            extrema.append([255, 0])
+            continue
+        target_index = count // 2
+        cumulative = 0
+        median = 255
+        for value, frequency in enumerate(histogram):
+            cumulative += frequency
+            if cumulative > target_index:
+                median = value
+                break
+        medians.append(median)
+        extrema.append(
+            [
+                next(value for value, frequency in enumerate(histogram) if frequency),
+                next(value for value in range(255, -1, -1) if histogram[value]),
+            ]
+        )
+    means = [total / count if count else 0.0 for total, count in zip(sums, counts)]
+    rms = [
+        math.sqrt(total / count) if count else 0.0
+        for total, count in zip(sums2, counts)
+    ]
+    variances = [
+        (sum2 - total * total / count) / count if count else 0.0
+        for sum2, total, count in zip(sums2, sums, counts)
+    ]
+    return {
+        "count": counts,
+        "sum": [float(value) for value in sums],
+        "sum2": [float(value) for value in sums2],
+        "mean": means,
+        "median": medians,
+        "rms": rms,
+        "var": variances,
+        "stddev": [math.sqrt(value) for value in variances],
+        "extrema": extrema,
+    }
+
+
 # VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=n/a
 def _direct_stat_input(mode: str) -> tuple[tuple[int, int], bytes]:
     if mode == "1":
@@ -4404,6 +5794,9 @@ def _direct_stat_result(mode: str) -> dict[str, Any]:
         else (1, 7)
     )
     bands = [(low, high)] * DIRECT_STAT_BANDS[mode]
+    if mode == "LAB":
+        # Raw LAB bytes encode A/B with the high bit flipped.
+        bands[1:] = [(low ^ 128, high ^ 128)] * 2
     if mode == "ImageRgb32F":
         bands[-1] = (255, 255)
     return _direct_stat_bands_result(bands, 2)

@@ -4,7 +4,7 @@ use crate::error::PilError;
 use crate::pipeline::DitherMethod;
 use crate::raster::{DynamicImage, GrayAlphaImage, LumaA, Mode, Rgb, RgbImage, Rgba, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &RgbaImage,
     dither: Option<&crate::pipeline::DitherMethod>,
@@ -17,7 +17,7 @@ pub(crate) fn execute_binary(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-target-allocations; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible-target-allocations; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(
@@ -49,8 +49,8 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
             )
         }
         Mode::ImageLumaA8 => opaque_luma_alpha(source).map(DynamicImage::ImageLumaA8),
-        // NO_PILLOW_SUPPORT: Pillow's Convert table rejects RGBX to La.
-        // Compute RGB-derived luma and opaque alpha directly from RGBX lanes.
+        // Pillow's public Image.convert normalizes RGBX through RGB before
+        // converting to La; this computes that same result from native lanes.
         Mode::ImageLaPremultiplied8 => {
             opaque_luma_alpha(source).map(DynamicImage::ImageLaPremultiplied8)
         }
@@ -63,9 +63,8 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
             Ok(DynamicImage::ImageRgb8(output))
         }
         Mode::ImageRgba8 => opaque_rgba(source).map(DynamicImage::ImageRgba8),
-        // NO_PILLOW_SUPPORT: Pillow's Convert table rejects RGBX to RGBa.
-        // An opaque RGB sample needs no premultiplication arithmetic; discard
-        // X and write the final carrier directly from native RGBX lanes.
+        // Pillow's public Image.convert normalizes RGBX through RGB before
+        // converting to RGBa; opaque samples need no premultiplication work.
         Mode::ImageRgbPremultiplied8 => {
             opaque_rgba(source).map(DynamicImage::ImageRgbPremultiplied8)
         }
@@ -112,6 +111,9 @@ fn opaque_rgba(source: &RgbaImage) -> Result<RgbaImage, PilError> {
     Ok(output)
 }
 
+// RGBX's fourth lane is padding; WEB palette lookup uses RGB and writes
+// fully opaque alpha for PA output.
+// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbaImage,
     target: Mode,

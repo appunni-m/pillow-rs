@@ -1,8 +1,3 @@
-// A native I-mode convolution can amortize a uniformity proof over a larger
-// image than the byte filters: each interior output otherwise reads and
-// converts 25 four-byte samples. Keep the proof bounded so a nearly-uniform
-// large image cannot add an unbounded extra full-frame scan.
-pub(super) const I32_UNIFORM_FILTER5X5_MAX_PIXELS: usize = 1024 * 1024;
 pub(super) const I32_BINOMIAL_FILTER5X5_WEIGHTS: [i32; 5] = [1, 4, 6, 4, 1];
 pub(super) const I32_BINOMIAL_FILTER5X5_MAX_ABS_SAMPLE: u32 = 65_535;
 

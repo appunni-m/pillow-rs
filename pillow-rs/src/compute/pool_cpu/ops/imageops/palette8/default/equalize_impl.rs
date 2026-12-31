@@ -10,7 +10,7 @@ use crate::compute::registry::support::PaletteInput;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage, RgbImage};
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 // Equalize returns RGB for P input and drops palette transparency; map indices
 // directly to that result instead of allocating an RGBA intermediate.
 pub(crate) fn expand_to_rgb(
@@ -40,7 +40,7 @@ pub(crate) fn expand_to_rgb(
         .ok_or_else(|| PilError::InternalError("P Equalize RGB buffer shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_rgb_in_place(
     mut input: RgbImage,
     lut: &[u8],

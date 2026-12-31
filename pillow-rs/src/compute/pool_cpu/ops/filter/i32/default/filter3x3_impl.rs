@@ -2,7 +2,7 @@
 
 use crate::compute::pool_cpu::ops::filter::helpers::pillow_kernel_row_3;
 use crate::error::PilError;
-use crate::raster::DynamicImage;
+use crate::raster::{DynamicImage, RgbaImage};
 
 #[path = "i32_cross_smooth_kernel.rs"]
 mod i32_cross_smooth_kernel;
@@ -18,20 +18,19 @@ mod i32_cross_smooth_kernel;
 ///   - With +0.5 rounding bias (same as UINT8 mode)
 ///   - Clips negative results to 0, allows values > 255
 #[inline]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn filter_3x3_i32_row(
     raw: &[u8],
     row: &mut [u8],
-    y: i32,
-    width: i32,
-    height: i32,
+    y: usize,
+    width: usize,
+    height: usize,
     kernel: &[f32; 9],
     offset: f32,
 ) {
-    if y < 1 || y >= height - 1 || width < 3 {
+    if y == 0 || width < 3 || height < 3 || y >= height - 1 {
         return;
     }
-    let width = width as usize;
-    let y = y as usize;
     let read_pixel = |row_start: usize, x: usize| -> i32 {
         let index = row_start + x * 4;
         i32::from_le_bytes([raw[index], raw[index + 1], raw[index + 2], raw[index + 3]])
@@ -110,7 +109,7 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) const I32_UNIFORM_FILTER3X3_M
     1024 * 1024;
 
 /// Compare one uniform sample's exact normalized 3x3 result with its source.
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::i32) fn uniform_i32_filter3x3_sample_is_identity(
     sample_i32: i32,
     kernel: &[f32; 9],
@@ -129,9 +128,9 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) fn uniform_i32_filter3x3_samp
 }
 
 /// Prove a uniform I image is unchanged by this normalized 3x3 convolution.
-/// Use the same fused row expressions, vertical accumulation order, rounding
-/// bias, and truncation as [`filter_3x3_i32_row`].
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+/// Use the target-specific row arithmetic, vertical accumulation order,
+/// rounding bias, and truncation from [`filter_3x3_i32_row`].
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::i32) fn uniform_i32_filter3x3_is_identity(
     raw: &[u8],
     width: usize,
@@ -163,24 +162,17 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) fn uniform_i32_filter3x3_is_i
     uniform_i32_filter3x3_sample_is_identity(sample_i32, kernel, rounding_bias)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn execute(
-    img: &DynamicImage,
+    image: &RgbaImage,
     kernel: &[f32; 9],
     scale: f32,
     offset: f32,
 ) -> Result<DynamicImage, PilError> {
-    // I-mode stores one little-endian i32 in each four-byte pixel. Borrow that
-    // exact carrier instead of cloning it through the RGBA accessor; retain
-    // the old widening route for callers with a different concrete variant.
-    let (w_u32, h_u32) = (img.width(), img.height());
-    let DynamicImage::ImageI32(image) = img else {
-        return Err(PilError::InternalError(
-            "Filter3x3 I strategy received a non-I raster".into(),
-        ));
-    };
+    // ImageI32 stores one little-endian i32 in this four-byte carrier.
+    let (w_u32, h_u32) = (image.width(), image.height());
     let raw = image.as_raw();
-    let (w, h) = (w_u32 as i32, h_u32 as i32);
+    let (width, height) = (w_u32 as usize, h_u32 as usize);
 
     // The C filter receives the raw f32 divisor, including zero and negative
     // values. Rust's IEEE-754 division and saturating float-to-int cast match
@@ -200,19 +192,19 @@ pub(super) fn execute(
 
     let mut out = crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(raw)?;
 
-    let row_stride = w_u32 as usize * 4;
+    let row_stride = width * 4;
 
     if i32_cross_smooth_kernel::matches(&kd, offset) {
-        i32_cross_smooth_kernel::apply(raw, &mut out, w_u32 as usize, h_u32 as usize);
+        i32_cross_smooth_kernel::apply(raw, &mut out, width, height);
     } else {
-        for y in 0..h {
-            let row_start = y as usize * row_stride;
+        for y in 0..height {
+            let row_start = y * row_stride;
             filter_3x3_i32_row(
                 raw,
                 &mut out[row_start..row_start + row_stride],
                 y,
-                w,
-                h,
+                width,
+                height,
                 &kd,
                 offset,
             );

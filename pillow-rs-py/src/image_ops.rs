@@ -126,6 +126,7 @@ fn ops_mirror(image: &Bound<'_, PyImage>) -> PyResult<PyImage> {
     Ok(PyImage { inner: rs })
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[pyfunction]
 fn ops_grayscale(image: &Bound<'_, PyImage>, py: Python<'_>) -> PyResult<PyImage> {
     let inner = image.borrow().inner.clone();
@@ -135,7 +136,7 @@ fn ops_grayscale(image: &Bound<'_, PyImage>, py: Python<'_>) -> PyResult<PyImage
     Ok(PyImage { inner: rs })
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
 #[pyfunction]
 fn ops_scale_with_route_callbacks(
     py: Python<'_>,
@@ -174,7 +175,7 @@ struct PythonScaleCallbacks<'py> {
 }
 
 impl<'py> PythonScaleCallbacks<'py> {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn new(py: Python<'py>, image: &Bound<'py, PyAny>) -> Self {
         Self {
             py,
@@ -457,7 +458,7 @@ impl<'py> pillow_rs::ImageOpsScaleCallbacks for PythonScaleCallbacks<'py> {
     type Value = Bound<'py, PyAny>;
     type Error = AspectCallbackError;
 
-    // VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn factor_is_non_positive(&mut self, factor: &Self::Value) -> Result<bool, Self::Error> {
         factor
             .rich_compare(pyo3::types::PyInt::new(self.py, 0), CompareOp::Le)
@@ -465,21 +466,21 @@ impl<'py> pillow_rs::ImageOpsScaleCallbacks for PythonScaleCallbacks<'py> {
             .map_err(AspectCallbackError::Python)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn image_width(&mut self) -> Result<Self::Value, Self::Error> {
         self.image
             .getattr("width")
             .map_err(AspectCallbackError::Python)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn image_height(&mut self) -> Result<Self::Value, Self::Error> {
         self.image
             .getattr("height")
             .map_err(AspectCallbackError::Python)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn multiply(
         &mut self,
         left: &Self::Value,
@@ -488,7 +489,7 @@ impl<'py> pillow_rs::ImageOpsScaleCallbacks for PythonScaleCallbacks<'py> {
         left.mul(right).map_err(AspectCallbackError::Python)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn round(&mut self, value: &Self::Value) -> Result<Self::Value, Self::Error> {
         self.py
             .import("builtins")
@@ -500,7 +501,7 @@ impl<'py> pillow_rs::ImageOpsScaleCallbacks for PythonScaleCallbacks<'py> {
             .map_err(AspectCallbackError::Python)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn size_pair(
         &mut self,
         width: &Self::Value,
@@ -515,7 +516,7 @@ impl<'py> pillow_rs::ImageOpsScaleCallbacks for PythonScaleCallbacks<'py> {
 impl<'py> pillow_rs::ImageOpsScaleRouteCallbacks for PythonScaleCallbacks<'py> {
     type Output = Bound<'py, PyAny>;
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn factor_is_one(&mut self, factor: &Self::Value) -> Result<bool, Self::Error> {
         factor
             .rich_compare(pyo3::types::PyInt::new(self.py, 1), CompareOp::Eq)
@@ -523,7 +524,7 @@ impl<'py> pillow_rs::ImageOpsScaleRouteCallbacks for PythonScaleCallbacks<'py> {
             .map_err(AspectCallbackError::Python)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn native_route_is_eligible(&mut self, factor: &Self::Value) -> Result<bool, Self::Error> {
         self.py
             .import("pillow_rs.imageops")?
@@ -533,12 +534,12 @@ impl<'py> pillow_rs::ImageOpsScaleRouteCallbacks for PythonScaleCallbacks<'py> {
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn native_image(&mut self) -> Result<pillow_rs::Image, Self::Error> {
         wrapped_image_snapshot(&self.image).map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn factor_as_f64(&mut self, factor: &Self::Value) -> Result<f64, Self::Error> {
         imageops_global_or_builtin(self.py, "float")?
             .call1((factor,))?
@@ -546,22 +547,22 @@ impl<'py> pillow_rs::ImageOpsScaleRouteCallbacks for PythonScaleCallbacks<'py> {
             .map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn number(&mut self, value: f64) -> Result<Self::Value, Self::Error> {
         Ok(PyFloat::new(self.py, value).into_any())
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn run_core<T: Send>(&mut self, operation: impl FnOnce() -> T + Send) -> T {
         self.py.detach(operation)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn copy_image(&mut self) -> Result<Self::Output, Self::Error> {
         self.image.call_method0("copy").map_err(Into::into)
     }
 
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     fn resize_image(
         &mut self,
         size: &Self::Value,

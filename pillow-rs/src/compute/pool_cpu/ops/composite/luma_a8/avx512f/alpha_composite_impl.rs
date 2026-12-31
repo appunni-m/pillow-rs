@@ -5,6 +5,7 @@ use crate::raster::GrayAlphaImage;
 pub(crate) fn execute(
     source: &GrayAlphaImage,
     destination: &GrayAlphaImage,
+    selection: &crate::compute::registry::support::StrategySelection,
 ) -> Result<GrayAlphaImage, PilError> {
     let pixels =
         crate::compute::pool_cpu::ops::composite::helpers::alpha_composite_avx512f::apply_la(
@@ -12,6 +13,7 @@ pub(crate) fn execute(
             destination.as_raw(),
             destination.width(),
             destination.height(),
+            selection,
         )?;
     GrayAlphaImage::from_raw(destination.width(), destination.height(), pixels)
         .ok_or_else(|| PilError::InternalError("LA AlphaComposite output shape mismatch".into()))

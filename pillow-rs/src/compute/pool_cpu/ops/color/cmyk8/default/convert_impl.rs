@@ -1,12 +1,13 @@
 //! Direct destination kernels from native CMYK samples.
 
+use crate::compute::pool_cpu::ops::color::helpers::convert::physical_lanes;
 use crate::error::PilError;
 use crate::pipeline::DitherMethod;
 use crate::raster::{
     DynamicImage, GrayAlphaImage, GrayImage, LumaA, Mode, Rgb, RgbImage, Rgba, RgbaImage,
 };
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_binary(
     source: &RgbaImage,
     dither: Option<&DitherMethod>,
@@ -21,7 +22,7 @@ pub(crate) fn execute_binary(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible-target-allocations; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible-target-allocations; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     if target == Mode::ImageLab8 {
         return crate::compute::pool_cpu::ops::color::helpers::convert::lab_target::execute(
@@ -57,7 +58,18 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
             )
         }
         Mode::ImageLumaA8 => luma_alpha(source).map(DynamicImage::ImageLumaA8),
-        Mode::ImageRgb8 => rgb(source).map(DynamicImage::ImageRgb8),
+        Mode::ImageRgb8 => {
+            let mut output = DynamicImage::ImageRgb8(rgb(source)?);
+            // Pillow's CMYK-to-RGB writer sets its omitted physical X lane to 255.
+            physical_lanes::preserve_target_lane_values(
+                Mode::ImageRgb8,
+                source.width(),
+                source.height(),
+                source.pixels().map(|_| u8::MAX),
+                &mut output,
+            )?;
+            Ok(output)
+        }
         Mode::ImageRgba8 => opaque_rgb(source).map(DynamicImage::ImageRgba8),
         // Pillow's CMYK->RGBX route uses the same RGB result and opaque byte
         // as RGBA; the output mode identity still differs.
@@ -73,6 +85,7 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
 
 // CMYK palette output uses Pillow's RGB-derived colors; map native CMYK
 // samples directly into the requested palette representation.
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbaImage,
     target: Mode,
@@ -118,7 +131,7 @@ fn luma_alpha(source: &RgbaImage) -> Result<GrayAlphaImage, PilError> {
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn rgb(source: &RgbaImage) -> Result<RgbImage, PilError> {
     let mut output = RgbImage::try_new(source.width(), source.height())?;
     for (destination, pixel) in output.pixels_mut().zip(source.pixels()) {

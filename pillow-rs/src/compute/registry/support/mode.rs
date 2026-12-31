@@ -167,7 +167,7 @@ impl ModeSupport {
         ))
     }
 
-    // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     /// Validates an ImageChops secondary identity from this mode's declaration.
     ///
     /// The secondary identity is supplied lazily so source rejection can
@@ -346,7 +346,7 @@ impl ModeSupport {
         Self::cpu_with_scope(operation, mode, output, inputs, architectures, scope)
     }
 
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     /// Declares a native strategy that extends Pillow's operation/mode contract.
     pub const fn cpu_core_only(
         operation: OperationId,
@@ -366,7 +366,7 @@ impl ModeSupport {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
     const fn cpu_with_scope(
         operation: OperationId,
         mode: Mode,
@@ -393,8 +393,7 @@ impl ModeSupport {
     }
 
     /// Resolves this declaration once, before preparing a serial algorithm.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn select_serial(
         self,
         ctx: &ExecutionContext,
@@ -412,7 +411,7 @@ impl ModeSupport {
     }
 
     /// Assesses known metadata without treating unknown guards as a fallback.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     pub fn assess(
         self,
         ctx: &ExecutionContext,
@@ -467,7 +466,7 @@ impl ModeSupport {
     /// Selects only from this declaration using captured capabilities and source facts.
     /// A Default request may choose a declared target-baseline strategy when
     /// its build target matches; the selected implementation remains explicit.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
     pub(crate) fn select(
         self,
         ctx: &ExecutionContext,
@@ -493,6 +492,10 @@ impl ModeSupport {
             guard: default.guard,
             fallback: (ctx.architecture() != Architecture::Default)
                 .then_some(FallbackReason::MissingSpecialization),
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            admitted_implementation: default.id,
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            execution_context: *ctx,
         };
         if !ctx.supports_architecture(ctx.architecture()) {
             selection.fallback = Some(FallbackReason::UnavailableHardware);
@@ -520,6 +523,10 @@ impl ModeSupport {
                     }
                     GuardAssessment::Satisfied => {
                         selection.implementation = implementation.id;
+                        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+                        {
+                            selection.admitted_implementation = implementation.id;
+                        }
                         selection.guard = implementation.guard;
                         if implementation.id.architecture == ctx.architecture()
                             && selection.fallback == Some(FallbackReason::MissingSpecialization)

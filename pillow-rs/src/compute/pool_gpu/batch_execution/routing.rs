@@ -3,15 +3,16 @@ use super::super::*;
 mod execution;
 
 impl GpuPool {
-    // TODO(pillow-rs#brg0): receive the pipeline's CPU ExecutionContext and
-    // retain its Architecture for this exact host-semantic CPU route.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // TODO(pillow-rs#brg0): verify exact host-semantic outputs, faults, CPU
+    // architecture selection, and GPU transport receipts for both route types.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn execute_exact_host_result(
         &self,
         ops: &[PipelineOp],
         img: &DynamicImage,
         mode: Option<&str>,
         reason: &str,
+        cpu_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<DynamicImage, PilError> {
         // Keep receipts honest: this path is an exact semantic bridge, not a
         // native GPU implementation.  The marker is consumed by the outer
@@ -21,8 +22,7 @@ impl GpuPool {
         crate::compute::record_pipeline_backend_fallback(format!(
             "exact host semantic control: {reason}"
         ));
-        let cpu_context =
-            crate::compute::ExecutionContext::for_routed_backend(crate::compute::Backend::Cpu);
+        let cpu_context = crate::compute::ExecutionContext::for_cpu_fallback(cpu_context);
         let logical_mode = mode
             .map(|name| {
                 crate::raster::Mode::from_pillow_name(name)
@@ -46,15 +46,14 @@ impl GpuPool {
             return Ok(exact);
         }
         let copied = self
-            .execute_batch_with_policy(&[PipelineOp::Duplicate], &exact, None, false)
+            .execute_batch_with_policy(&[PipelineOp::Duplicate], &exact, None, false, None)
             .unwrap_or_else(|_| exact.clone());
         Ok(crate::image::preserve_mode(&exact, copied))
     }
 
-    // TODO(pillow-rs#brg0): thread the injected CPU ExecutionContext through
-    // automatic and strict-GPU preflight fallbacks; use CPU Default only when
-    // no caller CPU context is available.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // TODO(pillow-rs#brg0): freeze automatic and explicit preflight cases that
+    // assert the selected CPU architecture and public error boundary.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(in crate::compute::pool_gpu) fn preflight_failure(
         &self,
         ops: &[PipelineOp],
@@ -62,12 +61,12 @@ impl GpuPool {
         mode: Option<&str>,
         allow_cpu_fallback: bool,
         reason: &str,
+        cpu_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<DynamicImage, PilError> {
         if allow_cpu_fallback {
             crate::compute::record_pipeline_backend_fallback(reason);
             let cpu = crate::compute::CpuPool;
-            let context =
-                crate::compute::ExecutionContext::for_routed_backend(crate::compute::Backend::Cpu);
+            let context = crate::compute::ExecutionContext::for_cpu_fallback(cpu_context);
             let logical_mode = mode
                 .map(|name| {
                     crate::raster::Mode::from_pillow_name(name)
@@ -85,9 +84,10 @@ impl GpuPool {
         // inputs produce Pillow-compatible errors and valid inputs retain
         // their pixels while the native GPU implementation is completed.
         // Automatic routing still takes the normal CPU fallback branch above.
-        self.execute_exact_host_result(ops, img, mode, reason)
+        self.execute_exact_host_result(ops, img, mode, reason, cpu_context)
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn preflight_batch_route(
         &self,
         ops: &[PipelineOp],
@@ -95,6 +95,7 @@ impl GpuPool {
         mode: Option<&str>,
         allow_cpu_fallback: bool,
         proofs: &GpuBatchResizeProofs,
+        cpu_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<BatchRouteStage<bool>, PilError> {
         // Pillow defines histogram operations as identity operations on empty
         // images; there is no valid storage-buffer invocation to submit.
@@ -126,7 +127,7 @@ impl GpuPool {
             proofs.f64_is_exact || proofs.f64_ordered_is_exact,
         ) {
             return self
-                .execute_exact_host_result(ops, img, mode, reason)
+                .execute_exact_host_result(ops, img, mode, reason, cpu_context)
                 .map(BatchRouteStage::Return);
         }
 
@@ -137,6 +138,7 @@ impl GpuPool {
             allow_cpu_fallback,
             proofs.constant_bits,
             proofs.pad_f64_is_exact,
+            cpu_context,
         )? {
             BatchContractPreflight::Continue {
                 empty_two_input_noop,
@@ -162,9 +164,9 @@ impl GpuPool {
         Ok(BatchRouteStage::Continue(empty_two_input_noop))
     }
 
-    // TODO(pillow-rs#brg0): use the pipeline's injected CPU architecture for
-    // nested Draw previews instead of creating a fresh CPU Default context.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // TODO(pillow-rs#brg0): capture a Draw auxiliary-preview architecture
+    // receipt through both automatic GPU fallback and strict GPU parity routes.
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn preflight_batch_auxiliary_inputs(
         &self,
         ops: &[PipelineOp],
@@ -172,6 +174,7 @@ impl GpuPool {
         mode: Option<&str>,
         allow_cpu_fallback: bool,
         empty_two_input_noop: bool,
+        cpu_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<BatchRouteStage<ResolvedBatchAuxiliaryInputs>, PilError> {
         // Resolve nested images before GPU work so locked nested pipelines
         // surface their materialization errors here.
@@ -180,8 +183,8 @@ impl GpuPool {
             .any(crate::compute::pool_cpu::ops::draw::is_draw_op)
             .then(|| {
                 // GPU auxiliary extraction needs the native Draw preview before
-                // admission; prepare that explicit CPU Default route here.
-                crate::compute::ExecutionContext::for_routed_backend(crate::compute::Backend::Cpu)
+                // admission; preserve its injected CPU architecture when present.
+                crate::compute::ExecutionContext::for_cpu_fallback(cpu_context)
             });
         let auxiliary_images = resolve_batch_auxiliary_images(ops, img, draw_context.as_ref())?;
         let contrast_mean = match self.preflight_resolved_batch_inputs(
@@ -191,6 +194,7 @@ impl GpuPool {
             mode,
             allow_cpu_fallback,
             empty_two_input_noop,
+            cpu_context,
         )? {
             BatchResolvedInputPreflight::Continue { contrast_mean } => contrast_mean,
             BatchResolvedInputPreflight::Return(image) => {
@@ -203,38 +207,47 @@ impl GpuPool {
         }))
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub(in crate::compute::pool_gpu) fn execute_batch_with_policy(
         &self,
         ops: &[PipelineOp],
         img: &DynamicImage,
         mode: Option<&str>,
         allow_cpu_fallback: bool,
+        cpu_context: Option<crate::compute::ExecutionContext>,
     ) -> Result<DynamicImage, PilError> {
         if ops.is_empty() {
             return Ok(img.clone());
         }
-        let normalized = match self.normalize_batch_operations(ops, img, mode)? {
+        let normalized = match self.normalize_batch_operations(ops, img, mode, cpu_context)? {
             BatchNormalization::Continue(normalized) => normalized,
             BatchNormalization::Return(image) => return Ok(image),
         };
         let ops = normalized.dispatch_ops.as_slice();
         if let Some(result) =
-            self.execute_batch_segments_if_needed(ops, img, mode, allow_cpu_fallback)?
+            self.execute_batch_segments_if_needed(ops, img, mode, allow_cpu_fallback, cpu_context)?
         {
             return Ok(result);
         }
         let resize_proofs = gpu_batch_resize_proofs(&normalized.dispatch_ops, img, mode);
-        let preflight =
-            match self.preflight_batch_route(ops, img, mode, allow_cpu_fallback, &resize_proofs)? {
-                BatchRouteStage::Continue(empty_two_input_noop) => empty_two_input_noop,
-                BatchRouteStage::Return(image) => return Ok(image),
-            };
+        let preflight = match self.preflight_batch_route(
+            ops,
+            img,
+            mode,
+            allow_cpu_fallback,
+            &resize_proofs,
+            cpu_context,
+        )? {
+            BatchRouteStage::Continue(empty_two_input_noop) => empty_two_input_noop,
+            BatchRouteStage::Return(image) => return Ok(image),
+        };
         let (auxiliary_images, contrast_mean) = match self.preflight_batch_auxiliary_inputs(
             ops,
             img,
             mode,
             allow_cpu_fallback,
             preflight,
+            cpu_context,
         )? {
             BatchRouteStage::Continue(inputs) => (inputs.auxiliary_images, inputs.contrast_mean),
             BatchRouteStage::Return(image) => return Ok(image),
@@ -244,6 +257,7 @@ impl GpuPool {
             img,
             mode,
             allow_cpu_fallback,
+            cpu_context,
             normalized,
             resize_proofs,
             auxiliary_images,
@@ -258,6 +272,7 @@ pub(super) struct PreparedGpuBatchRoute<'a> {
     img: &'a DynamicImage,
     mode: Option<&'a str>,
     allow_cpu_fallback: bool,
+    cpu_context: Option<crate::compute::ExecutionContext>,
     normalized: NormalizedGpuBatch,
     resize_proofs: GpuBatchResizeProofs,
     auxiliary_images: Vec<AuxiliaryImages>,

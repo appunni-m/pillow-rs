@@ -76,7 +76,7 @@ echo "=== migration parity specification ==="
 check "migration parity input recipe" "$PYTHON" scripts/check_migration_parity_snapshot.py --recipe-only
 check "migration parity inventory" "$PYTHON" scripts/migration_parity_inventory.py --format check
 check "migration parity contract" "$PYTHON" scripts/validate_migration_parity_contract.py \
-	--manifest pillow-rs/tests/fixtures/manifest.yaml
+	--manifest-only --manifest pillow-rs/tests/fixtures/manifest.yaml
 
 # ── Summary ──
 echo ""

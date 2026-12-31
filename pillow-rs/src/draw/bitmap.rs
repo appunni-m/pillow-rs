@@ -54,7 +54,7 @@ impl Draw {
 
     /// Draw a Bitmap child using the route selected by its parent operation.
     #[doc(hidden)]
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     pub fn bitmap_with_context(
         &mut self,
         x: i32,
@@ -76,7 +76,7 @@ impl Draw {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn bitmap_with_route(
         &mut self,
         x: i32,
@@ -148,6 +148,7 @@ impl Draw {
                         (x, y),
                         bitmap,
                         requested_backend,
+                        self.pinned_backend,
                         context,
                     )? {
                         self.replace_draw_output(output)?;

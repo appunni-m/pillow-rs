@@ -111,7 +111,7 @@ impl PyLineCurveJointPlan {
 impl PyDraw {
     #[staticmethod]
     #[pyo3(signature = (pixel, x, y, value, border=None, thresh=0, native_image=None, execution_context=None))]
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn _floodfill(
         py: Python<'_>,
         pixel: &Bound<'_, PyAny>,
@@ -139,7 +139,7 @@ impl PyDraw {
 
     #[new]
     #[pyo3(signature = (image, mode=None, execution_context=None))]
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn new(
         image: &Bound<'_, PyImage>,
         mode: Option<&Bound<'_, PyAny>>,
@@ -306,7 +306,7 @@ impl PyDraw {
             .map_err(map_error)
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     fn bitmap(
         &mut self,
         xy: &Bound<'_, PyAny>,
@@ -358,11 +358,11 @@ impl PyDraw {
         }
     }
 
-    #[pyo3(name = "_draw_text_lines")]
-    #[allow(clippy::too_many_arguments)]
     // TODO(pillow-rs#3ptb): verify route-policy errors relative to the ordered
     // Python direct-route callbacks; this binding captures context first.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+    #[pyo3(name = "_draw_text_lines")]
+    #[allow(clippy::too_many_arguments)]
     fn draw_text_lines(
         slf: Py<Self>,
         py: Python<'_>,

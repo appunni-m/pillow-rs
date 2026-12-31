@@ -23,6 +23,8 @@ const SSE2_AVAILABLE: bool = cfg!(any(
 const WASM_SIMD128_AVAILABLE: bool = cfg!(all(target_arch = "wasm32", target_feature = "simd128"));
 const AVX512F_AVAILABLE: bool = cfg!(any(target_arch = "x86_64", target_arch = "x86"));
 
+// TODO(pillow-rs#3ptb): verify that shared `wide` kernels stay within forced
+// SSE2, NEON, and Wasm SIMD128 profiles when builds enable broader features.
 static ARCHITECTURES: [ImplementationSupport; 37] = [
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -341,7 +343,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &GrayImage,
     target: Mode,
@@ -364,7 +366,7 @@ pub(crate) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &GrayImage,
     target: Mode,

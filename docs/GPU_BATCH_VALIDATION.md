@@ -136,10 +136,9 @@ Both campaigns used the isolated extension built by `make build-parity` and
 these commands (replace `BACKEND` with `cpu` or `simd`):
 
 ```sh
-MIGRATION_PARITY_BATCH_SIZE=256 MIGRATION_PARITY_SERIAL=1 \
+MIGRATION_PARITY_SERIAL=1 \
 make migration-parity-test PYTHON=.venv/bin/python \
-MIGRATION_TARGET_BACKEND=BACKEND \
-MIGRATION_PARITY_OUTPUT=/private/tmp/pillow-release-parity-BACKEND.json.gz
+MIGRATION_TARGET_BACKEND=BACKEND
 ```
 
 Initially failing case IDs, each prefixed by `PIL.Image.Image.convert.nuanced.`:
@@ -240,22 +239,18 @@ implementation. The separate batch comparisons require actual GPU work. The
 four typed conversion cases additionally passed strict-SIMD execution.
 
 ```sh
-MIGRATION_PARITY_BATCH_SIZE=256 MIGRATION_PARITY_SERIAL=1 \
+MIGRATION_PARITY_SERIAL=1 \
 make migration-parity-test PYTHON=.venv/bin/python \
-MIGRATION_TARGET_BACKEND=gpu \
-MIGRATION_PARITY_OUTPUT=/private/tmp/pillow-release-parity-gpu.json.gz
+MIGRATION_TARGET_BACKEND=gpu
 
-make test-wasm PYTHON=.venv/bin/python \
-MIGRATION_JS_PARITY_OUTPUT=/private/tmp/pillow-release-node-parity.json \
-MIGRATION_BROWSER_PARITY_OUTPUT=/private/tmp/pillow-release-browser-parity.json
+make test-wasm PYTHON=.venv/bin/python
 
 MATURIN_DEVELOP_FLAGS=--skip-install \
 make build-parity-parallel-cpu PYTHON=.venv/bin/python
-MIGRATION_PARITY_BATCH_SIZE=256 MIGRATION_PARITY_SERIAL=1 \
+MIGRATION_PARITY_SERIAL=1 \
 MIGRATION_TARGET_PROFILE=parallel-cpu \
 make migration-parity-test PYTHON=.venv/bin/python \
-MIGRATION_TARGET_BACKEND=cpu \
-MIGRATION_PARITY_OUTPUT=/private/tmp/pillow-release-parity-parallel-cpu.json.gz
+MIGRATION_TARGET_BACKEND=cpu
 
 make build-parity PYTHON=.venv/bin/python
 ```

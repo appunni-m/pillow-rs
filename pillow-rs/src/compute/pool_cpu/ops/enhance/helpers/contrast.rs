@@ -168,12 +168,13 @@ where
     super::contrast_vector::execute::<P, CHANNELS>(source, &lookup[..CHANNELS * 256])
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub(crate) fn execute_avx512f<P, const CHANNELS: usize>(
     source: &ImageBuffer<P, Vec<u8>>,
     base: &ContrastBase,
     factor: f64,
+    selection: &crate::compute::registry::support::StrategySelection,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError>
 where
     P: Pixel<Subpixel = u8>,
@@ -189,10 +190,10 @@ where
     let lookup = contrast_lookup(base, factor).ok_or_else(|| {
         PilError::InternalError("Contrast AVX-512F strategy received a non-finite factor".into())
     })?;
-    avx512f::execute::<P, CHANNELS>(source, &lookup[..CHANNELS * 256])
+    avx512f::execute::<P, CHANNELS>(source, &lookup[..CHANNELS * 256], selection)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_image<P>(
     source: &ImageBuffer<P, Vec<u8>>,
     base: &ContrastBase,
@@ -201,7 +202,18 @@ pub(crate) fn execute_image<P>(
 where
     P: Pixel<Subpixel = u8>,
 {
-    let output = execute(source.as_raw(), base, factor)?;
+    let channels = u8::try_from(base.channels)
+        .map_err(|_| PilError::InternalError("Contrast channel count overflowed".into()))?;
+    let dimensions = crate::checked_dims::CheckedDims::new_allow_empty(
+        source.width(),
+        source.height(),
+        channels,
+    )?;
+    let bytes = source
+        .as_raw()
+        .get(..dimensions.total_bytes())
+        .ok_or_else(|| PilError::InternalError("Contrast source storage is too short".into()))?;
+    let output = execute(bytes, base, factor)?;
     ImageBuffer::from_raw(source.width(), source.height(), output)
         .ok_or_else(|| PilError::InternalError("Contrast output dimensions were invalid".into()))
 }

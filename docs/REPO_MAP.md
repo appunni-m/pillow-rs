@@ -124,11 +124,17 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |   |   |   `-- unpremultiply.rs
 |   |   |   |   |   |-- bytes/
 |   |   |   |   |   |   |-- hidden_lanes.rs
+|   |   |   |   |   |   |-- lut_rgb_avx512f.rs
 |   |   |   |   |   |   |-- mod.rs
 |   |   |   |   |   |   |-- native_invert/
 |   |   |   |   |   |   |   `-- avx512f.rs
 |   |   |   |   |   |   |-- native_invert.rs
+|   |   |   |   |   |   |-- native_lut/
+|   |   |   |   |   |   |   `-- avx512f.rs
+|   |   |   |   |   |   |-- native_lut.rs
 |   |   |   |   |   |   |-- preblend.rs
+|   |   |   |   |   |   |-- unpremultiply/
+|   |   |   |   |   |   |   `-- avx512f.rs
 |   |   |   |   |   |   |-- unpremultiply.rs
 |   |   |   |   |   |   `-- vector_copy.rs
 |   |   |   |   |   |-- channel/
@@ -136,6 +142,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |   |   |   |-- mod.rs
 |   |   |   |   |   |   |-- neon.rs
 |   |   |   |   |   |   |-- rgba.rs
+|   |   |   |   |   |   |-- sse2.rs
 |   |   |   |   |   |   |-- ssse3.rs
 |   |   |   |   |   |   `-- wide.rs
 |   |   |   |   |   |-- dynamic_image.rs
@@ -157,6 +164,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |   |   |   |-- rgba_source.rs
 |   |   |   |   |   |   `-- web_palette.rs
 |   |   |   |   |   `-- sample/
+|   |   |   |   |       |-- avx512f_gather.rs
 |   |   |   |   |       |-- avx512f_invert.rs
 |   |   |   |   |       |-- copy.rs
 |   |   |   |   |       `-- mod.rs
@@ -527,6 +535,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |   `-- ops/
 |   |   |   |       |-- analysis/
 |   |   |   |       |   |-- cmyk8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- projection_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -552,6 +564,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- projection_impl.rs
 |   |   |   |       |   |-- f32/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- projection_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -565,7 +581,14 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- helpers/
 |   |   |   |       |   |   |-- bbox.rs
+|   |   |   |       |   |   |-- bbox_architecture.rs
+|   |   |   |       |   |   |-- bbox_avx512f.rs
+|   |   |   |       |   |   |-- bbox_byte_pixels_avx512f.rs
 |   |   |   |       |   |   |-- bbox_execution.rs
+|   |   |   |       |   |   |-- bbox_f32_avx512f.rs
+|   |   |   |       |   |   |-- bbox_u16_avx512f.rs
+|   |   |   |       |   |   |-- bbox_u16_packed_avx512f.rs
+|   |   |   |       |   |   |-- bbox_u8_pair_avx512f.rs
 |   |   |   |       |   |   |-- extrema.rs
 |   |   |   |       |   |   |-- extrema_bytes.rs
 |   |   |   |       |   |   |-- extrema_bytes_execution.rs
@@ -579,16 +602,21 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- getcolors_support.rs
 |   |   |   |       |   |   |-- histogram_execution.rs
 |   |   |   |       |   |   |-- histogram_samples.rs
+|   |   |   |       |   |   |-- l16_samples.rs
 |   |   |   |       |   |   |-- logical_storage.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- pixel_access.rs
 |   |   |   |       |   |   |-- projection.rs
+|   |   |   |       |   |   |-- projection_avx512f.rs
 |   |   |   |       |   |   |-- projection_support.rs
 |   |   |   |       |   |   |-- projection_vector.rs
 |   |   |   |       |   |   |-- split_support.rs
 |   |   |   |       |   |   |-- stat.rs
 |   |   |   |       |   |   `-- stat_execution.rs
 |   |   |   |       |   |-- hsv8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -601,6 +629,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -612,6 +643,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i16b/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -623,6 +657,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i16l/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -634,6 +671,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i16n/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -647,7 +687,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |-- i32/
 |   |   |   |       |   |   |-- avx512f/
 |   |   |   |       |   |   |   |-- extrema_impl.rs
-|   |   |   |       |   |   |   `-- mod.rs
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- projection_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -660,6 +702,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- la_premultiplied8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -672,6 +717,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- lab8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -684,6 +732,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- luma8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -696,6 +747,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- luma_a16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- projection_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -708,6 +763,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- luma_a8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -721,6 +779,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- mod.rs
 |   |   |   |       |   |-- one/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -734,6 +795,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- ops.rs
 |   |   |   |       |   |-- palette8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -746,6 +810,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- palette_alpha8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -758,6 +825,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgb16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -770,6 +840,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgb32f/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- projection_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -782,6 +856,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgb8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -804,6 +881,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- projection_impl.rs
 |   |   |   |       |   |-- rgb_premultiplied8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- projection_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -816,6 +897,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgba16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- projection_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -828,6 +913,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgba32f/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- projection_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -840,6 +929,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgba8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- projection_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -852,6 +945,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgbx8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- getbbox_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- projection_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extrema_bytes_impl.rs
 |   |   |   |       |   |   |   |-- get_data_impl.rs
@@ -864,6 +961,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   `-- ycbcr8/
+|   |   |   |       |       |-- avx512f/
+|   |   |   |       |       |   |-- getbbox_impl.rs
+|   |   |   |       |       |   `-- mod.rs
 |   |   |   |       |       |-- default/
 |   |   |   |       |       |   |-- extrema_bytes_impl.rs
 |   |   |   |       |       |   |-- get_data_impl.rs
@@ -907,10 +1007,12 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       `-- mod.rs
 |   |   |   |       |   |-- helpers/
 |   |   |   |       |   |   |-- binary.rs
+|   |   |   |       |   |   |-- default.rs
 |   |   |   |       |   |   |-- dispatch.rs
 |   |   |   |       |   |   |-- fusion.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- offset/
+|   |   |   |       |   |   |   |-- avx512f.rs
 |   |   |   |       |   |   |   |-- byte.rs
 |   |   |   |       |   |   |   |-- default.rs
 |   |   |   |       |   |   |   |-- luma16.rs
@@ -1262,6 +1364,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- four_byte_layout.rs
 |   |   |   |       |   |   |   |-- four_byte_to_luma_alpha.rs
 |   |   |   |       |   |   |   |-- high_depth.rs
+|   |   |   |       |   |   |   |-- high_depth_avx512f.rs
 |   |   |   |       |   |   |   |-- hsv_avx512f.rs
 |   |   |   |       |   |   |   |-- lab_target.rs
 |   |   |   |       |   |   |   |-- luma16/
@@ -1270,6 +1373,8 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- luma8.rs
 |   |   |   |       |   |   |   |-- matrix.rs
 |   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- native_luma_channels.rs
+|   |   |   |       |   |   |   |-- native_luma_numeric.rs
 |   |   |   |       |   |   |   |-- native_rgb.rs
 |   |   |   |       |   |   |   |-- palette.rs
 |   |   |   |       |   |   |   |-- physical_lanes.rs
@@ -1388,6 +1493,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- la_premultiplied8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- convert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- convert_impl.rs
 |   |   |   |       |   |   |   `-- mod.rs
@@ -1490,6 +1598,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       `-- mod.rs
 |   |   |   |       |   |-- mod.rs
 |   |   |   |       |   |-- one/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- convert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- convert_impl.rs
 |   |   |   |       |   |   |   |-- convert_transparent_impl.rs
@@ -2330,9 +2441,13 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- simd/
 |   |   |   |       |   |   |   |-- admission.rs
 |   |   |   |       |   |   |   |-- arithmetic.rs
+|   |   |   |       |   |   |   |-- avx512f/
+|   |   |   |       |   |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |   `-- span.rs
 |   |   |   |       |   |   |   |-- execute.rs
 |   |   |   |       |   |   |   |-- layout.rs
 |   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- pixel.rs
 |   |   |   |       |   |   |   |-- rasterization/
 |   |   |   |       |   |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   |   |-- shapes/
@@ -2689,6 +2804,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- linear_gradient_vector.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- noise.rs
+|   |   |   |       |   |   |-- noise_avx512f.rs
 |   |   |   |       |   |   |-- noise_vector.rs
 |   |   |   |       |   |   |-- pixel_buffer.rs
 |   |   |   |       |   |   |-- radial_gradient.rs
@@ -2836,6 +2952,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       `-- mod.rs
 |   |   |   |       |   |-- luma8/
 |   |   |   |       |   |   |-- avx/
+|   |   |   |       |   |   |   |-- mandelbrot_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
+|   |   |   |       |   |   |-- avx512f/
 |   |   |   |       |   |   |   |-- mandelbrot_impl.rs
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
@@ -3171,6 +3290,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- sharpness_impl.rs
 |   |   |   |       |   |-- f32/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- brightness_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -3189,6 +3311,12 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- native.rs
 |   |   |   |       |   |   |-- sharpness.rs
+|   |   |   |       |   |   |-- sharpness_avx512f/
+|   |   |   |       |   |   |   |-- f32_carrier.rs
+|   |   |   |       |   |   |   |-- f32_samples.rs
+|   |   |   |       |   |   |   |-- i32_carrier.rs
+|   |   |   |       |   |   |   `-- u16_samples.rs
+|   |   |   |       |   |   |-- sharpness_avx512f.rs
 |   |   |   |       |   |   |-- sharpness_vector.rs
 |   |   |   |       |   |   |-- strategy.rs
 |   |   |   |       |   |   `-- vector.rs
@@ -3213,6 +3341,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- contrast_impl.rs
 |   |   |   |       |   |       `-- mod.rs
 |   |   |   |       |   |-- i16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- brightness_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -3220,6 +3351,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i16b/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- brightness_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -3227,6 +3361,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i16l/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- brightness_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -3234,6 +3371,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i16n/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- brightness_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -3241,6 +3381,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i32/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- brightness_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -3264,7 +3407,6 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- luma8/
 |   |   |   |       |   |   |-- avx/
-|   |   |   |       |   |   |   |-- color_saturation_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- avx2/
@@ -3272,7 +3414,8 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- avx512f/
 |   |   |   |       |   |   |   |-- contrast_impl.rs
-|   |   |   |       |   |   |   `-- mod.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- brightness_impl.rs
 |   |   |   |       |   |   |   |-- color_saturation_impl.rs
@@ -3281,7 +3424,6 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- neon/
-|   |   |   |       |   |   |   |-- color_saturation_impl.rs
 |   |   |   |       |   |   |   |-- contrast_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- sharpness_impl.rs
@@ -3295,6 +3437,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- sharpness_impl.rs
 |   |   |   |       |   |-- luma_a16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- brightness_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -3303,14 +3448,12 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- luma_a8/
 |   |   |   |       |   |   |-- avx/
-|   |   |   |       |   |   |   |-- color_saturation_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- avx2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- avx512f/
-|   |   |   |       |   |   |   |-- color_saturation_impl.rs
 |   |   |   |       |   |   |   |-- contrast_impl.rs
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
@@ -3321,7 +3464,6 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- neon/
-|   |   |   |       |   |   |   |-- color_saturation_impl.rs
 |   |   |   |       |   |   |   |-- contrast_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- sharpness_impl.rs
@@ -3337,6 +3479,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |-- mod.rs
 |   |   |   |       |   |-- ops.rs
 |   |   |   |       |   |-- rgb16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- brightness_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -3344,6 +3489,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgb32f/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- brightness_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -3391,6 +3539,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgba16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- brightness_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -3398,6 +3549,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgba32f/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- sharpness_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- brightness_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -3537,6 +3691,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   `-- point_impl.rs
 |   |   |   |       |   |   `-- mod.rs
 |   |   |   |       |   |-- i32/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- point_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- point_impl.rs
@@ -3555,6 +3712,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- luma8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- point_rgb_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- eval_float_impl.rs
 |   |   |   |       |   |   |   |-- eval_impl.rs
@@ -3718,7 +3878,6 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- filter5x5_impl.rs
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- avx2/
-|   |   |   |       |   |   |   |-- filter3x3_identity.rs
 |   |   |   |       |   |   |   |-- filter3x3_impl.rs
 |   |   |   |       |   |   |   |-- filter3x3_kernel.rs
 |   |   |   |       |   |   |   |-- filter5x5_impl.rs
@@ -3737,8 +3896,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rank_impl.rs
 |   |   |   |       |   |   |-- helpers/
+|   |   |   |       |   |   |   |-- arithmetic.rs
 |   |   |   |       |   |   |   |-- mod.rs
-|   |   |   |       |   |   |   `-- scalar.rs
+|   |   |   |       |   |   |   |-- scalar.rs
+|   |   |   |       |   |   |   `-- uniform_image.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- ops.rs
 |   |   |   |       |   |   `-- x86_64/
@@ -3867,7 +4028,6 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   `-- mode_filter_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
-|   |   |   |       |   |-- strategy.rs
 |   |   |   |       |   `-- ycbcr8/
 |   |   |   |       |       |-- default/
 |   |   |   |       |       |   |-- filter_impl.rs
@@ -4523,15 +4683,21 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- helpers/
 |   |   |   |       |   |   |-- autocontrast.rs
+|   |   |   |       |   |   |-- autocontrast_avx512f.rs
 |   |   |   |       |   |   |-- avx512f_typed_invert.rs
 |   |   |   |       |   |   |-- colorize.rs
 |   |   |   |       |   |   |-- crop_border.rs
 |   |   |   |       |   |   |-- equalize.rs
+|   |   |   |       |   |   |-- equalize_avx512f.rs
 |   |   |   |       |   |   |-- expand.rs
 |   |   |   |       |   |   |-- expand_edges.rs
+|   |   |   |       |   |   |-- expand_strategy.rs
+|   |   |   |       |   |   |-- expand_vector/
+|   |   |   |       |   |   |   `-- avx512f.rs
 |   |   |   |       |   |   |-- expand_vector.rs
 |   |   |   |       |   |   |-- hidden_lanes.rs
 |   |   |   |       |   |   |-- histogram.rs
+|   |   |   |       |   |   |-- lut_strategy.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- native_bytes/
 |   |   |   |       |   |   |   `-- avx512f.rs
@@ -4544,6 +4710,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- strategy.rs
 |   |   |   |       |   |   `-- wrapper_routes.rs
 |   |   |   |       |   |-- hsv8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- invert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- expand_impl.rs
 |   |   |   |       |   |   |   |-- invert_impl.rs
@@ -4593,6 +4762,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- la_premultiplied8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- invert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- expand_impl.rs
 |   |   |   |       |   |   |   |-- invert_impl.rs
@@ -4602,6 +4774,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- lab8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- invert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- expand_impl.rs
 |   |   |   |       |   |   |   |-- invert_impl.rs
@@ -4612,9 +4787,13 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- luma8/
 |   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- autocontrast_impl.rs
+|   |   |   |       |   |   |   |-- colorize_impl.rs
+|   |   |   |       |   |   |   |-- equalize_impl.rs
 |   |   |   |       |   |   |   |-- invert_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
-|   |   |   |       |   |   |   `-- posterize_impl.rs
+|   |   |   |       |   |   |   |-- posterize_impl.rs
+|   |   |   |       |   |   |   `-- solarize_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- autocontrast_impl.rs
 |   |   |   |       |   |   |   |-- colorize_impl.rs
@@ -4707,9 +4886,12 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |-- ops.rs
 |   |   |   |       |   |-- palette8/
 |   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- autocontrast_impl.rs
+|   |   |   |       |   |   |   |-- equalize_impl.rs
 |   |   |   |       |   |   |   |-- invert_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
-|   |   |   |       |   |   |   `-- posterize_impl.rs
+|   |   |   |       |   |   |   |-- posterize_impl.rs
+|   |   |   |       |   |   |   `-- solarize_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- autocontrast_impl.rs
 |   |   |   |       |   |   |   |-- equalize_impl.rs
@@ -4790,9 +4972,12 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgb8/
 |   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- autocontrast_impl.rs
+|   |   |   |       |   |   |   |-- equalize_impl.rs
 |   |   |   |       |   |   |   |-- invert_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
-|   |   |   |       |   |   |   `-- posterize_impl.rs
+|   |   |   |       |   |   |   |-- posterize_impl.rs
+|   |   |   |       |   |   |   `-- solarize_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- autocontrast_impl.rs
 |   |   |   |       |   |   |   |-- equalize_impl.rs
@@ -4824,6 +5009,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- posterize_impl.rs
 |   |   |   |       |   |       `-- solarize_impl.rs
 |   |   |   |       |   |-- rgb_premultiplied8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- invert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- expand_impl.rs
 |   |   |   |       |   |   |   |-- invert_impl.rs
@@ -4878,6 +5066,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- invert_impl.rs
 |   |   |   |       |   |       `-- mod.rs
 |   |   |   |       |   |-- rgbx8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- invert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- expand_impl.rs
 |   |   |   |       |   |   |   |-- invert_impl.rs
@@ -4887,6 +5078,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   `-- ycbcr8/
+|   |   |   |       |       |-- avx512f/
+|   |   |   |       |       |   |-- invert_impl.rs
+|   |   |   |       |       |   `-- mod.rs
 |   |   |   |       |       |-- default/
 |   |   |   |       |       |   |-- expand_impl.rs
 |   |   |   |       |       |   |-- invert_impl.rs
@@ -5256,6 +5450,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |           `-- paste_impl.rs
 |   |   |   |       |-- put/
 |   |   |   |       |   |-- cmyk8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   |-- put_alpha_impl.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5290,6 +5489,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- put_data_impl.rs
 |   |   |   |       |   |       `-- put_pixel_impl.rs
 |   |   |   |       |   |-- f32/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5312,6 +5514,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |-- helpers/
 |   |   |   |       |   |   |-- alpha_mask.rs
 |   |   |   |       |   |   |-- extract_band.rs
+|   |   |   |       |   |   |-- extract_band_avx512f.rs
 |   |   |   |       |   |   |-- extract_band_strategy.rs
 |   |   |   |       |   |   |-- extract_band_vector.rs
 |   |   |   |       |   |   |-- imaging_core_band.rs
@@ -5320,12 +5523,20 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- masked_store.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- put_alpha.rs
+|   |   |   |       |   |   |-- put_alpha_avx512f/
+|   |   |   |       |   |   |   `-- premultiplied.rs
+|   |   |   |       |   |   |-- put_alpha_avx512f.rs
 |   |   |   |       |   |   |-- put_alpha_data.rs
+|   |   |   |       |   |   |-- put_alpha_data_avx512f/
+|   |   |   |       |   |   |   |-- byte.rs
+|   |   |   |       |   |   |   `-- typed.rs
+|   |   |   |       |   |   |-- put_alpha_data_avx512f.rs
 |   |   |   |       |   |   |-- put_alpha_data_strategy.rs
 |   |   |   |       |   |   |-- put_alpha_data_vector.rs
 |   |   |   |       |   |   |-- put_alpha_strategy.rs
 |   |   |   |       |   |   |-- put_alpha_vector.rs
 |   |   |   |       |   |   |-- put_data.rs
+|   |   |   |       |   |   |-- put_data_avx512f.rs
 |   |   |   |       |   |   |-- put_data_l16_bytes.rs
 |   |   |   |       |   |   |-- put_data_strategy.rs
 |   |   |   |       |   |   |-- put_data_value_at.rs
@@ -5336,6 +5547,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- scalar_write_support.rs
 |   |   |   |       |   |   `-- value_at.rs
 |   |   |   |       |   |-- hsv8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5349,7 +5563,6 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   `-- put_pixel_impl.rs
 |   |   |   |       |   |   |-- ops.rs
 |   |   |   |       |   |   |-- sse2/
-|   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   |-- put_data_impl.rs
 |   |   |   |       |   |   |   `-- put_pixel_impl.rs
@@ -5362,6 +5575,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- put_data_impl.rs
 |   |   |   |       |   |       `-- put_pixel_impl.rs
 |   |   |   |       |   |-- i16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   `-- put_alpha_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5372,6 +5589,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i16b/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   `-- put_alpha_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5382,6 +5603,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i16l/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   `-- put_alpha_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5392,6 +5617,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i16n/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   `-- put_alpha_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5402,6 +5631,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i32/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5422,6 +5654,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- put_data_impl.rs
 |   |   |   |       |   |       `-- put_pixel_impl.rs
 |   |   |   |       |   |-- la_premultiplied8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   |-- put_alpha_impl.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5432,16 +5669,25 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   `-- put_pixel_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- neon/
+|   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- ops.rs
 |   |   |   |       |   |   |-- sse2/
+|   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- put_data_impl.rs
+|   |   |   |       |   |   |-- ssse3/
+|   |   |   |       |   |   |   |-- extract_band_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |       |-- extract_band_impl.rs
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- put_data_impl.rs
 |   |   |   |       |   |-- lab8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5449,6 +5695,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   `-- put_pixel_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- neon/
+|   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   |-- put_data_impl.rs
 |   |   |   |       |   |   |   `-- put_pixel_impl.rs
@@ -5457,11 +5704,20 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   |-- put_data_impl.rs
 |   |   |   |       |   |   |   `-- put_pixel_impl.rs
+|   |   |   |       |   |   |-- ssse3/
+|   |   |   |       |   |   |   |-- extract_band_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |       |-- extract_band_impl.rs
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       |-- put_data_impl.rs
 |   |   |   |       |   |       `-- put_pixel_impl.rs
 |   |   |   |       |   |-- luma8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   |-- put_alpha_impl.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5490,6 +5746,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- put_data_impl.rs
 |   |   |   |       |   |       `-- put_pixel_impl.rs
 |   |   |   |       |   |-- luma_a16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- extract_band_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   `-- put_alpha_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5500,6 +5761,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- luma_a8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   |-- put_alpha_impl.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5532,6 +5798,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       `-- put_pixel_impl.rs
 |   |   |   |       |   |-- mod.rs
 |   |   |   |       |   |-- one/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   |-- put_alpha_impl.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5556,6 +5827,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       `-- put_pixel_impl.rs
 |   |   |   |       |   |-- ops.rs
 |   |   |   |       |   |-- palette8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   |-- put_alpha_impl.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5584,6 +5860,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- put_data_impl.rs
 |   |   |   |       |   |       `-- put_pixel_impl.rs
 |   |   |   |       |   |-- palette_alpha8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   |-- put_alpha_impl.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5615,6 +5896,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- put_data_impl.rs
 |   |   |   |       |   |       `-- put_pixel_impl.rs
 |   |   |   |       |   |-- rgb16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- extract_band_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   `-- put_alpha_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5625,6 +5911,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgb32f/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- extract_band_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   `-- put_alpha_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5635,6 +5926,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgb8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   |-- put_alpha_impl.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5652,7 +5948,6 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   `-- put_pixel_impl.rs
 |   |   |   |       |   |   |-- ops.rs
 |   |   |   |       |   |   |-- sse2/
-|   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
 |   |   |   |       |   |   |   |-- put_alpha_impl.rs
@@ -5669,6 +5964,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- put_data_impl.rs
 |   |   |   |       |   |       `-- put_pixel_impl.rs
 |   |   |   |       |   |-- rgb_premultiplied8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   |-- put_alpha_impl.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5697,6 +5997,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- put_data_impl.rs
 |   |   |   |       |   |       `-- put_pixel_impl.rs
 |   |   |   |       |   |-- rgba16/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- extract_band_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   `-- put_alpha_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5707,6 +6012,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgba32f/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- extract_band_impl.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   `-- put_alpha_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5717,6 +6027,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgba8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   |-- put_alpha_impl.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5748,6 +6063,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- put_data_impl.rs
 |   |   |   |       |   |       `-- put_pixel_impl.rs
 |   |   |   |       |   |-- rgbx8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   |-- put_alpha_impl.rs
+|   |   |   |       |   |   |   `-- put_data_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
@@ -5782,6 +6102,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- put_data_impl.rs
 |   |   |   |       |   |       `-- put_pixel_impl.rs
 |   |   |   |       |   `-- ycbcr8/
+|   |   |   |       |       |-- avx512f/
+|   |   |   |       |       |   |-- mod.rs
+|   |   |   |       |       |   `-- put_data_impl.rs
 |   |   |   |       |       |-- default/
 |   |   |   |       |       |   |-- extract_band_impl.rs
 |   |   |   |       |       |   |-- mod.rs
@@ -5795,7 +6118,6 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |       |   `-- put_pixel_impl.rs
 |   |   |   |       |       |-- ops.rs
 |   |   |   |       |       |-- sse2/
-|   |   |   |       |       |   |-- extract_band_impl.rs
 |   |   |   |       |       |   |-- mod.rs
 |   |   |   |       |       |   |-- put_data_impl.rs
 |   |   |   |       |       |   `-- put_pixel_impl.rs
@@ -6172,7 +6494,6 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- plan.rs
 |   |   |   |       |   |   |   `-- telemetry.rs
 |   |   |   |       |   |   |-- native_nearest.rs
-|   |   |   |       |   |   |-- pad_window.rs
 |   |   |   |       |   |   |-- prepared.rs
 |   |   |   |       |   |   |-- strategy.rs
 |   |   |   |       |   |   |-- support.rs
@@ -6523,6 +6844,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- avx2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
@@ -6601,6 +6925,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i32/
 |   |   |   |       |   |   |-- avx2/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- avx512f/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- default/
@@ -6940,6 +7267,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- avx2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
@@ -6965,6 +7295,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- avx2/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   |-- avx512f/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- default/
@@ -6999,11 +7332,15 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- alpha.rs
 |   |   |   |       |   |   |-- architecture_support.rs
 |   |   |   |       |   |   |-- arithmetic.rs
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- affine_bilinear.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- byte.rs
 |   |   |   |       |   |   |-- byte_mode.rs
 |   |   |   |       |   |   |-- byte_nearest.rs
 |   |   |   |       |   |   |-- hidden_lanes.rs
 |   |   |   |       |   |   |-- luma16.rs
+|   |   |   |       |   |   |-- mesh_request.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- projective.rs
 |   |   |   |       |   |   |-- scalar/
@@ -7020,6 +7357,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- avx2/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   |-- avx512f/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- default/
@@ -7142,6 +7482,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- avx2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
@@ -7160,12 +7503,18 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- transform_impl.rs
 |   |   |   |       |   |-- la_premultiplied8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- lab8/
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
@@ -7176,6 +7525,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- avx2/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   |-- avx512f/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- default/
@@ -7200,6 +7552,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- avx2/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   |-- avx512f/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- default/
@@ -7276,6 +7631,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- avx2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
@@ -7298,6 +7656,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- avx2/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   |-- avx512f/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- default/
@@ -7324,6 +7685,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- avx2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
@@ -7346,6 +7710,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- avx2/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   |-- avx512f/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- default/
@@ -7372,6 +7739,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- avx2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
+|   |   |   |       |   |   |-- avx512f/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- transform_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- transform_impl.rs
@@ -7394,6 +7764,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |       |   |-- mod.rs
 |   |   |   |       |       |   `-- transform_impl.rs
 |   |   |   |       |       |-- avx2/
+|   |   |   |       |       |   |-- mod.rs
+|   |   |   |       |       |   `-- transform_impl.rs
+|   |   |   |       |       |-- avx512f/
 |   |   |   |       |       |   |-- mod.rs
 |   |   |   |       |       |   `-- transform_impl.rs
 |   |   |   |       |       |-- default/
@@ -8049,8 +8422,10 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |   |   |   |   |-- convert.rs
 |   |   |   |   |   |   |   `-- point.rs
 |   |   |   |   |   |   |-- facts.rs
+|   |   |   |   |   |   |-- guard.rs
 |   |   |   |   |   |   |-- guard_assessment.rs
 |   |   |   |   |   |   |-- guards/
+|   |   |   |   |   |   |   |-- analysis.rs
 |   |   |   |   |   |   |   |-- composition.rs
 |   |   |   |   |   |   |   |-- core.rs
 |   |   |   |   |   |   |   |-- draw.rs
@@ -8058,7 +8433,8 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |   |   |   |   |-- mutation.rs
 |   |   |   |   |   |   |   |-- pad.rs
 |   |   |   |   |   |   |   |-- resize.rs
-|   |   |   |   |   |   |   `-- rotation.rs
+|   |   |   |   |   |   |   |-- rotation.rs
+|   |   |   |   |   |   |   `-- transform.rs
 |   |   |   |   |   |   `-- guards.rs
 |   |   |   |   |   |-- request.rs
 |   |   |   |   |   |-- route.rs
@@ -8472,8 +8848,8 @@ It is a navigation aid, not an API-support or coverage claim.
     |-- check_docs_registry.py
     |-- check_implementation_structure.py
     |-- check_large_files.py
-    |-- check_migration_parity_inputs.py
     |-- check_migration_parity_snapshot.py
+    |-- check_parity_filesystem_boundary.py
     |-- check_pipeline_benchmark_budgets.py
     |-- check_public_api_boundary.py
     |-- check_python_compatibility.py
@@ -8488,12 +8864,14 @@ It is a navigation aid, not an API-support or coverage claim.
     |-- check_source_contracts.py
     |-- check_workflows.py
     |-- codex-worktree-setup.sh
+    |-- copy_parity_seed_assets_postgres.py
     |-- data/
     |   `-- migration-authority-v0.yaml
     |-- docs_benchmark_view.py
     |-- docs_evidence.py
     |-- docs_release.py
     |-- docs_site.py
+    |-- ensure_parity_database.py
     |-- generate_migration_parity_docs.py
     |-- implementation_structure/
     |   |-- __init__.py
@@ -8515,12 +8893,15 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- fault_contracts.py
     |   |-- fixture_io.py
     |   |-- gpu_batch_inputs.py
+    |   |-- grayscale_inputs.py
     |   |-- mode_size_matrix.py
     |   |-- pillow_campaign.py
     |   |-- pillow_fixture_adapter.py
     |   |-- pipeline_contract.py
     |   |-- projection_inputs.py
+    |   |-- putdata_inputs.py
     |   |-- quantize_inputs.py
+    |   |-- seed_assets.py
     |   |-- streaming_json.py
     |   `-- target_output_contracts.py
     |-- migration_parity_inventory.py
@@ -8529,6 +8910,8 @@ It is a navigation aid, not an API-support or coverage claim.
     |-- parity_store/
     |   |-- __init__.py
     |   |-- campaign.py
+    |   |-- case_metadata.py
+    |   |-- compact_postgres.py
     |   |-- compose.yaml
     |   |-- connection.py
     |   |-- initialize_local_env.py
@@ -8539,11 +8922,28 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |   |-- 0004_packed_numeric_arrays.sql
     |   |   |-- 0005_run_oracle_identity.sql
     |   |   |-- 0006_lossless_typed_text.sql
-    |   |   `-- 0007_completed_case_imports.sql
+    |   |   |-- 0007_completed_case_imports.sql
+    |   |   |-- 0008_case_batch_reader.sql
+    |   |   |-- 0009_compact_run_results.sql
+    |   |   |-- 0010_single_request_case_writer.sql
+    |   |   |-- 0011_surface_case_batch_reader.sql
+    |   |   |-- 0012_verification_kind_case_reader.sql
+    |   |   |-- 0013_discard_incomplete_run.sql
+    |   |   |-- 0014_compact_only_run_storage.sql
+    |   |   |-- 0015_bound_compact_errors.sql
+    |   |   |-- 0016_input_only_store.sql
+    |   |   |-- 0017_compact_run_summaries.sql
+    |   |   |-- 0018_intern_typed_values.sql
+    |   |   |-- 0019_drop_parity_run_outcomes.sql
+    |   |   `-- 0020_compact_completed_run_outcomes.sql
+    |   |-- migrations_compact/
+    |   |   |-- 0001_compact_payloads.sql
+    |   |   |-- 0002_run_execution_selector.sql
+    |   |   `-- 0003_run_window_selection.sql
     |   |-- model.py
+    |   |-- payload_codec.py
     |   |-- ports.py
     |   |-- postgres.py
-    |   |-- result_store.py
     |   `-- values.py
     |-- prepare_pypi_release.py
     |-- profile_migration_benchmark.py
@@ -8560,6 +8960,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |-- report_pipeline_roadmap_status.py
     |-- run_all_backend_tests.py
     |-- run_clippy_quality.py
+    |-- run_cpu_parity_shard.py
     |-- run_migration_benchmark.py
     |-- run_migration_coverage.py
     |-- run_migration_font_native_cases.py

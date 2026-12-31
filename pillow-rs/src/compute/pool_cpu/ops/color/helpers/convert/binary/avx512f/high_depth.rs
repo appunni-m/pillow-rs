@@ -22,12 +22,12 @@ type Rgba32FImage = ImageBuffer<Rgba<f32>, Vec<f32>>;
 
 const BLOCK_PIXELS: usize = binary::PIXELS_PER_BLOCK;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn one_buffer(width: u32, height: u32) -> Result<Vec<u8>, PilError> {
     CheckedDims::new_allow_empty(width, height, 1)?.try_alloc_buffer()
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_luma_a16(
     source: &LumaA16Image,
     selection: StrategySelection,
@@ -65,7 +65,7 @@ pub(crate) fn execute_luma_a16(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_rgb16(
     source: &Rgb16Image,
     selection: StrategySelection,
@@ -105,7 +105,7 @@ pub(crate) fn execute_rgb16(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_rgba16(
     source: &Rgba16Image,
     selection: StrategySelection,
@@ -145,7 +145,7 @@ pub(crate) fn execute_rgba16(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_rgb32f(
     source: &Rgb32FImage,
     selection: StrategySelection,
@@ -185,7 +185,7 @@ pub(crate) fn execute_rgb32f(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_rgba32f(
     source: &Rgba32FImage,
     selection: StrategySelection,
@@ -225,7 +225,7 @@ pub(crate) fn execute_rgba32f(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 fn checked_extent(
     width: u32,
     height: u32,
@@ -245,14 +245,14 @@ fn checked_extent(
     Ok(dims)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn fill_scalar_tail(output: &mut [u8], vector_pixels: usize, tail: impl Iterator<Item = bool>) {
     for (destination, white) in output[vector_pixels..].iter_mut().zip(tail) {
         *destination = if white { u8::MAX } else { 0 };
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn finish_output(
     width: u32,
     height: u32,
@@ -268,13 +268,13 @@ fn finish_output(
         })
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[inline(always)]
 fn rgb8_is_white(rgb: &[u8]) -> bool {
     crate::color::grayscale_rgb_pixel(rgb, 0) >= 128
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 /// Reads sixteen LA16 luma values and applies their exact RGB8 projection threshold.
 ///
 /// # Safety
@@ -282,6 +282,8 @@ fn rgb8_is_white(rgb: &[u8]) -> bool {
 /// and `output` has at least `pixels` writable bytes.
 #[target_feature(enable = "avx512f")]
 unsafe fn threshold_luma_a16_blocks(source: *const u16, output: &mut [u8], pixels: usize) {
+    // Default rounds u16 to u8 as `(sample + 128) / 257`, then thresholds at
+    // 128; that is exactly the native-sample comparison `sample > 32767`.
     let cutoff = arch::_mm512_set1_epi32(32_767);
     for offset in (0..pixels).step_by(BLOCK_PIXELS) {
         // SAFETY: each block is exactly 16 interleaved pairs; low words are the luma samples.
@@ -294,7 +296,7 @@ unsafe fn threshold_luma_a16_blocks(source: *const u16, output: &mut [u8], pixel
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 /// Projects typed interleaved u16 RGB(A) lanes to RGB8 before exact luma thresholding.
 ///
 /// # Safety
@@ -308,6 +310,8 @@ unsafe fn threshold_u16_rgb_blocks<const CHANNELS: i32>(
 ) {
     let lanes = arch::_mm512_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
     let weights = [19_595, 38_470, 7_471].map(|weight| arch::_mm512_set1_epi32(weight));
+    // Default thresholds the rounded RGB8 projection with zero Q16 bias:
+    // sum >= 128 * 65536 is equivalent to comparing strictly above this value.
     let cutoff = arch::_mm512_set1_epi32(8_388_607);
     for offset in (0..pixels).step_by(BLOCK_PIXELS) {
         // SAFETY: each gather index addresses one of the 48 or 64 u16 source
@@ -330,7 +334,7 @@ unsafe fn threshold_u16_rgb_blocks<const CHANNELS: i32>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 /// Gathers and widens one interleaved native u16 channel for a 16-pixel block.
 ///
 /// # Safety
@@ -363,7 +367,7 @@ unsafe fn load_u16_channel(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 /// Applies the exact `FromPrimitive<u16> for u8` rounded scaling to sixteen lanes.
 ///
 /// # Safety
@@ -377,7 +381,7 @@ unsafe fn rounded_u8_from_u16(sample: arch::__m512i) -> arch::__m512i {
     arch::_mm512_sub_epi32(quotient, arch::_mm512_maskz_set1_epi32(correction, 1))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 /// Converts interleaved f32 RGB(A) channels through the exact native RGB8 projection.
 ///
 /// # Safety
@@ -391,6 +395,7 @@ unsafe fn threshold_f32_rgb_blocks<const CHANNELS: i32>(
 ) {
     let lanes = arch::_mm512_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
     let weights = [19_595, 38_470, 7_471].map(|weight| arch::_mm512_set1_epi32(weight));
+    // Match Default's zero-bias Q16 threshold after per-channel float-to-u8 rounding.
     let cutoff = arch::_mm512_set1_epi32(8_388_607);
     let one = arch::_mm512_set1_ps(1.0);
     let zero = arch::_mm512_setzero_ps();
@@ -435,7 +440,7 @@ unsafe fn threshold_f32_rgb_blocks<const CHANNELS: i32>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn load_f32_channel(
     source: *const f32,
@@ -451,7 +456,7 @@ unsafe fn load_f32_channel(
     unsafe { arch::_mm512_i32gather_ps(indices, source, 4) }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 /// Rounds normalized RGB32F values with the existing float-to-byte semantics.
 ///
 /// # Safety
@@ -465,6 +470,8 @@ unsafe fn rounded_u8_from_f32(
     scale: arch::__m512,
     half: arch::__m512,
 ) -> arch::__m512i {
+    // Ordered comparison sends NaN and values >= 1 to one, like `normalize_float`;
+    // the max with zero clamps finite negative inputs before scaling.
     let below_one = arch::_mm512_cmp_ps_mask(sample, one, arch::_CMP_LT_OQ);
     let normalized = arch::_mm512_mask_blend_ps(below_one, one, sample);
     let nonnegative = arch::_mm512_max_ps(normalized, zero);

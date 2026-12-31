@@ -5,7 +5,7 @@ use crate::raster::{DynamicImage, ImageBuffer, Luma, Mode};
 
 type Samples = ImageBuffer<Luma<u16>, Vec<u16>>;
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &Samples,
     target: Mode,

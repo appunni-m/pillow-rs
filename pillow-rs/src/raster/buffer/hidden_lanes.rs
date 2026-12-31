@@ -130,7 +130,7 @@ impl HiddenPixelLanes {
         Ok(Some(()))
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
     pub(crate) fn try_clone(&self) -> Result<Self, PilError> {
         let values = match &self.values {
             HiddenLaneValues::Constant(values) => HiddenLaneValues::Constant(*values),

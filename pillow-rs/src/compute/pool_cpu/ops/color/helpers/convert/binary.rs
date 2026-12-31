@@ -33,7 +33,7 @@ pub(crate) use declare_mode_strategy;
 /// Declares an exact-mode Convert-to-One owner with a guarded AVX-512F leaf.
 macro_rules! declare_mode_strategy_avx512f {
     ($source_type:ty, $default_strategy:path, $avx512f_strategy:path) => {
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
         pub(crate) fn execute_binary(
             source: &$source_type,
             dither: Option<&$crate::pipeline::DitherMethod>,
@@ -71,7 +71,7 @@ pub(crate) use declare_mode_strategy_avx512f;
 // twenty-two routes still need parity, fallback receipts, native
 // compilation/selection, and full-call timing.
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 /// Thresholds indexed palette colors for P/PA-to-One without consulting alpha.
 pub(crate) fn palette_indices_to_binary(
     width: u32,
@@ -99,7 +99,7 @@ pub(crate) fn palette_indices_to_binary(
     Ok(DynamicImage::One(output))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 /// Applies the grayscale `1` kernel directly to a mode owner's sample iterator.
 pub(crate) fn gray_stream_to_binary(
     width: u32,
@@ -170,7 +170,7 @@ fn threshold_rgb_samples(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn threshold_samples(
     width: u32,
     height: u32,
@@ -189,12 +189,12 @@ fn threshold_samples(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 fn no_dither(dither: Option<&DitherMethod>) -> bool {
     dither.is_some_and(|method| matches!(method, DitherMethod::None))
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn clip_luma16_sample(sample: u16) -> u8 {
     sample.min(u16::from(u8::MAX)) as u8

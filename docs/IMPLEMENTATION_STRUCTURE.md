@@ -534,11 +534,21 @@ pillow-rs/src/compute/pool_cpu/ops/<family>/<mode>/<arch>/<files>
 and `<arch>` is `default` or the exact architecture strategy implemented
 there. This includes declared target-baseline strategies such as `aarch64` or
 `x86_64`, as well as instruction-set strategies such as `neon` or `avx`.
-The `default` folder is required for the new architecture-based layout; this
+The `default` folder is required when a mode owns local pixel execution; this
 supersedes the earlier design in which serial CPU had no architecture level.
 Do not insert an additional operation or `kernels` directory into this path.
 Different operations in one family use appropriately named implementation
 files within the selected mode and architecture.
+
+A pure composition operation that has no local pixel kernel may omit its
+architecture folders. Its family entry must declare the ordered child
+operations and exact mode transitions, prepare each child from the same
+injected context, and retain those child selections in its prepared plan. Any
+mode-specific composition policy belongs to the exact mode owner or its
+operation-specific strategy; do not add empty `default/` folders to imply a
+kernel that does not exist. If the operation later gains local pixel work, its
+mode must provide a `default/` implementation and any declared architecture
+specializations beneath the exact mode path.
 
 Example structure; architecture folders exist only for real implementations:
 

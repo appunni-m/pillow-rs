@@ -1,6 +1,13 @@
 //! Exact-mode operation families for serial CPU execution.
 // TODO(pillow-rs#3ptb): complete the Stage 5 source audit tracked in
 // docs/CPU_REFACTOR_PLAN.md and docs/CPU_REFACTOR_INVENTORY.md.
+// Reconcile each direct-instruction leaf's ISA, mode support declaration,
+// request guard, and prepared caller before entering the validation stages.
+// Remaining DynamicImage operands in Default/architecture adapters are
+// declared multi-image boundaries: Chops secondary operands, Composite's
+// source/destination/mask tuple, and Draw's mask or shared result envelope.
+// Their mode relationships are checked before pixel loops; they are not
+// same-mode kernels guessing a mode from their primary samples.
 
 pub(crate) mod analysis;
 pub(crate) mod chops;

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Keep every declared operation visible against the user's performance goals.
+"""Keep declared operations visible against the user's performance goals.
 
-This reads benchmark/parity artifacts only. It does not collect coverage, alter
-workloads, or treat successful execution or reciprocal latency as parity or
-sustained-throughput evidence. Ratios remain diagnostic until the associated
-input, parity, backend, and provenance checks pass.
+This report reads benchmark artifacts only. Parity outcomes remain transient
+and are shown as not proven; ratios are diagnostic, not parity or throughput
+evidence.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any
 
 import yaml
 
@@ -41,219 +40,6 @@ def read_json(path: Path) -> dict[str, Any]:
     opener = gzip.open if compressed else open
     with opener(path, "rt", encoding="utf-8") as stream:
         return json.load(stream)
-
-
-class _JsonStreamReader:
-    """Read selected fields from a large JSON document without retaining it."""
-
-    def __init__(self, stream: TextIO, chunk_size: int = 64 * 1024):
-        self.stream = stream
-        self.chunk_size = chunk_size
-        self.buffer = ""
-        self.position = 0
-        self.eof = False
-        self.decoder = json.JSONDecoder()
-
-    def _fill(self) -> bool:
-        if self.position:
-            self.buffer = self.buffer[self.position:]
-            self.position = 0
-        if self.eof:
-            return False
-        chunk = self.stream.read(self.chunk_size)
-        self.buffer += chunk
-        if not chunk:
-            self.eof = True
-            return False
-        return True
-
-    def _skip_whitespace(self) -> None:
-        while True:
-            while self.position < len(self.buffer) and self.buffer[self.position].isspace():
-                self.position += 1
-            if self.position < len(self.buffer) or not self._fill():
-                return
-
-    def peek(self) -> str | None:
-        self._skip_whitespace()
-        if self.position == len(self.buffer):
-            return None
-        return self.buffer[self.position]
-
-    def take(self) -> str | None:
-        if self.position == len(self.buffer) and not self._fill():
-            return None
-        value = self.buffer[self.position]
-        self.position += 1
-        return value
-
-    def expect(self, expected: str) -> None:
-        actual = self.peek()
-        if actual != expected:
-            raise ValueError(f"expected {expected!r} in JSON stream, found {actual!r}")
-        self.take()
-
-    def value(self) -> Any:
-        self._skip_whitespace()
-        while True:
-            try:
-                decoded, end = self.decoder.raw_decode(self.buffer, self.position)
-            except json.JSONDecodeError:
-                if not self._fill():
-                    raise
-            else:
-                self.position = end
-                return decoded
-
-    def _skip_string(self) -> None:
-        if self.take() != '"':
-            raise ValueError("expected a JSON string")
-        escaped = False
-        while True:
-            char = self.take()
-            if char is None:
-                raise ValueError("unterminated JSON string")
-            if escaped:
-                escaped = False
-            elif char == "\\":
-                escaped = True
-            elif char == '"':
-                return
-
-    def skip_value(self) -> None:
-        """Skip one JSON value, including large nested outputs, in bounded memory."""
-        first = self.peek()
-        if first is None:
-            raise ValueError("expected a JSON value")
-        if first == '"':
-            self._skip_string()
-            return
-        if first not in "[{":
-            while (char := self.peek()) is not None and char not in ",]}":
-                self.take()
-            return
-
-        depth = 0
-        in_string = False
-        escaped = False
-        while True:
-            char = self.take()
-            if char is None:
-                raise ValueError("unterminated JSON container")
-            if in_string:
-                if escaped:
-                    escaped = False
-                elif char == "\\":
-                    escaped = True
-                elif char == '"':
-                    in_string = False
-            elif char == '"':
-                in_string = True
-            elif char in "[{":
-                depth += 1
-            elif char in "]}":
-                depth -= 1
-                if depth == 0:
-                    return
-
-    def comparison(self) -> dict[str, str]:
-        fields = {"case_id", "target_profile", "outcome", "verification"}
-        row: dict[str, str] = {}
-        self.expect("{")
-        while True:
-            if self.peek() == "}":
-                self.take()
-                break
-            key = self.value()
-            if not isinstance(key, str):
-                raise ValueError("comparison object keys must be strings")
-            self.expect(":")
-            if key in fields:
-                value = self.value()
-                if not isinstance(value, str):
-                    raise ValueError(f"comparison field {key!r} must be a string")
-                row[key] = value
-            else:
-                self.skip_value()
-            delimiter = self.peek()
-            if delimiter == ",":
-                self.take()
-            elif delimiter == "}":
-                self.take()
-                break
-            else:
-                raise ValueError("invalid comparison object delimiter")
-        missing = (fields - {"verification"}) - row.keys()
-        if missing:
-            raise ValueError(f"comparison lacks required fields: {sorted(missing)}")
-        row.setdefault("verification", "parity")
-        if row["verification"] not in {"parity", "fault_contract", "expected_output"}:
-            raise ValueError("comparison has an invalid verification kind")
-        return row
-
-    def comparisons(self):
-        self.expect("[")
-        if self.peek() == "]":
-            self.take()
-            return
-        while True:
-            yield self.comparison()
-            delimiter = self.peek()
-            if delimiter == ",":
-                self.take()
-            elif delimiter == "]":
-                self.take()
-                return
-            else:
-                raise ValueError("invalid comparisons array delimiter")
-
-
-def read_parity_artifact(path: Path) -> tuple[str, dict[str, Any], dict[tuple[str, str], str]]:
-    """Index parity outcomes while streaming past potentially huge pixel payloads."""
-    with path.open("rb") as stream:
-        compressed = stream.read(2) == b"\x1f\x8b"
-    opener = gzip.open if compressed else open
-    with opener(path, "rt", encoding="utf-8") as stream:
-        reader = _JsonStreamReader(stream)
-        reader.expect("{")
-        schema = None
-        identity = None
-        outcomes: dict[tuple[str, str], str] = {}
-        while True:
-            if reader.peek() == "}":
-                reader.take()
-                break
-            key = reader.value()
-            if not isinstance(key, str):
-                raise ValueError("parity artifact keys must be strings")
-            reader.expect(":")
-            if key == "schema":
-                schema = reader.value()
-            elif key == "identity":
-                identity = reader.value()
-            elif key == "comparisons":
-                for row in reader.comparisons():
-                    index = (row["case_id"], row["target_profile"])
-                    if row["verification"] != "parity":
-                        continue
-                    if index in outcomes:
-                        raise ValueError(f"duplicate parity comparison: {index}")
-                    outcomes[index] = row["outcome"]
-            else:
-                reader.skip_value()
-            delimiter = reader.peek()
-            if delimiter == ",":
-                reader.take()
-            elif delimiter == "}":
-                reader.take()
-                break
-            else:
-                raise ValueError("invalid parity artifact object delimiter")
-        if reader.peek() is not None:
-            raise ValueError("trailing content after parity artifact")
-    if not isinstance(schema, str) or not isinstance(identity, dict):
-        raise ValueError("parity artifact is missing schema or identity")
-    return schema, identity, outcomes
 
 
 def digest(path: Path) -> str:
@@ -287,9 +73,9 @@ def ratio(numerator: float | None, denominator: float | None) -> float | None:
     return numerator / denominator if numerator is not None and denominator else None
 
 
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 def assess_workload(
     spec: dict[str, Any], result: dict[str, Any] | None,
-    parity: dict[tuple[str, str], str], parity_id: str | None,
     artifact_issues: list[str],
 ) -> dict[str, Any]:
     result = result or {}
@@ -309,15 +95,10 @@ def assess_workload(
         common_issues.append("resident_boundary_does_not_prove_fresh_end_to_end_latency")
     if not suite_subject_is_comparable(subjects.get("pillow", {}), "pillow"):
         common_issues.append("missing_oracle_timing")
-    case_id = spec["input"].get("case_id")
     states = {}
     for profile in PROFILES:
         reasons = list(common_issues)
-        outcome = parity.get((case_id, profile)) if case_id else None
-        if outcome != "pass":
-            reasons.append("parity_failed" if outcome == "fail" else "matching_output_not_proven")
-        if result.get("correctness", {}).get("evidence_id") != parity_id or parity_id is None:
-            reasons.append("unlinked_parity_evidence")
+        reasons.append("parity_outcome_is_transient")
         subject = subjects.get(profile, {})
         expected_samples = (spec["measurement"].get("measurement_iterations", 0)
                             * spec["measurement"].get("samples", 0))
@@ -338,7 +119,7 @@ def assess_workload(
             subjects.get("python-simd", {}), "python-simd"
         ):
             reasons.append("simd_comparator_execution_not_proven")
-        if profile == "python-gpu" and parity.get((case_id, "python-simd")) != "pass":
+        if profile == "python-gpu":
             reasons.append("simd_comparator_parity_not_proven")
         meets = times[profile] <= target_ms if times[profile] is not None and target_ms else None
         states[profile] = {
@@ -346,7 +127,7 @@ def assess_workload(
             "observed_target_met": meets,
             "status": "not_proven" if reasons else "sample_meets_target" if meets else "miss",
             "reasons": sorted(set(reasons)),
-            "parity": outcome or "not_proven",
+            "parity": "not_proven",
             "execution": subject.get("execution", {}),
         }
     factors = [observed["cpu_over_pillow"], observed["gpu_over_simd"]]
@@ -365,8 +146,8 @@ def assess_workload(
     }
 
 
-# VERIFY: source=reviewed@2026-11-14; parity=pending; benchmark=n/a
-def build_report(manifest_path: Path, result_path: Path | None, parity_path: Path | None) -> dict[str, Any]:
+# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+def build_report(manifest_path: Path, result_path: Path | None) -> dict[str, Any]:
     manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
     operations = {}
     requirement_owner = {}
@@ -405,24 +186,8 @@ def build_report(manifest_path: Path, result_path: Path | None, parity_path: Pat
         if key in by_id:
             raise ValueError(f"duplicate measured workload: {key}")
         by_id[key] = workload
-    parity = {}
-    parity_identity = {}
-    if parity_path:
-        parity_schema, parity_identity, parity = read_parity_artifact(parity_path)
-        if parity_schema not in {
-            "migration-parity/parity-result@1",
-            "migration-parity/parity-result@2",
-            "migration-parity/parity-result@3",
-        }:
-            raise ValueError("unexpected parity schema")
-        issues.extend(input_issues(parity_identity, manifest_path))
-        for item in parity_identity.get("targets", []):
-            if item.get("target_profile") == "python-gpu-fault-contract":
-                continue
-            if item != target_identities.get(item["target_profile"]):
-                issues.append(f"parity_target_identity_mismatch:{item['target_profile']}")
     recorded_inputs = {item["path"] for item in identity.get("inputs", [])}
-    rows = {key: assess_workload(spec, by_id.get(key), parity, parity_identity.get("run_id"),
+    rows = {key: assess_workload(spec, by_id.get(key),
                                 issues + ([] if spec_paths[key] in recorded_inputs else ["missing_benchmark_input_digest"]))
             for key, spec in specs.items()}
     for operation in operations.values():
@@ -446,7 +211,8 @@ def build_report(manifest_path: Path, result_path: Path | None, parity_path: Pat
         "schema": "pillow-rs/optimization-goals@1",
         "scope": "Every manifest row is retained; public exports outside the selected manifest still require audit.",
         "manifest_sha256": digest(manifest_path),
-        "benchmark_identity": identity, "parity_identity": parity_identity,
+        "benchmark_identity": identity,
+        "parity_policy": "run outcomes are transient and are not read from files",
         "artifact_issues": sorted(set(issues)),
         "summary": {
             "public_operations": sum(op["kind"] != "constant" for op in operations.values()),
@@ -459,10 +225,11 @@ def build_report(manifest_path: Path, result_path: Path | None, parity_path: Pat
         },
         "operations": list(operations.values()), "workloads": list(rows.values()),
         "priority": [{"workload_id": row["workload_id"], "worst_observed_target_factor": row["worst_observed_target_factor"],
-                      "parity_failures": [p for p, state in row["subjects"].items() if state["parity"] == "fail"]}
+                      "parity_status": "not_proven"}
                      for row in priority],
         "remaining_evidence": [
             "Audit public exports beyond the selected manifest.",
+            "Review live parity output separately; run outcomes are not persisted in this report.",
             "Compare exact output for every benchmark workflow on every requested backend.",
             "Measure sustained completed-work throughput with changing inputs and backend receipts.",
             "Establish representative size/mode/edge-case sufficiency and repeat passing measurements.",
@@ -484,7 +251,7 @@ def markdown(report: dict[str, Any]) -> str:
                      f"{cell(r['cpu_over_pillow'])} | {cell(r['simd_speedup_over_pillow'])} | {cell(r['gpu_over_simd'])} |")
     lines.extend(["", "## Next investigation order", "", "Parity failures take precedence; otherwise rank measured target gaps. Missing evidence remains open.", ""])
     for index, row in enumerate(report["priority"][:25], 1):
-        lines.append(f"{index}. `{row['workload_id']}` — target factor {cell(row['worst_observed_target_factor'])}; parity failures: {', '.join(row['parity_failures']) or 'none recorded'}.")
+        lines.append(f"{index}. `{row['workload_id']}` — target factor {cell(row['worst_observed_target_factor'])}; parity status: not proven (transient).")
     lines.extend(["", "## Remaining evidence", "", *[f"- {item}" for item in report["remaining_evidence"]], ""])
     return "\n".join(lines)
 
@@ -493,11 +260,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
     parser.add_argument("--result", type=Path)
-    parser.add_argument("--parity", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / "build/migration-parity/optimization-goals.json")
     parser.add_argument("--markdown", type=Path, default=ROOT / "build/migration-parity/optimization-goals.md")
     args = parser.parse_args()
-    report = build_report(args.manifest, args.result, args.parity)
+    report = build_report(args.manifest, args.result)
     for path in (args.output, args.markdown):
         path.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

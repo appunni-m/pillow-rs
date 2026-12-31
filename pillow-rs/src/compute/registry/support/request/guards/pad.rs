@@ -4,7 +4,7 @@ use super::checked_native_bytes_guard;
 const AVX512F_BLOCK_BYTES: usize = 64;
 
 /// Requires exact source bytes and at least one full output block for Pad.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn pad_avx512f_guard(
     input: StrategyInputs,
     channels: u8,

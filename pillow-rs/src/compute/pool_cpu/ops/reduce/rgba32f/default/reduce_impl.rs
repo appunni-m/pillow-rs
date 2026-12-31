@@ -3,7 +3,7 @@
 use crate::error::PilError;
 use crate::raster::DynamicImage;
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &crate::raster::Rgba32FImage,
     x_factor: u32,

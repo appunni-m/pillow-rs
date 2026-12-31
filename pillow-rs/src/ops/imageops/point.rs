@@ -379,7 +379,7 @@ where
 ///
 /// Returns [`PilError::ValueError`] for Pillow's unsupported `La` to `L`
 /// conversion. Other materialization failures may be reported lazily.
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub fn grayscale(image: &Image) -> Result<Image, PilError> {
     if image.mode_identity()? == Mode::ImageLaPremultiplied8 {
         return Err(PilError::ValueError(

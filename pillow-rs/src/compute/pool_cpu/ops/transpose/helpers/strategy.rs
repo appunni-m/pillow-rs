@@ -32,24 +32,21 @@ pub(crate) fn into_strategy_image_result(
     unused_macro_rules,
     reason = "target-gated modes instantiate this declaration shape on supported architectures"
 )]
+macro_rules! execute_transpose_architecture {
+    (Avx512F, $execute:path, $image:ident, $method:ident, $selection:ident) => {
+        $execute($image, &$method, &$selection)
+    };
+    ($architecture:ident, $execute:path, $image:ident, $method:ident, $selection:ident) => {
+        $execute($image, &$method)
+    };
+}
+pub(crate) use execute_transpose_architecture;
+
 macro_rules! declare_transpose_mode {
     ($mode:ident, $input:ty, $flip_impl:path, $mirror_impl:path, $transpose_impl:path) => {
         $crate::compute::pool_cpu::ops::transpose::helpers::strategy::declare_transpose_mode! {
             @declare $mode, $input, $flip_impl, $mirror_impl, $transpose_impl;
             &[]; [] []
-        }
-    };
-    (
-        $mode:ident, $input:ty, $flip_impl:path, $mirror_impl:path, $transpose_impl:path;
-        mirror {
-            $(
-                $arch:ident, $cfg:meta, $requires:expr, $guard:expr
-            );+ $(;)?
-        }
-    ) => {
-        $crate::compute::pool_cpu::ops::transpose::helpers::strategy::declare_transpose_mode! {
-            @declare $mode, $input, $flip_impl, $mirror_impl, $transpose_impl;
-            &[]; [$(($arch, $cfg, $requires, $guard)),+] []
         }
     };
     (
@@ -199,7 +196,7 @@ macro_rules! declare_transpose_mode {
             })
         }
 
-        // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         pub(crate) fn prepare_transpose<'a>(
             image: &'a $input,
             method: &crate::pipeline::TransposeMethod,
@@ -282,24 +279,29 @@ macro_rules! declare_transpose_mode {
         }
 
         impl TransposeStrategy<'_> {
-            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
             pub(crate) fn selection(
                 &self,
             ) -> &crate::compute::registry::support::StrategySelection {
                 self.prepared.selection()
             }
 
-            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
             pub(crate) fn execute(
                 self,
             ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
+                let _selection = *self.prepared.selection();
                 match self.prepared.implementation {
                     TransposeArchitecture::Default(image, method) => {
                         $transpose_impl(image, &method)
                     },
                     $(
                         #[cfg($tcfg)]
-                        TransposeArchitecture::$tarch(image, method) => $texecute(image, &method),
+                        TransposeArchitecture::$tarch(image, method) => {
+                            $crate::compute::pool_cpu::ops::transpose::helpers::strategy::execute_transpose_architecture!(
+                                $tarch, $texecute, image, method, _selection
+                            )
+                        },
                     )*
                 }
             }

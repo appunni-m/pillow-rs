@@ -10,7 +10,7 @@ use wide::{i64x8, u8x16};
 const VECTOR_PIXELS: usize = 8;
 const VECTOR_BYTES: usize = 16;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 pub(crate) fn execute<const CHANNELS: usize>(
     source: &[u8],
     source_dimensions: (u32, u32),

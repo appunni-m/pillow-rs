@@ -16,20 +16,14 @@ enabled.
 | Build for application use | `make build` | Installs the replacement into the selected environment |
 | Build npm package | `make build-wasm-release` | Compiles the shared Node/browser WASM artifact |
 | One parity case | `make migration-parity-case CASE_ID=<id>` | Runs the selected input against source and target |
-| Build parity inputs | `make migration-parity-inputs` | Regenerates the ignored parity, coverage, benchmark, and binary-asset corpus |
-| Verify the versioned input snapshot | `make migration-parity-inputs-check` | Hashes the recipe and every corpus file against `input-corpus.lock` |
-| Verify a restored CI cache | `make migration-parity-inputs-cache-check` | Checks the locked recipe, file paths, and sizes without rereading every large file |
-| Refresh the input snapshot lock | `make migration-parity-inputs-lock-update` | Regenerates, validates, and records the corpus after an intentional recipe change |
-| Audit generator determinism | `make migration-parity-inputs-regenerate-check` | Rebuilds all inputs into a temporary directory and compares generated content; expensive |
 | Reusable parity framework | [Project-neutral model and adapter guide](PARITY_FRAMEWORK.md) | Defines the shared immutable-input contract, project-owned adapter boundary, storage conformance profile, and cross-project adoption steps |
-| PostgreSQL parity input store (first integration) | `make migration-parity-inputs-postgres` | Runs `parity-db-init`, then imports/verifies immutable typed cases and compressed assets only. Without `PARITY_STORE_DSN` it uses local PostgreSQL on a persistent named volume; with a DSN it initializes that server. Parity results remain local artifacts. Set `MIGRATION_PARITY_STORE_CASE_IDS=<id,...>` for a focused input import; [store operations and Pillow adapter](PARITY_STORE.md) |
-| Run selected parity cases from PostgreSQL | `MIGRATION_PARITY_INPUT_STORE=postgres MIGRATION_PARITY_INPUT_SPECIFICATION_DIGEST=<sha256> make migration-parity-test MIGRATION_PARITY_CASE_ID_FILE=<path>` | Hydrates only those case IDs and their assets from the specified full snapshot, runs the usual isolated Pillow/Rust adapters, and writes the result locally. One invocation accepts at most 10,000 IDs. |
+| PostgreSQL parity input store | `make migration-parity-inputs-postgres` | Creates or initializes the compact target database, copies missing pinned seed blobs directly from a source PostgreSQL store in batches of at most 100, then imports immutable typed cases in 100-case calls. Local development uses Docker PostgreSQL with a persistent named volume; a configured `PARITY_STORE_DSN` selects a shared server. PostgreSQL also retains completed-run counts and failed case IDs linked to deduplicated errors; raw outputs stay transient. See [store operations and Pillow adapter](PARITY_STORE.md). |
+| Run selected parity cases from PostgreSQL | `make migration-parity-test MIGRATION_PARITY_CASE_IDS='<id>,<id>'` | Reads and executes up to 100 cases per PostgreSQL page. Completed counts and failed IDs/errors are retained in PostgreSQL; raw outputs and comparisons stay transient. One explicit run accepts at most 10,000 IDs. |
 | Same cases on CPU, SIMD, and GPU | Set `MIGRATION_TARGET_BACKEND=cpu`, `simd`, or `gpu` and run `make migration-parity-test` with the same `MIGRATION_PARITY_CASE_IDS` | The runner selects the backend; parity inputs and requirements are backend-neutral |
 | CPU architecture parity matrix | `make migration-parity-test-cpu-architectures` | Replays the same selected parity inputs under each configured CPU architecture selector |
 | GPU adapter parity matrix | `make migration-parity-test-gpu-adapters` | Enumerates native WGPU adapters and replays the same parity inputs on each physical adapter; set `MIGRATION_GPU_ADAPTER_INDICES='0 2'` to select a subset |
 | GPU batch admission fault contract | `make migration-parity-test-gpu-fault-contract` | Runs the generated target-only contract on GPU with the test-api build feature |
-| Aggregate backend parity | `MIGRATION_PARITY_OUTPUTS='build/migration-parity/cpu.json build/migration-parity/simd.json' make migration-parity-aggregate` | Joins each parity receipt to its recorded target profile; repeated result paths are supported |
-| Review repetitive cases | `make migration-parity-reduction MIGRATION_REDUCTION_ARGS='--candidates <pairs.json> --output-dir <directory>'` | Measures removal batches and binary restoration against separate CPU/SIMD/GPU baselines; see [coverage](COVERAGE.md#reduce-repetitive-parity-inputs) |
+| Review repetitive cases | `make migration-parity-reduction ...` | Legacy file-backed reducer is not compatible with the PostgreSQL-only parity contract; migrate or retire it before use |
 | Complete runtime campaign | `make test` | Runs backend, Node/browser, and reverse Pillow coverage lanes |
 | Format check / fix | `make fmt` / `make fmt-fix` | Checks / changes Rust formatting |
 | Consolidated quality gate | `make quality` | Runs the large-file diff guard, rustfmt, Clippy, Rust file/function size ratchets, API-boundary and architecture checks, repository-map and documentation checks, and source/binding/spec policies |
@@ -76,21 +70,19 @@ Select a focused profile or exact IDs before starting a large sweep. The
 benchmark artifacts record physical adapter identity and remain separate per
 adapter.
 
-Each specialized target accepts its documented selectors and output paths.
-Do not run two campaigns against the same mutable Python installation or output
-directory. Parallel Make is appropriate only for independent targets.
+Parity runners print a transient count summary and run IDs. PostgreSQL retains
+immutable parity inputs plus completed-run counts and deduplicated failure
+details; raw outputs remain transient. Coverage and benchmark tools retain
+their separate input and output policies.
 
 Parity case documents do not declare backend applicability. Run the same case
 IDs with `MIGRATION_TARGET_BACKEND=cpu`, `simd`, or another supported backend;
-the selected runner configuration is recorded in the result identity. The
-aggregator accepts repeated `--parity` artifacts through
-`MIGRATION_PARITY_OUTPUTS` and reports each result against the same case set.
-For strict GPU or SIMD parity, use the corresponding `migration-parity-test-*-strict`
-target with the same `MIGRATION_PARITY_CASE_IDS`; deferred workflows fail if the
-requested backend cannot be proven or a fallback is recorded. Set
-`MIGRATION_PARITY_EXECUTION_OUTPUT` to retain a sidecar with actual backend
-counts and fallback reasons. The GPU batch fault contract is a separate
-GPU-only API workflow and does not replace normal parity on GPU or SIMD.
+the selected profile is part of the transient run selection. For strict GPU or
+SIMD parity, use the corresponding `migration-parity-test-*-strict` target with
+the same `MIGRATION_PARITY_CASE_IDS`; deferred workflows fail if the requested
+backend cannot be proven or a fallback is recorded. File-based execution
+sidecars are disabled. The GPU batch fault contract is a separate GPU-only API
+workflow and does not replace normal parity on GPU or SIMD.
 
 The root fontdone targets own a pinned checkout under `build/`. To contribute
 to fontdone itself, clone that repository separately and use its own Makefile.

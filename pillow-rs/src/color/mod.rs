@@ -36,8 +36,8 @@ pub use palette::{
     palette_getcolor_validate_input, palette_to_text,
 };
 pub use parse::{color_has_explicit_alpha, parse_color_str, parse_color_str_unclamped};
-pub(crate) use resolve::getcolor_for_mode;
 pub use resolve::{ColorOutputMode, ColorValue, getcolor, resolve_new_color};
+pub(crate) use resolve::{getcolor_for_mode, premultiply_color_component_wide};
 
 pub(crate) use conversion::hsv_buffer_to_rgb;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]

@@ -69,7 +69,7 @@ unsafe fn sum_three(
     third: arch::__m512i,
 ) -> arch::__m512i {
     // SAFETY: callers enter this helper only from the guarded AVX-512F leaf.
-    unsafe {
+    {
         let sum = arch::_mm512_add_epi32(arch::_mm512_add_epi32(first, second), third);
         arch::_mm512_srai_epi32(sum, 6)
     }
@@ -79,7 +79,7 @@ unsafe fn sum_three(
 #[target_feature(enable = "avx512f")]
 unsafe fn clamp_byte(value: arch::__m512i) -> arch::__m512i {
     // SAFETY: callers enter this helper only from the guarded AVX-512F leaf.
-    unsafe {
+    {
         let zero = arch::_mm512_setzero_si512();
         let maximum = arch::_mm512_set1_epi32(255);
         arch::_mm512_min_epi32(arch::_mm512_max_epi32(value, zero), maximum)

@@ -3,7 +3,8 @@
 //! Family declarations supply exhaustive mode classification. Introspection
 //! reads those same declarations; it never infers support from file paths.
 
-use crate::compute::{Architecture, Backend, ExecutionContext};
+use crate::compute::ExecutionContext;
+pub(crate) use crate::compute::{Architecture, Backend};
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
@@ -255,7 +256,7 @@ impl ImplementationSupport {
 /// specialized siblings and permitted lower-architecture fallbacks.
 // TODO(pillow-rs#3ptb): verify exact/lower architecture selection and fallback
 // reasons across each operation's declared strategy set in the frozen parity.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 fn prioritized_implementations<'a>(
     architectures: &'a [ImplementationSupport],
     requested: Architecture,
@@ -309,7 +310,7 @@ impl FallbackReason {
 }
 
 /// The actual choice retained by a prepared operation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub struct StrategySelection {
     /// The backend supplied by the router.
     pub requested_backend: Backend,
@@ -323,6 +324,61 @@ pub struct StrategySelection {
     /// Why a preferred declaration could not execute, including a narrower
     /// specialization or Default selected after that failure.
     pub fallback: Option<FallbackReason>,
+    // The selected implementation and captured capability set form the safe
+    // entry proof for target-feature kernels. Keeping both private prevents a
+    // caller from retagging a Default selection as an unsafe specialization.
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    admitted_implementation: ImplementationId,
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    execution_context: ExecutionContext,
+}
+
+impl std::fmt::Debug for StrategySelection {
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("StrategySelection")
+            .field("requested_backend", &self.requested_backend)
+            .field("requested_architecture", &self.requested_architecture)
+            .field("implementation", &self.implementation)
+            .field("guard", &self.guard)
+            .field("fallback", &self.fallback)
+            .finish()
+    }
+}
+
+impl PartialEq for StrategySelection {
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+    fn eq(&self, other: &Self) -> bool {
+        self.requested_backend == other.requested_backend
+            && self.requested_architecture == other.requested_architecture
+            && self.implementation == other.implementation
+            && self.guard == other.guard
+            && self.fallback == other.fallback
+    }
+}
+
+impl Eq for StrategySelection {}
+
+impl StrategySelection {
+    /// Confirms the selected implementation uses this architecture and, on
+    /// x86, that the captured host capability permits its required instructions.
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+    pub(crate) fn selects_available_architecture(&self, architecture: Architecture) -> bool {
+        if self.implementation.architecture != architecture {
+            return false;
+        }
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        {
+            self.implementation == self.admitted_implementation
+                && self.execution_context.permits_architecture(architecture)
+                && self.execution_context.supports_architecture(architecture)
+        }
+        #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+        {
+            true
+        }
+    }
 }
 
 /// Contextual admission result without executing or inventing lazy input facts.

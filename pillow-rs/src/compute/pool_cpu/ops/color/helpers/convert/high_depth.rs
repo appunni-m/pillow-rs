@@ -24,10 +24,15 @@ pub(crate) trait HighDepthPixel: Pixel {
 // source modes across declared targets, including float limits and alpha edges.
 // Cross-high-depth targets are a Rust-only extension. Each route converts
 // directly from the source pixel into the destination carrier in one pass.
-// TODO(pillow-rs#3ptb): assess architecture-specific kernels for cross-high-depth
-// conversions after focused parity and per-target performance evidence. These
-// non-One target routes use Default; Convert-to-One has separate typed AVX-512F
-// strategies in the exact mode owners.
+// The 25-pair source review found five identities handled by PreparedConvert's
+// owned clone path, four same-channel depth crossings with provisional
+// AVX-512F candidates, and sixteen channel/luma transforms that keep their
+// direct native Default path. The four candidates are RGB16/RGBA16 to
+// RGB32F/RGBA32F and the reverse pairs. Preserve each pair's FromColor clamp,
+// scale, rounding, channel, and alpha rules without projecting through another
+// mode or temporary raster. Candidate parity and full-call timing remain open;
+// Convert-to-One has separate typed AVX-512F strategies in the exact mode
+// owners.
 
 impl<P> HighDepthPixel for P
 where
@@ -45,6 +50,7 @@ where
     Rgba<u8>: FromColor<P>,
 {
     #[inline(always)]
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     fn luma16(&self) -> Luma<u16> {
         let mut output = Luma([0]);
         output.copy_from_color(self);
@@ -52,12 +58,14 @@ where
     }
 
     #[inline(always)]
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     fn luma_alpha16(&self) -> LumaA<u16> {
         let mut output = LumaA([0; 2]);
         output.copy_from_color(self);
         output
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[inline(always)]
     fn rgb16(&self) -> Rgb<u16> {
         let mut output = Rgb([0; 3]);
@@ -65,6 +73,7 @@ where
         output
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[inline(always)]
     fn rgba16(&self) -> Rgba<u16> {
         let mut output = Rgba([0; 4]);
@@ -72,6 +81,7 @@ where
         output
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[inline(always)]
     fn rgb32f(&self) -> Rgb<f32> {
         let mut output = Rgb([0.0; 3]);
@@ -79,6 +89,7 @@ where
         output
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[inline(always)]
     fn rgba32f(&self) -> Rgba<f32> {
         let mut output = Rgba([0.0; 4]);
@@ -87,6 +98,7 @@ where
     }
 
     #[inline(always)]
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     fn luma8(&self) -> Luma<u8> {
         let mut output = Luma([0]);
         output.copy_from_color(self);
@@ -94,12 +106,14 @@ where
     }
 
     #[inline(always)]
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     fn luma_alpha8(&self) -> LumaA<u8> {
         let mut output = LumaA([0; 2]);
         output.copy_from_color(self);
         output
     }
 
+    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     #[inline(always)]
     fn rgb8(&self) -> Rgb<u8> {
         let mut output = Rgb([0; 3]);
@@ -108,6 +122,7 @@ where
     }
 
     #[inline(always)]
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     fn rgba8(&self) -> Rgba<u8> {
         let mut output = Rgba([0; 4]);
         output.copy_from_color(self);
@@ -115,7 +130,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute<P>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
     target: Mode,
@@ -149,7 +164,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn execute_cross_high_depth<P>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
     target: Mode,
@@ -183,7 +198,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn map_pixels<P, Q>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
     mut map: impl FnMut(&P) -> Q,
@@ -203,7 +218,7 @@ where
 
 // RGB-to-HSV/YCbCr historically build from logical samples with no hidden
 // physical-lane sidecar. Keep that representation while allocating fallibly.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn map_pixels_without_hidden_lanes<P, Q>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
     map: impl FnMut(&P) -> Q,
@@ -223,7 +238,7 @@ where
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn premultiplied_luma_alpha<P: HighDepthPixel>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
 ) -> Result<GrayAlphaImage, PilError>
@@ -241,7 +256,7 @@ where
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn premultiplied_rgba<P: HighDepthPixel>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
 ) -> Result<RgbaImage, PilError>
@@ -272,6 +287,7 @@ where
 // keeps LA16 values intact and computes RGB luma before any byte projection.
 // TODO(pillow-rs#3ptb): add focused CoreOnly parity for LA16/RGB16/RGBA16 and
 // RGB32F/RGBA32F I;16 targets, including all four byte-order identities.
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_i16<P>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
     target: Mode,
@@ -292,6 +308,7 @@ where
 // Rust-only extension; Pillow has no public mode identity for these sources.
 // TODO(pillow-rs#3ptb): add target-only parity coverage across CPU Architecture
 // requests and assert the exact P/PA result identity and Default fallback.
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target<P>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
     target: Mode,
@@ -323,7 +340,7 @@ where
 // formulas as the old fallback, without materializing an intermediate raster.
 // NO_PILLOW_SUPPORT: these five internal source modes have no Pillow raster
 // identity; Convert-to-One consumes their native carriers without a temporary raster.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_binary<P>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
     dither: Option<&DitherMethod>,
@@ -343,7 +360,7 @@ where
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn luma<P: HighDepthPixel>(source: &ImageBuffer<P, Vec<P::Subpixel>>) -> Result<GrayImage, PilError>
 where
     P::Subpixel: Primitive,
@@ -351,7 +368,7 @@ where
     map_pixels(source, |pixel| pixel.luma8())
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn luma_alpha<P: HighDepthPixel>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
 ) -> Result<GrayAlphaImage, PilError>
@@ -361,7 +378,7 @@ where
     map_pixels(source, |pixel| pixel.luma_alpha8())
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn rgb<P: HighDepthPixel>(source: &ImageBuffer<P, Vec<P::Subpixel>>) -> Result<RgbImage, PilError>
 where
     P::Subpixel: Primitive,
@@ -369,7 +386,7 @@ where
     map_pixels(source, |pixel| pixel.rgb8())
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn rgbx<P: HighDepthPixel>(source: &ImageBuffer<P, Vec<P::Subpixel>>) -> Result<RgbaImage, PilError>
 where
     P::Subpixel: Primitive,
@@ -380,7 +397,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn rgba<P: HighDepthPixel>(source: &ImageBuffer<P, Vec<P::Subpixel>>) -> Result<RgbaImage, PilError>
 where
     P::Subpixel: Primitive,
@@ -388,7 +405,7 @@ where
     map_pixels(source, |pixel| pixel.rgba8())
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn cmyk<P: HighDepthPixel>(source: &ImageBuffer<P, Vec<P::Subpixel>>) -> Result<RgbaImage, PilError>
 where
     P::Subpixel: Primitive,
@@ -399,7 +416,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn ycbcr<P: HighDepthPixel>(source: &ImageBuffer<P, Vec<P::Subpixel>>) -> Result<RgbImage, PilError>
 where
     P::Subpixel: Primitive,
@@ -413,7 +430,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn hsv<P: HighDepthPixel>(source: &ImageBuffer<P, Vec<P::Subpixel>>) -> Result<RgbImage, PilError>
 where
     P::Subpixel: Primitive,
@@ -424,7 +441,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_i32<P: HighDepthPixel>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
 ) -> Result<RgbaImage, PilError>
@@ -441,7 +458,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
 fn to_f32<P: HighDepthPixel>(
     source: &ImageBuffer<P, Vec<P::Subpixel>>,
 ) -> Result<RgbaImage, PilError>

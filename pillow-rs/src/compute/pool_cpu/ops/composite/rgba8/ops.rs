@@ -8,7 +8,7 @@ use crate::compute::registry::support::{
 };
 use crate::compute::{Architecture, Backend, ExecutionContext};
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode, RgbaImage};
+use crate::raster::{DynamicImage, GrayImage, Mode, RgbaImage};
 
 pub(crate) const MODE: Mode = Mode::ImageRgba8;
 
@@ -127,9 +127,11 @@ impl Strategy<'_> {
                 super::default::alpha_composite_impl::execute(source, self.destination)?
             }
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-            ArchitectureStrategy::Avx512F => {
-                super::avx512f::alpha_composite_impl::execute(source, self.destination)?
-            }
+            ArchitectureStrategy::Avx512F => super::avx512f::alpha_composite_impl::execute(
+                source,
+                self.destination,
+                &self.selection,
+            )?,
             #[cfg(all(
                 any(target_arch = "x86", target_arch = "x86_64"),
                 target_feature = "sse2"
@@ -332,9 +334,9 @@ fn fused_vector_output(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn merge(
-    source: &DynamicImage,
+    source: &GrayImage,
     remaining: &[Arc<DynamicImage>],
     selection: &StrategySelection,
 ) -> Result<DynamicImage, PilError> {

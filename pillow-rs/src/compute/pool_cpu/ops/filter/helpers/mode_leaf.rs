@@ -69,6 +69,23 @@ pub(crate) fn execute_native_filter3x3_bytes<
     }
 }
 
+/// Borrow the declared pixels of a native filter input.
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+pub(crate) fn logical_filter_bytes(
+    raw: &[u8],
+    width: u32,
+    height: u32,
+    channels: usize,
+) -> Result<&[u8], crate::error::PilError> {
+    let channels = u8::try_from(channels).map_err(|_| {
+        crate::error::PilError::InternalError("filter channel count overflowed".into())
+    })?;
+    let dimensions = crate::checked_dims::CheckedDims::new_allow_empty(width, height, channels)?;
+    raw.get(..dimensions.total_bytes()).ok_or_else(|| {
+        crate::error::PilError::InternalError("filter input storage is too short".into())
+    })
+}
+
 macro_rules! native_filter_mode_leaf {
     (
         $variant:ident,
@@ -78,7 +95,7 @@ macro_rules! native_filter_mode_leaf {
         $la_special:expr,
         $filter5x5_impl:path
     ) => {
-        // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
         pub(crate) fn execute(
             image: &crate::raster::DynamicImage,
             request: $crate::compute::pool_cpu::ops::filter::ops::FilterRequest,
@@ -87,28 +104,30 @@ macro_rules! native_filter_mode_leaf {
                 execute_native_bytes_filter, execute_native_filter3x3_bytes,
             };
 
+            let $crate::raster::DynamicImage::$variant(input) = image else {
+                return Err($crate::error::PilError::InternalError(
+                    "filter mode strategy received a mismatched raster variant".into(),
+                ));
+            };
+
+            let raw = $crate::compute::pool_cpu::ops::filter::helpers::logical_filter_bytes(
+                input.as_raw(),
+                input.width(),
+                input.height(),
+                $channels,
+            )?;
             match request {
                 $crate::compute::pool_cpu::ops::filter::ops::FilterRequest::Filter3x3 {
                     kernel,
                     scale,
                     offset,
                 } => {
-                    let crate::raster::DynamicImage::$variant(input) = image else {
-                        return Err($crate::error::PilError::InternalError(
-                            "filter mode strategy received a mismatched raster variant".into(),
-                        ));
-                    };
                     let output = execute_native_filter3x3_bytes::<
                         $channels,
                         $uniform_shortcut,
                         $la_special,
                     >(
-                        input.as_raw(),
-                        input.width(),
-                        input.height(),
-                        &kernel,
-                        scale,
-                        offset,
+                        raw, input.width(), input.height(), &kernel, scale, offset
                     )?;
                     $crate::raster::$carrier::from_raw(input.width(), input.height(), output)
                         .map($crate::raster::DynamicImage::$variant)
@@ -123,13 +142,8 @@ macro_rules! native_filter_mode_leaf {
                     scale,
                     offset,
                 } => {
-                    let $crate::raster::DynamicImage::$variant(input) = image else {
-                        return Err($crate::error::PilError::InternalError(
-                            "filter mode strategy received a mismatched raster variant".into(),
-                        ));
-                    };
                     let output = ($filter5x5_impl)(
-                        input.as_raw(),
+                        raw,
                         input.width() as usize,
                         input.height() as usize,
                         $channels,
@@ -146,13 +160,8 @@ macro_rules! native_filter_mode_leaf {
                         })
                 }
                 request => {
-                    let $crate::raster::DynamicImage::$variant(input) = image else {
-                        return Err($crate::error::PilError::InternalError(
-                            "filter mode strategy received a mismatched raster variant".into(),
-                        ));
-                    };
                     let output = execute_native_bytes_filter(
-                        input.as_raw(),
+                        raw,
                         input.width() as usize,
                         input.height() as usize,
                         $channels,
@@ -380,7 +389,7 @@ macro_rules! native_filter5x5_arch_leaf {
         );
     };
     (@impl, $variant:ident, $carrier:ident, $channels:expr, $special:ident) => {
-        // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
         pub(super) fn execute_filter5x5_small_uniform(
             image: &crate::raster::DynamicImage,
             request: $crate::compute::pool_cpu::ops::filter::ops::FilterRequest,
@@ -400,9 +409,12 @@ macro_rules! native_filter5x5_arch_leaf {
                     "small-uniform Filter5x5 strategy received a mismatched raster variant".into(),
                 ));
             };
+            let raw = $crate::compute::pool_cpu::ops::filter::helpers::logical_filter_bytes(
+                input.as_raw(), input.width(), input.height(), $channels,
+            )?;
             let Some(output) =
                 $crate::compute::pool_cpu::ops::filter::helpers::execute_filter5x5_small_uniform_bytes(
-                    input.as_raw(),
+                    raw,
                     input.width(),
                     input.height(),
                     $channels,
@@ -423,9 +435,30 @@ macro_rules! native_filter5x5_arch_leaf {
                 })
         }
 
-        // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
         pub(super) fn execute_filter5x5_vectorized(
             image: &crate::raster::DynamicImage,
+            request: $crate::compute::pool_cpu::ops::filter::ops::FilterRequest,
+        ) -> Result<crate::raster::DynamicImage, $crate::error::PilError> {
+            if !matches!(
+                request,
+                $crate::compute::pool_cpu::ops::filter::ops::FilterRequest::Filter5x5 { .. }
+            ) {
+                return Err($crate::error::PilError::InternalError(
+                    "vector Filter5x5 strategy received another filter request".into(),
+                ));
+            }
+            let $crate::raster::DynamicImage::$variant(input) = image else {
+                return Err($crate::error::PilError::InternalError(
+                    "vector Filter5x5 strategy received a mismatched raster variant".into(),
+                ));
+            };
+            execute_filter5x5_vectorized_typed(input, request)
+        }
+
+        // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+        pub(super) fn execute_filter5x5_vectorized_typed(
+            input: &$crate::raster::$carrier,
             request: $crate::compute::pool_cpu::ops::filter::ops::FilterRequest,
         ) -> Result<crate::raster::DynamicImage, $crate::error::PilError> {
             let $crate::compute::pool_cpu::ops::filter::ops::FilterRequest::Filter5x5 {
@@ -438,14 +471,12 @@ macro_rules! native_filter5x5_arch_leaf {
                     "vector Filter5x5 strategy received another filter request".into(),
                 ));
             };
-            let $crate::raster::DynamicImage::$variant(input) = image else {
-                return Err($crate::error::PilError::InternalError(
-                    "vector Filter5x5 strategy received a mismatched raster variant".into(),
-                ));
-            };
+            let raw = $crate::compute::pool_cpu::ops::filter::helpers::logical_filter_bytes(
+                input.as_raw(), input.width(), input.height(), $channels,
+            )?;
             if input.width() < 5 || input.height() < 5 {
                 let output = $crate::compute::pool_cpu::ops::filter::helpers::execute_native_filter_identity_copy(
-                    input.as_raw(),
+                    raw,
                 )?;
                 return $crate::raster::$carrier::from_raw(input.width(), input.height(), output)
                     .map($crate::raster::DynamicImage::$variant)
@@ -458,7 +489,7 @@ macro_rules! native_filter5x5_arch_leaf {
             let output = if let Some(output) =
                 $crate::compute::pool_cpu::ops::filter::helpers::native_filter5x5_mode_fast_path!(
                     $special,
-                    input.as_raw(),
+                    raw,
                     input.width(),
                     input.height(),
                     &kernel,
@@ -471,11 +502,11 @@ macro_rules! native_filter5x5_arch_leaf {
                 let normalized = std::array::from_fn(|index| kernel[index] / scale);
                 let mut output =
                     $crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes(
-                        input.as_raw(),
+                        raw,
                     )?;
                 let (vector_blocks, scalar_tail) =
                     $crate::compute::pool_cpu::ops::filter::helpers::apply_filter5x5_vector(
-                        input.as_raw(),
+                        raw,
                         &mut output,
                         input.width() as usize,
                         input.height() as usize,
@@ -603,9 +634,30 @@ macro_rules! native_filter3x3_arch_leaf {
         );
     };
     (@impl, $variant:ident, $carrier:ident, $channels:expr, $la_binomial:expr) => {
-        // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
         pub(super) fn execute_filter3x3_vectorized(
             image: &crate::raster::DynamicImage,
+            request: $crate::compute::pool_cpu::ops::filter::ops::FilterRequest,
+        ) -> Result<crate::raster::DynamicImage, $crate::error::PilError> {
+            if !matches!(
+                request,
+                $crate::compute::pool_cpu::ops::filter::ops::FilterRequest::Filter3x3 { .. }
+            ) {
+                return Err($crate::error::PilError::InternalError(
+                    "vector Filter3x3 strategy received another filter request".into(),
+                ));
+            }
+            let $crate::raster::DynamicImage::$variant(input) = image else {
+                return Err($crate::error::PilError::InternalError(
+                    "vector Filter3x3 strategy received a mismatched raster variant".into(),
+                ));
+            };
+            execute_filter3x3_vectorized_typed(input, request)
+        }
+
+        // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+        pub(super) fn execute_filter3x3_vectorized_typed(
+            input: &$crate::raster::$carrier,
             request: $crate::compute::pool_cpu::ops::filter::ops::FilterRequest,
         ) -> Result<crate::raster::DynamicImage, $crate::error::PilError> {
             let $crate::compute::pool_cpu::ops::filter::ops::FilterRequest::Filter3x3 {
@@ -618,14 +670,12 @@ macro_rules! native_filter3x3_arch_leaf {
                     "vector Filter3x3 strategy received another filter request".into(),
                 ));
             };
-            let $crate::raster::DynamicImage::$variant(input) = image else {
-                return Err($crate::error::PilError::InternalError(
-                    "vector Filter3x3 strategy received a mismatched raster variant".into(),
-                ));
-            };
+            let raw = $crate::compute::pool_cpu::ops::filter::helpers::logical_filter_bytes(
+                input.as_raw(), input.width(), input.height(), $channels,
+            )?;
             if input.width() < 3 || input.height() < 3 {
                 let output = $crate::compute::pool_cpu::ops::filter::helpers::execute_native_filter_identity_copy(
-                    input.as_raw(),
+                    raw,
                 )?;
                 return $crate::raster::$carrier::from_raw(input.width(), input.height(), output)
                     .map($crate::raster::DynamicImage::$variant)
@@ -639,7 +689,7 @@ macro_rules! native_filter3x3_arch_leaf {
                 $crate::compute::pool_cpu::ops::filter::helpers::execute_filter3x3_vectorized_bytes::<
                     $channels,
                     $la_binomial,
-                >(input.as_raw(), input.width(), input.height(), &kernel, scale, offset)?;
+                >(raw, input.width(), input.height(), &kernel, scale, offset)?;
             $crate::raster::$carrier::from_raw(input.width(), input.height(), output)
                 .map($crate::raster::DynamicImage::$variant)
                 .ok_or_else(|| {

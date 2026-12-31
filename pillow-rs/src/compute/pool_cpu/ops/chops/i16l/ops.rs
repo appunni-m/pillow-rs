@@ -20,7 +20,7 @@ static INVERT_ARCHITECTURES: [ImplementationSupport; 1] = [
     ),
 ];
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 pub(crate) fn support(operation: OperationId) -> ModeSupport {
     let architectures: &'static [ImplementationSupport] = if operation == OperationId::ChopsOffset {
         &OFFSET_ARCHITECTURES
@@ -32,11 +32,11 @@ pub(crate) fn support(operation: OperationId) -> ModeSupport {
     super::super::ops::mode_support_with_architectures(MODE, operation, architectures)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &DynamicImage,
     request: super::super::ops::ChopsRequest,
-    other: Option<&DynamicImage>,
+    _other: Option<&DynamicImage>,
     selection: &StrategySelection,
 ) -> Result<DynamicImage, PilError> {
     let architecture = selection.implementation.architecture;
@@ -47,7 +47,7 @@ pub(crate) fn execute(
     };
     match request {
         super::super::ops::ChopsRequest::Invert => match architecture {
-            Architecture::Default => super::default::ops::execute(image, request, other),
+            Architecture::Default => super::default::ops::execute(buffer, request),
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
             Architecture::Avx512F => {
                 super::super::helpers::strategy::require_avx512f_typed_invert_selection(
@@ -56,14 +56,19 @@ pub(crate) fn execute(
                     INVERT_BYTES_PER_PIXEL,
                     2,
                 )?;
-                super::avx512f::invert_impl::execute(buffer).map(DynamicImage::ImageI16L)
+                super::avx512f::invert_impl::execute(buffer, selection).map(DynamicImage::ImageI16L)
             }
             _ => Err(PilError::InternalError(
                 "Chops I;16L Invert selected an unsupported architecture".into(),
             )),
         },
         super::super::ops::ChopsRequest::Offset { x, y } => match architecture {
-            Architecture::Default => super::default::ops::execute(image, request, other),
+            Architecture::Default => super::default::ops::execute(buffer, request),
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            Architecture::Avx512F => {
+                super::super::helpers::offset::execute_i16_avx512f(buffer, x, y, MODE, selection)
+                    .map(DynamicImage::ImageI16L)
+            }
             Architecture::Sse2 => {
                 super::sse2::execute_offset(buffer, x, y).map(DynamicImage::ImageI16L)
             }
@@ -77,9 +82,7 @@ pub(crate) fn execute(
                 "Chops Offset selected an unsupported architecture".into(),
             )),
         },
-        _ if architecture == Architecture::Default => {
-            super::default::ops::execute(image, request, other)
-        }
+        _ if architecture == Architecture::Default => super::default::ops::execute(buffer, request),
         _ => Err(PilError::InternalError(
             "Chops mode strategy selected an architecture without an implementation".into(),
         )),

@@ -52,6 +52,10 @@ macro_rules! architecture_catalog {
     };
 }
 
+// TODO(pillow-rs#3ptb): verify RGBX mode-by-architecture outputs/faults,
+// fallback receipts, native architecture routes, complete-call latency, and
+// exact ISA isolation for shared `wide` helpers under wider target features.
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 static ARCHITECTURES: [ImplementationSupport; 37] = architecture_catalog!(
     ImageRgbx8,
     singles [
@@ -198,6 +202,7 @@ const INPUTS: &[InputContract] = &[InputContract::ConvertTarget {
     rejection_reason: "image has wrong mode",
 }];
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Convert,
     Mode::ImageRgbx8,
@@ -206,6 +211,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbaImage,
     target: Mode,
@@ -222,6 +228,7 @@ pub(crate) fn execute_palette_target(
     }
 }
 
+// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
 /// Executes the RGBX strategy selected from this mode's support declaration.
 ///
 /// # Safety

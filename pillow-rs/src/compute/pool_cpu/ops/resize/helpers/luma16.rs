@@ -6,7 +6,7 @@ use crate::ops::pil_resize::FilterCoeffsF64;
 use crate::pipeline::ResampleFilter;
 use crate::raster::{ImageBuffer, Luma};
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn resize<const BIG_ENDIAN: bool>(
     input: &ImageBuffer<Luma<u16>, Vec<u16>>,
     destination_width: u32,
@@ -85,14 +85,14 @@ pub(crate) fn resize<const BIG_ENDIAN: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn vertical_first(source: (u32, u32), destination: (u32, u32)) -> bool {
     source.0 != destination.0
         && source.1 != destination.1
         && !super::coefficients::horizontal_first(source, destination)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn resize_horizontal_only<const BIG_ENDIAN: bool>(
     input: &ImageBuffer<Luma<u16>, Vec<u16>>,
     destination_width: u32,
@@ -116,7 +116,7 @@ fn resize_horizontal_only<const BIG_ENDIAN: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn resize_vertical_only<const BIG_ENDIAN: bool>(
     input: &ImageBuffer<Luma<u16>, Vec<u16>>,
     destination_width: u32,
@@ -140,7 +140,7 @@ fn resize_vertical_only<const BIG_ENDIAN: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn resize_vertical_first<const BIG_ENDIAN: bool>(
     input: &ImageBuffer<Luma<u16>, Vec<u16>>,
     destination_width: u32,
@@ -192,7 +192,7 @@ fn resize_vertical_first<const BIG_ENDIAN: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn horizontal_pass<const BIG_ENDIAN: bool>(
     source_row: &[u16],
     coefficients: &FilterCoeffsF64,
@@ -221,7 +221,7 @@ fn horizontal_pass<const BIG_ENDIAN: bool>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn vertical_sample<const BIG_ENDIAN: bool>(
     intermediate: &[u16],
     output_x: u32,

@@ -26,7 +26,7 @@ macro_rules! declare_grayscale_modes {
             $($mode(super::$module::ops::Strategy<'a>),)+
         }
 
-        // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         fn classify_mode(mode: Mode) -> ModeSupport {
             match mode {
                 $(Mode::$mode => super::$module::ops::SUPPORT,)+
@@ -38,7 +38,7 @@ macro_rules! declare_grayscale_modes {
         }
 
 
-        // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(input: GrayscaleInputs<'a>, ctx: &ExecutionContext)
             -> Result<PreparedGrayscale<'a>, PilError> {
             let GrayscaleInputs { image, palette: $palette } = input;
@@ -56,7 +56,7 @@ macro_rules! declare_grayscale_modes {
                 match self { $(Self::$mode(strategy) => strategy.selection(),)+ }
             }
 
-            // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
             pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
                 match self { $(Self::$mode(strategy) => super::$module::ops::execute(strategy),)+ }
             }

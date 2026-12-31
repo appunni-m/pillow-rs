@@ -78,6 +78,81 @@ fn draw_component_byte(value: i64) -> Result<u8, PilError> {
     draw_c_int_byte(value)
 }
 
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
+fn resolve_imagecolor_value(
+    mode: Mode,
+    value: crate::color::ColorValue,
+) -> Result<(u8, u8, u8, u8), PilError> {
+    match value {
+        crate::color::ColorValue::Gray(gray) => resolve_integer_color(mode, i64::from(gray)),
+        crate::color::ColorValue::GrayAlpha(gray, alpha) => {
+            resolve_component_color(mode, &[i64::from(gray), i64::from(alpha)])
+        }
+        crate::color::ColorValue::Rgb(red, green, blue) => {
+            resolve_component_color(mode, &[i64::from(red), i64::from(green), i64::from(blue)])
+        }
+        crate::color::ColorValue::Rgba(red, green, blue, alpha)
+            if mode == Mode::ImagePaletteAlpha8 =>
+        {
+            Ok((
+                draw_byte(i64::from(red)),
+                draw_component_byte(i64::from(green))?,
+                draw_component_byte(i64::from(blue))?,
+                draw_component_byte(i64::from(alpha))?,
+            ))
+        }
+        crate::color::ColorValue::Rgba(red, green, blue, alpha) => resolve_component_color(
+            mode,
+            &[
+                i64::from(red),
+                i64::from(green),
+                i64::from(blue),
+                i64::from(alpha),
+            ],
+        ),
+        crate::color::ColorValue::Hsv(hue, saturation, value) => resolve_component_color(
+            mode,
+            &[i64::from(hue), i64::from(saturation), i64::from(value)],
+        ),
+    }
+}
+
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
+fn resolve_draw_color_string(mode: Mode, value: &str) -> Result<(u8, u8, u8, u8), PilError> {
+    let (red, green, blue, alpha) = crate::color::parse_color_str_unclamped(value)?;
+    match mode {
+        Mode::ImageLaPremultiplied8 => {
+            let crate::color::ColorValue::Gray(gray) =
+                crate::color::getcolor_for_mode(red, green, blue, alpha, Mode::ImageLuma8)
+            else {
+                return Err(PilError::InternalError(
+                    "luma color resolver returned a non-luma result".to_owned(),
+                ));
+            };
+            resolve_component_color(
+                mode,
+                &[
+                    crate::color::premultiply_color_component_wide(gray, alpha),
+                    i64::from(alpha),
+                ],
+            )
+        }
+        Mode::ImageRgbPremultiplied8 => resolve_component_color(
+            mode,
+            &[
+                crate::color::premultiply_color_component_wide(red, alpha),
+                crate::color::premultiply_color_component_wide(green, alpha),
+                crate::color::premultiply_color_component_wide(blue, alpha),
+                i64::from(alpha),
+            ],
+        ),
+        _ => resolve_imagecolor_value(
+            mode,
+            crate::color::getcolor_for_mode(red, green, blue, alpha, mode),
+        ),
+    }
+}
+
 fn resolve_integer_color(mode: Mode, value: i64) -> Result<(u8, u8, u8, u8), PilError> {
     if mode == Mode::ImageF32 {
         // Pillow first converts Python integers to double in PyFloat_AsDouble.
@@ -339,20 +414,12 @@ fn resolve_wide_integer_components(
 
 impl Draw {
     /// Resolves a host-neutral color according to Pillow's drawing-mode rules.
+    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
     pub fn color_with_input(&self, input: DrawColorInput) -> Result<(u8, u8, u8, u8), PilError> {
         let mode = self.effective_mode()?;
         match input {
             DrawColorInput::None => Ok(self.default_shape_ink()?.unwrap_or((0, 0, 0, 255))),
-            DrawColorInput::String(value) => {
-                let color = crate::color::parse_color_str(&value)?;
-                if mode == Mode::ImagePalette8 {
-                    // ImageColor.getcolor(..., "P") resolves to RGB. Without
-                    // a palette, Pillow's single-band draw ink rejects it.
-                    Err(draw_single_band_color_error())
-                } else {
-                    Ok(color)
-                }
-            }
+            DrawColorInput::String(value) => resolve_draw_color_string(mode, &value),
             DrawColorInput::Integer(value) => resolve_integer_color(mode, value),
             DrawColorInput::WideInteger(value) => resolve_wide_integer_color(mode, &value),
             DrawColorInput::Float(value) if mode == Mode::ImageF32 => {
@@ -415,7 +482,7 @@ impl Draw {
     }
 
     /// Resolves a Draw color and installs palette entries before queuing it.
-    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=n/a
     pub fn resolve_draw_color_with_input(
         &mut self,
         input: DrawColorInput,
@@ -424,7 +491,7 @@ impl Draw {
         {
             let components = match &input {
                 DrawColorInput::String(value) => {
-                    let (red, green, blue, _) = crate::color::parse_color_str(value)?;
+                    let (red, green, blue, _) = crate::color::parse_color_str_unclamped(value)?;
                     let mut components = try_vec_with_capacity(3)?;
                     components.extend_from_slice(&[
                         PaletteColorComponent::Integer(i64::from(red)),

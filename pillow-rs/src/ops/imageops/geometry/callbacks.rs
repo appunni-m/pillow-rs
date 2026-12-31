@@ -204,7 +204,7 @@ where
     fn native_box_tuple(&mut self, box_: (u32, u32, u32, u32)) -> Result<Self::Value, Self::Error>;
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 /// Expand a scalar, pair, or four-value border and compute its crop box.
 pub fn crop_box_with_callbacks<C: ImageOpsCropCallbacks>(
     callbacks: &mut C,
@@ -218,7 +218,7 @@ pub fn crop_box_with_callbacks<C: ImageOpsCropCallbacks>(
     callbacks.box_tuple(&left, &top, &right, &bottom)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 /// Select native crop geometry for the unmodified base-image route, otherwise
 /// preserve Python's dynamic border protocols through the host callbacks.
 pub fn crop_box_with_route_callbacks<C: ImageOpsCropRouteCallbacks>(

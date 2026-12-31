@@ -12,4 +12,4 @@ byte_mode_default!(
     "transform ImagePaletteAlpha8 output buffer shape mismatch"
 );
 
-byte_mode_mesh_record!(ImagePaletteAlpha8, 2, false, "ImagePaletteAlpha8");
+byte_mode_mesh_record!(crate::raster::GrayAlphaImage, 2, false);

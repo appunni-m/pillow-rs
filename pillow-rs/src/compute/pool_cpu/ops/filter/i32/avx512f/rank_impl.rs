@@ -19,7 +19,7 @@ const LANES: usize = super::super::ops::AVX512F_MINIMUM_WIDTH as usize;
 const MAX_SIZE: u32 = super::super::ops::MAX_RANK_WINDOW;
 const MAX_AREA: usize = (MAX_SIZE * MAX_SIZE) as usize;
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &RgbaImage,
     size: u32,
@@ -61,7 +61,7 @@ pub(crate) fn execute(
     Ok(DynamicImage::ImageI32(output))
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
 fn validate(
     input: &RgbaImage,
     size: u32,
@@ -75,6 +75,7 @@ fn validate(
     if selection.implementation.backend != Backend::Cpu
         || selection.requested_backend != Backend::Cpu
         || selection.requested_architecture != Architecture::Avx512F
+        || !selection.selects_available_architecture(Architecture::Avx512F)
         || selection.implementation.architecture != Architecture::Avx512F
         || selection.implementation.operation != operation
         || selection.implementation.mode != Mode::ImageI32
@@ -100,7 +101,7 @@ fn validate(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn native_uniform_image(raw: &[u8]) -> bool {
     let Some(first) = raw.get(..4) else {
         return false;
@@ -108,7 +109,7 @@ fn native_uniform_image(raw: &[u8]) -> bool {
     raw.chunks_exact(4).skip(1).all(|sample| sample == first)
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn filter_row(
     raw: &[u8],
@@ -147,7 +148,7 @@ unsafe fn filter_row(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn gather_window(
     raw: &[u8],
@@ -179,7 +180,7 @@ unsafe fn gather_window(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn sort_vectors(values: &mut [arch::__m512i]) {
     for pass in 0..values.len() {
@@ -197,7 +198,7 @@ unsafe fn sort_vectors(values: &mut [arch::__m512i]) {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn select_extreme(values: &[arch::__m512i], minimum: bool) -> arch::__m512i {
     let mut selected = values[0];
@@ -214,7 +215,7 @@ unsafe fn select_extreme(values: &[arch::__m512i], minimum: bool) -> arch::__m51
     selected
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn store_row(
     output: &mut [u8],

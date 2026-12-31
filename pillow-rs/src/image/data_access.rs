@@ -156,9 +156,8 @@ fn append_three_channel_value(value: &PutDataValue, data: &mut Vec<u8>) -> Resul
     Ok(())
 }
 
-// TODO(pillow-rs#3ptb): Rerun LAB PutData tuple/scalar inputs against direct
-// ImagingCore ink writes, including packed integer lane order.
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// TODO(pillow-rs#3ptb): Add LAB PutData tuple and packed-integer cases.
+// VERIFY: source=reviewed@2026-12-09; parity=pass@migration-parity-6a694a474760445ab5594a696a911f0d; benchmark=pending
 fn append_lab_value(value: &PutDataValue, data: &mut Vec<u8>) -> Result<(), PilError> {
     match value {
         PutDataValue::Packed(packed) => data.extend_from_slice(&packed.to_le_bytes()[..3]),
@@ -326,6 +325,7 @@ fn putdata_hidden_lane_bytes(
     Ok(Some(bytes::Bytes::from(lanes)))
 }
 
+// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
 pub(super) fn putpixel_numeric_bytes(mode: Mode, value: f64) -> Result<[u8; 4], PilError> {
     let value = value * 1.0 + 0.0;
     match mode {

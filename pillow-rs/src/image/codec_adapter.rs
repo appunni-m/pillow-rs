@@ -16,7 +16,7 @@ use crate::raster::{
 ///
 /// The codec selects mode while inspecting headers; this exhaustive boundary
 /// translation keeps raster ownership and pixel semantics in Pillow.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(super) const fn raster_mode_from_codec_mode(mode: CodecMode) -> Mode {
     match mode {
         CodecMode::One => Mode::One,
@@ -367,7 +367,7 @@ pub(crate) fn decoded_pixels_to_raster(d: &DecodedImage) -> Result<Option<Dynami
     Ok(Some(img))
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn decoded_to_dynamic(
     decoded: &Decoded<DecodedImage>,
     expected_codec_mode: CodecImageMode,
@@ -420,7 +420,7 @@ pub(super) fn decoded_to_dynamic(
     if let DynamicImage::ImageLab8(buffer) = &mut image {
         for pixel in buffer.pixels_mut() {
             // Codec bytes use Pillow's unsigned LAB channels; CPU strategies
-            // retain the established centered A/B carrier representation.
+            // retain Pillow's logical A/B carrier representation.
             super::lab_carrier::shift_packed_chroma(&mut pixel.0);
         }
     }
@@ -469,7 +469,7 @@ pub(crate) fn attach_decoded_hidden_lanes(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
 fn retag_decoded_image(image: DynamicImage, header_mode: Mode) -> Result<DynamicImage, PilError> {
     if image.mode() == header_mode {
         return Ok(image);

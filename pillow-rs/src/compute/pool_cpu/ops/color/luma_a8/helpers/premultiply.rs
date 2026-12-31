@@ -7,7 +7,7 @@ use crate::error::PilError;
 use crate::raster::GrayAlphaImage;
 use wide::{u8x16, u16x16};
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn convert(source: &GrayAlphaImage) -> Result<(GrayAlphaImage, u64), PilError> {
     let dims = CheckedDims::new_allow_empty(source.width(), source.height(), 2)?;
     if source.as_raw().len() != dims.total_bytes() {

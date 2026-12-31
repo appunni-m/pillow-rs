@@ -19,13 +19,14 @@ impl Image {
     /// backend or architecture.
     // TODO(pillow-rs#3ptb): verify nested Draw Text Paste output, errors, and
     // context receipts against the frozen CPU mode/architecture matrix.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     pub(crate) fn execute_paste_at_with_context(
         &self,
         source: PasteSource,
         position: (i32, i32),
         mask: &Image,
         requested_backend: Option<Backend>,
+        pinned_backend: Option<Backend>,
         context: ExecutionContext,
     ) -> Result<Option<DynamicImage>, PilError> {
         let mut queued = self.clone();
@@ -33,19 +34,20 @@ impl Image {
             source,
             position,
             Some(mask),
-            CpuExecutionRoute::new(requested_backend, context),
+            CpuExecutionRoute::new(requested_backend, context).with_pinned_backend(pinned_backend),
         )?;
-        self.execute_queued_paste_with_context(queued, requested_backend, context)
+        self.execute_queued_paste_with_context(queued, requested_backend, pinned_backend, context)
     }
 
     /// Admits and executes a compact solid-mask Bitmap child in its parent's context.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     pub(crate) fn execute_bitmap_paste_at_with_context(
         &self,
         source: PasteSource,
         position: (i32, i32),
         mask: &Image,
         requested_backend: Option<Backend>,
+        pinned_backend: Option<Backend>,
         context: ExecutionContext,
     ) -> Result<Option<DynamicImage>, PilError> {
         let mut queued = self.clone();
@@ -53,16 +55,17 @@ impl Image {
             source,
             position,
             mask,
-            CpuExecutionRoute::new(requested_backend, context),
+            CpuExecutionRoute::new(requested_backend, context).with_pinned_backend(pinned_backend),
         )?;
-        self.execute_queued_paste_with_context(queued, requested_backend, context)
+        self.execute_queued_paste_with_context(queued, requested_backend, pinned_backend, context)
     }
 
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
     fn execute_queued_paste_with_context(
         &self,
         queued: Image,
         requested_backend: Option<Backend>,
+        pinned_backend: Option<Backend>,
         context: ExecutionContext,
     ) -> Result<Option<DynamicImage>, PilError> {
         if !paste_pipeline_was_added(self, &queued) {
@@ -80,12 +83,19 @@ impl Image {
             image: input_image.as_ref(),
             palette: self.palette_input(),
         };
+        let selected_backend = pinned_backend.or(requested_backend);
+        let fallback_reason = (selected_backend == Some(Backend::Gpu)).then(|| {
+            format!(
+                "Draw Paste child uses the CPU strategy; used CPU {:?}",
+                context.architecture()
+            )
+        });
         crate::compute::execute_eager_cpu_arch_image_operation_with_context(
             "Paste",
             input.image,
             context,
-            requested_backend,
-            None,
+            selected_backend,
+            fallback_reason,
             |context| {
                 let operation = crate::compute::registry::prepare_cpu(&op, input, context)?;
                 let selection = *operation.selection();

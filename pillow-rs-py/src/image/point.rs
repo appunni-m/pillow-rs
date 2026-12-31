@@ -351,9 +351,11 @@ impl PyImage {
     /// Applies a sequence or callable LUT through the Rust-owned public path.
     // Pillow's public wrapper loads first; scalar affine transforms return
     // without consulting the supplied mode. Rust additionally supports native
-    // u16 transforms for I;16L/B/N. Byte LUTs compare with "F" after callable
-    // evaluation and extract the typed mode after optional round.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // u16 transforms for I;16L/B/N and callable L-to-RGB LUT expansion.
+    // NO_PILLOW_SUPPORT: Pillow 13 rejects the L-to-RGB mode transition.
+    // Byte LUTs compare with "F" after callable evaluation and extract the
+    // typed mode after optional round.
+    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     #[pyo3(signature = (input, mode=None, execution_context=None))]
     fn point(
         slf: Py<Self>,

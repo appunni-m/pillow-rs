@@ -10,9 +10,10 @@ use crate::compute::{Architecture, ExecutionContext};
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
-static ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 5] =
-    architecture_support::architectures(Mode::ImageRgbx8, 4);
+static ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 6] =
+    architecture_support::nearest_plus_avx512f_affine_bilinear_architectures(Mode::ImageRgbx8, 4);
 
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Transform,
     Mode::ImageRgbx8,
@@ -21,6 +22,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,
     request: TransformRequest<'a>,
@@ -29,58 +31,68 @@ pub(crate) fn prepare<'a>(
     strategy::prepare(SUPPORT, image, request, context)
 }
 
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn execute(plan: Strategy<'_>) -> Result<DynamicImage, PilError> {
+    let DynamicImage::ImageRgbx8(source) = plan.implementation.image else {
+        return Err(PilError::InternalError(
+            "Transform ImageRgbx8 source identity mismatch".into(),
+        ));
+    };
+    let request = plan.implementation.request;
     match plan.selection().implementation.architecture {
-        Architecture::Default => super::default::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::Avx2 => super::avx2::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::Avx => super::avx::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::Sse2 => super::sse2::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::Neon => super::neon::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
-        Architecture::WasmSimd128 => super::wasm_simd128::transform_impl::execute(
-            plan.implementation.image,
-            plan.implementation.request,
-        ),
+        Architecture::Default => super::default::transform_impl::execute(source, request),
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        Architecture::Avx512F => {
+            super::avx512f::transform_impl::execute(source, request, &selection)
+        }
+        Architecture::Avx2 => super::avx2::transform_impl::execute(source, request),
+        Architecture::Avx => super::avx::transform_impl::execute(source, request),
+        Architecture::Sse2 => super::sse2::transform_impl::execute(source, request),
+        Architecture::Neon => super::neon::transform_impl::execute(source, request),
+        Architecture::WasmSimd128 => super::wasm_simd128::transform_impl::execute(source, request),
         architecture => Err(PilError::InternalError(format!(
             "unexpected {architecture:?} architecture selected for Transform ImageRgbx8"
         ))),
     }
 }
 
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn execute_into(plan: Strategy<'_>, output: &mut DynamicImage) -> Result<(), PilError> {
-    strategy::execute_into(
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    let avx512f_specific =
+        Some(super::avx512f::transform_impl::execute_into as strategy::ExecuteAvx512FInto<_>);
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    let avx512f_specific = None;
+    strategy::typed_execute_into_avx512f!(
+        ImageRgbx8,
         plan,
         output,
         super::default::transform_impl::execute_into,
         Some(super::helpers::transform_impl::execute_into),
+        avx512f_specific,
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn execute_into_with_validity(
     plan: Strategy<'_>,
     output: &mut DynamicImage,
     validity: &mut [u8],
 ) -> Result<(), PilError> {
-    strategy::execute_into_with_validity(
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    let avx512f_specific = Some(
+        super::avx512f::transform_impl::execute_into_with_validity
+            as strategy::ExecuteAvx512FIntoWithValidity<_>,
+    );
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    let avx512f_specific = None;
+    strategy::typed_execute_into_with_validity_avx512f!(
+        ImageRgbx8,
         plan,
         output,
         validity,
         super::default::transform_impl::execute_into_with_validity,
         Some(super::helpers::transform_impl::execute_into_with_validity),
+        avx512f_specific,
     )
 }

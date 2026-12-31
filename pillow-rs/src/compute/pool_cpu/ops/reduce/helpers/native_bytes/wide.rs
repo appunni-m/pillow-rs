@@ -163,7 +163,7 @@ fn write_special_rgb_vector<
     false
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn write_generic_vector<const CHANNELS: usize, const PREMULTIPLIED: bool>(
     context: &ByteReduceContext<'_, CHANNELS, PREMULTIPLIED>,
     output_x: u32,
@@ -236,7 +236,7 @@ fn write_averaged_pixels<const CHANNELS: usize, const PREMULTIPLIED: bool>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn reduce_vector_block<const CHANNELS: usize, const PREMULTIPLIED: bool, const RGB_3X5: bool>(
     context: &ByteReduceContext<'_, CHANNELS, PREMULTIPLIED>,
     factors: (u32, u32),
@@ -259,7 +259,7 @@ fn reduce_vector_block<const CHANNELS: usize, const PREMULTIPLIED: bool, const R
 }
 
 /// Runs the archived portable wide-lane reducer for one exact mode strategy.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn reduce<const CHANNELS: usize, const PREMULTIPLIED: bool, const RGB_3X5: bool>(
     source: &[u8],
     width: u32,

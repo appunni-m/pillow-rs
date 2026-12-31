@@ -6,7 +6,7 @@ use crate::format::parse_format_str;
 
 use std::sync::Arc;
 
-use crate::raster::{DynamicImage, Mode};
+use crate::raster::{DynamicImage, GenericImageView, Mode};
 
 use super::Image;
 use super::data_access::{is_l16_identity, l16_identity_uses_big_endian};
@@ -23,15 +23,20 @@ pub enum ImagingCoreBytesInput {
 }
 
 /// Converts scalar `ImagingCore` samples to bytes with Pillow's errors.
+// VERIFY: source=reviewed@2026-12-10; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub fn imaging_core_to_bytes(input: ImagingCoreBytesInput) -> Result<Vec<u8>, PilError> {
     match input {
-        ImagingCoreBytesInput::Scalars(values) => values
-            .into_iter()
-            .map(|value| {
-                u8::try_from(value)
-                    .map_err(|_| PilError::ValueError("bytes must be in range(0, 256)".into()))
-            })
-            .collect(),
+        ImagingCoreBytesInput::Scalars(values) => {
+            let mut bytes = try_vec_with_capacity(values.len())?;
+            for value in values {
+                bytes.push(
+                    u8::try_from(value).map_err(|_| {
+                        PilError::ValueError("bytes must be in range(0, 256)".into())
+                    })?,
+                );
+            }
+            Ok(bytes)
+        }
         // Pillow's bytes(list[float]) path reports the element type rather than
         // exposing the binding's internal sequence classification.
         ImagingCoreBytesInput::Floats(_) => Err(PilError::TypeError(
@@ -106,6 +111,22 @@ fn l16_bytes_in_mode_order(bytes: &[u8], mode_is_big_endian: bool) -> Result<Vec
         ordered.extend_from_slice(&[sample[1], sample[0]]);
     }
     Ok(ordered)
+}
+
+/// Appends a decimal `u32` without creating a temporary string.
+// VERIFY: source=reviewed@2026-12-10; allocation=caller-reserved; parity=pending; benchmark=pending
+fn append_decimal_u32(output: &mut Vec<u8>, mut value: u32) {
+    let mut digits = [0u8; 10];
+    let mut first = digits.len();
+    loop {
+        first -= 1;
+        digits[first] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    output.extend_from_slice(&digits[first..]);
 }
 
 impl Image {
@@ -340,19 +361,28 @@ impl Image {
     ///
     /// # Errors
     ///
-    /// Returns [`PilError`] when mode detection or materialization fails.
+    /// Returns [`PilError`] when mode detection, materialization, or output
+    /// allocation fails.
+    // VERIFY: source=reviewed@2026-12-10; allocation=fallible-direct-output; parity=pending; benchmark=pending
     pub fn tobitmap(&self) -> Result<Vec<u8>, PilError> {
         if self.mode_identity()? != crate::raster::Mode::One {
             return Err(PilError::ValueError("not a bitmap".to_owned()));
         }
         let img = self.materialized_shared()?;
-        let gray = img.to_luma8();
-        let (w, h) = (gray.width(), gray.height());
+        let gray_fallback = (img.mode() != Mode::One).then(|| img.to_luma8());
+        let (w, h) = img.dimensions();
+        let pixels = gray_fallback
+            .as_ref()
+            .map_or(img.as_bytes(), |gray| gray.as_raw().as_slice());
         let row_bytes = w.div_ceil(8) as usize;
-        let mut bits = vec![0u8; row_bytes * h as usize];
+        let packed_len = row_bytes
+            .checked_mul(h as usize)
+            .ok_or_else(|| PilError::MemoryError("bitmap size overflowed".into()))?;
+        let mut bits = try_vec_with_capacity(packed_len)?;
+        bits.resize(packed_len, 0);
         for y in 0..h {
             for x in 0..w {
-                let v = gray.get_pixel(x, y)[0];
+                let v = pixels[(y as usize) * (w as usize) + x as usize];
                 // The mode check above makes this an `Image` mode "1" path:
                 // Pillow stores any non-zero source value as a set bit.
                 let is_white = v != 0;
@@ -365,27 +395,46 @@ impl Image {
             }
         }
         // PIL tobitmap format: XBM C source, 15 hex values per line
-        let mut xbm = String::new();
-        xbm.push_str(&format!("#define image_width {}\n", w));
-        xbm.push_str(&format!("#define image_height {}\n", h));
-        xbm.push_str("static char image_bits[] = {\n");
-        let hexes: Vec<String> = bits.iter().map(|b| format!("0x{:02x}", b)).collect();
-        let total = hexes.len();
-        for (i, chunk) in hexes.chunks(15).enumerate() {
-            let start = i * 15;
-            let end = (start + chunk.len()).min(total);
-            let is_last = end >= total;
-            if is_last {
-                // Last line: no trailing comma
-                xbm.push_str(&chunk.join(","));
-            } else {
-                // Full line: trailing comma
-                xbm.push_str(&chunk.join(","));
-                xbm.push(',');
+        const WIDTH_PREFIX: &[u8] = b"#define image_width ";
+        const HEIGHT_PREFIX: &[u8] = b"#define image_height ";
+        const BITS_PREFIX: &[u8] = b"static char image_bits[] = {\n";
+        const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
+        let line_count = bits.len().div_ceil(15);
+        let body_capacity = bits
+            .len()
+            .checked_mul(4)
+            .and_then(|length| length.checked_add(bits.len().saturating_sub(1)))
+            .and_then(|length| length.checked_add(line_count))
+            .ok_or_else(|| PilError::MemoryError("XBM output size overflowed".into()))?;
+        let header_capacity =
+            WIDTH_PREFIX.len() + 10 + 1 + HEIGHT_PREFIX.len() + 10 + 1 + BITS_PREFIX.len();
+        let output_capacity = header_capacity
+            .checked_add(body_capacity)
+            .and_then(|length| length.checked_add(2))
+            .ok_or_else(|| PilError::MemoryError("XBM output size overflowed".into()))?;
+        let mut xbm = try_vec_with_capacity(output_capacity)?;
+        xbm.extend_from_slice(WIDTH_PREFIX);
+        append_decimal_u32(&mut xbm, w);
+        xbm.push(b'\n');
+        xbm.extend_from_slice(HEIGHT_PREFIX);
+        append_decimal_u32(&mut xbm, h);
+        xbm.push(b'\n');
+        xbm.extend_from_slice(BITS_PREFIX);
+        for (line_index, chunk) in bits.chunks(15).enumerate() {
+            for (index, byte) in chunk.iter().enumerate() {
+                if index > 0 {
+                    xbm.push(b',');
+                }
+                xbm.extend_from_slice(b"0x");
+                xbm.push(HEX_DIGITS[usize::from(*byte >> 4)]);
+                xbm.push(HEX_DIGITS[usize::from(*byte & 0x0f)]);
             }
-            xbm.push('\n');
+            if line_index + 1 < line_count {
+                xbm.push(b',');
+            }
+            xbm.push(b'\n');
         }
-        xbm.push_str("};");
-        Ok(xbm.into_bytes())
+        xbm.extend_from_slice(b"};");
+        Ok(xbm)
     }
 }

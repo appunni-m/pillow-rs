@@ -18,6 +18,7 @@ pub(crate) fn apply_bitmap(
     super::default::bitmap_impl::apply(image, x, y, mask_width, mask_height, mask, color)
 }
 
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn apply_text<const RGBA_MASK: bool>(
     selection: &StrategySelection,
     input: super::super::TextComposeInput<'_>,

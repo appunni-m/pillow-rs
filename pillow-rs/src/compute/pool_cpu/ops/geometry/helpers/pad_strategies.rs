@@ -9,7 +9,7 @@ use crate::raster::Mode;
 
 const AVX512F_REQUIRES: &[Architecture] = &[Architecture::Avx512F];
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) fn selected_architecture(
     selection: &StrategySelection,
     mode: Mode,
@@ -26,7 +26,7 @@ pub(crate) fn selected_architecture(
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) const fn byte_vector_architectures(
     mode: Mode,
     channels: u8,
@@ -65,7 +65,7 @@ pub(crate) const fn byte_vector_architectures(
 }
 
 /// Declares the exact native-sample Pad candidate for one mode and carrier width.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 pub(crate) const fn avx512f_architecture(
     mode: Mode,
     channels: u8,

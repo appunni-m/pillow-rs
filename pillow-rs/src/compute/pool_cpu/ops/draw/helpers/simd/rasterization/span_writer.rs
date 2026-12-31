@@ -1,11 +1,11 @@
-use super::super::DrawLayout;
+use super::super::{Avx512FToken, DrawLayout};
 use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
 use crate::raster::GenericImageView;
 use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{DynamicImage, Mode};
 
-pub(super) struct SimdDrawSpanWriter {
+pub(super) struct SimdDrawSpanWriter<const VECTOR_BYTES: usize = 16> {
     output: Vec<u8>,
     hidden_lanes: Option<HiddenPixelLanes>,
     pub(super) image_width: u32,
@@ -13,20 +13,32 @@ pub(super) struct SimdDrawSpanWriter {
     mode: Mode,
     channels: usize,
     alpha_blend_rgb: bool,
+    avx512f_token: Option<Avx512FToken>,
     pub(super) vector_blocks: u64,
     pub(super) scalar_tail: u64,
 }
 
-impl SimdDrawSpanWriter {
-    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+impl<const VECTOR_BYTES: usize> SimdDrawSpanWriter<VECTOR_BYTES> {
+    // VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
     pub(super) fn try_new(
         image: &DynamicImage,
         layout: DrawLayout,
         alpha_blend_rgb: bool,
     ) -> Result<Self, PilError> {
         let (image_width, image_height) = image.dimensions();
+        let dimensions = crate::checked_dims::CheckedDims::new_allow_empty(
+            image_width,
+            image_height,
+            layout.channels as u8,
+        )?;
+        let bytes = image
+            .as_bytes()
+            .get(..dimensions.total_bytes())
+            .ok_or_else(|| {
+                PilError::InternalError("SIMD Draw image storage is too short".into())
+            })?;
         Ok(Self {
-            output: try_copy_bytes(image.as_bytes())?,
+            output: try_copy_bytes(bytes)?,
             hidden_lanes: image
                 .hidden_pixel_lanes()
                 .map(HiddenPixelLanes::try_clone)
@@ -36,6 +48,7 @@ impl SimdDrawSpanWriter {
             mode: layout.mode,
             channels: layout.channels,
             alpha_blend_rgb,
+            avx512f_token: layout.avx512f_token(),
             vector_blocks: 0,
             scalar_tail: 0,
         })
@@ -51,7 +64,7 @@ impl SimdDrawSpanWriter {
         self.write_span(i64::from(x0), i64::from(x1), i64::from(y), color)
     }
 
-    // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-12; allocation=fallible-propagated; parity=pending; benchmark=pending
     pub(super) fn write_span(
         &mut self,
         x0: i64,
@@ -59,17 +72,35 @@ impl SimdDrawSpanWriter {
         y: i64,
         color: (u8, u8, u8, u8),
     ) -> Result<(), PilError> {
-        let (vectors, tail) = super::spans::simd_draw_span(
-            &mut self.output,
-            self.image_width,
-            self.image_height,
-            x0,
-            x1,
-            y,
-            self.channels,
-            color,
-            self.alpha_blend_rgb,
-        )?;
+        let (vectors, tail) = if VECTOR_BYTES == 64 {
+            let token = self.avx512f_token.ok_or_else(|| {
+                PilError::InternalError("Draw AVX-512F span has no admitted context".into())
+            })?;
+            super::super::avx512f::draw_span(
+                &mut self.output,
+                self.image_width,
+                self.image_height,
+                x0,
+                x1,
+                y,
+                self.channels,
+                color,
+                self.alpha_blend_rgb,
+                token,
+            )?
+        } else {
+            super::spans::simd_draw_span(
+                &mut self.output,
+                self.image_width,
+                self.image_height,
+                x0,
+                x1,
+                y,
+                self.channels,
+                color,
+                self.alpha_blend_rgb,
+            )?
+        };
         self.update_hidden_lanes(x0, x1, y, color)?;
         self.vector_blocks = self.vector_blocks.saturating_add(vectors);
         self.scalar_tail = self.scalar_tail.saturating_add(tail);

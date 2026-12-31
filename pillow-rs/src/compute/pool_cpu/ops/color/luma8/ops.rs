@@ -45,7 +45,7 @@ pub(crate) struct Prepared<'a> {
     selection: StrategySelection,
 }
 
-// VERIFY: source=reviewed@2026-12-08; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
 pub(crate) fn execute_transparent(
     source: &GrayImage,
     target: Mode,
@@ -63,12 +63,12 @@ pub(crate) fn execute_transparent(
 }
 
 impl Prepared<'_> {
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2026-12-11; allocation=fallible; parity=pending; benchmark=pending
     #[allow(
         unsafe_code,
         reason = "prepared SSSE3 selection checks host capability before this leaf is called"
@@ -116,7 +116,7 @@ impl Prepared<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: OperationInputs<'a>,
     dest_map: &'a [u8],

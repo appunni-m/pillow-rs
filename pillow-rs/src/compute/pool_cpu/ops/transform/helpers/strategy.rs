@@ -50,26 +50,36 @@ pub(crate) fn selection<'a>(plan: &'a Strategy<'_>) -> &'a StrategySelection {
     plan.selection()
 }
 
-pub(crate) type ExecuteInto =
-    for<'a> fn(&DynamicImage, TransformRequest<'a>, &mut DynamicImage) -> Result<(), PilError>;
-pub(crate) type ExecuteIntoWithValidity = for<'a> fn(
-    &DynamicImage,
+pub(crate) type ExecuteInto<Image> =
+    for<'a> fn(&Image, TransformRequest<'a>, &mut Image) -> Result<(), PilError>;
+pub(crate) type ExecuteIntoWithValidity<Image> =
+    for<'a> fn(&Image, TransformRequest<'a>, &mut Image, &mut [u8]) -> Result<(), PilError>;
+pub(crate) type ExecuteAvx512FInto<Image> = for<'a> fn(
+    &Image,
     TransformRequest<'a>,
-    &mut DynamicImage,
+    &mut Image,
+    &StrategySelection,
+) -> Result<(), PilError>;
+pub(crate) type ExecuteAvx512FIntoWithValidity<Image> = for<'a> fn(
+    &Image,
+    TransformRequest<'a>,
+    &mut Image,
     &mut [u8],
+    &StrategySelection,
 ) -> Result<(), PilError>;
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-pub(crate) fn execute_into(
-    plan: Strategy<'_>,
-    output: &mut DynamicImage,
-    default: ExecuteInto,
-    architecture_specific: Option<ExecuteInto>,
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+pub(crate) fn execute_into<Image>(
+    plan: &Strategy<'_>,
+    input: &Image,
+    output: &mut Image,
+    default: ExecuteInto<Image>,
+    architecture_specific: Option<ExecuteInto<Image>>,
 ) -> Result<(), PilError> {
     let architecture = plan.selection().implementation.architecture;
-    let TransformPlan { image, request } = plan.implementation;
+    let request = plan.implementation.request;
     match architecture {
-        Architecture::Default => default(image, request, output),
+        Architecture::Default => default(input, request, output),
         Architecture::Avx2
         | Architecture::Avx2Fma
         | Architecture::Avx
@@ -80,25 +90,43 @@ pub(crate) fn execute_into(
             PilError::InternalError(format!(
                 "Transform {architecture:?} has no direct destination strategy"
             ))
-        })?(image, request, output),
+        })?(input, request, output),
         architecture => Err(PilError::InternalError(format!(
             "unexpected {architecture:?} architecture selected for Transform"
         ))),
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-pub(crate) fn execute_into_with_validity(
-    plan: Strategy<'_>,
-    output: &mut DynamicImage,
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+pub(crate) fn execute_into_with_avx512f<Image>(
+    plan: &Strategy<'_>,
+    input: &Image,
+    output: &mut Image,
+    default: ExecuteInto<Image>,
+    architecture_specific: Option<ExecuteInto<Image>>,
+    avx512f_specific: Option<ExecuteAvx512FInto<Image>>,
+) -> Result<(), PilError> {
+    if plan.selection().implementation.architecture == Architecture::Avx512F {
+        return avx512f_specific.ok_or_else(|| {
+            PilError::InternalError("Transform AVX-512F has no direct destination strategy".into())
+        })?(input, plan.implementation.request, output, plan.selection());
+    }
+    execute_into(plan, input, output, default, architecture_specific)
+}
+
+// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+pub(crate) fn execute_into_with_validity<Image>(
+    plan: &Strategy<'_>,
+    input: &Image,
+    output: &mut Image,
     validity: &mut [u8],
-    default: ExecuteIntoWithValidity,
-    architecture_specific: Option<ExecuteIntoWithValidity>,
+    default: ExecuteIntoWithValidity<Image>,
+    architecture_specific: Option<ExecuteIntoWithValidity<Image>>,
 ) -> Result<(), PilError> {
     let architecture = plan.selection().implementation.architecture;
-    let TransformPlan { image, request } = plan.implementation;
+    let request = plan.implementation.request;
     match architecture {
-        Architecture::Default => default(image, request, output, validity),
+        Architecture::Default => default(input, request, output, validity),
         Architecture::Avx2
         | Architecture::Avx2Fma
         | Architecture::Avx
@@ -109,9 +137,186 @@ pub(crate) fn execute_into_with_validity(
             PilError::InternalError(format!(
                 "Transform {architecture:?} has no direct destination validity strategy"
             ))
-        })?(image, request, output, validity),
+        })?(input, request, output, validity),
         architecture => Err(PilError::InternalError(format!(
             "unexpected {architecture:?} architecture selected for Transform validity"
         ))),
     }
 }
+
+// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+pub(crate) fn execute_into_with_validity_avx512f<Image>(
+    plan: &Strategy<'_>,
+    input: &Image,
+    output: &mut Image,
+    validity: &mut [u8],
+    default: ExecuteIntoWithValidity<Image>,
+    architecture_specific: Option<ExecuteIntoWithValidity<Image>>,
+    avx512f_specific: Option<ExecuteAvx512FIntoWithValidity<Image>>,
+) -> Result<(), PilError> {
+    if plan.selection().implementation.architecture == Architecture::Avx512F {
+        return avx512f_specific.ok_or_else(|| {
+            PilError::InternalError(
+                "Transform AVX-512F has no direct destination validity strategy".into(),
+            )
+        })?(
+            input,
+            plan.implementation.request,
+            output,
+            validity,
+            plan.selection(),
+        );
+    }
+    execute_into_with_validity(
+        plan,
+        input,
+        output,
+        validity,
+        default,
+        architecture_specific,
+    )
+}
+
+macro_rules! typed_execute_into {
+    (
+        $variant:ident,
+        $plan:ident,
+        $output:ident,
+        $default:path,
+        $architecture_specific:expr $(,)?
+    ) => {{
+        let (
+            $crate::raster::DynamicImage::$variant(source),
+            $crate::raster::DynamicImage::$variant(destination),
+        ) = ($plan.implementation.image, &mut *$output)
+        else {
+            return Err($crate::error::PilError::InternalError(
+                concat!(
+                    "Transform exact ",
+                    stringify!($variant),
+                    " source/output mismatch"
+                )
+                .into(),
+            ));
+        };
+        $crate::compute::pool_cpu::ops::transform::helpers::strategy::execute_into(
+            &$plan,
+            source,
+            destination,
+            $default,
+            $architecture_specific,
+        )
+    }};
+}
+
+pub(crate) use typed_execute_into;
+
+macro_rules! typed_execute_into_avx512f {
+    (
+        $variant:ident,
+        $plan:ident,
+        $output:ident,
+        $default:path,
+        $architecture_specific:expr,
+        $avx512f_specific:expr $(,)?
+    ) => {{
+        let (
+            $crate::raster::DynamicImage::$variant(source),
+            $crate::raster::DynamicImage::$variant(destination),
+        ) = ($plan.implementation.image, &mut *$output)
+        else {
+            return Err($crate::error::PilError::InternalError(
+                concat!(
+                    "Transform exact ",
+                    stringify!($variant),
+                    " source/output mismatch"
+                )
+                .into(),
+            ));
+        };
+        $crate::compute::pool_cpu::ops::transform::helpers::strategy::execute_into_with_avx512f(
+            &$plan,
+            source,
+            destination,
+            $default,
+            $architecture_specific,
+            $avx512f_specific,
+        )
+    }};
+}
+
+pub(crate) use typed_execute_into_avx512f;
+
+macro_rules! typed_execute_into_with_validity {
+    (
+        $variant:ident,
+        $plan:ident,
+        $output:ident,
+        $validity:ident,
+        $default:path,
+        $architecture_specific:expr $(,)?
+    ) => {{
+        let (
+            $crate::raster::DynamicImage::$variant(source),
+            $crate::raster::DynamicImage::$variant(destination),
+        ) = ($plan.implementation.image, &mut *$output)
+        else {
+            return Err($crate::error::PilError::InternalError(
+                concat!(
+                    "Transform exact ",
+                    stringify!($variant),
+                    " source/output mismatch"
+                )
+                .into(),
+            ));
+        };
+        $crate::compute::pool_cpu::ops::transform::helpers::strategy::execute_into_with_validity(
+            &$plan,
+            source,
+            destination,
+            $validity,
+            $default,
+            $architecture_specific,
+        )
+    }};
+}
+
+pub(crate) use typed_execute_into_with_validity;
+
+macro_rules! typed_execute_into_with_validity_avx512f {
+    (
+        $variant:ident,
+        $plan:ident,
+        $output:ident,
+        $validity:ident,
+        $default:path,
+        $architecture_specific:expr,
+        $avx512f_specific:expr $(,)?
+    ) => {{
+        let (
+            $crate::raster::DynamicImage::$variant(source),
+            $crate::raster::DynamicImage::$variant(destination),
+        ) = ($plan.implementation.image, &mut *$output)
+        else {
+            return Err($crate::error::PilError::InternalError(
+                concat!(
+                    "Transform exact ",
+                    stringify!($variant),
+                    " source/output mismatch"
+                )
+                .into(),
+            ));
+        };
+        $crate::compute::pool_cpu::ops::transform::helpers::strategy::execute_into_with_validity_avx512f(
+            &$plan,
+            source,
+            destination,
+            $validity,
+            $default,
+            $architecture_specific,
+            $avx512f_specific,
+        )
+    }};
+}
+
+pub(crate) use typed_execute_into_with_validity_avx512f;

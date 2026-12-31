@@ -5,7 +5,7 @@ use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Pixel};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn validate_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     input: &CheckedBand<'_, P>,
     output: &[u8],
@@ -33,7 +33,7 @@ fn validate_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
 /// The prepared strategy must establish SSE2 and SSSE3 support and exact
 /// native byte-layout, output-size, and channel-index guards. The source
 /// borrow and exclusive output slice must not overlap.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[allow(unsafe_code)]
 pub(crate) unsafe fn ssse3_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     input: CheckedBand<'_, P>,
@@ -60,6 +60,51 @@ pub(crate) unsafe fn ssse3_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     ))
 }
 
+#[cfg(all(
+    any(target_arch = "x86", target_arch = "x86_64"),
+    target_feature = "sse2"
+))]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+pub(crate) fn sse2_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
+    input: CheckedBand<'_, P>,
+    output: &mut [u8],
+) -> Result<(u64, u64, &'static str), PilError> {
+    validate_into::<P, CHANNELS>(&input, output)?;
+    let channel = input.index.min(CHANNELS - 1);
+    let (blocks, tail) =
+        crate::compute::pool_cpu::helpers::channel::sse2::extract_interleaved_channel_into(
+            input.input.as_raw(),
+            output,
+            CHANNELS,
+            channel,
+        )?;
+    Ok((
+        blocks,
+        tail,
+        if blocks == 0 {
+            "scalar-gather"
+        } else {
+            "sse2-packed-gather"
+        },
+    ))
+}
+
+#[cfg(all(
+    any(target_arch = "x86", target_arch = "x86_64"),
+    target_feature = "sse2"
+))]
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
+pub(crate) fn sse2<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
+    input: CheckedBand<'_, P>,
+) -> Result<DynamicImage, PilError> {
+    let mut output = try_filled_buffer(input.dimensions.total_pixels(), 0u8)?;
+    crate::compute::record_pipeline_allocation(output.len());
+    let width = input.input.width();
+    let height = input.input.height();
+    let (blocks, tail, path) = sse2_into::<P, CHANNELS>(input, &mut output)?;
+    vector_output(width, height, (output, blocks, tail), path)
+}
+
 #[cfg(any(
     all(
         target_arch = "x86",
@@ -67,7 +112,7 @@ pub(crate) unsafe fn ssse3_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     ),
     all(target_arch = "wasm32", target_feature = "simd128"),
 ))]
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn portable_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     input: CheckedBand<'_, P>,
     output: &mut [u8],
@@ -106,7 +151,7 @@ pub(crate) fn portable_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
 ///
 /// The prepared owner must establish SSE2/SSSE3 support, CHANNELS in 2..=4,
 /// and exact nonempty native storage with an index inside that layout.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) unsafe fn ssse3<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     input: CheckedBand<'_, P>,
 ) -> Result<DynamicImage, PilError> {
@@ -153,6 +198,7 @@ pub(crate) unsafe fn ssse3<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     ),
     all(target_arch = "wasm32", target_feature = "simd128"),
 ))]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn gather<const CHANNELS: usize>(
     source: &[u8],
     channel: usize,
@@ -173,7 +219,7 @@ fn gather<const CHANNELS: usize>(
     ),
     all(target_arch = "wasm32", target_feature = "simd128"),
 ))]
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn portable<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     input: CheckedBand<'_, P>,
 ) -> Result<DynamicImage, PilError> {
@@ -195,7 +241,7 @@ pub(crate) struct NeonBand<'a, P: Pixel> {
 }
 
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[allow(unsafe_code)]
 pub(crate) fn prepare_neon<P: Pixel>(input: CheckedBand<'_, P>) -> NeonBand<'_, P> {
     // This module requires a statically guaranteed NEON target; the operation
@@ -206,7 +252,7 @@ pub(crate) fn prepare_neon<P: Pixel>(input: CheckedBand<'_, P>) -> NeonBand<'_, 
 }
 
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn neon<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     kernel: NeonBand<'_, P>,
 ) -> Result<DynamicImage, PilError> {
@@ -230,6 +276,7 @@ pub(crate) fn neon<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
 }
 
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn neon_into<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     kernel: NeonBand<'_, P>,
     output: &mut [u8],
