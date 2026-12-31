@@ -73,6 +73,7 @@ pub(crate) fn prepare<'a>(
 
 /// Builds the host-side LUT using the same exact-mode strategy admission as CPU execution.
 // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+#[cfg(feature = "gpu")]
 pub(crate) fn lut_for_context(
     image: &DynamicImage,
     options: &AutocontrastOptions,

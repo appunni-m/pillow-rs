@@ -20,10 +20,12 @@ mod vertical_passes;
 
 pub(crate) use alpha::unpremultiply_channel;
 
+#[cfg(feature = "gpu")]
+pub(crate) use coefficients::try_vec_with_capacity;
 pub(crate) use coefficients::{
     FilterCoeffs, FilterCoeffsF64, compact_resize_coeffs_to_source_span, fixed_point_to_u8,
     try_precompute_coeffs, try_precompute_coeffs_boxed_for_filter, try_precompute_coeffs_f64,
-    try_precompute_coeffs_f64_boxed_with_kernel, try_vec_with_capacity,
+    try_precompute_coeffs_f64_boxed_with_kernel,
 };
 pub(crate) use filters::filter_from_resample;
 #[cfg(target_arch = "x86_64")]

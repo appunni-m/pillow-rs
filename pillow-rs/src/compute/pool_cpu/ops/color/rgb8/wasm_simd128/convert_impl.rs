@@ -31,7 +31,7 @@ fn rgba(source: &RgbImage, target: Mode) -> Result<DynamicImage, PilError> {
 
 fn luma8(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let kernel = grayscale_rgb8::default::grayscale_impl::prepare(source)?;
-    let (bytes, blocks, tail) = grayscale_rgb8::wasm_simd128::grayscale_impl::execute(kernel);
+    let (bytes, blocks, tail) = grayscale_rgb8::wasm_simd128::grayscale_impl::execute(kernel)?;
     let output = crate::compute::pool_cpu::ops::grayscale::helpers::luma::vector_output(
         source.width(),
         source.height(),

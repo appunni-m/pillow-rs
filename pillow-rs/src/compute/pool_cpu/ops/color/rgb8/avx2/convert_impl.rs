@@ -14,6 +14,7 @@ use crate::raster::{DynamicImage, RgbImage};
 // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
 pub(crate) unsafe fn execute(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let kernel = grayscale_rgb8::default::grayscale_impl::prepare(source)?;
+    #[cfg(target_arch = "x86_64")]
     let pixels = kernel.dimensions.total_pixels();
 
     #[cfg(target_arch = "x86_64")]

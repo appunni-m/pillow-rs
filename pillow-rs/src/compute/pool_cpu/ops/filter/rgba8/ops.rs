@@ -5,7 +5,9 @@ use crate::compute::registry::support::{
     StrategySelection,
 };
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode, RgbaImage};
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+use crate::raster::RgbaImage;
+use crate::raster::{DynamicImage, Mode};
 
 pub(super) const MODE: Mode = Mode::ImageRgba8;
 
@@ -382,6 +384,7 @@ fn execute_gaussian_blur(
 }
 
 // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 fn gaussian_blur_source(image: &DynamicImage) -> Result<&RgbaImage, PilError> {
     match image {
         DynamicImage::ImageRgba8(image) => Ok(image),

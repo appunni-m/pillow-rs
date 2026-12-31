@@ -82,7 +82,7 @@ declare_architectures! {
                 Ok::<_, PilError>((bytes, blocks, 0))
             };
             #[cfg(target_arch = "x86")]
-            let output = Ok(super::avx2::grayscale_wide_impl::execute(input));
+            let output = super::avx2::grayscale_wide_impl::execute(input);
             output
         }, "vector";
     Ssse3, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "ssse3", not(target_feature = "avx2")), &[Architecture::Sse2, Architecture::Ssse3], NativeBytes,

@@ -64,10 +64,7 @@ pub(crate) fn gather<const CHANNELS: usize, const CHANNEL: usize>(
 }
 
 #[cfg(any(
-    all(
-        target_arch = "x86",
-        any(target_feature = "sse2", target_feature = "ssse3")
-    ),
+    all(target_arch = "x86", target_feature = "ssse3"),
     all(target_arch = "wasm32", target_feature = "simd128"),
 ))]
 // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending

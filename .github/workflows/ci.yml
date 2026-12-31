@@ -119,7 +119,7 @@ jobs:
               print("matrix=" + json.dumps(matrix, separators=(",", ":")), file=output)
           PY
   cpu-native-strategies:
-    name: Native CPU strategies (${{ matrix.host }})
+    name: Native CPU strategies (${{ matrix.host }} / ${{ matrix.group }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -128,8 +128,28 @@ jobs:
         include:
           - runner: macos-15
             host: arm64
+            group: all
           - runner: ubuntu-24.04
             host: x86_64
+            group: all
+          - runner: ubuntu-24.04
+            host: x86_64
+            group: build-sse3
+          - runner: ubuntu-24.04
+            host: x86_64
+            group: build-ssse3
+          - runner: ubuntu-24.04
+            host: x86_64
+            group: build-avx
+          - runner: ubuntu-24.04
+            host: x86_64
+            group: build-avx2
+          - runner: ubuntu-24.04
+            host: x86_64
+            group: build-avx-fma
+          - runner: ubuntu-24.04
+            host: x86_64
+            group: build-avx2-fma
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -143,22 +163,27 @@ jobs:
         env:
           VIRTUAL_ENV: ${{ github.workspace }}/.venv
           PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
+          STRATEGY_GROUP: ${{ matrix.group }}
         run: |
           python -m venv .venv
           .venv/bin/python -m pip install --requirement requirements-ci.txt --requirement requirements-parity-store.txt
+          .venv/bin/python -c 'import os; from scripts.run_cpu_parity_shard import require_x86_build_features; require_x86_build_features(os.environ["STRATEGY_GROUP"])'
+          features=$(.venv/bin/python -c 'import os; from scripts.run_cpu_parity_shard import X86_BUILD_FEATURES; print(",+".join(X86_BUILD_FEATURES.get(os.environ["STRATEGY_GROUP"], ())))')
+          if [ -n "$features" ]; then export RUSTFLAGS="-C target-feature=+$features"; fi
           make PYTHON=.venv/bin/python build-parity-cpu-architecture
       - name: verify native strategy selection
         env:
           EXPECTED_HOST: ${{ matrix.host }}
+          STRATEGY_GROUP: ${{ matrix.group }}
         run: |
           .venv/bin/python - <<'PY'
           import os, platform
-          from scripts.run_cpu_parity_shard import SELECTORS, probe_native_strategy
+          from scripts.run_cpu_parity_shard import SELECTOR_GROUPS, probe_native_strategy
 
           host = {"aarch64": "arm64", "AMD64": "x86_64"}.get(platform.machine(), platform.machine())
           if host != os.environ["EXPECTED_HOST"]:
               raise SystemExit(f"Expected {os.environ['EXPECTED_HOST']}, got {host}")
-          probe_native_strategy(host, SELECTORS)
+          probe_native_strategy(host, SELECTOR_GROUPS[os.environ["STRATEGY_GROUP"]])
           PY
 
   cpu-parity:
@@ -203,13 +228,13 @@ jobs:
   rust:
     name: Rust (${{ matrix.task }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 60
     strategy:
       # Keep the other fixed toolchain lanes observable when one hosted
       # runner setup fails; every lane remains required for a green run.
       fail-fast: false
       matrix:
-        task: [fmt-clippy, parity-build, supply-chain, windows-type-check]
+        task: [fmt-clippy, parity-build, supply-chain, windows-type-check, i686-type-check, wasm-simd-type-check]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -226,9 +251,13 @@ jobs:
           python-version: "3.12.10"
       - name: install quality-gate Python dependencies
         if: matrix.task == 'fmt-clippy'
+        env:
+          VIRTUAL_ENV: ${{ github.workspace }}/.venv
+          PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
         run: |
           python -m venv .venv
           .venv/bin/python -m pip install --requirement requirements-ci.txt --requirement requirements-parity-store.txt
+          make PYTHON=.venv/bin/python build-parity
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
 
       - name: consolidated repository quality gates
@@ -244,6 +273,21 @@ jobs:
         run: |
           rustup target add x86_64-pc-windows-msvc
           make release-platform-check RELEASE_PLATFORM_TARGET=x86_64-pc-windows-msvc
+
+      - name: 32-bit x86 core and ISA type checks
+        if: matrix.task == 'i686-type-check'
+        run: |
+          rustup target add i686-unknown-linux-gnu
+          cargo check -p pillow-rs --target i686-unknown-linux-gnu --locked
+          for features in sse2 sse3 ssse3 avx avx2 avx,fma avx2,fma; do
+            RUSTFLAGS="-C target-feature=+$features" cargo check -p pillow-rs --target i686-unknown-linux-gnu --locked
+          done
+
+      - name: WebAssembly SIMD128 binding type check
+        if: matrix.task == 'wasm-simd-type-check'
+        env:
+          RUSTFLAGS: "-C target-feature=+simd128"
+        run: cargo check -p pillow-rs-js --target wasm32-unknown-unknown --locked
 
       - name: supply chain audit
         if: matrix.task == 'supply-chain'

@@ -1,6 +1,11 @@
 //! Original vector allocation/traversal contracts, with layout and ISA already selected.
 
 use super::extract_band::{CheckedBand, vector_output};
+#[cfg(any(
+    target_arch = "x86_64",
+    all(target_arch = "x86", target_feature = "sse2"),
+    all(target_arch = "aarch64", target_feature = "neon"),
+))]
 use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Pixel};
@@ -106,10 +111,7 @@ pub(crate) fn sse2<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
 }
 
 #[cfg(any(
-    all(
-        target_arch = "x86",
-        any(target_feature = "sse2", target_feature = "ssse3")
-    ),
+    all(target_arch = "x86", target_feature = "ssse3"),
     all(target_arch = "wasm32", target_feature = "simd128"),
 ))]
 // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
@@ -192,10 +194,7 @@ pub(crate) unsafe fn ssse3<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
 }
 
 #[cfg(any(
-    all(
-        target_arch = "x86",
-        any(target_feature = "sse2", target_feature = "ssse3")
-    ),
+    all(target_arch = "x86", target_feature = "ssse3"),
     all(target_arch = "wasm32", target_feature = "simd128"),
 ))]
 // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
@@ -213,10 +212,7 @@ fn gather<const CHANNELS: usize>(
 }
 
 #[cfg(any(
-    all(
-        target_arch = "x86",
-        any(target_feature = "sse2", target_feature = "ssse3")
-    ),
+    all(target_arch = "x86", target_feature = "ssse3"),
     all(target_arch = "wasm32", target_feature = "simd128"),
 ))]
 // VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending

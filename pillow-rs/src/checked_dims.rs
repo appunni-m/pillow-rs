@@ -295,6 +295,7 @@ impl CheckedDims {
     // TODO(pillow-rs#3ptb): GPU readback still uses this infallible helper;
     // migrate those callsites during the GPU stage. Active CPU operation and
     // font callers now use `try_alloc_buffer`.
+    #[cfg(feature = "gpu")]
     #[inline]
     pub fn alloc_buffer(&self) -> Vec<u8> {
         let buffer = vec![0u8; self.total_bytes];

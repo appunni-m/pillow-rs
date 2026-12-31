@@ -1,7 +1,9 @@
 //! SSSE3 RGBA-to-RGB conversion for the exact RGBA8 source mode.
 
 use crate::error::PilError;
-use crate::raster::{DynamicImage, Mode, RgbImage, RgbaImage};
+use crate::raster::{DynamicImage, RgbaImage};
+#[cfg(target_arch = "x86_64")]
+use crate::raster::{Mode, RgbImage};
 
 /// Executes the SSSE3 RGBA-to-RGB kernel, with the archived wide-layout fallback.
 ///
