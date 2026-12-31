@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from array import array
 import json
 import os
 import platform
@@ -73,6 +74,17 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     from PIL import Image
     from pillow_rs import _core
 
+    # Run the pinned Pillow oracle in an isolated interpreter before using the
+    # target facade. Compare native F32 bytes on nonconstant input.
+    samples = array("f", (((index * 37) % 251 - 125) / 7 for index in range(128 * 96)))
+    source = samples.tobytes()
+    oracle = subprocess.run(
+        [sys.executable, "-I", "-c", (
+            "import sys; from PIL import Image; "
+            "im = Image.frombytes('F', (128, 96), sys.stdin.buffer.read()); "
+            "sys.stdout.buffer.write(im.resize((64, 48), Image.Resampling.BILINEAR).tobytes())"
+        )], input=source, capture_output=True, check=True,
+    ).stdout
     baseline = "aarch64" if host == "arm64" else "x86_64"
     flags = linux_cpu_flags() if host == "x86_64" else set()
     native = {"neon"} if host == "arm64" else set()
@@ -85,8 +97,10 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
         for selector in selectors:
             _core._set_migration_target_architecture(selector)
             _core.take_pipeline_telemetry()
-            image = Image.new("F", (128, 96), 1.25)
-            image.resize((64, 48), Image.Resampling.BILINEAR).load()
+            image = Image.frombytes("F", (128, 96), source)
+            output = image.resize((64, 48), Image.Resampling.BILINEAR).tobytes()
+            if output != oracle:
+                raise RuntimeError(f"{selector} F32 resize differs from the Pillow oracle")
             receipt = _core.take_pipeline_telemetry() or {}
             operations = [
                 item for item in receipt.get("operation_telemetry", [])

@@ -703,9 +703,10 @@ architecture before it runs. Unsupported instruction sets may select a
 documented fallback, so a passing fallback does not establish native kernel
 coverage for that instruction set.
 
-Independent native strategy probes run on both hosts even when the shared
-database is unavailable. They verify the selected F32 Resize strategy and its
-fallback reasons. These probes do not replace the database-backed corpus.
+Independent native strategy probes run on both hosts and across the x86 build
+profiles even when the shared database is unavailable. They compare F32 Resize
+pixels with the isolated Pillow oracle and verify the selected strategy and
+its fallback reasons. These probes do not replace the database-backed corpus.
 
 Additional x86-64 jobs compile the SSE3, SSSE3, AVX, AVX2 and FMA build
 profiles used by compile-time strategy gates. These jobs check the runner's
