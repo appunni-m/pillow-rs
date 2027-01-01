@@ -192,14 +192,15 @@ const SMOOTH: FilterKernel =
 
 impl Image {
     /// Validates whether a Python-facing filter may run for this image mode.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/palette-blur-contract; parity=pending; benchmark=pending
     pub fn validate_filter(&self, filter_name: &str) -> Result<(), PilError> {
         let mode = self.mode_identity()?;
         // Keep early rejection on the existing palette, F32, and eager filter
         // routes. Other mode errors remain deferred to prepared execution.
         let mode_preflight = matches!(filter_name, "Mode" | "UnsharpMask")
             || mode == Mode::ImagePalette8
-            || (mode == Mode::ImagePaletteAlpha8 && filter_name == "GaussianBlur")
+            || (mode == Mode::ImagePaletteAlpha8
+                && matches!(filter_name, "GaussianBlur" | "BoxBlur"))
             || mode == Mode::ImageF32;
         if !mode_preflight {
             return Ok(());

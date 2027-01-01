@@ -89,3 +89,57 @@ def probe_filter_i16(image_type, filters, core, selector, expected):
         if observed != reference:
             raise RuntimeError(f"{selector} I;16 Kernel differs for {observed[:-1]} "
                                f"with {observed[-1]} versus {reference[-1]}")
+
+
+# VERIFY: source=reviewed@2027-01-01/blur-mode-contract; parity=pending; benchmark=n/a
+def blur_mode_cases(image_type, filters, core=None):
+    """Capture public blur admission, identity copies and native samples."""
+    import hashlib
+
+    results = []
+    for mode, bands in (("1", 1), ("L", 1), ("P", 1), ("LA", 2), ("La", 2),
+                        ("PA", 2), ("RGB", 3), ("RGBA", 4), ("RGBa", 4),
+                        ("RGBX", 4), ("CMYK", 4), ("YCbCr", 3), ("LAB", 3),
+                        ("HSV", 3), ("I", 4), ("F", 4), ("I;16", 2),
+                        ("I;16L", 2), ("I;16B", 2), ("I;16N", 2)):
+        size = 9 * 7
+        length = ((9 + 7) // 8) * 7 if mode == "1" else size * bands
+        raw = bytes((index * 37 + 11) % 256 for index in range(length))
+        for radius in (0, 1, 1.5, (0, 1), (1, 0)):
+            for kind in ("box", "gaussian"):
+                try:
+                    image = image_type.frombytes(mode, (9, 7), raw)
+                    operation = filters.BoxBlur(radius) if kind == "box" else filters.GaussianBlur(radius)
+                    if core is not None:
+                        core.take_pipeline_telemetry()
+                    output = image.filter(operation)
+                    result = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest()]
+                except (ValueError, TypeError, OverflowError) as error:
+                    result = [type(error).__name__, str(error)]
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                results.append([mode, radius, kind, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/blur-mode-oracle; parity=pending; benchmark=n/a
+def blur_mode_oracle_cases():
+    """Collect public blur behavior from isolated Pillow."""
+    program = (inspect.getsource(blur_mode_cases)
+               + "\nimport json\nfrom PIL import Image, ImageFilter\n"
+               + "print(json.dumps(blur_mode_cases(Image, ImageFilter)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/blur-mode-probe; parity=pending; benchmark=n/a
+def probe_blur_modes(image_type, filters, core, selector, expected):
+    """Check public blur outputs and rejection messages by mode."""
+    for observed, reference in zip(blur_mode_cases(image_type, filters, core), expected, strict=True):
+        # Tuple radii become lists in the oracle's JSON representation.
+        if isinstance(observed[1], tuple):
+            observed[1] = list(observed[1])
+        if observed != reference:
+            raise RuntimeError(f"{selector} blur differs for {observed[:3]} "
+                               f"with {observed[3]} versus {reference[3]}")

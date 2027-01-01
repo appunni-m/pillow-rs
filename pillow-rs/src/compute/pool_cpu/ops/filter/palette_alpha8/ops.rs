@@ -1,4 +1,4 @@
-use super::super::ops::{core_only, core_only_serial, pillow_kernel};
+use super::super::ops::{core_only, pillow_kernel};
 use crate::compute::Architecture;
 use crate::compute::registry::support::{
     ModeSupport, OperationId, RejectionKind, StrategySelection,
@@ -59,7 +59,7 @@ fn rejected(mode: Mode) -> ModeSupport {
     }
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blur-mode-contract; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId) -> ModeSupport {
     match operation {
         OperationId::Filter3x3 => {
@@ -68,13 +68,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId)
         OperationId::Filter5x5 => {
             pillow_kernel(OperationId::Filter5x5, MODE, FILTER5X5_ARCHITECTURES)
         }
-        OperationId::GaussianBlur => rejected(Mode::ImagePaletteAlpha8),
-        // NO_PILLOW_SUPPORT: Pillow 12.2 blur accepts a narrower uint8 mode set;
-        // this native mode strategy extends it.
-        OperationId::BoxBlur => core_only_serial(OperationId::BoxBlur, MODE),
-        // NO_PILLOW_SUPPORT: Pillow 12.2 blur accepts a narrower uint8 mode set;
-        // this native mode strategy extends it.
-        OperationId::BoxBlurXY => core_only_serial(OperationId::BoxBlurXY, MODE),
+        OperationId::GaussianBlur | OperationId::BoxBlur | OperationId::BoxBlurXY => rejected(MODE),
         // NO_PILLOW_SUPPORT: Pillow 12.2 rank filters require scalar storage;
         // this native mode strategy filters native channels.
         OperationId::MedianFilter => core_only(

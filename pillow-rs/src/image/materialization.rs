@@ -280,7 +280,7 @@ impl Image {
     /// the raw index/alpha bands and preserves `PA`; unlike `P`, it is a valid
     /// input for built-in convolution filters. Keep the PA-specific exception
     /// out of the generic classifier so P still follows its declared rejection.
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/palette-blur-contract; parity=pending; benchmark=pending
     pub(super) fn is_palette_safe_op_for_mode(mode: Mode, op: &PipelineOp) -> bool {
         Self::is_palette_safe_op(op) || Self::putdata_preserves_palette_output(mode, op)
             // Same-mode P/PA conversion is a wrapper copy; retain indexed
@@ -321,16 +321,14 @@ impl Image {
                     op,
                     PipelineOp::Filter3x3 { .. } | PipelineOp::Filter5x5 { .. }
                 ))
-            // The PA CPU Filter strategy declares native two-channel
-            // implementations for box and rank filters. Keep their index / per-pixel
-            // alpha samples in PA so prepared execution reaches those exact-mode
-            // strategies instead of expanding the palette to RGBA. GaussianBlur
-            // remains excluded because the PA strategy explicitly rejects it.
+            // Keep PA indexed for rank filters and blur admission. Blur must
+            // reject PA rather than silently executing on expanded RGBA.
             || (mode == Mode::ImagePaletteAlpha8
                 && matches!(
                     op,
                     PipelineOp::BoxBlur { .. }
                         | PipelineOp::BoxBlurXY { .. }
+                        | PipelineOp::GaussianBlur { .. }
                         | PipelineOp::MedianFilter { .. }
                         | PipelineOp::MaxFilter { .. }
                         | PipelineOp::MinFilter { .. }

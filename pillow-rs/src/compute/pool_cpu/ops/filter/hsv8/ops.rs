@@ -1,4 +1,4 @@
-use super::super::ops::{core_only, core_only_serial, pillow_kernel};
+use super::super::ops::{core_only, pillow_kernel};
 use crate::compute::Architecture;
 use crate::compute::registry::support::{ModeSupport, OperationId, StrategySelection};
 use crate::error::PilError;
@@ -40,7 +40,7 @@ crate::compute::pool_cpu::ops::filter::helpers::native_filter3x3_arch_leaf!(Imag
 crate::compute::pool_cpu::ops::filter::helpers::native_filter5x5_architectures!(MODE, 3);
 crate::compute::pool_cpu::ops::filter::helpers::native_filter5x5_arch_leaf!(ImageHsv8, RgbImage, 3);
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blur-mode-contract; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId) -> ModeSupport {
     match operation {
         OperationId::Filter3x3 => {
@@ -49,15 +49,11 @@ pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId)
         OperationId::Filter5x5 => {
             pillow_kernel(OperationId::Filter5x5, MODE, FILTER5X5_ARCHITECTURES)
         }
-        // NO_PILLOW_SUPPORT: Pillow 12.2 blur accepts a narrower uint8 mode set;
-        // this native mode strategy extends it.
-        OperationId::GaussianBlur => core_only_serial(OperationId::GaussianBlur, MODE),
-        // NO_PILLOW_SUPPORT: Pillow 12.2 blur accepts a narrower uint8 mode set;
-        // this native mode strategy extends it.
-        OperationId::BoxBlur => core_only_serial(OperationId::BoxBlur, MODE),
-        // NO_PILLOW_SUPPORT: Pillow 12.2 blur accepts a narrower uint8 mode set;
-        // this native mode strategy extends it.
-        OperationId::BoxBlurXY => core_only_serial(OperationId::BoxBlurXY, MODE),
+        // Pillow rejects non-identity blur for this mode. Public zero-radius
+        // filters copy before reaching this native operation.
+        OperationId::GaussianBlur | OperationId::BoxBlur | OperationId::BoxBlurXY => {
+            super::super::ops::rejected(MODE, "image has wrong mode")
+        }
         // NO_PILLOW_SUPPORT: Pillow 12.2 rank filters require scalar storage;
         // this native mode strategy filters native channels.
         OperationId::MedianFilter => core_only(

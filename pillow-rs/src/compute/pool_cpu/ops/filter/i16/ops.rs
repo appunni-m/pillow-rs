@@ -1,4 +1,4 @@
-use super::super::ops::{FilterRequest, INTERNAL_MODE, pillow_kernel};
+use super::super::ops::{FilterRequest, pillow_kernel};
 use crate::compute::Architecture;
 use crate::compute::registry::support::{
     ModeSupport, OperationId, RejectionKind, StrategySelection,
@@ -8,13 +8,13 @@ use crate::raster::{DynamicImage, Mode};
 
 pub(super) const MODE: Mode = Mode::ImageI16;
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/i16-filter-rejection; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId) -> ModeSupport {
     match operation {
         OperationId::Filter3x3 | OperationId::Filter5x5 => pillow_kernel(operation, MODE, &[]),
         _ => ModeSupport::Rejected {
             mode: MODE,
-            reason: INTERNAL_MODE,
+            reason: "image has wrong mode",
             kind: RejectionKind::ValueError,
         },
     }

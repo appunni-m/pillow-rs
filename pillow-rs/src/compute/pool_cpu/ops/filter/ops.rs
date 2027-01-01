@@ -747,7 +747,7 @@ impl FilterModeStrategy {
     }
 
     /// Resolve support through the owner that also executes this mode.
-    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/palette-blur-contract; parity=pending; benchmark=pending
     pub(super) fn support(self, operation: OperationId) -> ModeSupport {
         if operation == OperationId::ModeFilter {
             return self.mode_filter_support();
@@ -760,7 +760,16 @@ impl FilterModeStrategy {
             Self::Luma8 => super::luma8::ops::support(operation),
             Self::LumaA8 => super::luma_a8::ops::support(operation),
             Self::LaPremultiplied8 => super::la_premultiplied8::ops::support(operation),
-            Self::Palette8 => rejected(self.mode(), PALETTE_MODE),
+            Self::Palette8 => {
+                if matches!(
+                    operation,
+                    OperationId::GaussianBlur | OperationId::BoxBlur | OperationId::BoxBlurXY
+                ) {
+                    rejected(self.mode(), "image has wrong mode")
+                } else {
+                    rejected(self.mode(), PALETTE_MODE)
+                }
+            }
             Self::PaletteAlpha8 => super::palette_alpha8::ops::support(operation),
             Self::Rgb8 => super::rgb8::ops::support(operation),
             Self::Rgba8 => super::rgba8::ops::support(operation),
