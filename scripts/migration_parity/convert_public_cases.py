@@ -227,6 +227,53 @@ def probe_convert_float_integer_defined(image_type, receipts, selector):
         check_float_integer_selection(receipt, count, receipts, selector)
 
 
+def convert_integer_float_cases(image_type, receipts=None):
+    """Capture I-to-F rounding at the f32 precision and vector boundaries."""
+    import struct
+
+    samples = (-2147483648, -16777219, -16777217, -1, 0, 1, 16777215,
+               16777217, 16777219, 2147483647)
+    results = []
+    for count in (1, 3, 4, 5, 15, 16, 17, 31, 32, 33, 257):
+        data = struct.pack(f"={count}i", *(samples[i % len(samples)] for i in range(count)))
+        image = image_type.frombytes("I", (count, 1), data)
+        if receipts is not None:
+            receipts.take_pipeline_telemetry()
+        output = image.convert("F")
+        pixels = output.tobytes()
+        receipt = receipts.take_pipeline_telemetry() if receipts is not None else None
+        results.append([count, output.mode, list(output.size), pixels.hex(), receipt])
+    return results
+
+
+def convert_integer_float_oracle_cases():
+    """Collect I-to-F output from the isolated Pillow interpreter."""
+    program = (inspect.getsource(convert_integer_float_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(convert_integer_float_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_integer_float(image_type, receipts, selector, expected):
+    """Verify I-to-F output and the selected native block/tail path."""
+    for actual, reference in zip(convert_integer_float_cases(image_type, receipts), expected, strict=True):
+        count = actual[0]
+        if actual[:-1] != reference[:-1]:
+            raise RuntimeError(f"{selector} I-to-F {count} differs from Pillow")
+        operations = [op for op in (actual[-1] or {}).get("operation_telemetry", ())
+                      if op.get("operation") == "Convert"]
+        selections = [selection for op in operations for selection in op.get("strategy_selections", ())]
+        neon = selector == "neon" and count > 0 and receipts.has_declared_architecture("Convert", "I")
+        architecture = "neon" if neon else "default"
+        if not selections or any(s["mode"] != "I" or s["architecture"] != architecture for s in selections):
+            raise RuntimeError(f"{selector} I-to-F {count} selected the wrong strategy")
+        if neon and not any(op.get("vector_block_count", 0) == count // 4
+                            and op.get("scalar_tail_count", 0) == count % 4 for op in operations):
+            raise RuntimeError(f"{selector} I-to-F {count} omitted vector/tail execution")
+
+
 def convert_captured_route_cases(image_type, receipts=None, selector=None):
     """Compare eager and lazy Convert paths with a captured CPU route."""
     import hashlib

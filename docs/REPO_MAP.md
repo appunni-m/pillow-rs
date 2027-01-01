@@ -1500,6 +1500,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- convert_transparent_impl.rs
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- mod.rs
+|   |   |   |       |   |   |-- neon/
+|   |   |   |       |   |   |   |-- convert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- la_premultiplied8/
 |   |   |   |       |   |   |-- avx512f/

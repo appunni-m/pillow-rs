@@ -19,16 +19,30 @@ use crate::raster::{DynamicImage, Mode, RgbaImage};
 // The declared I source/target row includes Pillow's L-derived results where
 // a direct I converter is absent. I;16 targets retain their full unsigned
 // 16-bit range; the selected identity determines the byte order.
-const ARCHITECTURES: [ImplementationSupport; 1] = [ImplementationSupport::cpu(
-    OperationId::Convert,
-    Mode::ImageI32,
-    Architecture::Avx512F,
-    cfg!(any(target_arch = "x86_64", target_arch = "x86")),
-    &[Architecture::Avx512F],
-    StrategyGuard::ConvertBinaryAvx512F {
-        source_bytes_per_pixel: 4,
-    },
-)];
+const ARCHITECTURES: [ImplementationSupport; 2] = [
+    ImplementationSupport::cpu(
+        OperationId::Convert,
+        Mode::ImageI32,
+        Architecture::Avx512F,
+        cfg!(any(target_arch = "x86_64", target_arch = "x86")),
+        &[Architecture::Avx512F],
+        StrategyGuard::ConvertBinaryAvx512F {
+            source_bytes_per_pixel: 4,
+        },
+    ),
+    ImplementationSupport::cpu(
+        OperationId::Convert,
+        Mode::ImageI32,
+        Architecture::Neon,
+        cfg!(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        )),
+        &[Architecture::Neon],
+        StrategyGuard::ConvertTargetModeNonEmpty(Mode::ImageF32),
+    ),
+];
 const INPUTS: &[InputContract] = &[InputContract::ConvertTarget {
     targets: super::super::ops::SCALAR_TARGETS,
     core_only_targets: &[],
@@ -53,7 +67,7 @@ pub(crate) const CONVERT_TRANSPARENT_SUPPORT: ModeSupport = ModeSupport::cpu(
     &[],
 );
 
-// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/neon-i-f; parity=pass@2027-01-02/native-i-f; benchmark=pass@2027-01-02/arm64-i-f-focused
 pub(crate) fn execute(
     source: &RgbaImage,
     target: Mode,
@@ -61,6 +75,12 @@ pub(crate) fn execute(
 ) -> Result<DynamicImage, PilError> {
     match selection.implementation.architecture {
         Architecture::Default => super::default::convert_impl::execute(source, target),
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
+        Architecture::Neon if target == Mode::ImageF32 => super::neon::convert_impl::to_f32(source),
         _ => Err(PilError::InternalError(
             "Convert selected an undeclared I architecture".into(),
         )),
