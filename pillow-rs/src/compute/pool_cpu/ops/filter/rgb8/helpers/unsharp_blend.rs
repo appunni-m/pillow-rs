@@ -2,7 +2,7 @@
 
 use wide::{u8x16, u16x16};
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Apply the exact signed-truncating 150% blend to interleaved RGB bytes.
 pub(in crate::compute::pool_cpu::ops::filter::rgb8) fn execute_unsharp_rgb150(
     original: &[u8],

@@ -35122,3 +35122,9 @@ replicated-edge coordinates, scalar selection, vector rank counting,
 separable extrema, and per-channel output. It also covered the physical
 hidden-lane completion and bounded uniformity checks. The source markers
 do not claim runtime parity or benchmark results.
+The native byte blur review traced fixed-point weights, sliding windows,
+overlapping edge regions, row rings, pass order, transpose and architecture
+selection. A focused Pillow 13.0 check covered all byte values for selected
+uniform-image radii. The source review also covered the RGB 150% unsharp
+vector blend and RGBA uniformity proof. Broader parity and latency remain
+pending.

@@ -15,7 +15,7 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) struct ScanEvidence {
     pub(in crate::compute::pool_cpu::ops::filter::rgba8) scalar_tail_pixels: u64,
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Prove that a large RGBA image is uniform and both fixed-point Gaussian
 /// passes preserve every source channel byte.
 pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn prove_identity(
@@ -50,7 +50,7 @@ pub(in crate::compute::pool_cpu::ops::filter::rgba8) fn prove_identity(
     scan_uniform_pixels(raw, first_pixel)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn scan_uniform_pixels(raw: &[u8], first_pixel: &[u8]) -> ScanEvidence {
     let pattern = u8x16::new(std::array::from_fn(|index| {
         first_pixel[index % PIXEL_BYTES]
@@ -82,7 +82,7 @@ fn scan_uniform_pixels(raw: &[u8], first_pixel: &[u8]) -> ScanEvidence {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn constant_pass_preserves(value: u8, (radius, whole, fractional): (usize, u32, u32)) -> bool {
     let Some(window_pixels) = radius
@@ -102,7 +102,7 @@ fn constant_pass_preserves(value: u8, (radius, whole, fractional): (usize, u32, 
     weighted.wrapping_add(ROUNDING_BIAS) >> BLUR_SCALE_BITS == u32::from(value)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn sampled_pixels_match(raw: &[u8], width: usize, height: usize, first_pixel: &[u8]) -> bool {
     let last_x = width - 1;
     let last_y = height - 1;

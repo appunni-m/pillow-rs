@@ -2,7 +2,7 @@
 
 use super::blur_line_steps;
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline(always)]
 pub(super) fn blur_line_step<const FRACTIONAL: bool>(
     source: &[u8],
@@ -77,7 +77,7 @@ pub(super) fn blur_line_step<const FRACTIONAL: bool>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Blur one contiguous interleaved row using Pillow's four edge regions.
 ///
 /// `src/libImaging/BoxBlur.c::ImagingLineBoxBlur{8,32}` initializes the
@@ -158,7 +158,7 @@ pub(super) fn blur_line(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(super) fn blur_one_row(
     source: &[u8],
@@ -185,7 +185,7 @@ pub(super) fn blur_one_row(
     );
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(super) fn blur_columns(
     source: &[u8],
     destination: &mut [u8],
@@ -214,7 +214,7 @@ pub(super) fn blur_columns(
     );
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(super) fn blur_rows(
     source: &[u8],
     destination: &mut [u8],

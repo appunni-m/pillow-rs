@@ -88,7 +88,7 @@ pub(super) fn execute<const CHANNELS: usize>(
     .ok_or_else(|| PilError::InternalError("native-byte blur output mode shape mismatch".into()))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn is_identity_copy(request: crate::compute::pool_cpu::ops::filter::ops::FilterRequest) -> bool {
     use crate::compute::pool_cpu::ops::filter::ops::FilterRequest;
     match request {
@@ -101,7 +101,7 @@ fn is_identity_copy(request: crate::compute::pool_cpu::ops::filter::ops::FilterR
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn validate_strategy<const CHANNELS: usize>(
     image: &DynamicImage,
     mode: Mode,
@@ -119,7 +119,7 @@ fn validate_strategy<const CHANNELS: usize>(
     Ok(())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn blur_plan(
     request: crate::compute::pool_cpu::ops::filter::ops::FilterRequest,
 ) -> Result<BlurPlan, PilError> {
@@ -159,7 +159,7 @@ fn blur_plan(
     })
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn box_axis(radius: f32) -> BlurAxis {
     let (radius, whole_weight, fractional_weight) =
         crate::compute::helpers::filters::box_blur_parameters(radius);
@@ -170,7 +170,7 @@ fn box_axis(radius: f32) -> BlurAxis {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn gaussian_axis(sigma: f32) -> BlurAxis {
     let (radius, whole_weight, fractional_weight) =
         crate::compute::helpers::filters::gaussian_blur_box_parameters(sigma);
@@ -222,7 +222,7 @@ fn execute_vertical_axis<const CHANNELS: usize>(
     Ok(output)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn blur_rows<const CHANNELS: usize>(
     source: &[u8],
     destination: &mut [u8],
@@ -251,7 +251,7 @@ fn blur_rows<const CHANNELS: usize>(
     Ok(())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn blocks_per_line(line_length: usize, radius: usize) -> u64 {
     let edge_a = radius.saturating_add(1).min(line_length);
     let edge_b = line_length.saturating_sub(radius.saturating_add(1));
@@ -266,7 +266,7 @@ fn blocks_per_line(line_length: usize, radius: usize) -> u64 {
         .sum()
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn blur_line<const CHANNELS: usize>(
     source: &[u8],
     destination: &mut [u8],
@@ -306,7 +306,7 @@ fn blur_line<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn initialize_accumulator<const CHANNELS: usize>(
     source: &[u8],
     line_length: usize,
@@ -332,7 +332,7 @@ fn initialize_accumulator<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn blur_block<const CHANNELS: usize>(
     source: &[u8],
     destination: &mut [u8],
@@ -383,7 +383,7 @@ fn blur_block<const CHANNELS: usize>(
     );
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn blur_block_no_fractional<const CHANNELS: usize>(
     source: &[u8],
     destination: &mut [u8],
@@ -417,7 +417,7 @@ fn blur_block_no_fractional<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn sample_indices(
     region: Region,
     output: usize,
@@ -437,7 +437,7 @@ fn sample_indices(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn store_blur_block<const CHANNELS: usize>(
     destination: &mut [u8],
     axis: BlurAxis,
@@ -456,7 +456,7 @@ fn store_blur_block<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn transpose<const CHANNELS: usize>(
     source: &[u8],
     destination: &mut [u8],
