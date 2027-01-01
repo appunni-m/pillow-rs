@@ -12,9 +12,6 @@
 //! TODO(pillow-rs#3ptb): regenerate and run the fixed-F, I-to-L, and target-band
 //! Point length/order cases added to the parity input builder; the active input
 //! manifest has not been rebuilt yet.
-//! TODO(pillow-rs#3ptb): expose target-specific PointModeOutput support through
-//! OperationSupport. `for_mode(ImageLuma8)` reports L-to-One, while Rust-only
-//! L-to-RGB is only in this private route table and its mode owner.
 //! Pillow 13.0 treats an unrecognized `Image.point` mode string as omitted for
 //! the output mode; the PyO3 adapter's no-target route preserves that result.
 use crate::compute::ExecutionContext;
@@ -111,35 +108,17 @@ fn classify_point_mode_output(mode: Mode) -> ModeSupport {
 
 const POINT_MODE_OUTPUT_INPUTS: &[InputContract] = &[InputContract::PointModeOutputLutEntries];
 
-struct PointModeOutputRoute {
-    source: Mode,
-    target: Mode,
-    support: ModeSupport,
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+fn point_mode_target(source: Mode, target: Mode) -> Option<ModeSupport> {
+    match (source, target) {
+        (Mode::ImageLuma8, Mode::One) => Some(super::luma8::ops::POINT_ONE_SUPPORT),
+        // NO_PILLOW_SUPPORT: Rust's typed Point API also supports L-to-RGB.
+        (Mode::ImageLuma8, Mode::ImageRgb8) => Some(super::luma8::ops::POINT_RGB_SUPPORT),
+        (Mode::ImagePalette8, Mode::One) => Some(super::palette8::ops::POINT_ONE_SUPPORT),
+        (Mode::ImageI32, Mode::ImageLuma8) => Some(super::i32::ops::SUPPORT),
+        _ => None,
+    }
 }
-
-const POINT_MODE_OUTPUT_ROUTES: &[PointModeOutputRoute] = &[
-    PointModeOutputRoute {
-        source: Mode::ImageLuma8,
-        target: Mode::One,
-        support: super::luma8::ops::POINT_ONE_SUPPORT,
-    },
-    // NO_PILLOW_SUPPORT: Rust's typed Point API also supports L-to-RGB.
-    PointModeOutputRoute {
-        source: Mode::ImageLuma8,
-        target: Mode::ImageRgb8,
-        support: super::luma8::ops::POINT_RGB_SUPPORT,
-    },
-    PointModeOutputRoute {
-        source: Mode::ImagePalette8,
-        target: Mode::One,
-        support: super::palette8::ops::POINT_ONE_SUPPORT,
-    },
-    PointModeOutputRoute {
-        source: Mode::ImageI32,
-        target: Mode::ImageLuma8,
-        support: super::i32::ops::SUPPORT,
-    },
-];
 
 /// Pillow-compatible `L/P -> 1` and `I -> L` routes plus Rust-only `L -> RGB`.
 /// NO_PILLOW_SUPPORT: Pillow 13 `Image.point` rejects the L-to-RGB mode change.
@@ -147,9 +126,10 @@ pub(crate) static POINT_MODE_OUTPUT_SUPPORT: OperationSupport = OperationSupport
     OperationId::PointModeOutput,
     POINT_MODE_OUTPUT_INPUTS,
     classify_point_mode_output,
-);
+)
+.with_mode_targets(point_mode_target);
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn execute_point_mode_output(
     image: &DynamicImage,
     target: Mode,
@@ -166,13 +146,9 @@ pub(crate) fn execute_point_mode_output(
     }
     .with_point_mode_output_lut(source, target, lut.len());
     POINT_MODE_OUTPUT_SUPPORT.validate_inputs(input)?;
-    let support = POINT_MODE_OUTPUT_ROUTES
-        .iter()
-        .find(|route| route.source == source && route.target == target)
-        .map_or_else(
-            || POINT_MODE_OUTPUT_SUPPORT.for_mode(source),
-            |route| route.support,
-        );
+    let support = POINT_MODE_OUTPUT_SUPPORT
+        .mode_support_for_target(source, target)
+        .unwrap_or_else(|| POINT_MODE_OUTPUT_SUPPORT.for_mode(source));
     match support {
         ModeSupport::Supported {
             output: OutputModeRule::Fixed(expected),

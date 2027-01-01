@@ -445,12 +445,15 @@ pub struct OperationSupport {
     classify_route: Option<fn(Mode) -> OperationModeRoute>,
     classify_target_composition:
         Option<fn(Mode, Mode, RequestFacts) -> Option<OperationTargetComposition>>,
+    /// Exact target-mode strategies when a source has multiple output routes.
+    classify_mode_target: Option<fn(Mode, Mode) -> Option<ModeSupport>>,
     /// Output identity retained by lazy metadata when a source mode is rejected.
     rejected_output: Option<OutputModeRule>,
 }
 
 impl OperationSupport {
     /// Binds an operation to the classifier generated with its concrete strategies.
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
     pub const fn new(
         operation: OperationId,
         inputs: &'static [InputContract],
@@ -463,11 +466,13 @@ impl OperationSupport {
             classify: Some(classify),
             classify_route: None,
             classify_target_composition: None,
+            classify_mode_target: None,
             rejected_output: None,
         }
     }
 
     /// Declares nested prepared operations that contribute concrete strategies.
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
     pub const fn composed(
         operation: OperationId,
         inputs: &'static [InputContract],
@@ -481,6 +486,7 @@ impl OperationSupport {
             classify: Some(classify),
             classify_route: None,
             classify_target_composition: None,
+            classify_mode_target: None,
             rejected_output: None,
         }
     }
@@ -495,6 +501,7 @@ impl OperationSupport {
     }
 
     /// Binds complete wrapper routes and their direct prepared admissions.
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
     pub const fn routed(
         operation: OperationId,
         inputs: &'static [InputContract],
@@ -508,6 +515,7 @@ impl OperationSupport {
             classify: None,
             classify_route: Some(classify_route),
             classify_target_composition: None,
+            classify_mode_target: None,
             rejected_output: None,
         }
     }
@@ -518,6 +526,29 @@ impl OperationSupport {
     pub const fn with_rejected_output(mut self, output: OutputModeRule) -> Self {
         self.rejected_output = Some(output);
         self
+    }
+
+    /// Adds the exact source/target strategies used by a mode-changing operation.
+    #[must_use]
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+    pub const fn with_mode_targets(
+        mut self,
+        classify: fn(Mode, Mode) -> Option<ModeSupport>,
+    ) -> Self {
+        self.classify_mode_target = Some(classify);
+        self
+    }
+
+    /// Returns the direct strategy for one source/target pair, if supported.
+    /// Wrapper compositions are exposed separately by `target_composition_for`.
+    #[must_use]
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+    pub fn mode_support_for_target(&self, source: Mode, target: Mode) -> Option<ModeSupport> {
+        if let Some(classify) = self.classify_mode_target {
+            return classify(source, target);
+        }
+        let support = self.for_mode(source);
+        support.scope_for_target(target).map(|_| support)
     }
 
     /// Returns the declared wrapper paths for one exact source mode.
@@ -675,7 +706,7 @@ impl OperationSupport {
 
     /// Returns the Pillow/CoreOnly scope for one exact request and mode pair.
     #[must_use]
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     pub fn scope_for_target_request(
         &self,
         source: Mode,
@@ -688,7 +719,15 @@ impl OperationSupport {
                 OperationRouteOutcome::Rejects { .. } => None,
             };
         }
-        self.for_mode(source).scope_for_target(target)
+        self.mode_support_for_target(source, target)
+            .and_then(|support| match support {
+                ModeSupport::Supported {
+                    scope,
+                    output: OutputModeRule::Fixed(mode),
+                    ..
+                } if mode == target && self.classify_mode_target.is_some() => Some(scope),
+                _ => support.scope_for_target(target),
+            })
     }
 
     /// Enumerates all identities, including rejected and internal modes.
