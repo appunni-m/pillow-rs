@@ -1,5 +1,6 @@
 //! Native-sample kernels and arithmetic shared by Filter5x5 mode strategies.
 
+use super::convolution::pillow_kernel_row_5;
 use super::uniform_image::{SMALL_UNIFORM_BYTE_MAX_PIXELS, native_small_uniform_bytes};
 use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::error::PilError;
@@ -28,7 +29,7 @@ pub(in crate::compute::pool_cpu::ops::filter) use native_bytes::{
 /// Bounded scan limit used only by the exact-mode L/LA/RGB/RGBA leaves.
 pub(crate) const SMALL_UNIFORM_LIMIT: usize = SMALL_UNIFORM_BYTE_MAX_PIXELS;
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Detect a bounded uniform byte image for a mode-owned shortcut.
 #[inline]
 pub(crate) fn is_small_uniform_bytes(
@@ -46,7 +47,7 @@ pub(crate) fn is_small_uniform_bytes(
     )
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Normalize once outside the pixel loop with the original raw f32 divisor.
 #[inline]
 pub(crate) fn normalized_kernel(kernel: &[f32; 25], scale: f32) -> [f32; 25] {
@@ -93,7 +94,7 @@ pub(crate) fn execute_filter5x5_native_bytes(
     Ok(output)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Prove and copy a bounded uniform image when Filter5x5 is an identity.
 pub(crate) fn execute_filter5x5_small_uniform_bytes(
     raw: &[u8],
@@ -131,14 +132,10 @@ pub(crate) fn execute_filter5x5_small_uniform_bytes(
         let mut total = offset + 0.5;
         for row in 0..5 {
             let kernel_start = row * 5;
-            let mut row_sum = sample * normalized[kernel_start + 2];
-            for column in 0..2 {
-                row_sum = sample.mul_add(normalized[kernel_start + column], row_sum);
-            }
-            for column in 3..5 {
-                row_sum = sample.mul_add(normalized[kernel_start + column], row_sum);
-            }
-            total += row_sum;
+            total += pillow_kernel_row_5(
+                [sample; 5],
+                &normalized[kernel_start..kernel_start + 5],
+            );
         }
         let filtered = if total <= 0.0 {
             0

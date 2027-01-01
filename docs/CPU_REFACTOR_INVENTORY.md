@@ -35128,3 +35128,9 @@ selection. A focused Pillow 13.0 check covered all byte values for selected
 uniform-image radii. The source review also covered the RGB 150% unsharp
 vector blend and RGBA uniformity proof. Broader parity and latency remain
 pending.
+The convolution review aligned the bounded Filter5x5 uniform shortcut with
+the same architecture-specific row arithmetic as the regular kernel.
+This avoids accepting a copy when the shortcut's floating-point contraction
+order differs from the selected scalar path. Runtime parity and latency
+for this change remain pending. ModeFilter and the RGB BLUR ring were also
+source-reviewed.
