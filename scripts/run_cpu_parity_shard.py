@@ -27,7 +27,8 @@ from scripts.migration_parity.native_strategy_cases import (
 )
 from scripts.migration_parity.point_host_cases import point_host_oracle_cases, probe_point_host
 from scripts.migration_parity.filter_i16_cases import (
-    blur_mode_oracle_cases, filter_i16_oracle_cases, probe_blur_modes, probe_filter_i16,
+    blur_boundary_oracle_cases, blur_mode_oracle_cases, filter_i16_oracle_cases,
+    probe_blur_boundaries, probe_blur_modes, probe_filter_i16,
 )
 from scripts.parity_store.connection import DEFAULT_ENV_FILE, database_dsn, load_env_file
 from scripts.migration_parity.reduce_cases import probe_reduce, reduce_oracle_cases
@@ -393,6 +394,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     point_host_expected = point_host_oracle_cases()
     filter_i16_expected = filter_i16_oracle_cases()
     blur_mode_expected = blur_mode_oracle_cases()
+    blur_boundary_expected = blur_boundary_oracle_cases()
     transform_expected = transform_oracle_cases()
     transform_fill_expected = transform_fill_oracle_cases()
     transform_float_expected = transform_float_oracle_cases()
@@ -474,6 +476,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_point_host(Image, selector, point_host_expected)
             probe_filter_i16(Image, ImageFilter, audited, selector, filter_i16_expected)
             probe_blur_modes(Image, ImageFilter, audited, selector, blur_mode_expected)
+            probe_blur_boundaries(Image, ImageFilter, selector, blur_boundary_expected)
             probe_point_l_rgb(Image, audited, selector)
             probe_transform(Image, audited, selector, transform_expected)
             probe_transform_fill(Image, audited, selector, transform_fill_expected)

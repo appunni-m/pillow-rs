@@ -10,9 +10,7 @@ use pyo3::types::{PyAnyMethods, PyInt};
 
 #[pymethods]
 impl PyImage {
-    // TODO(pillow-rs#3ptb): verify public Image.filter radius conversion,
-    // element faults, outputs, and route receipts in CPU parity.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/gaussian-radius-parser; parity=pending; benchmark=pending
     #[pyo3(signature = (radius, passes=3))]
     fn gaussian_blur(
         slf: Py<Self>,
@@ -23,7 +21,7 @@ impl PyImage {
         let (radius_x, radius_y) = blur_radius_pair_from_python(radius)?;
         let inner = slf.bind(py).borrow().inner.clone();
         let rs = py
-            .detach(|| inner.gaussian_blur_xy_with_passes(radius_x as f32, radius_y as f32, passes))
+            .detach(|| inner.gaussian_blur_xy_with_passes(radius_x, radius_y, passes))
             .map_err(map_error)?;
         Ok(pyimage_from_active_route(rs, py))
     }
@@ -97,9 +95,7 @@ impl PyImage {
         Ok(pyimage_from_active_route(rs, py))
     }
 
-    // TODO(pillow-rs#3ptb): verify public Image.filter radius conversion,
-    // element faults, outputs, and route receipts in CPU parity.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/box-radius-parser; parity=pending; benchmark=pending
     #[pyo3(signature = (radius, passes=1))]
     fn box_blur(
         slf: Py<Self>,
@@ -110,7 +106,7 @@ impl PyImage {
         let (radius_x, radius_y) = blur_radius_pair_from_python(radius)?;
         let inner = slf.bind(py).borrow().inner.clone();
         let rs = py
-            .detach(move || inner.box_blur_xy_with_passes(radius_x as f32, radius_y as f32, passes))
+            .detach(move || inner.box_blur_xy_with_passes(radius_x, radius_y, passes))
             .map_err(map_error)?;
         Ok(pyimage_from_active_route(rs, py))
     }

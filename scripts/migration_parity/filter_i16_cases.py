@@ -143,3 +143,52 @@ def probe_blur_modes(image_type, filters, core, selector, expected):
         if observed != reference:
             raise RuntimeError(f"{selector} blur differs for {observed[:3]} "
                                f"with {observed[3]} versus {reference[3]}")
+
+
+# VERIFY: source=reviewed@2027-01-01/blur-boundaries; parity=pending; benchmark=n/a
+def blur_boundary_cases(image_type, filters):
+    """Capture public radius parsing and validation order on empty and nonempty images."""
+    import hashlib
+
+    radii = (None, "ab", [], [1], [1, 2, 3], ("x", 2), [1, None], {},
+             [1, 2], 0, -1, float("nan"), float("inf"), -float("inf"), 1e10, 1e20)
+    results = []
+    for mode, bands in (("1", 1), ("L", 1), ("P", 1), ("PA", 2),
+                        ("RGB", 3), ("RGBA", 4), ("I;16", 2), ("F", 4)):
+        for width, height in ((0, 3), (1, 1), (9, 7)):
+            if width == 0:
+                image = image_type.new(mode, (width, height))
+            else:
+                length = ((width + 7) // 8) * height if mode == "1" else width * height * bands
+                raw = bytes((index * 37 + 11) % 256 for index in range(length))
+                image = image_type.frombytes(mode, (width, height), raw)
+            for index, radius in enumerate(radii):
+                for kind, constructor in (("box", filters.BoxBlur), ("gaussian", filters.GaussianBlur),
+                                          ("unsharp", filters.UnsharpMask)):
+                    try:
+                        output = image.filter(constructor(radius))
+                        result = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest()]
+                    except (ValueError, TypeError, OverflowError) as error:
+                        result = [type(error).__name__, str(error)]
+                    results.append([mode, width, height, index, kind, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/blur-boundary-oracle; parity=pending; benchmark=n/a
+def blur_boundary_oracle_cases():
+    """Collect radius boundary behavior from the isolated Pillow oracle."""
+    program = (inspect.getsource(blur_boundary_cases)
+               + "\nimport json\nfrom PIL import Image, ImageFilter\n"
+               + "print(json.dumps(blur_boundary_cases(Image, ImageFilter)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/blur-boundary-probe; parity=pending; benchmark=n/a
+def probe_blur_boundaries(image_type, filters, selector, expected):
+    """Check public radius conversion errors and outcomes against Pillow."""
+    for observed, reference in zip(blur_boundary_cases(image_type, filters), expected, strict=True):
+        if observed != reference:
+            raise RuntimeError(f"{selector} blur boundary differs for {observed[:-1]} "
+                               f"with {observed[-1]} versus {reference[-1]}")

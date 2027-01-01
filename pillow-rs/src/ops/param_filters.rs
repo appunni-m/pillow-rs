@@ -622,7 +622,7 @@ impl Image {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/unsharp-radius-order; parity=pending; benchmark=pending
     fn unsharp_mask_with_optional_execution_route(
         &self,
         radius: f32,
@@ -630,6 +630,16 @@ impl Image {
         threshold: i32,
         execution_route: Option<(Option<Backend>, ExecutionContext)>,
     ) -> Result<Image, PilError> {
+        // GaussianBlur copies empty images and validates its derived radius
+        // before UnsharpMask checks whether the mode can be blended.
+        if self
+            .known_size()
+            .is_some_and(|(width, height)| width == 0 || height == 0)
+        {
+            return Ok(self.copy());
+        }
+        let blur_radius = crate::compute::helpers::filters::gaussian_blur_radius(radius, 3);
+        validate_box_blur_radii(blur_radius, blur_radius)?;
         self.validate_filter("UnsharpMask")?;
         let (routed_backend, context, fallback_reason) =
             cpu_only_filter_route_with_execution_route(self, "UnsharpMask", execution_route)?;

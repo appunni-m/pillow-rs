@@ -169,12 +169,25 @@ pub(crate) fn _clear_migration_test_fault() {
     pillow_rs::clear_fault();
 }
 
-// TODO(pillow-rs#3ptb): verify public Image.filter radius sequence and
-// element-conversion errors against the Pillow parity receipt.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
-pub(crate) fn blur_radius_pair_from_python(radius: &Bound<'_, PyAny>) -> PyResult<(f64, f64)> {
-    let (x, y) = nested_pair_from_python(radius)?;
-    let radius_x = x.extract::<f64>()?;
-    let radius_y = y.extract::<f64>()?;
-    Ok((radius_x, radius_y))
+// VERIFY: source=reviewed@2027-01-01/blur-radius-parser; parity=pending; benchmark=pending
+#[allow(unsafe_code)] // Uses the same CPython argument format as ImagingCore.
+pub(crate) fn blur_radius_pair_from_python(radius: &Bound<'_, PyAny>) -> PyResult<(f32, f32)> {
+    let py = radius.py();
+    let arguments = PyTuple::new(py, [radius])?;
+    let mut x = 0.0_f32;
+    let mut y = 0.0_f32;
+    // SAFETY: The live argument tuple is parsed while attached to Python.
+    // Each `f` writes one initialized C float through its matching pointer.
+    let parsed = unsafe {
+        pyo3::ffi::PyArg_ParseTuple(
+            arguments.as_ptr(),
+            c"(ff)".as_ptr(),
+            &mut x as *mut f32,
+            &mut y as *mut f32,
+        )
+    };
+    if parsed == 0 {
+        return Err(pyo3::PyErr::fetch(py));
+    }
+    Ok((x, y))
 }
