@@ -8860,6 +8860,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |-- rustfmt.toml
 `-- scripts/
     |-- aggregate_migration_parity.py
+    |-- audit_cpu_benchmark_baseline.py
     |-- audit_rust_result_methods.py
     |-- benchmark_gpu_batch.py
     |-- build_migration_parity_inputs.py

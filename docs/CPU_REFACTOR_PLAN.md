@@ -5108,6 +5108,22 @@ and baseline report paths. Historical reports without the required identities
 cannot pass this gate. Compare individual workload medians against the
 five-percent maximum and retain the reason for any single confirmation repeat.
 
+The committed baseline inventory contains 1,032 CPU workload IDs. The frozen
+candidate has 107,474, of which 1,031 share IDs with the baseline. All 1,031
+share input definitions and measurement policies. Seven subject declarations,
+two contexts, and three coverage mappings differ. The baseline-only ID is
+`pil-image-image.get-child-images.standard`. The remaining 106,443 candidate
+IDs have no historical workload definition. Run
+`python scripts/audit_cpu_benchmark_baseline.py --check-frozen` to reproduce
+the committed-source inventory. This check does not establish equality of
+referenced parity inputs, assets, execution, or timing. Those must be verified
+before comparison. The restart baseline also predates the explicit CPU
+architecture selector, so its serial CPU route needs independent execution
+evidence. New workloads require measurement against the preserved baseline
+implementation with the same inputs where supported. Record unsupported or
+unproven routes explicitly and keep the strict gate closed until the comparison
+is complete. Do not substitute the overlapping IDs for the frozen set.
+
 The latest native strategy probes exercised AArch64/NEON and hosted x86-64,
 including AVX-512F F32 resize with nonzero vector-block evidence. Full CPU
 parity remains pending. The shared PostgreSQL connection must be configured as
