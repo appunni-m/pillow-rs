@@ -35117,3 +35117,8 @@ The larger L rank selector uses at most 225 samples per lane, within its
 byte counter range. The single-outlier reciprocal was checked against
 integer division across its possible rounded sums. Runtime parity and
 per-profile latency remain pending.
+The shared byte rank and extrema source review traced admission bounds,
+replicated-edge coordinates, scalar selection, vector rank counting,
+separable extrema, and per-channel output. It also covered the physical
+hidden-lane completion and bounded uniformity checks. The source markers
+do not claim runtime parity or benchmark results.
