@@ -108,10 +108,11 @@ case records are written in batches of at most 100, and each completed window
 has a separate count-completion request. Thus the 100-call figure applies to
 case-data batches; run creation/completion and failure batches are separate
 bounded writes. PostgreSQL stores asset bytes once by content digest. One-time
-provisioning copies pinned seed blobs from another PostgreSQL database in
-idempotent batches of at most 100. Deterministic built-ins are generated in
-memory and use the same bounded blob writer. Neither path creates case rows or
-issues one query per asset.
+provisioning reads pinned seed blobs from the baseline Git objects in memory
+or from an optional source PostgreSQL database. Both paths use idempotent
+batches of at most 100. Deterministic built-ins are generated in memory and use
+the same bounded blob writer. Provisioning creates no case rows or per-asset
+queries.
 
 Each runner holds no more than 10,000 cases in an execution window and reads
 them in pages of 100. It releases each page after comparison. Failed cases are

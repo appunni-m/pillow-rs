@@ -123,6 +123,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |   |   |   |-- mod.rs
 |   |   |   |   |   |   `-- unpremultiply.rs
 |   |   |   |   |   |-- bytes/
+|   |   |   |   |   |   |-- blend.rs
 |   |   |   |   |   |   |-- hidden_lanes.rs
 |   |   |   |   |   |   |-- lut_rgb_avx512f.rs
 |   |   |   |   |   |   |-- mod.rs
