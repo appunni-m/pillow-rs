@@ -33,7 +33,7 @@ pub fn audit_cpu_strategy_declarations() -> Result<usize, PilError> {
     Ok(count)
 }
 
-// VERIFY: source=reviewed@2027-01-02/declaration-audit; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2027-01-02/convert-composition-audit; parity=pending; benchmark=pending
 fn audit_operation_mode(
     operation: crate::compute::OperationId,
     mode: crate::raster::Mode,
@@ -70,10 +70,113 @@ fn audit_operation_mode(
         )));
     }
     audit_mode_support(owner, mode, route.prepared_support())?;
+    let mut composition_failures = Vec::new();
     for target in Mode::ALL {
         if let Some(declaration) = support.mode_support_for_target(mode, target) {
             audit_mode_support(owner, mode, declaration)?;
         }
+        if operation == crate::compute::OperationId::Convert
+            && let Err(error) = audit_convert_composition(mode, target)
+        {
+            composition_failures.push(error.to_string());
+        }
+    }
+    if !composition_failures.is_empty() {
+        return Err(PilError::InternalError(composition_failures.join("\n")));
+    }
+    Ok(())
+}
+
+// VERIFY: source=reviewed@2027-01-02/convert-composition-audit; parity=pending; benchmark=n/a
+fn audit_convert_composition(
+    source: crate::raster::Mode,
+    target: crate::raster::Mode,
+) -> Result<(), PilError> {
+    use crate::compute::OperationId;
+    use crate::compute::registry::support::{OperationRouteOutcome, RequestFacts};
+
+    let support = OperationId::Convert.support();
+    for adaptive_palette in [false, true] {
+        let request = RequestFacts::ConvertTarget {
+            target_mode: target,
+            no_dither: false,
+            adaptive_palette,
+        };
+        let Some(composition) = support.target_composition_for_request(source, target, request)
+        else {
+            continue;
+        };
+        if composition.source_mode != source || composition.target_mode != target {
+            return Err(PilError::InternalError(format!(
+                "Convert/{source:?}->{target:?} has mismatched composition identities"
+            )));
+        }
+        if matches!(composition.outcome, OperationRouteOutcome::Produces) {
+            audit_convert_transitions(source, target, composition.transitions)?;
+        } else if !composition.transitions.is_empty() {
+            return Err(PilError::InternalError(format!(
+                "Convert/{source:?}->{target:?} rejects with executable children"
+            )));
+        }
+    }
+    Ok(())
+}
+
+// VERIFY: source=reviewed@2027-01-02/convert-composition-audit; parity=pending; benchmark=n/a
+fn audit_convert_transitions(
+    source: crate::raster::Mode,
+    target: crate::raster::Mode,
+    transitions: &[crate::compute::OperationModeTransition],
+) -> Result<(), PilError> {
+    use crate::compute::{OperationId, OperationTransitionSource};
+
+    let mut previous = None;
+    for transition in transitions {
+        let input = match transition.source {
+            OperationTransitionSource::Input => source,
+            OperationTransitionSource::Previous => previous.ok_or_else(|| {
+                PilError::InternalError(format!(
+                    "Convert/{source:?}->{target:?} has no prior output"
+                ))
+            })?,
+        };
+        let child = transition.operation;
+        if child != OperationId::Convert
+            && !OperationId::Convert
+                .support()
+                .composed_operations()
+                .contains(&child)
+        {
+            return Err(PilError::InternalError(format!(
+                "Convert/{source:?}->{target:?} has undeclared child {child:?}"
+            )));
+        }
+        // Merge's strategy is selected by the output mode; its input is a set
+        // of bands, including the alpha extracted from the original image.
+        let supported = if child == OperationId::Merge {
+            child
+                .support()
+                .for_mode(transition.target)
+                .scope()
+                .is_some()
+        } else {
+            child
+                .support()
+                .scope_for_target(input, transition.target)
+                .is_some()
+        };
+        if !supported {
+            return Err(PilError::InternalError(format!(
+                "Convert/{source:?}->{target:?} cannot execute {child:?}/{input:?}->{:?}",
+                transition.target
+            )));
+        }
+        previous = Some(transition.target);
+    }
+    if previous != Some(target) {
+        return Err(PilError::InternalError(format!(
+            "Convert/{source:?}->{target:?} ends at {previous:?}"
+        )));
     }
     Ok(())
 }

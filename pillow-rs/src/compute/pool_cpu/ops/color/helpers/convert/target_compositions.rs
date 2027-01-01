@@ -26,6 +26,11 @@ const TO_ADAPTIVE_QUANTIZE: &[OperationModeTransition] = &[OperationModeTransiti
 }];
 const RGBA_TO_PA: &[OperationModeTransition] = &[
     OperationModeTransition {
+        operation: OperationId::GetChannel,
+        source: OperationTransitionSource::Input,
+        target: Mode::ImageLuma8,
+    },
+    OperationModeTransition {
         operation: OperationId::Convert,
         source: OperationTransitionSource::Input,
         target: Mode::ImageRgb8,
@@ -64,7 +69,7 @@ const TO_LAB_PALETTE: &[OperationModeTransition] = &[OperationModeTransition {
     target: Mode::ImageLab8,
 }];
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/convert-composition-audit; parity=pending; benchmark=pending
 pub(crate) fn classify_target_composition(
     source: Mode,
     target: Mode,
@@ -96,13 +101,14 @@ pub(crate) fn classify_target_composition(
     let prepared_support = classify_mode(source);
     if source == Mode::ImageLaPremultiplied8
         && !matches!(target, Mode::ImageLaPremultiplied8 | Mode::ImageLumaA8)
-        && prepared_support.scope_for_target(target).is_none()
+        && (target == Mode::ImageLab8 || prepared_support.scope_for_target(target).is_none())
     {
+        // Pillow's public LAB conversion first attempts La-to-L, which rejects.
+        // The separate typed core Convert-to-LAB extension remains available.
         return Some(classify_convert_guard(source, target, prepared_support));
     }
     if source != Mode::ImageLab8 && target == Mode::ImageLab8 {
         let scope = prepared_support.scope_for_target(target)?;
-        // NO_PILLOW_SUPPORT: La-to-LAB uses this RGBA child path as a core-only extension.
         let transitions = match source {
             Mode::ImagePalette8 | Mode::ImagePaletteAlpha8 => TO_LAB_PALETTE,
             Mode::ImageRgb8 | Mode::ImageRgba8 | Mode::ImageRgbx8 => TO_LAB_DIRECT,

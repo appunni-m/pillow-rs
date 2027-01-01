@@ -77,7 +77,7 @@ impl Image {
         Ok(output)
     }
 
-    // VERIFY: source=reviewed@2027-01-01/rgba-pa; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/rgba-pa-alpha-transition; parity=pending; benchmark=pending
     fn validate_rgba_palette_alpha_composition(&self) -> Result<(), PilError> {
         use crate::compute::registry::support::{
             OperationId, OperationModeTransition, OperationRouteOutcome,
@@ -99,6 +99,11 @@ impl Image {
                 && matches!(
                     composition.transitions,
                     [
+                        OperationModeTransition {
+                            operation: OperationId::GetChannel,
+                            source: OperationTransitionSource::Input,
+                            target: Mode::ImageLuma8
+                        },
                         OperationModeTransition {
                             operation: OperationId::Convert,
                             source: OperationTransitionSource::Input,

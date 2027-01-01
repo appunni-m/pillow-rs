@@ -367,7 +367,12 @@ pub(super) fn classify_mode(mode: Mode) -> ModeSupport {
 // Image boundary publishes those sidecars. Internal high-depth identities
 // and cross-high-depth targets are CoreOnly.
 // VERIFY: source=reviewed@2026-12-11; matrix=source-reconciled; parity=pending; benchmark=pending
-const CONVERT_CHILDREN: &[OperationId] = &[OperationId::Quantize];
+const CONVERT_CHILDREN: &[OperationId] = &[
+    OperationId::ConvertLab,
+    OperationId::GetChannel,
+    OperationId::Merge,
+    OperationId::Quantize,
+];
 
 pub(crate) static CONVERT_SUPPORT: OperationSupport =
     OperationSupport::composed(OperationId::Convert, &[], classify_mode, CONVERT_CHILDREN)

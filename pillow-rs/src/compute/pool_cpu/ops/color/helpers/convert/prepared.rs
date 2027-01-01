@@ -448,7 +448,7 @@ impl Prepared<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/convert-public-guard; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: OperationInputs<'a>,
     target: Mode,
@@ -457,7 +457,14 @@ pub(crate) fn prepare<'a>(
 ) -> Result<Prepared<'a>, PilError> {
     let source_mode = input.mode();
     if let Some(composition) = CONVERT_SUPPORT.target_composition_for(source_mode, target) {
-        if let OperationRouteOutcome::Rejects { reason, kind, .. } = composition.outcome {
+        // Public wrapper guards can reject a route that still has a native
+        // typed core strategy. Only reject here when that strategy is absent.
+        if let OperationRouteOutcome::Rejects { reason, kind, .. } = composition.outcome
+            && composition
+                .prepared_support
+                .scope_for_target(target)
+                .is_none()
+        {
             return Err(kind.into_error(reason));
         }
     }
