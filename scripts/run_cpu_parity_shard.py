@@ -394,6 +394,77 @@ def imageops_crop_oracle_cases() -> list:
     return json.loads(result.stdout)
 
 
+# VERIFY: source=reviewed@2027-01-01/bbox-contract; parity=pending; benchmark=n/a
+def bbox_cases(image_type, core=None, selector="oracle"):
+    """Capture public bounding boxes for sparse pixels and alpha boundaries."""
+    import struct
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    results = []
+    for mode in modes:
+        for position in ((0, 0), (64, 3), (7, 2), None):
+            if mode.startswith("I;16"):
+                data = bytearray(65 * 4 * 2)
+                if position:
+                    data[(position[1] * 65 + position[0]) * 2] = 23
+                image = image_type.frombytes(mode, (65, 4), bytes(data))
+            else:
+                image = image_type.new(mode, (65, 4))
+                if position:
+                    value = 17
+                    if mode in ("LA", "La", "PA"):
+                        value = (17, 0)
+                    elif mode in ("RGB", "YCbCr", "LAB", "HSV"):
+                        value = (17, 0, 0)
+                    elif mode in ("RGBA", "RGBa", "RGBX", "CMYK"):
+                        value = (17, 0, 0, 0)
+                    image.putpixel(position, value)
+            for alpha in (True, False):
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                try:
+                    result = ["ok", image.getbbox(alpha_only=alpha)]
+                except (ValueError, TypeError) as error:
+                    result = [type(error).__name__, str(error)]
+                if core is not None:
+                    receipt = core.take_pipeline_telemetry() or {}
+                    operations = [item for item in receipt.get("operation_telemetry", [])
+                                  if item.get("operation") == "GetBBox"]
+                    selections = operations[0].get("strategy_selections", []) if operations else []
+                    if len(selections) != 1 or selections[0].get("mode") != mode:
+                        raise RuntimeError(f"{selector} GetBBox {mode} omitted its strategy")
+                results.append([mode, position, alpha, result])
+    for bits in (0x80000000, 0x7FC00001, 0x7F800000, 0xFF800000, 1):
+        image = image_type.frombytes("F", (3, 2), struct.pack("<6I", 0, 0, 0, 0, bits, 0))
+        for alpha in (True, False):
+            try:
+                result = ["ok", image.getbbox(alpha_only=alpha)]
+            except (ValueError, TypeError) as error:
+                result = [type(error).__name__, str(error)]
+            results.append(["Fbits", bits, alpha, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/bbox-probe; parity=pending; benchmark=n/a
+def probe_bbox(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare native GetBBox strategies with the pinned Pillow oracle."""
+    actual = bbox_cases(image_type, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        if json.dumps(observed) != json.dumps(reference):
+            raise RuntimeError(f"{selector} GetBBox {observed[:3]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/bbox-oracle; parity=pending; benchmark=n/a
+def bbox_oracle_cases() -> list:
+    """Capture public GetBBox results from the isolated Pillow process."""
+    program = (inspect.getsource(bbox_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(bbox_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
 # VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=n/a
 def probe_lab_contrast_selections(image_type: object, core: object, selector: str) -> None:
     """Check the Rust-only LAB Contrast composition and its executed children."""
@@ -568,6 +639,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     crop_expected = crop_oracle_cases()
     paste_i16_expected = paste_i16_oracle_cases()
     imageops_crop_expected = imageops_crop_oracle_cases()
+    bbox_expected = bbox_oracle_cases()
     previous = _core.set_pipeline_telemetry(True)
     try:
         for selector in selectors:
@@ -621,6 +693,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_crop_modes(Image, _core, selector, crop_expected)
             probe_paste_i16(Image, _core, selector, paste_i16_expected)
             probe_imageops_crop(Image, ImageOps, _core, selector, imageops_crop_expected)
+            probe_bbox(Image, _core, selector, bbox_expected)
             probe_blend_boundaries(Image, _core, selector)
             probe_resize_exponent_span(Image, _core, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "
