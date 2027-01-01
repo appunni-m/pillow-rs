@@ -238,6 +238,71 @@ def probe_convert_palette_callbacks(image_type, selector, expected):
         raise RuntimeError(f"{selector} Convert palette callbacks differ in {len(failures)} cases: {failures[:12]}")
 
 
+def convert_matrix_callback_cases(image_type):
+    """Observe matrix sequence access and numeric conversion at the host boundary."""
+    class Number:
+        def __init__(self, fail):
+            self.fail, self.calls = fail, []
+
+        def __float__(self):
+            self.calls.append("float")
+            if self.fail:
+                raise RuntimeError("float failed")
+            return 0.5
+
+    class Sequence:
+        def __init__(self, values):
+            self.values, self.calls = values, []
+
+        def __bool__(self):
+            self.calls.append("bool")
+            return True
+
+        def __len__(self):
+            self.calls.append("len")
+            return len(self.values)
+
+        def __getitem__(self, index):
+            self.calls.append(f"get{index}")
+            return self.values[index]
+
+    results = []
+    for source in ("L", "RGB", "RGBA"):
+        for target in ("L", "RGB"):
+            for kind in ("sequence", "error", "short", "dict", "bytes", "bytearray", "string", "number"):
+                number = Number(kind == "error")
+                values = [number, 0, 0, 0]
+                matrix = {
+                    "sequence": Sequence(values), "error": Sequence(values),
+                    "short": Sequence(values[:2]), "dict": dict(enumerate(values)),
+                    "bytes": b"1000", "bytearray": bytearray(b"1000"),
+                    "string": "1000", "number": 42,
+                }[kind]
+                try:
+                    output = image_type.new(source, (2, 2)).convert(target, matrix)
+                    result = ["ok", output.mode, output.tobytes().hex()]
+                except (ValueError, TypeError, OSError, OverflowError, RuntimeError) as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([source, target, kind, getattr(matrix, "calls", []), number.calls, result])
+    return results
+
+
+def convert_matrix_callback_oracle_cases():
+    """Collect matrix protocol behavior from the isolated Pillow interpreter."""
+    program = (inspect.getsource(convert_matrix_callback_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(convert_matrix_callback_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_matrix_callbacks(image_type, selector, expected):
+    """Compare sequence protocol calls, outputs and exceptions."""
+    failures = [(a, b) for a, b in zip(convert_matrix_callback_cases(image_type), expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} Convert matrix callbacks differ in {len(failures)} cases: {failures[:8]}")
+
+
 def convert_transparency_cases(image_type, receipts=None):
     """Capture conversion and source mutations with transparency keys."""
     import hashlib

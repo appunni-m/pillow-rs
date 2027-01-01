@@ -113,9 +113,9 @@ fn pair_length_error(length: usize) -> pyo3::PyErr {
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[allow(unsafe_code)] // Uses the CPython sequence protocol exposed by PyO3.
-fn is_c_sequence(value: &Bound<'_, PyAny>) -> bool {
+pub(crate) fn is_c_sequence(value: &Bound<'_, PyAny>) -> bool {
     // SAFETY: the bound object is live and the GIL is held for this predicate.
     unsafe { pyo3::ffi::PySequence_Check(value.as_ptr()) != 0 }
 }

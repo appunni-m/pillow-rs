@@ -1,12 +1,12 @@
 // TODO(pillow-rs#3ptb): freeze the host callback/fault order and routed
 // operation receipts for the public input-adapter paths reviewed below.
 use super::{
-    Bound, Py, PyAny, PyDict, PyErr, PyInt, PyList, PyOverflowError, PyResult, PyString, PyTuple,
-    PyTypeError, PyValueError, Python, c_int_from_python,
+    Bound, Py, PyAny, PyBytes, PyDict, PyErr, PyInt, PyList, PyOverflowError, PyResult, PyString,
+    PyTuple, PyTypeError, PyValueError, Python, c_int_from_python,
 };
 use pyo3::basic::CompareOp;
 use pyo3::types::{
-    PyAnyMethods, PyBytes, PyFloat, PyListMethods, PySequence, PySequenceMethods, PyTupleMethods,
+    PyAnyMethods, PyFloat, PyListMethods, PySequence, PySequenceMethods, PyTupleMethods,
     PyTypeMethods,
 };
 
@@ -579,10 +579,24 @@ pub(crate) fn convert_palette_is_adaptive_from_python(
     value.rich_compare(adaptive, comparison)?.is_truthy()
 }
 
-// VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn convert_matrix_from_python(value: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
     let length = value.len()?;
     if !matches!(length, 4 | 12) {
+        return Err(PyTypeError::new_err(
+            "matrix must be tuple of length 4 or 12",
+        ));
+    }
+    if value.is_instance_of::<PyBytes>() {
+        return Err(PyTypeError::new_err(format!(
+            "argument 2 must be {length}-item sequence, not bytes"
+        )));
+    }
+    if !super::is_c_sequence(value) {
+        let name = value.get_type().name()?.to_string();
+        return Err(PyTypeError::new_err(format!("{name} is not a sequence")));
+    }
+    if value.len()? != length {
         return Err(PyTypeError::new_err(
             "matrix must be tuple of length 4 or 12",
         ));
