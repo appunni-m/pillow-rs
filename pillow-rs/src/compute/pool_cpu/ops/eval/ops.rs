@@ -71,14 +71,15 @@ pub(crate) static POINT_FLOAT_SUPPORT: OperationSupport = OperationSupport::new(
     classify_float_mode,
 );
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/point-one-declaration; parity=pending; benchmark=pending
 fn classify_point_mode_output(mode: Mode) -> ModeSupport {
     match mode {
+        Mode::One => super::helpers::point_gray_output::support(Mode::One, Mode::ImageLuma8)
+            .expect("One Point output strategy must be declared"),
         Mode::ImageLuma8 => super::luma8::ops::POINT_ONE_SUPPORT,
         Mode::ImagePalette8 => super::palette8::ops::POINT_ONE_SUPPORT,
         Mode::ImageI32 => super::i32::ops::SUPPORT,
-        Mode::One
-        | Mode::ImageLumaA8
+        Mode::ImageLumaA8
         | Mode::ImageLaPremultiplied8
         | Mode::ImagePaletteAlpha8
         | Mode::ImageRgb8
