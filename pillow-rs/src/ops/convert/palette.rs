@@ -1,11 +1,28 @@
 use std::sync::Arc;
 
+use super::input::ConvertInputPlan;
+
 use crate::compute::Backend;
 use crate::compute::CpuExecutionRoute;
 use crate::compute::registry::support::{OperationInputs, PaletteInput};
 use crate::error::PilError;
 use crate::image::{Image, LoadedData, PipelineOps};
 use crate::raster::{DynamicImage, Mode};
+
+impl ConvertInputPlan {
+    /// Reports whether Pillow compares the palette with ADAPTIVE after creating
+    /// an ordinary indexed output. Quantized and transparent returns bypass it.
+    // VERIFY: source=reviewed@2027-01-01/convert-palette-comparison; parity=pending; benchmark=n/a
+    pub const fn compares_output_palette(&self) -> bool {
+        matches!(
+            self,
+            Self::Convert {
+                target_mode: Mode::ImagePalette8 | Mode::ImagePaletteAlpha8,
+                ..
+            }
+        )
+    }
+}
 
 /// Per-entry alpha table Pillow applies when converting a palette image to an
 /// alpha band: a single transparent index becomes 0 with everything else 255,

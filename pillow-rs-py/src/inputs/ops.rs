@@ -563,10 +563,11 @@ pub(crate) fn convert_mode_input_from_python(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn convert_palette_is_adaptive_from_python(
     py: Python<'_>,
     value: Option<&Bound<'_, PyAny>>,
+    comparison: CompareOp,
 ) -> PyResult<bool> {
     let Some(value) = value else {
         return Ok(false);
@@ -575,7 +576,7 @@ pub(crate) fn convert_palette_is_adaptive_from_python(
         .import("pillow_rs.image")?
         .getattr("Palette")?
         .getattr("ADAPTIVE")?;
-    value.rich_compare(adaptive, CompareOp::Eq)?.is_truthy()
+    value.rich_compare(adaptive, comparison)?.is_truthy()
 }
 
 // VERIFY: source=reviewed@2026-12-06; matrix=source-reconciled; parity=pending; benchmark=pending

@@ -181,6 +181,63 @@ def probe_convert_argument_boundaries(image_type, selector, expected):
         raise RuntimeError(f"{selector} Convert argument boundaries differ in {len(failures)} cases: {failures[:12]}")
 
 
+def convert_palette_callback_cases(image_type):
+    """Capture palette comparison order, exceptions and resulting pixels."""
+    import hashlib
+
+    class PaletteProbe:
+        def __init__(self, eq, ne):
+            self.eq, self.ne, self.calls = eq, ne, []
+
+        def __eq__(self, other):
+            self.calls.append("eq")
+            if self.eq == "error":
+                raise RuntimeError("eq failed")
+            return self.eq
+
+        def __ne__(self, other):
+            self.calls.append("ne")
+            if self.ne == "error":
+                raise RuntimeError("ne failed")
+            return self.ne
+
+    results = []
+    for source in ("L", "P", "PA", "RGB", "RGBA"):
+        image = image_type.new(source, (3, 2))
+        for target in ("P", "PA", "L", "RGB", "RGBA"):
+            for eq, ne in ((False, True), (False, False), (True, False),
+                           (True, True), ("error", True), (False, "error")):
+                palette = PaletteProbe(eq, ne)
+                try:
+                    output = image.convert(target, palette=palette, colors=3)
+                    table = output.getpalette("RGBA")
+                    result = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest(),
+                              hashlib.sha256(bytes(table)).hexdigest() if table else None]
+                except (ValueError, TypeError, OSError, OverflowError, RuntimeError) as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([source, target, eq, ne, palette.calls, result])
+    return results
+
+
+def convert_palette_callback_oracle_cases():
+    """Collect palette comparison behavior from the isolated Pillow oracle."""
+    program = (inspect.getsource(convert_palette_callback_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(convert_palette_callback_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_palette_callbacks(image_type, selector, expected):
+    """Compare callback ordering and results against Pillow."""
+    actual = convert_palette_callback_cases(image_type)
+    failures = [(a[:5], b[:5], a[5][:2], b[5][:2])
+                for a, b in zip(actual, expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} Convert palette callbacks differ in {len(failures)} cases: {failures[:12]}")
+
+
 def convert_transparency_cases(image_type, receipts=None):
     """Capture conversion and source mutations with transparency keys."""
     import hashlib

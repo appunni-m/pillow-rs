@@ -1150,7 +1150,7 @@ class Image:
     # after success/failure, P-output palette callback exception scopes and
     # dirty commit/warning order, no-palette transparency, plus matrix and
     # transparent-alpha outputs and receipts.
-    # VERIFY: source=reviewed@2027-01-01/convert-identity; parity=pending; benchmark=pending
+    # VERIFY: source=pending; parity=pending; benchmark=pending
     def _convert_with_execution_context(
         self,
         mode: Optional[str],
@@ -1214,14 +1214,14 @@ class Image:
             source_palette_mutated,
             palette_callback_adaptive,
             copy_source_info,
+            compare_output_palette,
         ) = converted
         if source_palette_mutated:
             self._rebaseline_info_after_convert_source_mutation()
         img = self._new(rust_image)
-        if img.mode in ("P", "PA") and self._rust_image.mode not in ("P", "PA", "RGBA"):
-            # ImagingCore's ordinary palette conversion returns a fresh raw
-            # palette. Keep the wrapper palette attached for transparency
-            # allocation and realize its changes on the next load.
+        if compare_output_palette and palette != Palette.ADAPTIVE:
+            # Pillow compares the palette again after creating the output.
+            # This comparison can invoke a host-defined __ne__.
             from . import imagepalette
 
             img._palette_object = imagepalette.raw(

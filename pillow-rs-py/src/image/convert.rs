@@ -33,6 +33,7 @@ type ConvertMetadataResult = (
     bool,
     bool,
     bool,
+    bool,
 );
 
 /// Retains an explicit Python value, including None, until Convert consumes it.
@@ -129,6 +130,7 @@ fn pyimage_convert_with_metadata(
     } else {
         pillow_rs::DitherInput::None
     };
+    let compare_output_palette = plan.compares_output_palette();
     let route = route_from_context(execution_context, py);
     let execution_context = route.map(|route| route.context);
     let output = py
@@ -148,16 +150,18 @@ fn pyimage_convert_with_metadata(
         output,
         clear_transparency,
         matrix_transparency_target,
+        compare_output_palette,
         route,
         py,
     )
 }
 
-// VERIFY: source=reviewed@2027-01-01/convert-public; parity=pending; benchmark=pending
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn convert_output_with_metadata(
     output: pillow_rs::ConvertInputOutput,
     clear_transparency: bool,
     matrix_transparency_target: Option<pillow_rs::Mode>,
+    compare_output_palette: bool,
     route: ExecutionRoute,
     py: Python<'_>,
 ) -> PyResult<ConvertMetadataResult> {
@@ -199,6 +203,7 @@ fn convert_output_with_metadata(
         clear_transparency,
         palette_callback_adaptive,
         output.copy_source_info,
+        compare_output_palette,
     ))
 }
 
@@ -285,7 +290,11 @@ pub(super) fn convert_input_plan_from_python(
                 transparency = Some(preflight);
             }
             pillow_rs::ConvertInputPlan::NeedsPaletteComparison { .. } => {
-                palette_adaptive = Some(convert_palette_is_adaptive_from_python(py, palette)?);
+                palette_adaptive = Some(convert_palette_is_adaptive_from_python(
+                    py,
+                    palette,
+                    pyo3::basic::CompareOp::Eq,
+                )?);
             }
             ready => return Ok(ready),
         }
