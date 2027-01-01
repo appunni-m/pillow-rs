@@ -62,6 +62,15 @@ fn pyimage_convert_with_metadata(
         preflight_context,
         py,
     )?;
+    let colors = if plan.consumes_colors() {
+        colors
+            .map(|value| value.extract::<i32>())
+            .transpose()?
+            .map(i64::from)
+    } else {
+        None
+    };
+    validate_pillow_conversion(&inner, &plan, colors)?;
     let (prepared_inner, plan, clear_transparency) =
         prepare_convert_palette_alpha_before_dither(inner, plan, preflight_context, py)?;
     if clear_transparency {
@@ -102,14 +111,6 @@ fn pyimage_convert_with_metadata(
         convert_dither_input_from_python(dither)?
     } else {
         pillow_rs::DitherInput::None
-    };
-    let colors = if plan.consumes_colors() {
-        colors
-            .map(|value| value.extract::<i32>())
-            .transpose()?
-            .map(i64::from)
-    } else {
-        None
     };
     let route = route_from_context(execution_context, py);
     let execution_context = route.map(|route| route.context);
@@ -269,21 +270,19 @@ pub(super) fn convert_input_plan_from_python(
             pillow_rs::ConvertInputPlan::NeedsPaletteComparison { .. } => {
                 palette_adaptive = Some(convert_palette_is_adaptive_from_python(py, palette)?);
             }
-            ready => {
-                validate_pillow_lab_conversion(image, &ready)?;
-                return Ok(ready);
-            }
+            ready => return Ok(ready),
         }
     }
 }
 
-// Pillow's public LAB conversion uses ImageCms for RGB-family destinations.
-// Other destinations reach ImagingCore's LAB-to-RGB rejection. Keep the
-// additional native Rust conversion strategies available to direct Rust callers.
-// VERIFY: source=reviewed@2027-01-01/lab-public-convert; parity=pending; benchmark=n/a
-fn validate_pillow_lab_conversion(
+// Pillow's adaptive quantizer admits L/P/RGB/RGBA sources. Its color-count
+// validation precedes the source-mode rejection for nonempty images. LAB
+// conversions also have wrapper-specific admission rules.
+// VERIFY: source=reviewed@2027-01-01/convert-admission; parity=pending; benchmark=n/a
+fn validate_pillow_conversion(
     image: &pillow_rs::Image,
     plan: &pillow_rs::ConvertInputPlan,
+    colors: Option<i64>,
 ) -> PyResult<()> {
     use pillow_rs::{ConvertInputPlan, Mode};
 
@@ -293,8 +292,18 @@ fn validate_pillow_lab_conversion(
             ..
         } => Err(PyValueError::new_err("illegal conversion")),
         ConvertInputPlan::AdaptiveQuantize { .. }
-            if image.mode_identity().map_err(map_error)? == Mode::ImageLab8 =>
+            if !matches!(
+                image.mode_identity().map_err(map_error)?,
+                Mode::ImageLuma8 | Mode::ImagePalette8 | Mode::ImageRgb8 | Mode::ImageRgba8
+            ) =>
         {
+            let (width, height) = image.size().map_err(map_error)?;
+            if width == 0 || height == 0 {
+                return Ok(());
+            }
+            if !(1..=256).contains(&colors.unwrap_or(256)) {
+                return Err(PyValueError::new_err("bad number of colors"));
+            }
             Err(PyValueError::new_err("image has wrong mode"))
         }
         ConvertInputPlan::Convert { target_mode, .. }

@@ -79,6 +79,60 @@ def probe_convert_public(image_type, receipts, selector, expected):
         raise RuntimeError(f"{selector} Convert differs in {len(failures)} cases: {failures[:12]}")
 
 
+def convert_palette_options_cases(image_type, receipts=None):
+    """Compare adaptive admission and RGBA palette conversions at several sizes."""
+    import hashlib
+    import warnings
+
+    results = []
+    modes = {"1": 1, "L": 1, "LA": 2, "La": 2, "P": 1, "PA": 2, "RGB": 3,
+             "RGBA": 4, "RGBa": 4, "RGBX": 4, "CMYK": 4, "YCbCr": 3, "HSV": 3}
+    for size in ((0, 2), (3, 2), (7, 5), (19, 11)):
+        for source, channels in modes.items():
+            data = bytes((i * 79 + 13) % 256 for i in range(size[0] * size[1] * channels))
+            image = image_type.frombytes(source, size, data)
+            if source in ("P", "PA"):
+                image.putpalette(bytes((i * 17) % 256 for i in range(768)))
+            image.info["comment"] = b"palette options"
+            for target in ("P", "PA"):
+                for palette, colors in ((0, 1), (0, 3), (1, 3), (1, 256), (1, 0), (1, 257)):
+                    if receipts is not None:
+                        receipts.take_pipeline_telemetry()
+                    with warnings.catch_warnings(record=True) as caught:
+                        warnings.simplefilter("always")
+                        try:
+                            output = image.convert(target, palette=palette, colors=colors)
+                            table = output.getpalette("RGBA")
+                            result = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest(),
+                                      hashlib.sha256(bytes(table)).hexdigest() if table else None,
+                                      repr(sorted(output.info.items()))]
+                        except (ValueError, TypeError, OSError, OverflowError, NotImplementedError) as error:
+                            result = [type(error).__name__, str(error)]
+                    if receipts is not None:
+                        receipts.take_pipeline_telemetry()
+                    results.append([size, source, target, palette, colors, result,
+                                    [(type(w.message).__name__, str(w.message)) for w in caught]])
+    return results
+
+
+def convert_palette_options_oracle_cases():
+    """Collect palette-option behavior from the isolated Pillow oracle."""
+    program = (inspect.getsource(convert_palette_options_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(convert_palette_options_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_palette_options(image_type, receipts, selector, expected):
+    """Compare palette indices, palette entries, metadata and errors."""
+    actual = json.loads(json.dumps(convert_palette_options_cases(image_type, receipts)))
+    failures = [(a[:5], a[5][:2], b[5][:2]) for a, b in zip(actual, expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} Convert palette options differ in {len(failures)} cases: {failures[:12]}")
+
+
 def convert_transparency_cases(image_type, receipts=None):
     """Capture conversion and source mutations with transparency keys."""
     import hashlib

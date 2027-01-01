@@ -11,6 +11,120 @@ use super::input::{
 use super::mode::{is_convert_target_mode, is_luma16_mode, is_nonstandard_mode};
 
 impl Image {
+    // VERIFY: source=reviewed@2027-01-01/rgba-pa; parity=pending; benchmark=pending
+    pub(super) fn execute_rgba_palette_alpha_output(
+        &self,
+        colors: Option<i64>,
+        context: Option<crate::compute::ExecutionContext>,
+        requested_backend: Option<crate::compute::Backend>,
+        pinned_backend: Option<crate::compute::Backend>,
+    ) -> Result<ConvertInputOutput, PilError> {
+        Ok(ConvertInputOutput {
+            image: self.execute_rgba_palette_alpha(
+                colors,
+                context,
+                requested_backend,
+                pinned_backend,
+            )?,
+            transparency_info: super::input::ConvertTransparencyInfoDelta::Preserve,
+            copy_source_info: true,
+            warning: None,
+        })
+    }
+
+    // Pillow quantizes the RGB bands of RGBA independently of alpha for PA.
+    // Keep the child operations on the caller's selected backend and architecture.
+    // VERIFY: source=reviewed@2027-01-01/rgba-pa; parity=pending; benchmark=pending
+    pub(super) fn execute_rgba_palette_alpha(
+        &self,
+        colors: Option<i64>,
+        context: Option<crate::compute::ExecutionContext>,
+        requested_backend: Option<crate::compute::Backend>,
+        pinned_backend: Option<crate::compute::Backend>,
+    ) -> Result<Image, PilError> {
+        self.validate_rgba_palette_alpha_composition()?;
+        let colors = i32::try_from(colors.unwrap_or(256)).map_err(|_| {
+            PilError::OverflowError("Python int too large to convert to C int".into())
+        })?;
+        let (requested, context) = match context {
+            Some(context) => (requested_backend, context),
+            None => self.cpu_arch_execution_route()?,
+        };
+        let route = CpuExecutionRoute::new(requested, context).with_pinned_backend(pinned_backend);
+        let source = self
+            .clone()
+            .with_backend_and_execution_context(Some(route.child_backend()), context);
+        let alpha = source.getchannel(3)?;
+        let rgb = source.convert_with_execution_route(Mode::ImageRgb8, None, None, route)?;
+        let palette = rgb.quantize_with_visible_mode_and_route(
+            Some(colors),
+            None,
+            None,
+            crate::ops::quantize::QuantizePalette::None,
+            None,
+            None,
+            route,
+        )?;
+        let palette_bytes = palette.try_palette()?.unwrap_or_default();
+        let palette_data = palette
+            .palette_data()
+            .map(crate::image::try_clone_palette_data)
+            .transpose()?;
+        let mut output =
+            crate::ops::module_fns::merge(Mode::ImagePaletteAlpha8, &[palette, alpha])?
+                .with_backend_and_execution_context(Some(route.child_backend()), context);
+        output.set_pipeline_output_palette(Some(palette_bytes), None, palette_data);
+        Ok(output)
+    }
+
+    // VERIFY: source=reviewed@2027-01-01/rgba-pa; parity=pending; benchmark=pending
+    fn validate_rgba_palette_alpha_composition(&self) -> Result<(), PilError> {
+        use crate::compute::registry::support::{
+            OperationId, OperationModeTransition, OperationRouteOutcome,
+            OperationTargetCompositionKind, OperationTransitionSource, RequestFacts,
+        };
+
+        let source = self.mode_identity()?;
+        let target = Mode::ImagePaletteAlpha8;
+        let request = RequestFacts::ConvertTarget {
+            target_mode: target,
+            no_dither: false,
+            adaptive_palette: false,
+        };
+        let composition = crate::compute::pool_cpu::ops::color::ops::CONVERT_SUPPORT
+            .target_composition_for_request(source, target, request);
+        let valid = composition.is_some_and(|composition| {
+            composition.kind == OperationTargetCompositionKind::ConvertPalette
+                && matches!(composition.outcome, OperationRouteOutcome::Produces)
+                && matches!(
+                    composition.transitions,
+                    [
+                        OperationModeTransition {
+                            operation: OperationId::Convert,
+                            source: OperationTransitionSource::Input,
+                            target: Mode::ImageRgb8
+                        },
+                        OperationModeTransition {
+                            operation: OperationId::Quantize,
+                            source: OperationTransitionSource::Previous,
+                            target: Mode::ImagePalette8
+                        },
+                        OperationModeTransition {
+                            operation: OperationId::Merge,
+                            source: OperationTransitionSource::Previous,
+                            target: Mode::ImagePaletteAlpha8
+                        },
+                    ]
+                )
+        });
+        if !valid {
+            return Err(PilError::InternalError(
+                "Convert RGBA-to-PA composition does not match its child strategies".into(),
+            ));
+        }
+        Ok(())
+    }
+
     /// Converts this image to another Pillow mode.
     ///
     /// # Inputs

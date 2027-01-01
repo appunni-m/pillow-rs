@@ -31,6 +31,7 @@ from scripts.migration_parity.convert_public_cases import (
     convert_public_oracle_cases, convert_transparency_oracle_cases, probe_convert_public,
     probe_convert_transparency, convert_copy_override_oracle_cases, probe_convert_copy_override,
     convert_matrix_oracle_cases, probe_convert_matrix,
+    convert_palette_options_oracle_cases, probe_convert_palette_options,
 )
 from scripts.migration_parity.enhancement_public_cases import (
     lab_convert_cases, probe_lab_convert, probe_public_enhancement, public_enhancement_cases,
@@ -419,6 +420,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     convert_transparency_expected = convert_transparency_oracle_cases()
     convert_copy_expected = convert_copy_override_oracle_cases()
     convert_matrix_expected = convert_matrix_oracle_cases()
+    convert_palette_options_expected = convert_palette_options_oracle_cases()
     imageops_public_expected = imageops_public_oracle_cases()
     paste_public_expected = paste_public_oracle_cases()
     composite_public_expected = composite_public_oracle_cases()
@@ -511,6 +513,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_convert_transparency(Image, audited, selector, convert_transparency_expected)
             probe_convert_copy_override(Image, selector, convert_copy_expected)
             probe_convert_matrix(Image, selector, convert_matrix_expected)
+            probe_convert_palette_options(Image, audited, selector, convert_palette_options_expected)
             probe_imageops_public(Image, ImageOps, selector, imageops_public_expected)
             probe_paste_public(Image, selector, paste_public_expected)
             probe_composite_public(Image, audited, selector, composite_public_expected)

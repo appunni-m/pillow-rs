@@ -250,6 +250,8 @@ pub enum ConvertInputPlan {
     },
     /// Run RGBA-to-P's direct quantization branch, consuming the color count.
     Quantize { target_mode: Mode },
+    /// Quantize RGB lanes and retain the original alpha in a PA result.
+    RgbaPaletteAlpha,
     /// Ask the host adapter for the wrapper-visible transparency value.
     NeedsTransparencyValue {
         target_mode: Mode,
@@ -296,9 +298,12 @@ pub enum ConvertTransparencyInputKind {
 
 impl ConvertInputPlan {
     /// Reports whether this plan consumes Pillow's requested palette size.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     pub const fn consumes_colors(&self) -> bool {
-        matches!(self, Self::Quantize { .. } | Self::AdaptiveQuantize { .. })
+        matches!(
+            self,
+            Self::Quantize { .. } | Self::AdaptiveQuantize { .. } | Self::RgbaPaletteAlpha
+        )
     }
 }
 
@@ -385,7 +390,7 @@ impl Image {
     /// Selects Convert after its wrapper-visible transparency value is staged.
     // TODO(pillow-rs#3ptb): parity-check P-to-alpha, transparent-alpha, and
     // matrix-transparency outputs and fault ordering.
-    // VERIFY: source=reviewed@2027-01-01/convert-public; parity=pending; benchmark=pending
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_convert_input_plan_with_transparency_preflight(
         &self,
@@ -436,13 +441,11 @@ impl Image {
             });
         };
         if target_mode == Mode::ImagePalette8 && source_mode == Mode::ImageRgba8 {
-            return Ok(match palette_adaptive {
-                Some(true) => ConvertInputPlan::AdaptiveQuantize {
-                    target_mode,
-                    transparency,
-                },
-                None | Some(false) => ConvertInputPlan::Quantize { target_mode },
-            });
+            // Pillow ignores the palette argument for RGBA-to-P.
+            return Ok(ConvertInputPlan::Quantize { target_mode });
+        }
+        if target_mode == Mode::ImagePaletteAlpha8 && source_mode == Mode::ImageRgba8 {
+            return Ok(ConvertInputPlan::RgbaPaletteAlpha);
         }
         if target_mode == Mode::ImagePalette8 {
             return Ok(palette_convert_plan(
@@ -537,7 +540,7 @@ impl Image {
     // quantize, and transparent-alpha routes; verify pin/context and selected
     // or fallback receipts when ordinary Convert remains lazy. Public Python
     // Convert loads its source first, so pinning must not reroute that load.
-    // VERIFY: source=reviewed@2027-01-01/convert-public; parity=pending; benchmark=pending
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn execute_convert_input_plan_with_route(
         &self,
@@ -597,6 +600,12 @@ impl Image {
                     warning: None,
                 })
             }
+            ConvertInputPlan::RgbaPaletteAlpha => self.execute_rgba_palette_alpha_output(
+                colors,
+                context,
+                requested_backend,
+                pinned_backend,
+            ),
             ConvertInputPlan::AdaptiveQuantize {
                 target_mode,
                 transparency,
@@ -711,7 +720,7 @@ impl Image {
         Ok(source)
     }
 
-    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     fn execute_convert_quantize(
         &self,
         colors: Option<i64>,
@@ -723,7 +732,8 @@ impl Image {
         let colors = i32::try_from(colors.unwrap_or(256)).map_err(|_| {
             PilError::OverflowError("Python int too large to convert to C int".into())
         })?;
-        if path == ConvertQuantizePath::AdaptivePalette {
+        if path == ConvertQuantizePath::AdaptivePalette || self.mode_identity()? == Mode::ImageRgba8
+        {
             require_adaptive_quantize_composition(self.mode_identity()?, Mode::ImagePalette8)?;
         }
         match context {

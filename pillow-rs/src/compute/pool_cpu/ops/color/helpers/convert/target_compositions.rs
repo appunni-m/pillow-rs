@@ -24,6 +24,23 @@ const TO_ADAPTIVE_QUANTIZE: &[OperationModeTransition] = &[OperationModeTransiti
     source: OperationTransitionSource::Input,
     target: Mode::ImagePalette8,
 }];
+const RGBA_TO_PA: &[OperationModeTransition] = &[
+    OperationModeTransition {
+        operation: OperationId::Convert,
+        source: OperationTransitionSource::Input,
+        target: Mode::ImageRgb8,
+    },
+    OperationModeTransition {
+        operation: OperationId::Quantize,
+        source: OperationTransitionSource::Previous,
+        target: Mode::ImagePalette8,
+    },
+    OperationModeTransition {
+        operation: OperationId::Merge,
+        source: OperationTransitionSource::Previous,
+        target: Mode::ImagePaletteAlpha8,
+    },
+];
 const TO_LAB_DIRECT: &[OperationModeTransition] = &[OperationModeTransition {
     operation: OperationId::ConvertLab,
     source: OperationTransitionSource::Input,
@@ -47,7 +64,7 @@ const TO_LAB_PALETTE: &[OperationModeTransition] = &[OperationModeTransition {
     target: Mode::ImageLab8,
 }];
 
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn classify_target_composition(
     source: Mode,
     target: Mode,
@@ -61,6 +78,13 @@ pub(crate) fn classify_target_composition(
     {
         if target_mode != target {
             return None;
+        }
+        // Pillow ignores the palette option for both RGBA palette destinations.
+        if source == Mode::ImageRgba8 && target == Mode::ImagePalette8 {
+            return classify_adaptive_quantize_composition(source, target);
+        }
+        if source == Mode::ImageRgba8 && target == Mode::ImagePaletteAlpha8 {
+            return classify_palette_composition(source, target, classify_mode(source));
         }
         if adaptive_palette {
             if target == Mode::ImagePalette8 && source != target {
@@ -123,7 +147,7 @@ fn classify_adaptive_quantize_composition(
     })
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn classify_palette_composition(
     source: Mode,
     target: Mode,
@@ -135,7 +159,9 @@ fn classify_palette_composition(
         target_mode: target,
         kind: OperationTargetCompositionKind::ConvertPalette,
         scope,
-        transitions: if target == Mode::ImagePalette8 {
+        transitions: if source == Mode::ImageRgba8 && target == Mode::ImagePaletteAlpha8 {
+            RGBA_TO_PA
+        } else if target == Mode::ImagePalette8 {
             TO_P
         } else {
             TO_PA
