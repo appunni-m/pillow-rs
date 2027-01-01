@@ -5444,6 +5444,11 @@ def compare_case(
     target: dict[str, Any],
     operation_index: dict[tuple[str, str], dict[str, Any]],
 ) -> tuple[str, list[dict[str, Any]]]:
+    if error := target.get("cpu_strategy_error"):
+        return "fail", [
+            _diff("cpu_strategy", "cpu_strategy_mismatch", "declared CPU strategy",
+                  error, str(error))
+        ]
     if case.get("verification") == "fault-contract":
         contract_id = case["fault"]["contract"]
         contract = FAULT_CONTRACTS[contract_id]
@@ -7233,7 +7238,12 @@ def run_side(args: argparse.Namespace) -> int:
                             )
                 assert result is not None
                 if cpu_strategy_audit:
-                    validate_cpu_strategy_receipts(execution_sink, telemetry_api, TARGET_ARCHITECTURE)
+                    try:
+                        validate_cpu_strategy_receipts(
+                            execution_sink, telemetry_api, TARGET_ARCHITECTURE
+                        )
+                    except (RuntimeError, ValueError, KeyError, TypeError) as error:
+                        result["cpu_strategy_error"] = str(error)[:500]
                 if (proof_error := strict_backend_pipeline_proof_error(
                     args.side, case, execution_sink, result
                 )) is not None:
