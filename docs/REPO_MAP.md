@@ -8940,7 +8940,8 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- quantize_inputs.py
     |   |-- seed_assets.py
     |   |-- streaming_json.py
-    |   `-- target_output_contracts.py
+    |   |-- target_output_contracts.py
+    |   `-- transform_cases.py
     |-- migration_parity_inventory.py
     |-- migration_producer_attestation.py
     |-- migration_producer_identity.py

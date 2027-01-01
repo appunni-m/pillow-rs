@@ -17,6 +17,7 @@ def transform_cases(image_type, core=None, selector="oracle"):
              "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
     methods = (
         ("affine", (1, 0.125, -0.5, -0.25, 1, 0.75)),
+        ("extent", (-1.5, 0.25, 8.5, 6.75)),
         ("perspective", (1, 0.125, -0.5, -0.25, 1, 0.75, 0.0125, -0.025)),
         ("quad", (0, 0, 1, 6, 8, 5, 7, 0)),
         ("mesh", [((1, 1, 6, 5), (0, 0, 1, 6, 8, 5, 7, 0))]),
@@ -54,7 +55,7 @@ def transform_cases(image_type, core=None, selector="oracle"):
                         palette = output.getpalette()
                         result = ["ok", output.mode, list(output.size),
                                   hashlib.sha256(output.tobytes()).hexdigest(),
-                                  hashlib.sha256(bytes(palette)).hexdigest() if palette else None,
+                                  hashlib.sha256(bytes(palette)).hexdigest() if palette is not None else None,
                                   output.info.get("transform_guard")]
                     except (ValueError, TypeError, OverflowError, ZeroDivisionError) as error:
                         result = [type(error).__name__, str(error)]
@@ -62,9 +63,22 @@ def transform_cases(image_type, core=None, selector="oracle"):
                         receipt = core.take_pipeline_telemetry() or {}
                         operations = [item for item in receipt.get("operation_telemetry", [])
                                       if item.get("operation") == "Transform"]
-                        if (result[0] == "ok" and size == (8, 6) and method != "empty_mesh"
-                                and not (mode in ("LA", "RGBA") and resample != 0)):
-                            if not operations:
+                        if result[0] == "ok" and size == (8, 6) and method != "empty_mesh":
+                            expected_mode = mode
+                            if mode in ("LA", "RGBA") and resample != 0:
+                                # The public conversion back consumes the lazy
+                                # Transform receipt. Exercise its exact premultiplied
+                                # child directly to audit the selected strategy.
+                                expected_mode = {"LA": "La", "RGBA": "RGBa"}[mode]
+                                child = image.convert(expected_mode)
+                                child.tobytes()
+                                core.take_pipeline_telemetry()
+                                child.transform(size, native_method, data, resample).tobytes()
+                                receipt = core.take_pipeline_telemetry() or {}
+                                operations = [item for item in receipt.get("operation_telemetry", [])
+                                              if item.get("operation") == "Transform"]
+                            if (len(operations) != 1 or not operations[0].get("strategy_selections")
+                                    or operations[0]["strategy_selections"][0]["mode"] != expected_mode):
                                 raise RuntimeError(f"{selector} Transform {mode}/{method} omitted its strategy")
                     results.append([mode, method, size, resample, result])
     return results
@@ -89,3 +103,110 @@ def transform_oracle_cases():
     result = subprocess.run([sys.executable, "-I", "-c", program],
                             capture_output=True, text=True, check=True)
     return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/transform-float; parity=pending; benchmark=n/a
+def transform_float_cases(image_type, core=None, selector="oracle"):
+    """Capture raw F-mode samples at exceptional floating-point boundaries."""
+    import struct
+
+    bits = (0, 0x80000000, 1, 0x80000001, 0x3F800000, 0xBF800000,
+            0x7F800000, 0xFF800000, 0x7FC00001, 0xFFC12345, 0x7F7FFFFF, 0x00800000)
+    image = image_type.frombytes("F", (4, 3), struct.pack("<12I", *bits))
+    methods = (
+        ("AFFINE", (0.75, 0.125, -0.25, -0.125, 0.75, 0.5)),
+        ("PERSPECTIVE", (0.75, 0.125, -0.25, -0.125, 0.75, 0.5, 0.01, -0.02)),
+        ("QUAD", (0, 0, 0, 3, 4, 3, 4, 0)),
+        ("MESH", [((0, 0, 5, 4), (0, 0, 0, 3, 4, 3, 4, 0))]),
+    )
+    results = []
+    for method, data in methods:
+        for resample in (0, 2, 3):
+            if core is not None:
+                core.take_pipeline_telemetry()
+            output = image.transform((5, 4), getattr(image_type.Transform, method), data, resample)
+            pixels = output.tobytes().hex()
+            if core is not None:
+                receipt = core.take_pipeline_telemetry() or {}
+                operations = [item for item in receipt.get("operation_telemetry", [])
+                              if item.get("operation") == "Transform"]
+                if (len(operations) != 1 or not operations[0].get("strategy_selections")
+                        or operations[0]["strategy_selections"][0]["mode"] != "F"):
+                    raise RuntimeError(f"{selector} F Transform omitted its strategy")
+            results.append([method, resample, pixels])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/transform-float-oracle; parity=pending; benchmark=n/a
+def transform_float_oracle_cases():
+    """Capture exceptional F-mode Transform results in isolated Pillow."""
+    program = (inspect.getsource(transform_float_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(transform_float_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/transform-float-probe; parity=pending; benchmark=n/a
+def probe_transform_float(image_type, core, selector, expected):
+    """Compare F-mode Transform sample bits with the pinned oracle."""
+    failures = [(actual[:2], actual[2], reference[2])
+                for actual, reference in zip(transform_float_cases(image_type, core, selector),
+                                             expected, strict=True)
+                if actual != reference]
+    if failures:
+        raise RuntimeError(f"{selector} F Transform differs in {len(failures)} cases: {failures[:3]}")
+
+
+# VERIFY: source=reviewed@2027-01-01/transform-fill; parity=pending; benchmark=n/a
+def transform_fill_cases(image_type, core=None, selector="oracle"):
+    """Capture Transform fill colors and indexed palette precedence."""
+    import hashlib
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    colors = (None, 0, 17, 255, (17, 29), (17, 29, 43), (17, 29, 43, 59), "red", "invalid")
+    results = []
+    for mode in modes:
+        for palette in ("absent", "attached") if mode in ("P", "PA") else ("absent",):
+            image = image_type.new(mode, (3, 2))
+            if palette == "attached":
+                image.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
+                image.load()
+            for color in colors:
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                try:
+                    output = image.transform((5, 4), image_type.Transform.AFFINE,
+                                             (1, 0, -2, 0, 1, -1), fillcolor=color)
+                    data = output.tobytes()
+                    table = output.getpalette()
+                    result = ["ok", output.mode, hashlib.sha256(data).hexdigest(),
+                              hashlib.sha256(bytes(table)).hexdigest() if table is not None else None]
+                except (ValueError, TypeError, OverflowError) as error:
+                    result = [type(error).__name__, str(error)]
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                results.append([mode, palette, color, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/transform-fill-oracle; parity=pending; benchmark=n/a
+def transform_fill_oracle_cases():
+    """Capture fill-color outcomes in isolated Pillow."""
+    program = (inspect.getsource(transform_fill_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(transform_fill_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/transform-fill-probe; parity=pending; benchmark=n/a
+def probe_transform_fill(image_type, core, selector, expected):
+    """Compare public Transform fill outcomes and faults."""
+    failures = [(actual[:3], actual[3], reference[3])
+                for actual, reference in zip(transform_fill_cases(image_type, core, selector),
+                                             expected, strict=True)
+                if json.dumps(actual) != json.dumps(reference)]
+    if failures:
+        raise RuntimeError(f"{selector} Transform fills differ in {len(failures)} cases: {failures[:8]}")
