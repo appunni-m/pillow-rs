@@ -4455,42 +4455,6 @@ def _native_image_result_record(
     }
 
 
-# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=n/a
-def point_l_to_rgb_target_expectation(
-    source: bytes,
-    lut: Sequence[int],
-    width: int,
-    height: int,
-) -> dict[str, Any]:
-    """Record the Rust-only callable L-to-RGB Point output."""
-
-    if len(lut) != 768:
-        raise ValueError("L-to-RGB Point target LUT must contain 768 entries")
-    if len(source) != width * height:
-        raise ValueError("L-to-RGB Point source size does not match its dimensions")
-    output = bytearray(len(source) * 3)
-    for pixel, sample in enumerate(source):
-        destination = pixel * 3
-        output[destination] = lut[sample]
-        output[destination + 1] = lut[256 + sample]
-        output[destination + 2] = lut[512 + sample]
-    output_bytes = bytes(output)
-    return {
-        "observations": [
-            {
-                "step_id": "call",
-                "value": _native_image_result_record(
-                    "RGB", output_bytes, width, height
-                ),
-            },
-            {
-                "step_id": "observe-result",
-                "value": _native_bytes_result_record(output_bytes),
-            },
-        ]
-    }
-
-
 # VERIFY: source=reviewed@2026-11-15; parity=pending; benchmark=n/a
 def _native_bytes_result_record(raw: bytes) -> dict[str, Any]:
     """Encode the public byte value returned by Image.tobytes()."""

@@ -17,7 +17,8 @@ use crate::raster::Mode;
 
 mod point;
 pub use point::{
-    EvalInputKind, eval, eval_callable, eval_float, eval_float_with_execution_context,
+    EvalInputKind, eval, eval_callable, eval_explicit_same_mode,
+    eval_explicit_same_mode_with_execution_context, eval_float, eval_float_with_execution_context,
     eval_point_callable, eval_point_mode, eval_point_mode_replicated_for_image,
     eval_point_mode_replicated_for_image_with_execution_context,
     eval_point_mode_with_execution_context, eval_point_transform,

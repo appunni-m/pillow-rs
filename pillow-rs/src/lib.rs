@@ -718,6 +718,8 @@ pub use crate::ops::module_fns::effect_noise_from_size as image_effect_noise_fro
 pub use crate::ops::module_fns::effect_spread as image_effect_spread;
 pub use crate::ops::module_fns::eval as image_eval;
 pub use crate::ops::module_fns::eval_callable as image_eval_callable;
+pub use crate::ops::module_fns::eval_explicit_same_mode as image_eval_explicit_same_mode;
+pub use crate::ops::module_fns::eval_explicit_same_mode_with_execution_context as image_eval_explicit_same_mode_with_execution_context;
 pub use crate::ops::module_fns::eval_float as image_eval_float;
 #[doc(hidden)]
 pub use crate::ops::module_fns::eval_float_with_execution_context as image_eval_float_with_execution_context;

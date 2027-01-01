@@ -179,7 +179,6 @@ try:
         direct_stat_core_only_matrix_cases,
         rotate_direct_target_output_cases,
         set_target_only_asset_writer,
-        point_l_to_rgb_target_expectation,
         putdata_core_only_matrix_cases,
         REDUCE_CORE_ONLY_MODES,
         REDUCE_MATRIX_FACTORS,
@@ -254,7 +253,6 @@ except ModuleNotFoundError:
         direct_stat_core_only_matrix_cases,
         rotate_direct_target_output_cases,
         set_target_only_asset_writer,
-        point_l_to_rgb_target_expectation,
         putdata_core_only_matrix_cases,
         REDUCE_CORE_ONLY_MODES,
         REDUCE_MATRIX_FACTORS,
@@ -44589,23 +44587,18 @@ def build_nuanced_cases(
                     "lut": literal(point_rgb_lut),
                     "mode": literal("RGB"),
                 },
-                "target_only_point_l_to_rgb": True,
-                "_point_rgb_lut": point_rgb_lut,
             },)
-        point_callable_lut = [min(sample + 100, 255) for sample in range(256)]
         specs += ({
             "surface": "PIL.Image.Image", "operation": "point",
             "requirement_suffix": "parameter.mode",
             "additional_requirement_suffixes": ["parameter.lut", "mode.l"],
-            "name": "rust-only-l-to-rgb-callable",
+            "name": "l-to-rgb-callable-rejected",
             "mode": "L", "size": [17, 9], "edge": "noise-fill",
             "seed": 20261217, "observe_result": "tobytes",
             "values": {
                 "lut": literal(["clamp-shift-callable"]),
                 "mode": literal("RGB"),
             },
-            "target_only_point_l_to_rgb": True,
-            "_point_rgb_lut": point_callable_lut * 3,
         },)
         for mode, channels, seed in (
             ("L", 1, 20260936),
@@ -45344,26 +45337,6 @@ def build_nuanced_cases(
         if "target_expectation" in spec:
             case["verification"] = "expected-output"
             case["target_expectation"] = copy.deepcopy(spec["target_expectation"])
-        if spec.get("target_only_point_l_to_rgb"):
-            inline_assets = [
-                asset
-                for asset in case["assets"]
-                if asset.get("kind") == "inline"
-                and asset.get("encoding") == "base64"
-            ]
-            if len(inline_assets) != 1:
-                raise ValueError(
-                    f"{case['case_id']}: expected one inline L source asset"
-                )
-            source = base64.b64decode(inline_assets[0]["data"], validate=True)
-            width, height = spec["size"]
-            case["verification"] = "expected-output"
-            case["target_expectation"] = point_l_to_rgb_target_expectation(
-                source,
-                spec["_point_rgb_lut"],
-                width,
-                height,
-            )
         if spec.get("mode_size_matrix"):
             case["_mode_size_matrix"] = True
         independent_steps = spec.get("independent_steps_after_call", [])

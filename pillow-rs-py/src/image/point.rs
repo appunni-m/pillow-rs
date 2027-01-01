@@ -185,8 +185,13 @@ enum PointExecution {
     },
     ReplicatedLut(Vec<u8>),
     ValidatedLut(Vec<u8>),
+    ExplicitSameModeLut {
+        lut: Vec<u8>,
+        repeat: bool,
+    },
 }
 
+// VERIFY: source=reviewed@2027-01-01/point-contract; parity=pending; benchmark=pending
 fn execute_point(
     image: &pillow_rs::Image,
     operation: PointExecution,
@@ -230,6 +235,12 @@ fn execute_point(
                 pillow_rs::image_eval_validated_with_execution_context(image, &lut, context)
             }
             None => pillow_rs::image_eval_validated(image, &lut),
+        },
+        PointExecution::ExplicitSameModeLut { lut, repeat } => match context {
+            Some(context) => pillow_rs::image_eval_explicit_same_mode_with_execution_context(
+                image, &lut, repeat, context,
+            ),
+            None => pillow_rs::image_eval_explicit_same_mode(image, &lut, repeat),
         },
     }
 }
@@ -351,11 +362,10 @@ impl PyImage {
     /// Applies a sequence or callable LUT through the Rust-owned public path.
     // Pillow's public wrapper loads first; scalar affine transforms return
     // without consulting the supplied mode. Rust additionally supports native
-    // u16 transforms for I;16L/B/N and callable L-to-RGB LUT expansion.
-    // NO_PILLOW_SUPPORT: Pillow 13 rejects the L-to-RGB mode transition.
+    // u16 transforms for I;16L/B/N.
     // Byte LUTs compare with "F" after callable evaluation and extract the
     // typed mode after optional round.
-    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/point-review; parity=pending; benchmark=pending
     #[pyo3(signature = (input, mode=None, execution_context=None))]
     fn point(
         slf: Py<Self>,
@@ -411,13 +421,30 @@ impl PyImage {
                 None => point_target_mode(mode)?,
             };
             if !round_lut {
+                if callable && source_mode.pillow_band_count() != 1 {
+                    return Err(PyValueError::new_err("wrong number of lut entries"));
+                }
                 PointExecution::FloatLut(point_lut_to_floats(&values, py)?)
             } else {
                 let lut = point_lut_to_bytes(&values, py)?;
-                match (
-                    callable,
-                    target_mode.filter(|target| *target != source_mode),
-                ) {
+                match (callable, target_mode) {
+                    (_, Some(target))
+                        if target == source_mode
+                            && (2..=4).contains(&target.pillow_band_count())
+                            && target != pillow_rs::Mode::ImageI32 =>
+                    {
+                        PointExecution::ExplicitSameModeLut {
+                            lut,
+                            repeat: callable,
+                        }
+                    }
+                    (_, Some(target)) if target == source_mode => {
+                        if callable {
+                            PointExecution::ReplicatedLut(lut)
+                        } else {
+                            PointExecution::ValidatedLut(lut)
+                        }
+                    }
                     (true, Some(target)) => PointExecution::ReplicatedModeLut { target, lut },
                     (true, None) => PointExecution::ReplicatedLut(lut),
                     (false, Some(target)) => PointExecution::ModeLut { target, lut },

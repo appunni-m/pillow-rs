@@ -3684,6 +3684,8 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- lut.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- point_float.rs
+|   |   |   |       |   |   |-- point_gray_output.rs
+|   |   |   |       |   |   |-- point_rgb.rs
 |   |   |   |       |   |   |-- scalar.rs
 |   |   |   |       |   |   |-- scalar_point.rs
 |   |   |   |       |   |   |-- strategy.rs
@@ -8942,6 +8944,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- seed_assets.py
     |   |-- streaming_json.py
     |   |-- target_output_contracts.py
+    |   |-- transform_benchmark.py
     |   `-- transform_cases.py
     |-- migration_parity_inventory.py
     |-- migration_producer_attestation.py

@@ -82,7 +82,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/point-review; parity=pending; benchmark=pending
 fn execute_float_point(
     image: &Image,
     lut: &[f64],
@@ -116,7 +116,7 @@ fn execute_float_point(
                 }
                 let output_bytes = output.as_bytes().len();
                 image
-                    .from_mode_changed_dynamic(output)
+                    .from_point_dynamic(output)
                     .map(|image| (image, output_bytes, selection))
             })
     };
@@ -144,7 +144,7 @@ fn execute_float_point(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/point-review; parity=pending; benchmark=pending
 fn execute_mode_point(
     image: &Image,
     target: Mode,
@@ -178,7 +178,7 @@ fn execute_mode_point(
             }
             let output_bytes = output.as_bytes().len();
             image
-                .from_mode_changed_dynamic(output)
+                .from_point_dynamic(output)
                 .map(|image| (image, output_bytes, selection))
         })
     };
@@ -393,13 +393,79 @@ pub fn eval_validated_with_execution_context(
     eval_validated_with_context(image, lut, Some(context))
 }
 
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+/// Applies Pillow's explicitly named multiband Point table layout.
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+pub fn eval_explicit_same_mode(image: &Image, lut: &[u8], repeat: bool) -> Result<Image, PilError> {
+    eval_explicit_same_mode_with_context(image, lut, repeat, None)
+}
+
+/// Applies the explicit multiband layout under an injected CPU route.
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+pub fn eval_explicit_same_mode_with_execution_context(
+    image: &Image,
+    lut: &[u8],
+    repeat: bool,
+    context: ExecutionContext,
+) -> Result<Image, PilError> {
+    eval_explicit_same_mode_with_context(image, lut, repeat, Some(context))
+}
+
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+fn eval_explicit_same_mode_with_context(
+    image: &Image,
+    lut: &[u8],
+    repeat: bool,
+    context: Option<ExecutionContext>,
+) -> Result<Image, PilError> {
+    let mode = exact_mode(image)?;
+    let bands = mode.pillow_band_count();
+    if !matches!(bands, 2..=4)
+        || mode == Mode::ImageI32
+        || lut.len() != if repeat { 256 } else { 256 * bands }
+    {
+        return Err(PilError::ValueError("wrong number of lut entries".into()));
+    }
+    let expanded;
+    let lut = if repeat {
+        expanded = try_repeat_slice(lut, bands)?;
+        expanded.as_slice()
+    } else {
+        lut
+    };
+    let mut tables = try_vec_with_capacity(256 * bands)?;
+    for channel in 0..bands {
+        for sample in 0..256 {
+            let physical_channel = if bands == 2 && channel == 1 {
+                3
+            } else {
+                channel
+            };
+            let index = sample + physical_channel * 256;
+            let lane = index % 4;
+            // Pillow's packed lookup leaves lanes beyond the named bands
+            // undefined. Keep those entries deterministic.
+            tables.push(if lane < bands && index < 256 * bands {
+                lut[index / 4 + lane * 256]
+            } else {
+                0
+            });
+        }
+    }
+    eval_validated_with_context(image, &tables, context)
+}
+
+// VERIFY: source=reviewed@2027-01-01/point-review; parity=pending; benchmark=pending
 fn eval_validated_with_context(
     image: &Image,
     lut: &[u8],
     context: Option<ExecutionContext>,
 ) -> Result<Image, PilError> {
     let mode = exact_mode(image)?;
+    let n_bands = mode.pillow_band_count();
+    let expected = 256 * n_bands;
+    if lut.len() != expected {
+        return Err(PilError::ValueError("wrong number of lut entries".into()));
+    }
     if scalar::supports(mode) {
         // Pillow routes callable transforms for scalar images through the
         // affine path, but rejects a byte LUT before entering the Imaging
@@ -408,11 +474,6 @@ fn eval_validated_with_context(
         return Err(PilError::ValueError(
             "point operation not supported for this mode".to_owned(),
         ));
-    }
-    let n_bands = mode.pillow_band_count();
-    let expected = 256 * n_bands;
-    if lut.len() != expected {
-        return Err(PilError::ValueError("wrong number of lut entries".into()));
     }
     if n_bands == 0 {
         return Err(PilError::ValueError(
@@ -460,9 +521,8 @@ pub fn eval_float_with_execution_context(
 
 /// Applies a byte LUT through the supported Point output-mode transitions.
 ///
-/// Pillow-compatible pairs are `L/P -> 1` and `I -> L`. Rust also supports
-/// `L -> RGB` as a three-table extension; it is marked `NO_PILLOW_SUPPORT` at
-/// the mode strategy. The I route consumes exactly 65,536 entries over the
+/// Single-band sources support byte output modes. The I-to-L route consumes
+/// exactly 65,536 entries over the
 /// signed sample's clamped lookup domain; byte routes consume 256 entries per
 /// output band.
 // VERIFY: source=reviewed@2026-12-13; parity=pass@cpu-full-default-current-develop-20261129-batch-03-retry-01; benchmark=pending
@@ -483,9 +543,8 @@ pub fn eval_point_mode_with_execution_context(
 
 /// Applies a callable-produced single-band LUT through the mode-aware Point path.
 ///
-/// Pillow repeats callable results across source bands before dispatch. The
-/// Rust-only `L -> RGB` extension instead repeats the table across its three
-/// output bands. Sequence LUTs use [`eval_point_mode`] and must already have
+/// Pillow repeats callable results across source bands before dispatch.
+/// Sequence LUTs use [`eval_point_mode`] and must already have
 /// their exact expanded length.
 ///
 /// # Errors
@@ -512,7 +571,7 @@ pub fn eval_point_mode_replicated_for_image_with_execution_context(
     eval_point_mode_replicated_for_image_with_context(image, target, lut, Some(context))
 }
 
-// VERIFY: source=reviewed@2027-01-01; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/point-review; allocation=fallible; parity=pending; benchmark=pending
 fn eval_point_mode_replicated_for_image_with_context(
     image: &Image,
     target: Mode,
@@ -526,15 +585,9 @@ fn eval_point_mode_replicated_for_image_with_context(
     let expanded = if mode == Mode::ImageI32 {
         try_copy_slice(lut)?
     } else {
-        // Declared mode-changing routes use the output's table count. Preserve
-        // the source count for rejected routes until normal admission runs.
-        let support = crate::compute::OperationId::PointModeOutput.support();
-        let bands = if support.mode_support_for_target(mode, target).is_some() {
-            target.pillow_band_count()
-        } else {
-            mode.pillow_band_count()
-        };
-        try_repeat_slice(lut, bands)?
+        // Pillow expands a callable using the source band count before it
+        // validates the requested output mode.
+        try_repeat_slice(lut, mode.pillow_band_count())?
     };
     execute_mode_point(image, target, &expanded, context)
 }

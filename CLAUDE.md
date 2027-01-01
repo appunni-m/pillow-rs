@@ -104,8 +104,8 @@
   regression guards. Reuse passing parity only for the same input contract and
   verified source/build variant. Do not repeat full campaigns during each
   optimization; broaden verification only when the push affects that scope.
-- Keep verification that can run locally focused on explicit affected cases
-  and directly related regression guards on the native architecture.
+- Agents should run as much verification locally as practical, using explicit
+  affected cases and directly related regression guards on the native architecture.
 - Defer agent-initiated full-pipeline verification and reruns to GitHub Actions.
   Use native runners and require strategy-selection evidence for other
   architectures.

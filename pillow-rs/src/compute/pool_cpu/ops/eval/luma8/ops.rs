@@ -68,20 +68,16 @@ pub(crate) const POINT_ONE_SUPPORT: ModeSupport = ModeSupport::cpu(
     &POINT_ONE_ARCHITECTURES,
 );
 
-/// Rust-only L-to-RGB Point extension: one independent LUT table per output band.
-/// NO_PILLOW_SUPPORT: Pillow 13 `Image.point` does not accept L-to-RGB mode changes.
-// TODO(pillow-rs#3ptb): import and run callable/sequence target-only outputs;
-// add expected-error and callback-fault cases for both entry points.
+/// L-to-RGB Point uses one independent LUT table per output band.
 // TODO(pillow-rs#fvsp): verify an injected CPU/AVX-512F context selects this
 // guarded candidate and records its receipt; then measure native x86 execution
 // and full-call latency.
-pub(crate) const POINT_RGB_SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
+pub(crate) const POINT_RGB_SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::PointModeOutput,
     Mode::ImageLuma8,
     OutputModeRule::Fixed(Mode::ImageRgb8),
     POINT_RGB_INPUTS,
     &POINT_RGB_ARCHITECTURES,
-    "Pillow does not support L-to-RGB point mode changes",
 );
 
 pub(crate) const FLOAT_LUT_SUPPORT: ModeSupport = ModeSupport::cpu(

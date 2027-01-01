@@ -8,6 +8,125 @@ import subprocess
 import sys
 
 
+# VERIFY: source=reviewed@2027-01-01/point-public-contract; parity=pending; benchmark=n/a
+def point_cases(image_type, core=None, selector="oracle"):
+    """Capture public Point LUT, callable, mode and error behavior."""
+    import hashlib
+    import struct
+
+    results = []
+    for mode in ("1", "L", "P", "LA", "RGB", "RGBA", "I", "F", "I;16"):
+        count = 19 * 3
+        if mode == "I":
+            raw = struct.pack("<" + "i" * count, *(i * 17 - 300 for i in range(count)))
+        elif mode == "F":
+            raw = struct.pack("<" + "f" * count, *((i * 17 - 300) / 7 for i in range(count)))
+        elif mode == "I;16":
+            raw = struct.pack("<" + "H" * count, *(i * 997 for i in range(count)))
+        elif mode == "1":
+            raw = bytes((i * 37 + 11) % 256 for i in range(3 * 3))
+        else:
+            bands = {"L": 1, "P": 1, "LA": 2, "RGB": 3, "RGBA": 4}[mode]
+            raw = bytes((i * 37 + 11) % 256 for i in range(count * bands))
+            if mode == "RGB":
+                # Pillow's explicit RGB point path leaves lookup lane 3
+                # uninitialized. Compare only the three defined lanes.
+                raw = bytes(value - 1 if value % 4 == 3 else value for value in raw)
+            if mode == "LA":
+                # Explicit LA's packed lookup defines entries with residues
+                # 0 and 1. Avoid the other entries in the reference.
+                raw = bytes(value & 0xFD for value in raw)
+        image = image_type.frombytes(mode, (19, 3), raw)
+        if mode == "P":
+            image.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
+        for target in dict.fromkeys((None, "1", "L", "RGB", "F", mode)):
+            for kind in ("byte-lut", "three-lut", "short-lut", "callable"):
+                calls = []
+                def callback(value):
+                    calls.append(value)
+                    return value * 0.5 + 3
+                lut = {"byte-lut": [(i * 73 + 19) % 256 for i in range(256)],
+                       "three-lut": [(i * 73 + 19) % 256 for i in range(768)],
+                       "short-lut": [1, 2, 3], "callable": callback}[kind]
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                try:
+                    output = image.point(lut, target)
+                    palette = output.getpalette()
+                    pixels = output.tobytes()
+                    if mode == target == "LA":
+                        # The explicit LA path leaves the alpha lookup undefined.
+                        pixels = pixels[::2]
+                    result = ["ok", output.mode, hashlib.sha256(pixels).hexdigest(),
+                              hashlib.sha256(bytes(palette)).hexdigest() if palette is not None else None]
+                except (ValueError, TypeError, OverflowError, ZeroDivisionError) as error:
+                    result = [type(error).__name__, str(error)]
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                results.append([mode, target, kind, result, len(calls)])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/point-public-oracle; parity=pending; benchmark=n/a
+def point_oracle_cases():
+    """Collect Point results from the isolated pinned Pillow oracle."""
+    program = (inspect.getsource(point_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(point_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/point-public-probe; parity=pending; benchmark=n/a
+def probe_point(image_type, core, selector, expected):
+    """Compare public Point outcomes and callback counts."""
+    failures = [(actual[:3], actual[3:], reference[3:])
+                for actual, reference in zip(point_cases(image_type, core, selector),
+                                             expected, strict=True)
+                if actual != reference]
+    if failures:
+        raise RuntimeError(f"{selector} Point differs in {len(failures)} cases: {failures[:8]}")
+
+
+# VERIFY: source=reviewed@2027-01-01/point-l-rgb-strategies; parity=pending; benchmark=n/a
+def probe_point_l_rgb(image_type: object, core: object, selector: str) -> None:
+    """Verify the Rust-only L-to-RGB Point contract and guarded selections."""
+    tables = [((sample * 73) + 19 + 61 * channel) & 255
+              for channel in range(3) for sample in range(256)]
+    for width in (1, 15, 16, 17, 4095, 4096, 4097):
+        source = bytes((i * 37 + 11) % 256 for i in range(width))
+        image = image_type.frombytes("L", (width, 1), source)
+        for lut, expected_table in ((tables, tables),):
+            expected = bytes(expected_table[channel * 256 + sample]
+                             for sample in source for channel in range(3))
+            core.take_pipeline_telemetry()
+            output = image.point(lut, "RGB")
+            actual = output.tobytes()
+            receipt = core.take_pipeline_telemetry() or {}
+            operations = [item for item in receipt.get("operation_telemetry", [])
+                          if item.get("operation") == "PointModeOutput"]
+            if output.mode != "RGB" or actual != expected or len(operations) != 1:
+                raise RuntimeError(f"{selector} L-to-RGB Point {width} differs or omitted receipt")
+            operation = operations[0]
+            selections = operation.get("strategy_selections", [])
+            if len(selections) != 1 or selections[0].get("mode") != "L":
+                raise RuntimeError(f"{selector} L-to-RGB Point {width} omitted its selection")
+            if selector == "avx512f":
+                eligible = width >= 4096 and core.has_declared_architecture("PointModeOutput", "L")
+                if (selections[0]["architecture"] == selector) != eligible:
+                    raise RuntimeError(f"{selector} L-to-RGB Point {width} selected "
+                                       f"{selections[0]['architecture']}, eligible={eligible}")
+                if eligible and operation.get("vector_block_count", 0) != width // 16:
+                    raise RuntimeError(f"{selector} L-to-RGB Point {width} omitted vector blocks")
+        try:
+            image.point(lambda value: min(value + 100, 255), "RGB")
+        except ValueError as error:
+            if str(error) != "wrong number of lut entries":
+                raise
+        else:
+            raise RuntimeError(f"{selector} callable L-to-RGB Point accepted a short LUT")
+
+
 # VERIFY: source=reviewed@2027-01-01/rotate-contract; parity=pending; benchmark=n/a
 def rotate_cases(image_type, core=None, selector="oracle"):
     """Capture public rotation output across modes, filters and geometry."""

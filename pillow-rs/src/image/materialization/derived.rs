@@ -6,6 +6,18 @@ use crate::raster::{DynamicImage, Mode};
 use super::{Image, LoadedData, PalettedData, materialization_cache};
 
 impl Image {
+    /// Point copies the native palette even when the output has a non-indexed mode.
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+    pub(crate) fn from_point_dynamic(&self, image: DynamicImage) -> Result<Image, PilError> {
+        let mut result = self.from_mode_changed_dynamic(image)?;
+        if let Image::Loaded(data) = &mut result {
+            data.palette = self.try_palette()?;
+            data.palette_data = self.palette_data().cloned();
+            data.palette_alpha = self.try_palette_alpha()?;
+        }
+        Ok(result)
+    }
+
     /// Copies Pillow `_new` metadata onto an already allocated derived image.
     /// The output's mode-specific palette and pixels remain owned by the
     /// destination; source-format provenance is intentionally not copied.

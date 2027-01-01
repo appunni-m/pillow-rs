@@ -108,20 +108,18 @@ fn classify_point_mode_output(mode: Mode) -> ModeSupport {
 
 const POINT_MODE_OUTPUT_INPUTS: &[InputContract] = &[InputContract::PointModeOutputLutEntries];
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/point-review; parity=pending; benchmark=pending
 fn point_mode_target(source: Mode, target: Mode) -> Option<ModeSupport> {
     match (source, target) {
         (Mode::ImageLuma8, Mode::One) => Some(super::luma8::ops::POINT_ONE_SUPPORT),
-        // NO_PILLOW_SUPPORT: Rust's typed Point API also supports L-to-RGB.
         (Mode::ImageLuma8, Mode::ImageRgb8) => Some(super::luma8::ops::POINT_RGB_SUPPORT),
         (Mode::ImagePalette8, Mode::One) => Some(super::palette8::ops::POINT_ONE_SUPPORT),
         (Mode::ImageI32, Mode::ImageLuma8) => Some(super::i32::ops::SUPPORT),
-        _ => None,
+        _ => super::helpers::point_gray_output::support(source, target),
     }
 }
 
-/// Pillow-compatible `L/P -> 1` and `I -> L` routes plus Rust-only `L -> RGB`.
-/// NO_PILLOW_SUPPORT: Pillow 13 `Image.point` rejects the L-to-RGB mode change.
+/// Pillow-compatible single-band and integer output-mode routes.
 pub(crate) static POINT_MODE_OUTPUT_SUPPORT: OperationSupport = OperationSupport::new(
     OperationId::PointModeOutput,
     POINT_MODE_OUTPUT_INPUTS,
@@ -129,7 +127,7 @@ pub(crate) static POINT_MODE_OUTPUT_SUPPORT: OperationSupport = OperationSupport
 )
 .with_mode_targets(point_mode_target);
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/point-review; parity=pending; benchmark=pending
 pub(crate) fn execute_point_mode_output(
     image: &DynamicImage,
     target: Mode,
@@ -179,6 +177,17 @@ pub(crate) fn execute_point_mode_output(
         }
         (DynamicImage::ImageI32(input), Mode::ImageI32, Mode::ImageLuma8) => {
             super::i32::ops::execute(super::i32::ops::prepare(input, lut, ctx)?, ctx)
+        }
+        (
+            DynamicImage::One(input)
+            | DynamicImage::ImageLuma8(input)
+            | DynamicImage::ImagePalette8(input),
+            _,
+            _,
+        ) => {
+            let support = super::helpers::point_gray_output::support(source, target)
+                .ok_or_else(|| PilError::InternalError("missing Point gray strategy".into()))?;
+            super::helpers::point_gray_output::execute(input, support, target, lut, ctx)
         }
         _ => Err(PilError::InternalError(
             "PointModeOutput source variant did not match its declared strategy".into(),
