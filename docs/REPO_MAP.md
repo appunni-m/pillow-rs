@@ -8924,7 +8924,9 @@ It is a navigation aid, not an API-support or coverage claim.
     |-- migration_execution_identity.py
     |-- migration_materialization_witness.py
     |-- migration_parity/
+    |   |-- bands_public_cases.py
     |   |-- channel_inputs.py
+    |   |-- chops_public_cases.py
     |   |-- composite_public_cases.py
     |   |-- cpu_strategy_receipts.py
     |   |-- display.py
@@ -8947,6 +8949,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- projection_inputs.py
     |   |-- putdata_inputs.py
     |   |-- quantize_inputs.py
+    |   |-- quantize_public_cases.py
     |   |-- reduce_cases.py
     |   |-- seed_assets.py
     |   |-- streaming_json.py

@@ -38,6 +38,16 @@ from scripts.migration_parity.paste_public_cases import (
 from scripts.migration_parity.composite_public_cases import (
     composite_public_oracle_cases, probe_composite_public,
 )
+from scripts.migration_parity.chops_public_cases import (
+    chops_public_oracle_cases, probe_chops_public,
+)
+from scripts.migration_parity.quantize_public_cases import (
+    quantize_public_oracle_cases, probe_quantize_public, probe_rgba_palette,
+    rgba_palette_oracle_cases,
+)
+from scripts.migration_parity.bands_public_cases import (
+    bands_public_oracle_cases, probe_bands_public,
+)
 from scripts.migration_parity.filter_i16_cases import (
     blur_boundary_oracle_cases, blur_mode_oracle_cases, filter_i16_oracle_cases,
     probe_blur_boundaries, probe_blur_modes, probe_filter_i16, probe_rank_boundaries,
@@ -361,7 +371,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     """Check a materialized F32 resize and report its actual selected strategy."""
     facade = Path(__file__).resolve().parents[1] / "pillow-rs-py" / "python"
     sys.path.insert(0, str(facade))
-    from PIL import Image, ImageFilter, ImageOps
+    from PIL import Image, ImageChops, ImageFilter, ImageOps
     from pillow_rs import _core
 
     # Run the pinned Pillow oracle in an isolated interpreter before using the
@@ -396,6 +406,10 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     imageops_public_expected = imageops_public_oracle_cases()
     paste_public_expected = paste_public_oracle_cases()
     composite_public_expected = composite_public_oracle_cases()
+    chops_public_expected = chops_public_oracle_cases()
+    quantize_public_expected = quantize_public_oracle_cases()
+    rgba_palette_expected = rgba_palette_oracle_cases()
+    bands_public_expected = bands_public_oracle_cases()
     color3dlut_cases = color3dlut_oracle_cases()
     crop_expected = crop_oracle_cases()
     paste_i16_expected = paste_i16_oracle_cases()
@@ -477,6 +491,10 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_imageops_public(Image, ImageOps, selector, imageops_public_expected)
             probe_paste_public(Image, selector, paste_public_expected)
             probe_composite_public(Image, audited, selector, composite_public_expected)
+            probe_chops_public(Image, ImageChops, selector, chops_public_expected)
+            probe_quantize_public(Image, selector, quantize_public_expected)
+            probe_rgba_palette(Image, selector, rgba_palette_expected)
+            probe_bands_public(Image, selector, bands_public_expected)
             probe_color3dlut_modes(Image, ImageFilter, audited, selector, color3dlut_cases)
             probe_color3dlut_channels(Image, ImageFilter, selector)
             probe_crop_modes(Image, audited, selector, crop_expected)

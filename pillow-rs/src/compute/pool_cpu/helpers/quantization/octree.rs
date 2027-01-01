@@ -34,8 +34,8 @@ const CUBE_LEVELS_RGBA: [u32; 8] = [3, 4, 3, 3, 2, 2, 2, 2];
 // Behavioral port of Pillow 12.2.0 src/libImaging/QuantOctree.c. In
 // particular, the cube is laid out R-major and copy_octree_cube handles both
 // reduction and expansion. Palette order for equally populated buckets is
-// observable, so the sorter reproduces the Apple Libc qsort used by the pinned
-// macOS Pillow oracle rather than adding an artificial color tie-breaker.
+// observable. Match the native libc qsort ordering of the pinned Pillow build
+// on each supported host, including glibc's stable ordering of equal counts.
 
 #[derive(Clone, Default)]
 struct OctreeBucket {
@@ -452,11 +452,30 @@ fn scan_equal_right(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-09; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/native-octree-order; allocation=fallible; parity=pending; benchmark=pending
 fn sorted_octree_buckets(cube: &OctreeCube) -> Result<Vec<OctreeBucket>, PilError> {
+    if cfg!(all(target_os = "linux", target_env = "gnu")) {
+        return sorted_glibc_octree_buckets(cube);
+    }
     let mut buckets = try_buffer_with_capacity(cube.buckets.len())?;
     buckets.extend_from_slice(&cube.buckets);
     apple_qsort_octree_buckets(&mut buckets);
+    Ok(buckets)
+}
+
+/// Match glibc qsort's stable merge ordering for equal bucket counts.
+// VERIFY: source=reviewed@2027-01-01/glibc-octree-order; allocation=fallible; parity=pending; benchmark=pending
+fn sorted_glibc_octree_buckets(cube: &OctreeCube) -> Result<Vec<OctreeBucket>, PilError> {
+    let mut indices = try_buffer_with_capacity(cube.buckets.len())?;
+    indices.extend(0..cube.buckets.len());
+    indices.sort_unstable_by(|&left, &right| {
+        octree_bucket_order(&cube.buckets[left], &cube.buckets[right])
+            .then_with(|| left.cmp(&right))
+    });
+    let mut buckets = try_buffer_with_capacity(indices.len())?;
+    for index in indices {
+        buckets.push(cube.buckets[index].clone());
+    }
     Ok(buckets)
 }
 
