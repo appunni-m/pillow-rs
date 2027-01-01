@@ -83,15 +83,22 @@ def color3dlut_oracle_cases() -> list[tuple[str, str, int, tuple[int, int], str,
     program = """
 import json
 from PIL import Image, ImageFilter
-modes = ("RGB", "RGBA", "RGBa", "RGBX", "CMYK", "YCbCr", "LAB", "HSV")
+colors = ("RGB", "RGBA", "RGBa", "RGBX", "CMYK", "YCbCr", "LAB", "HSV")
+modes = ("1", "L", "LA", "La", "P", "PA", *colors, "I", "F",
+         "I;16", "I;16L", "I;16B", "I;16N")
 four = {"RGBA", "RGBa", "RGBX", "CMYK"}
 results = []
 for size in ((2, 2), (4, 3)):
     for source in modes:
-        bands = 4 if source in four else 3
-        data = bytes((i * 37 + 11) % 256 for i in range(size[0] * size[1] * bands))
-        image = Image.frombytes(source, size, data)
+        if source in colors:
+            bands = 4 if source in four else 3
+            data = bytes((i * 37 + 11) % 256 for i in range(size[0] * size[1] * bands))
+            image = Image.frombytes(source, size, data)
+        else:
+            image = Image.new(source, size)
         for target in modes:
+            if size != (2, 2) and (source not in colors or target not in colors):
+                continue
             for channels in (3, 4):
                 table = [((i * 17 + 3) % 101) / 100 for i in range(8 * channels)]
                 try:
@@ -114,10 +121,14 @@ def probe_color3dlut_modes(image_type: object, filters: object, core: object, se
                            cases: list[tuple[str, str, int, tuple[int, int], str, str]]) -> None:
     """Compare public LUT output and rejection across native mode strategies."""
     four = {"RGBA", "RGBa", "RGBX", "CMYK"}
+    colors = {"RGB", "RGBA", "RGBa", "RGBX", "CMYK", "YCbCr", "LAB", "HSV"}
     for source, target, channels, size, kind, value in cases:
-        bands = 4 if source in four else 3
-        data = bytes((i * 37 + 11) % 256 for i in range(size[0] * size[1] * bands))
-        image = image_type.frombytes(source, size, data)
+        if source in colors:
+            bands = 4 if source in four else 3
+            data = bytes((i * 37 + 11) % 256 for i in range(size[0] * size[1] * bands))
+            image = image_type.frombytes(source, size, data)
+        else:
+            image = image_type.new(source, size)
         table = [((i * 17 + 3) % 101) / 100 for i in range(8 * channels)]
         core.take_pipeline_telemetry()
         try:
