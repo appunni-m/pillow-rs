@@ -1,10 +1,10 @@
-//! Native rgb_premultiplied8 ssse3 vector traversal with its mode semantics already selected.
+//! Native RGBa ssse3 grayscale strategy.
 
-use super::super::super::helpers::interleaved::grayscale_premultiplied_rgba;
+use super::super::super::helpers::x86_luma::ssse3;
 use super::super::default::grayscale_impl as scalar;
 use crate::error::PilError;
 
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 pub(crate) fn execute(input: scalar::Kernel<'_>) -> Result<(Vec<u8>, u64, u64), PilError> {
-    grayscale_premultiplied_rgba(input.samples)
+    ssse3::execute_premultiplied(input.samples)
 }

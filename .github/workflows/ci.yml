@@ -16,6 +16,11 @@ on:
         required: false
         default: false
         type: boolean
+      run_avx512f:
+        description: Run CPU parity on a self-hosted Linux x64 AVX-512F runner
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -88,6 +93,8 @@ jobs:
       - name: freeze native runner matrix
         id: plan
         shell: bash
+        env:
+          RUN_AVX512F: ${{ github.event_name == 'workflow_dispatch' && inputs.run_avx512f }}
         run: |
           .venv/bin/python - <<'PY'
           import json, os
@@ -113,9 +120,16 @@ jobs:
                              if group in X86_BUILD_FEATURES else "")}
               for runner, host in (("macos-15", "arm64"), ("ubuntu-24.04", "x86_64"))
               for shard in range((count + SHARD_SIZE - 1) // SHARD_SIZE)
-              for group in SELECTOR_GROUPS if group != "all"
+              for group in SELECTOR_GROUPS if group not in {"all", "native-avx512f"}
               if group not in X86_BUILD_FEATURES or host == "x86_64"
           ]}
+          if os.environ["RUN_AVX512F"] == "true":
+              matrix["include"].extend(
+                  {"runner": ["self-hosted", "linux", "x64", "avx512f"],
+                   "host": "x86_64", "shard": shard, "group": "native-avx512f",
+                   "digest": digest, "count": count, "rustflags": ""}
+                  for shard in range((count + SHARD_SIZE - 1) // SHARD_SIZE)
+              )
           if len(matrix["include"]) > 256:
               raise SystemExit("CPU parity matrix exceeds GitHub's 256-job limit")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:

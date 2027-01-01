@@ -74,7 +74,7 @@ declare_architectures! {
     Ssse3, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "ssse3", not(target_feature = "avx2")),
         &[Architecture::Sse2, Architecture::Ssse3], StrategyGuard::NativeBytes { channels: 4 },
         super::ssse3::grayscale_impl::execute, "vector";
-    Sse2, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2", not(target_feature = "ssse3"), not(target_feature = "avx2")),
+    Sse2, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2"),
         &[Architecture::Sse2], StrategyGuard::NativeBytes { channels: 4 },
         super::sse2::grayscale_impl::execute, "vector";
     WasmSimd128, all(target_arch = "wasm32", target_feature = "simd128"),

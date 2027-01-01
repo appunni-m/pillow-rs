@@ -714,6 +714,15 @@ CPU flags before executing the resulting binaries. AVX-512F uses runtime
 dispatch in the ordinary build. Native AVX-512F coverage requires a runner
 that actually advertises that feature.
 
+To run the full AVX-512F lane, register a trusted Linux x64 self-hosted
+runner with the custom `avx512f` label and dispatch CI with `run_avx512f`
+enabled. The job checks the OS-exposed CPU flag and requires the F32 Resize
+probe to select AVX-512F. Each shard then checks the full CPU corpus with
+the same strategy audit. The runner needs Python, Rust installation access,
+and network access to `PARITY_STORE_DSN`. Keep this runner restricted to
+trusted code. Standard hosted x64 jobs may use a fallback when AVX-512F is
+unavailable and cannot certify that kernel.
+
 Configure the repository Actions secret `PARITY_STORE_DSN` for the shared
 PostgreSQL instance, with network access from both runner operating systems.
 The snapshot must include its pinned seed blobs or have a configured source

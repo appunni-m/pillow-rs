@@ -18,8 +18,8 @@ pub(crate) type YcbcrTables = (
     &'static [i32; 256],
 );
 
-// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
-pub(crate) fn to_cmyk<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2026-12-31; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn to_cmyk<const CHANNELS: usize, const PREMULTIPLIED: bool>(
     source: &[u8],
     width: u32,
     height: u32,
@@ -31,7 +31,7 @@ pub(crate) fn to_cmyk<const CHANNELS: usize>(
     let mut vector_blocks = 0u64;
     for start in (0..source_dims.total_pixels()).step_by(4) {
         let active = (source_dims.total_pixels() - start).min(4);
-        let (red, green, blue) = rgb_block4::<CHANNELS>(source, start, active, source_mode);
+        let (red, green, blue) = rgb_block4::<CHANNELS, PREMULTIPLIED>(source, start, active);
         let cyan = (u8x16::splat(u8::MAX) - u8x16::new(red)).to_array();
         let magenta = (u8x16::splat(u8::MAX) - u8x16::new(green)).to_array();
         let yellow = (u8x16::splat(u8::MAX) - u8x16::new(blue)).to_array();
@@ -49,8 +49,8 @@ pub(crate) fn to_cmyk<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
-pub(crate) fn to_ycbcr<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2026-12-31; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn to_ycbcr<const CHANNELS: usize, const PREMULTIPLIED: bool>(
     source: &[u8],
     width: u32,
     height: u32,
@@ -63,7 +63,7 @@ pub(crate) fn to_ycbcr<const CHANNELS: usize>(
     let tables = ycbcr_tables();
     for start in (0..source_dims.total_pixels()).step_by(8) {
         let active = (source_dims.total_pixels() - start).min(8);
-        let (red, green, blue) = rgb_block::<CHANNELS>(source, start, active, source_mode);
+        let (red, green, blue) = rgb_block::<CHANNELS, PREMULTIPLIED>(source, start, active);
         append_ycbcr_block(red, green, blue, active, tables, &mut output);
         vector_blocks = vector_blocks.saturating_add(1);
     }
@@ -76,8 +76,8 @@ pub(crate) fn to_ycbcr<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
-pub(crate) fn to_hsv<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2026-12-31; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn to_hsv<const CHANNELS: usize, const PREMULTIPLIED: bool>(
     source: &[u8],
     width: u32,
     height: u32,
@@ -89,7 +89,7 @@ pub(crate) fn to_hsv<const CHANNELS: usize>(
     let mut vector_blocks = 0u64;
     for start in (0..source_dims.total_pixels()).step_by(8) {
         let active = (source_dims.total_pixels() - start).min(8);
-        let (red, green, blue) = rgb_block::<CHANNELS>(source, start, active, source_mode);
+        let (red, green, blue) = rgb_block::<CHANNELS, PREMULTIPLIED>(source, start, active);
         append_hsv_block(red, green, blue, active, &mut output);
         vector_blocks = vector_blocks.saturating_add(1);
     }
@@ -102,8 +102,8 @@ pub(crate) fn to_hsv<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
-pub(crate) fn to_i32<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2026-12-31; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn to_i32<const CHANNELS: usize, const PREMULTIPLIED: bool>(
     source: &[u8],
     width: u32,
     height: u32,
@@ -115,7 +115,7 @@ pub(crate) fn to_i32<const CHANNELS: usize>(
     let mut vector_blocks = 0u64;
     for start in (0..source_dims.total_pixels()).step_by(8) {
         let active = (source_dims.total_pixels() - start).min(8);
-        let (red, green, blue) = rgb_block::<CHANNELS>(source, start, active, source_mode);
+        let (red, green, blue) = rgb_block::<CHANNELS, PREMULTIPLIED>(source, start, active);
         let values = luma_i32(red, green, blue);
         for value in values.into_iter().take(active) {
             output.extend_from_slice(&value.to_le_bytes());
@@ -131,8 +131,8 @@ pub(crate) fn to_i32<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
-pub(crate) fn to_f32<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2026-12-31; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn to_f32<const CHANNELS: usize, const PREMULTIPLIED: bool>(
     source: &[u8],
     width: u32,
     height: u32,
@@ -144,7 +144,7 @@ pub(crate) fn to_f32<const CHANNELS: usize>(
     let mut vector_blocks = 0u64;
     for start in (0..source_dims.total_pixels()).step_by(8) {
         let active = (source_dims.total_pixels() - start).min(8);
-        let (red, green, blue) = rgb_block::<CHANNELS>(source, start, active, source_mode);
+        let (red, green, blue) = rgb_block::<CHANNELS, PREMULTIPLIED>(source, start, active);
         let sum = rgb_luma_sum(red, green, blue);
         let values = f32x8::new(sum.to_array().map(|value| value as f32)) / f32x8::splat(1000.0);
         for value in values.to_array().into_iter().take(active) {
@@ -162,7 +162,7 @@ pub(crate) fn to_f32<const CHANNELS: usize>(
 }
 
 // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
-pub(crate) fn to_luma_alpha_opaque<const CHANNELS: usize>(
+pub(crate) fn to_luma_alpha_opaque<const CHANNELS: usize, const PREMULTIPLIED: bool>(
     source: &[u8],
     width: u32,
     height: u32,
@@ -174,7 +174,7 @@ pub(crate) fn to_luma_alpha_opaque<const CHANNELS: usize>(
     let mut vector_blocks = 0u64;
     for start in (0..source_dims.total_pixels()).step_by(8) {
         let active = (source_dims.total_pixels() - start).min(8);
-        let (red, green, blue) = rgb_block::<CHANNELS>(source, start, active, source_mode);
+        let (red, green, blue) = rgb_block::<CHANNELS, PREMULTIPLIED>(source, start, active);
         let luma = luma_i32(red, green, blue).map(|value| value.min(255) as u8);
         append_opaque_luma_alpha(luma, active, &mut output);
         vector_blocks = vector_blocks.saturating_add(1);
@@ -214,14 +214,13 @@ fn checked_source<const CHANNELS: usize>(
     Ok(dims)
 }
 
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
-fn rgb_block<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
+fn rgb_block<const CHANNELS: usize, const PREMULTIPLIED: bool>(
     source: &[u8],
     start: usize,
     active: usize,
-    source_mode: Mode,
 ) -> ([u8; 8], [u8; 8], [u8; 8]) {
-    if source_mode == Mode::ImageRgbPremultiplied8 {
+    if PREMULTIPLIED {
         debug_assert_eq!(CHANNELS, 4);
         let mut red = [0u8; 8];
         let mut green = [0u8; 8];
@@ -269,14 +268,13 @@ fn rgb_block<const CHANNELS: usize>(
     (red, green, blue)
 }
 
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
-fn rgb_block4<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
+fn rgb_block4<const CHANNELS: usize, const PREMULTIPLIED: bool>(
     source: &[u8],
     start: usize,
     active: usize,
-    source_mode: Mode,
 ) -> ([u8; 16], [u8; 16], [u8; 16]) {
-    if source_mode == Mode::ImageRgbPremultiplied8 {
+    if PREMULTIPLIED {
         debug_assert_eq!(CHANNELS, 4);
         let byte_start = start * CHANNELS;
         let byte_length = active * CHANNELS;

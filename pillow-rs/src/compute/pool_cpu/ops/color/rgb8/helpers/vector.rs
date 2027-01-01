@@ -3,7 +3,7 @@
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage, Mode, RgbImage, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 pub(crate) fn luma_alpha(source: &RgbImage, target: Mode) -> Result<DynamicImage, PilError> {
     let (bytes, vector_blocks) = super::luma_alpha::execute(source)?;
     crate::compute::record_pipeline_operation_vector_blocks(vector_blocks);
@@ -27,7 +27,7 @@ pub(crate) fn luma_alpha(source: &RgbImage, target: Mode) -> Result<DynamicImage
     }
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 pub(crate) fn rgba_for_target(output: RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     match target {
         Mode::ImageRgba8 => Ok(DynamicImage::ImageRgba8(output)),
@@ -41,10 +41,10 @@ pub(crate) fn rgba_for_target(output: RgbaImage, target: Mode) -> Result<Dynamic
 
 // TODO(pillow-rs#3ptb): freeze RGB8-to-CMYK output and architecture receipts;
 // retain AVX-512F only if complete-call timing improves against Default.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 pub(crate) fn cmyk(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let (bytes, vector_blocks) =
-        crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb::to_cmyk::<3>(
+        crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb::to_cmyk::<3, false>(
             source.as_raw(),
             source.width(),
             source.height(),
@@ -58,10 +58,10 @@ pub(crate) fn cmyk(source: &RgbImage) -> Result<DynamicImage, PilError> {
 
 // TODO(pillow-rs#3ptb): freeze RGB8-to-YCbCr outputs and architecture receipts;
 // retain AVX-512F only if complete-call timing improves against Default.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 pub(crate) fn ycbcr(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let (bytes, vector_blocks) =
-        crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb::to_ycbcr::<3>(
+        crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb::to_ycbcr::<3, false>(
             source.as_raw(),
             source.width(),
             source.height(),
@@ -75,10 +75,10 @@ pub(crate) fn ycbcr(source: &RgbImage) -> Result<DynamicImage, PilError> {
 
 // TODO(pillow-rs#3ptb): freeze RGB8-to-HSV outputs and selection/fallback
 // receipts; retain AVX-512F only if full-call timing beats the serial strategy.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 pub(crate) fn hsv(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let (bytes, vector_blocks) =
-        crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb::to_hsv::<3>(
+        crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb::to_hsv::<3, false>(
             source.as_raw(),
             source.width(),
             source.height(),
@@ -93,10 +93,10 @@ pub(crate) fn hsv(source: &RgbImage) -> Result<DynamicImage, PilError> {
 // TODO(pillow-rs#3ptb): freeze RGB8-to-I outputs/receipts and resolve the
 // little-endian carrier contract before claiming big-endian Pillow parity;
 // verify whether the mode-owned AVX-512F route improves complete-call latency.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 pub(crate) fn i32(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let (bytes, vector_blocks) =
-        crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb::to_i32::<3>(
+        crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb::to_i32::<3, false>(
             source.as_raw(),
             source.width(),
             source.height(),
@@ -111,10 +111,10 @@ pub(crate) fn i32(source: &RgbImage) -> Result<DynamicImage, PilError> {
 // TODO(pillow-rs#3ptb): freeze RGB8-to-F outputs/receipts and resolve the
 // little-endian carrier contract before claiming big-endian Pillow parity;
 // verify whether the mode-owned AVX-512F route improves complete-call latency.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 pub(crate) fn f32(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let (bytes, vector_blocks) =
-        crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb::to_f32::<3>(
+        crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb::to_f32::<3, false>(
             source.as_raw(),
             source.width(),
             source.height(),
@@ -126,7 +126,7 @@ pub(crate) fn f32(source: &RgbImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageF32(output))
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 fn record_vector_output(vector_blocks: u64, allocation_bytes: usize) {
     if vector_blocks == 0 {
         crate::compute::record_pipeline_operation_path("scalar-control");

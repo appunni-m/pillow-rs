@@ -13,11 +13,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
 const AVX2_REQUIREMENTS: &[Architecture] =
-    if cfg!(any(target_arch = "x86_64", target_feature = "ssse3")) {
-        &[Architecture::Sse2, Architecture::Ssse3, Architecture::Avx2]
-    } else {
-        &[Architecture::Sse2, Architecture::Avx2]
-    };
+    &[Architecture::Sse2, Architecture::Ssse3, Architecture::Avx2];
 
 macro_rules! declare_architectures {
     ($($variant:ident, $cfg:meta, $requirements:expr, $guard:ident, $run:expr, $path:literal);+ $(;)?) => {
@@ -38,7 +34,7 @@ macro_rules! declare_architectures {
         pub(crate) type Strategy<'a> = Prepared<ArchitectureStrategy<'a>>;
 
 
-        // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(input: &'a grayscale_impl::Input, ctx: &ExecutionContext)
             -> Result<Strategy<'a>, PilError> {
             let facts = StrategyInputs { width: input.width(), height: input.height(),
@@ -53,7 +49,7 @@ macro_rules! declare_architectures {
             Ok(Prepared::new(implementation, selection))
         }
 
-        // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
         pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
                 let output = match strategy.implementation {
                     ArchitectureStrategy::Default(input) => grayscale_impl::execute(input),
@@ -87,7 +83,7 @@ declare_architectures! {
         }, "vector";
     Ssse3, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "ssse3", not(target_feature = "avx2")), &[Architecture::Sse2, Architecture::Ssse3], NativeBytes,
         super::ssse3::grayscale_impl::execute, "vector";
-    Sse2, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2", not(target_feature = "ssse3"), not(target_feature = "avx2")), &[Architecture::Sse2], NativeBytes,
+    Sse2, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2"), &[Architecture::Sse2], NativeBytes,
         super::sse2::grayscale_impl::execute, "vector";
     WasmSimd128, all(target_arch = "wasm32", target_feature = "simd128"), &[Architecture::WasmSimd128], NativeBytes,
         super::wasm_simd128::grayscale_impl::execute, "vector";

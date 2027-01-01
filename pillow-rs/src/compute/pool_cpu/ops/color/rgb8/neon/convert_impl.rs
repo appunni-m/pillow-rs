@@ -36,14 +36,13 @@ pub(crate) unsafe fn execute(source: &RgbImage, target: Mode) -> Result<DynamicI
 }
 
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 fn luma8(source: &RgbImage) -> Result<DynamicImage, PilError> {
     use crate::compute::pool_cpu::ops::grayscale::rgb8 as grayscale_rgb8;
 
     let kernel = grayscale_rgb8::default::grayscale_impl::prepare(source)?;
     let pixels = kernel.dimensions.total_pixels();
-    let (bytes, blocks) =
-        grayscale_rgb8::neon::grayscale_impl::execute(kernel.input.as_raw(), pixels)?;
+    let (bytes, blocks) = grayscale_rgb8::neon::grayscale_impl::execute(kernel.samples, pixels)?;
     let output = crate::compute::pool_cpu::ops::grayscale::helpers::luma::vector_output(
         source.width(),
         source.height(),

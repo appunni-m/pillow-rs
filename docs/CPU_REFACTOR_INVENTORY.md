@@ -35010,3 +35010,25 @@ Prepared dispatch routes each operation to the matching convolution or rank
 leaf. Rank and convolution revalidate the captured selection and host ISA
 before vector execution. Source support and dispatch matched; output/fault
 parity, native execution, and per-route latency remain open. No validation ran.
+
+2026-12-31 CPU source follow-through (`pillow-rs#3ptb`): reviewed the changed
+native grayscale, channel extraction, RGB/RGBA layout, premultiplication, and
+four-byte-to-LA callers and their architecture guards. RGBX supplies opaque
+alpha, while RGBA retains its source alpha. Opaque padding now uses native SSE2,
+NEON, or Wasm SIMD128 blocks where compiled, with a scalar tail. Corrected the
+SSSE3 shuffle mask to contain sixteen lanes and the NEON opaque mask to contain
+sixteen bytes. The prior operation-by-operation source checkpoint and this
+follow-through are ready for Stage 6; compilation, exact size limits, execution
+receipts, parity, and latency remain unproved until their respective gates.
+
+2027-01-01 CPU verification checkpoint (`pillow-rs#3ptb`): `make quality`,
+the release architecture build, cross-target CPU compilation, and the operation
+source crosswalk passed. On Apple M3 Pro, 37 selected regression cases passed
+for both Default and NEON after the final build (PostgreSQL run IDs
+`7efbe59719ac4df49a4d2d87fa984e19` and `4ed771479f5743da96500a134aa0a65f`).
+The selections cover changed grayscale, conversion, premultiplication and
+channel extraction paths, including vector boundaries. The earlier full local
+campaign was stopped under the updated contributor policy. Its completed
+windows remain in PostgreSQL, and incomplete selectors are not counted as
+passed. Full native parity must run in GitHub Actions. x86 and AVX-512F native
+execution and the CPU performance gate remain open. No coverage ran.

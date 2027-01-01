@@ -14,28 +14,14 @@ use crate::raster::{RgbImage, RgbaImage};
 )]
 // TODO(pillow-rs#3ptb): inject first/second reservation failures, verify the
 // portable retry's output, and add a receipt for this execution-local retry.
-// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 pub(crate) unsafe fn execute(source: &RgbImage) -> Result<RgbaImage, PilError> {
-    let pixels = (source.width() as usize)
-        .checked_mul(source.height() as usize)
-        .ok_or_else(super::super::helpers::rgba::unsupported)?;
-    let source_bytes = pixels
-        .checked_mul(3)
-        .ok_or_else(super::super::helpers::rgba::unsupported)?;
-    let output_bytes = pixels
-        .checked_mul(4)
-        .filter(|&bytes| bytes <= isize::MAX as usize)
-        .ok_or_else(super::super::helpers::rgba::unsupported)?;
-    if source.as_raw().len() != source_bytes {
-        return Err(super::super::helpers::rgba::unsupported());
-    }
+    let (pixels, output_bytes) = super::super::helpers::rgba::dimensions(source)?;
 
     let vector_pixels = pixels / 16 * 16;
     let mut output = Vec::new();
     if output.try_reserve_exact(output_bytes).is_err() {
-        // Keep the archived portable four-pixel retry. It makes the same
-        // fallible exact-capacity reservation, so persistent pressure returns
-        // MemoryError; a successful retry uses the shared wide-vector kernel.
+        // Retry with the same allocation contract on the scalar layout path.
         return super::super::helpers::rgba::execute(source);
     }
     // SAFETY: prepared selection establishes NEON; source length and output

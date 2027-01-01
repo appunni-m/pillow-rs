@@ -16,17 +16,10 @@ pub(crate) fn prepare(input: scalar::Kernel<'_>) -> Kernel<'_> {
 /// # Safety
 ///
 /// Preparation must establish SSE2/SSSE3 and the exact native source/index guard.
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 #[allow(unsafe_code)]
 pub(crate) unsafe fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
-    #[cfg(target_arch = "x86_64")]
-    {
-        // SAFETY: the mode strategy established the documented capability,
-        // native layout, source bounds, and index before retaining this kernel.
-        unsafe { vector::ssse3::<crate::raster::Rgb<u8>, 3>(input) }
-    }
-    #[cfg(target_arch = "x86")]
-    {
-        vector::portable::<crate::raster::Rgb<u8>, 3>(input)
-    }
+    // SAFETY: the mode strategy established the documented capability,
+    // native layout, source bounds, and index before retaining this kernel.
+    unsafe { vector::ssse3::<crate::raster::Rgb<u8>, 3>(input) }
 }

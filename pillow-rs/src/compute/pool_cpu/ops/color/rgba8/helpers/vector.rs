@@ -4,12 +4,11 @@ use crate::compute::pool_cpu::ops::color::helpers::convert::native_rgb;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode, RgbImage, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     match target {
         Mode::ImageRgb8 => convert_rgb(source),
         Mode::ImageLumaA8 => convert_luma_alpha(source),
-        Mode::ImageRgbPremultiplied8 => convert_premultiplied(source),
         Mode::ImageRgbx8 => super::opaque_padding::execute(source).map(DynamicImage::ImageRgbx8),
         Mode::ImageCmyk8 => convert_cmyk(source),
         Mode::ImageYCbCr8 => convert_ycbcr(source),
@@ -32,19 +31,13 @@ fn convert_rgb(source: &RgbaImage) -> Result<DynamicImage, PilError> {
 }
 
 fn convert_luma_alpha(source: &RgbaImage) -> Result<DynamicImage, PilError> {
-    let (output, blocks, allocation) = super::luma_alpha::execute(source)?;
+    let (output, blocks, allocation) = super::luma_alpha::execute::<false>(source)?;
     record_vector_output(blocks, allocation);
     Ok(DynamicImage::ImageLumaA8(output))
 }
 
-fn convert_premultiplied(source: &RgbaImage) -> Result<DynamicImage, PilError> {
-    let (output, blocks, allocation) = super::premultiply::execute(source)?;
-    record_vector_output(blocks, allocation);
-    Ok(DynamicImage::ImageRgbPremultiplied8(output))
-}
-
 fn convert_cmyk(source: &RgbaImage) -> Result<DynamicImage, PilError> {
-    let (bytes, blocks) = native_rgb::to_cmyk::<4>(
+    let (bytes, blocks) = native_rgb::to_cmyk::<4, false>(
         source.as_raw(),
         source.width(),
         source.height(),
@@ -58,7 +51,7 @@ fn convert_cmyk(source: &RgbaImage) -> Result<DynamicImage, PilError> {
 }
 
 fn convert_ycbcr(source: &RgbaImage) -> Result<DynamicImage, PilError> {
-    let (bytes, blocks) = native_rgb::to_ycbcr::<4>(
+    let (bytes, blocks) = native_rgb::to_ycbcr::<4, false>(
         source.as_raw(),
         source.width(),
         source.height(),
@@ -73,7 +66,7 @@ fn convert_ycbcr(source: &RgbaImage) -> Result<DynamicImage, PilError> {
 }
 
 fn convert_hsv(source: &RgbaImage) -> Result<DynamicImage, PilError> {
-    let (bytes, blocks) = native_rgb::to_hsv::<4>(
+    let (bytes, blocks) = native_rgb::to_hsv::<4, false>(
         source.as_raw(),
         source.width(),
         source.height(),
@@ -87,7 +80,7 @@ fn convert_hsv(source: &RgbaImage) -> Result<DynamicImage, PilError> {
 }
 
 fn convert_i32(source: &RgbaImage) -> Result<DynamicImage, PilError> {
-    let (bytes, blocks) = native_rgb::to_i32::<4>(
+    let (bytes, blocks) = native_rgb::to_i32::<4, false>(
         source.as_raw(),
         source.width(),
         source.height(),
@@ -101,7 +94,7 @@ fn convert_i32(source: &RgbaImage) -> Result<DynamicImage, PilError> {
 }
 
 fn convert_f32(source: &RgbaImage) -> Result<DynamicImage, PilError> {
-    let (bytes, blocks) = native_rgb::to_f32::<4>(
+    let (bytes, blocks) = native_rgb::to_f32::<4, false>(
         source.as_raw(),
         source.width(),
         source.height(),

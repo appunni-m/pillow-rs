@@ -130,7 +130,7 @@ static ARCHITECTURES: [ImplementationSupport; 37] = architecture_catalog!(
         Mode::ImageRgbx8,
         Architecture::Ssse3,
         cfg!(all(
-            target_arch = "x86_64",
+            any(target_arch = "x86", target_arch = "x86_64"),
             target_feature = "ssse3",
             not(target_feature = "avx2")
         )),
@@ -262,13 +262,12 @@ pub(crate) unsafe fn execute(
             super::ssse3::convert_impl::execute_luma(source)
         }
         #[cfg(all(
-            target_arch = "x86_64",
+            any(target_arch = "x86", target_arch = "x86_64"),
             target_feature = "ssse3",
             not(target_feature = "avx2")
         ))]
         Architecture::Ssse3 if target == Mode::ImageRgb8 => {
-            // SAFETY: SUPPORT admits this route only for its SSSE3 RGB path.
-            unsafe { super::ssse3::convert_impl::execute_rgb(source) }
+            super::ssse3::convert_impl::execute_rgb(source)
         }
         #[cfg(any(
             target_arch = "x86_64",

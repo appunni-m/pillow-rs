@@ -1,16 +1,14 @@
-//! Native luma_a8 ssse3 vector traversal with its mode semantics already selected.
+//! SSSE3 extraction of the native luma byte from LA pixels.
 
-use super::super::super::helpers::interleaved::grayscale_interleaved;
 use super::super::default::grayscale_impl as scalar;
+use crate::compute::pool_cpu::helpers::channel::ssse3;
 use crate::error::PilError;
 
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 pub(crate) fn execute(input: scalar::Kernel<'_>) -> Result<(Vec<u8>, u64, u64), PilError> {
-    let source = input.samples;
-    let output = grayscale_interleaved::<2>(source)?;
-    Ok((
-        output,
-        input.dimensions.total_pixels().div_ceil(16) as u64,
-        0,
-    ))
+    // SAFETY: this strategy requires SSSE3 and the prepared kernel has two bytes per pixel.
+    #[allow(unsafe_code)]
+    unsafe {
+        ssse3::gather_interleaved_channel_ssse3(input.samples, 2, 0)
+    }
 }

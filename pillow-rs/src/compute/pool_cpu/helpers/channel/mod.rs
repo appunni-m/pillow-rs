@@ -8,6 +8,9 @@ pub(crate) mod neon;
     target_feature = "sse2"
 ))]
 pub(crate) mod sse2;
-#[cfg(target_arch = "x86_64")]
+#[cfg(any(
+    target_arch = "x86_64",
+    all(target_arch = "x86", target_feature = "ssse3")
+))]
 pub(crate) mod ssse3;
 pub(crate) mod wide;

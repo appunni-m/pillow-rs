@@ -104,6 +104,13 @@
   regression guards. Reuse passing parity only for the same input contract and
   verified source/build variant. Do not repeat full campaigns during each
   optimization; broaden verification only when the push affects that scope.
+- Run full-pipeline verification reruns only on GitHub Actions runners. Locally,
+  run only explicitly selected cases for the native architecture, including
+  directly affected regression guards. Use the native CI runner for other
+  architectures and require actual strategy-selection evidence there.
+- Keep quick, focused verification local. Batch completed changes for GitHub
+  Actions verification and let long-running CI jobs proceed while development
+  continues. Avoid delaying development for checks that can run in CI.
 - Fix implementation failures without weakening assertions, thresholds, or the
   selected contract. Do not special-case fixture identities in runtime code.
 - For Pillow comparisons, use `make build-parity` and isolated processes or

@@ -30,7 +30,7 @@ macro_rules! declare_architectures {
         pub(crate) type Strategy<'a> = Prepared<ArchitectureStrategy<'a>>;
 
 
-        // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
         pub(crate) fn prepare<'a>(input: &'a grayscale_impl::Input, ctx: &ExecutionContext)
             -> Result<Strategy<'a>, PilError> {
             let facts = StrategyInputs { width: input.width(), height: input.height(),
@@ -45,7 +45,7 @@ macro_rules! declare_architectures {
             Ok(Prepared::new(implementation, selection))
         }
 
-        // VERIFY: source=reviewed@2026-12-07; allocation=fallible-propagated; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
         pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
                 let output = match strategy.implementation {
                     ArchitectureStrategy::Default(input) => grayscale_impl::execute(input),
@@ -69,18 +69,12 @@ declare_architectures! {
     Ssse3, any(target_arch = "x86_64", all(target_arch = "x86", target_feature = "ssse3")),
         &[Architecture::Sse2, Architecture::Ssse3], CheckedNativeBytes,
         |input: grayscale_impl::Kernel<'_>| {
-            #[cfg(target_arch = "x86_64")]
-            let output = {
-                // SAFETY: preparation checked SSE2 and SSSE3; the kernel bounds
-                // every load by complete source triples or its padded tail.
-                #[allow(unsafe_code)]
-                unsafe { super::ssse3::grayscale_impl::execute(grayscale_impl::logical_source(input)?) }
-            };
-            #[cfg(target_arch = "x86")]
-            let output = super::ssse3::grayscale_wide_impl::execute(input);
-            output
+            // SAFETY: preparation checks SSE2 and SSSE3, and the kernel
+            // bounds its loads by complete source triples.
+            #[allow(unsafe_code)]
+            unsafe { super::ssse3::grayscale_impl::execute(grayscale_impl::logical_source(input)?) }
         }, "ssse3-deinterleave";
-    Sse2, all(target_arch = "x86", target_feature = "sse2", not(target_feature = "ssse3")),
+    Sse2, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2"),
         &[Architecture::Sse2], CheckedNativeBytes,
         super::sse2::grayscale_impl::execute, "vector-gather";
     WasmSimd128, all(target_arch = "wasm32", target_feature = "simd128"),

@@ -383,7 +383,7 @@ fn execute_gaussian_blur(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 fn gaussian_blur_source(image: &DynamicImage) -> Result<&RgbaImage, PilError> {
     match image {

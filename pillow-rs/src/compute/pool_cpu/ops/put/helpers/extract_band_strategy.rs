@@ -140,7 +140,7 @@ macro_rules! declare_into {
         );
     };
     (@implementation $channels:literal, $output:ident; $($sse2_arm:tt)*) => {
-        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
         #[allow(unsafe_code)]
         pub(crate) fn execute_into(
             strategy: Strategy<'_>,
@@ -155,21 +155,10 @@ macro_rules! declare_into {
                     all(target_arch = "x86", target_feature = "ssse3"),
                 ))]
                 ArchitectureStrategy::Ssse3(input) => {
-                    #[cfg(target_arch = "x86_64")]
-                    {
-                        // SAFETY: preparation selected this strategy only after
-                        // checking SSE2/SSSE3 and exact source, output, and index
-                        // guards. The shared image borrow and exclusive output
-                        // slice cannot alias through safe Rust.
-                        unsafe {
-                            super::super::helpers::extract_band_vector::ssse3_into::<_, $channels>(
-                                input, $output,
-                            )
-                        }
-                    }
-                    #[cfg(target_arch = "x86")]
-                    {
-                        super::super::helpers::extract_band_vector::portable_into::<_, $channels>(
+                    // SAFETY: preparation established SSSE3 and validated the
+                    // native layout, index, and exclusive output extent.
+                    unsafe {
+                        super::super::helpers::extract_band_vector::ssse3_into::<_, $channels>(
                             input, $output,
                         )
                     }

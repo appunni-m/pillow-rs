@@ -25,10 +25,11 @@ pub(crate) fn execute(source: &RgbImage, target: Mode) -> Result<DynamicImage, P
 
 // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 fn rgba(source: &RgbImage, target: Mode) -> Result<DynamicImage, PilError> {
-    let output = super::super::helpers::rgba::execute(source)?;
+    let output = super::rgba_impl::execute(source)?;
     vector::rgba_for_target(output, target)
 }
 
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 fn luma8(source: &RgbImage) -> Result<DynamicImage, PilError> {
     let kernel = grayscale_rgb8::default::grayscale_impl::prepare(source)?;
     let (bytes, blocks, tail) = grayscale_rgb8::wasm_simd128::grayscale_impl::execute(kernel)?;

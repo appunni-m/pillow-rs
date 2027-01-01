@@ -6,13 +6,14 @@ use crate::error::PilError;
 /// # Safety
 /// The prepared strategy must establish SSE2 and SSSE3. The kernel bounds every load
 /// by complete source triples and initializes output before exposing its length.
-#[cfg(target_arch = "x86_64")]
 #[allow(unsafe_code)]
 #[target_feature(enable = "ssse3")]
 pub(crate) unsafe fn execute(source: &[u8]) -> Result<(Vec<u8>, u64, u64), PilError> {
-    use core::arch::x86_64::{
-        _mm_loadu_si128, _mm_or_si128, _mm_setr_epi8, _mm_shuffle_epi8, _mm_storeu_si128,
-    };
+    use arch::{_mm_loadu_si128, _mm_or_si128, _mm_setr_epi8, _mm_shuffle_epi8, _mm_storeu_si128};
+    #[cfg(target_arch = "x86")]
+    use core::arch::x86 as arch;
+    #[cfg(target_arch = "x86_64")]
+    use core::arch::x86_64 as arch;
 
     const LANES: usize = 16;
     let pixel_count = source.len() / 3;

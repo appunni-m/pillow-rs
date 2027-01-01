@@ -72,8 +72,8 @@ static ARCHITECTURES: [ImplementationSupport; 34] = architecture_catalog!(
         OperationId::Convert,
         Mode::ImageRgba8,
         Architecture::Ssse3,
-        cfg!(target_arch = "x86_64"),
-        &[Architecture::Ssse3],
+        cfg!(all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "ssse3", not(target_feature = "avx2"))),
+        &[Architecture::Sse2, Architecture::Ssse3],
         StrategyGuard::ConvertTargetMode(Mode::ImageRgb8),
     ),
     ImplementationSupport::cpu(
@@ -287,10 +287,13 @@ pub(crate) unsafe fn execute(
             all(target_arch = "x86", target_feature = "sse2")
         ))]
         Architecture::Sse2 => super::sse2::convert_impl::execute(source, target),
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(
+            any(target_arch = "x86", target_arch = "x86_64"),
+            target_feature = "ssse3",
+            not(target_feature = "avx2")
+        ))]
         Architecture::Ssse3 if target == Mode::ImageRgb8 => {
-            // SAFETY: SUPPORT binds this route to the SSSE3 RGBA kernel.
-            unsafe { super::ssse3::convert_impl::execute(source) }
+            super::ssse3::convert_impl::execute_rgb(source, "RGBA")
         }
         #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
         Architecture::Neon => super::neon::convert_impl::execute(source, target),

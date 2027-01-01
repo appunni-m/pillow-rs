@@ -82,7 +82,7 @@ declare_architectures! {
         AVX2_REQUIREMENTS, super::avx2::grayscale_impl::prepare;
     Ssse3, ssse3, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "ssse3", not(target_feature = "avx2")),
         &[Architecture::Sse2, Architecture::Ssse3], super::ssse3::grayscale_impl::prepare;
-    Sse2, sse2, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2", not(target_feature = "ssse3"), not(target_feature = "avx2")),
+    Sse2, sse2, all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2"),
         &[Architecture::Sse2], super::sse2::grayscale_impl::prepare;
     WasmSimd128, wasm_simd128, all(target_arch = "wasm32", target_feature = "simd128"),
         &[Architecture::WasmSimd128], super::wasm_simd128::grayscale_impl::prepare;

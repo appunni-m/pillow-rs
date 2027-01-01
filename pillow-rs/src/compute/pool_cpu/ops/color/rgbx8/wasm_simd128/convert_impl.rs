@@ -5,6 +5,20 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode, RgbaImage};
 
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
+    if target == Mode::ImageRgb8 {
+        let (output, blocks, allocation) = crate::compute::pool_cpu::ops::color::helpers::convert::four_byte_layout::wasm_simd128::execute(source, "RGBX")?;
+        crate::compute::record_pipeline_operation_vector_blocks(blocks);
+        crate::compute::record_pipeline_operation_scalar_tail(
+            (source.as_raw().len() / 4 % 4) as u64,
+        );
+        crate::compute::record_pipeline_operation_path(if blocks == 0 {
+            "scalar-control"
+        } else {
+            "wasm-simd128-rgba-to-rgb"
+        });
+        crate::compute::record_pipeline_allocation(allocation);
+        return Ok(DynamicImage::ImageRgb8(output));
+    }
     if target != Mode::ImageLuma8 {
         return super::super::helpers::vector::execute(source, target);
     }

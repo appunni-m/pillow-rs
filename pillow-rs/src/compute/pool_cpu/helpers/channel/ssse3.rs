@@ -6,7 +6,7 @@ use crate::error::PilError;
 ///
 /// The caller must establish SSSE3 support, channels in 2..=4, a channel
 /// inside that layout, and a source length divisible by the channel count.
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 #[target_feature(enable = "ssse3")]
 #[allow(unsafe_code)]
 pub(crate) unsafe fn gather_interleaved_channel_ssse3(
@@ -31,7 +31,6 @@ pub(crate) unsafe fn gather_interleaved_channel_ssse3(
     Ok((output, vector_blocks, scalar_tail))
 }
 
-#[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "ssse3")]
 #[allow(unsafe_code)]
 /// # Safety
@@ -40,16 +39,20 @@ pub(crate) unsafe fn gather_interleaved_channel_ssse3(
 /// 4, validate `channel < channels`, ensure the source length is divisible by
 /// `channels`, provide writable output for every source pixel, and ensure the
 /// output region does not overlap the source region.
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 pub(crate) unsafe fn gather_interleaved_channel_ssse3_into_raw(
     source: &[u8],
     output: *mut u8,
     channels: usize,
     channel: usize,
 ) -> (u64, u64) {
-    use core::arch::x86_64::{
+    use arch::{
         _mm_loadu_si128, _mm_or_si128, _mm_setzero_si128, _mm_shuffle_epi8, _mm_storeu_si128,
     };
+    #[cfg(target_arch = "x86")]
+    use core::arch::x86 as arch;
+    #[cfg(target_arch = "x86_64")]
+    use core::arch::x86_64 as arch;
 
     const LANES: usize = 16;
     let pixel_count = source.len() / channels;

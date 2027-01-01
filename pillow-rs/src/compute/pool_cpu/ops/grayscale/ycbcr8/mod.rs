@@ -3,9 +3,8 @@ pub(crate) mod default;
 pub(crate) mod neon;
 pub(crate) mod ops;
 #[cfg(all(
-    target_arch = "x86",
-    target_feature = "sse2",
-    not(target_feature = "ssse3")
+    any(target_arch = "x86", target_arch = "x86_64"),
+    target_feature = "sse2"
 ))]
 pub(crate) mod sse2;
 #[cfg(any(

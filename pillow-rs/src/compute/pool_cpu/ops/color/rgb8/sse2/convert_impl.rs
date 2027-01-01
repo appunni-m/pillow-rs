@@ -10,7 +10,7 @@ pub(crate) fn execute(source: &RgbImage, target: Mode) -> Result<DynamicImage, P
         Mode::ImageLumaA8 => super::super::helpers::vector::luma_alpha(source, target),
         Mode::ImageLaPremultiplied8 => super::super::helpers::vector::luma_alpha(source, target),
         Mode::ImageRgba8 | Mode::ImageRgbPremultiplied8 | Mode::ImageRgbx8 => {
-            let output = super::super::helpers::rgba::execute(source)?;
+            let output = super::rgba_impl::execute(source)?;
             super::super::helpers::vector::rgba_for_target(output, target)
         }
         Mode::ImageCmyk8 => super::super::helpers::vector::cmyk(source),
@@ -24,12 +24,7 @@ pub(crate) fn execute(source: &RgbImage, target: Mode) -> Result<DynamicImage, P
     }
 }
 
-#[cfg(all(
-    any(target_arch = "x86", target_arch = "x86_64"),
-    target_feature = "sse2",
-    not(target_feature = "ssse3"),
-    not(target_feature = "avx2")
-))]
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 fn luma8(source: &RgbImage) -> Result<DynamicImage, PilError> {
     use crate::compute::pool_cpu::ops::grayscale::rgb8 as grayscale_rgb8;
 
@@ -42,16 +37,4 @@ fn luma8(source: &RgbImage) -> Result<DynamicImage, PilError> {
         "vector",
     )?;
     Ok(DynamicImage::ImageLuma8(output))
-}
-
-#[cfg(not(all(
-    any(target_arch = "x86", target_arch = "x86_64"),
-    target_feature = "sse2",
-    not(target_feature = "ssse3"),
-    not(target_feature = "avx2")
-)))]
-fn luma8(_source: &RgbImage) -> Result<DynamicImage, PilError> {
-    Err(PilError::InternalError(
-        "Convert selected an unavailable RGB8 SSE2 luma strategy".into(),
-    ))
 }

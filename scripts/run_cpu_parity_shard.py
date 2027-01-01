@@ -32,6 +32,7 @@ SELECTOR_GROUPS = {
     "build-avx2": ("avx2",),
     "build-avx-fma": ("avx_fma",),
     "build-avx2-fma": ("avx2_fma",),
+    "native-avx512f": ("avx512f",),
 }
 X86_BUILD_FEATURES = {
     "build-sse3": ("sse3",),
@@ -65,6 +66,14 @@ def require_x86_build_features(group: str) -> None:
                ("pni" if feature == "sse3" else feature) not in flags}
     if missing:
         raise RuntimeError(f"runner lacks required CPU features: {sorted(missing)}")
+
+
+# VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=n/a
+def require_native_avx512f() -> None:
+    """Require a native Linux x86-64 runner with AVX-512F enabled by the OS."""
+    if (platform.system() != "Linux" or platform.machine() != "x86_64"
+            or "avx512f" not in linux_cpu_flags()):
+        raise RuntimeError("native AVX-512F verification requires Linux x86-64 with avx512f")
 
 
 def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
@@ -167,6 +176,7 @@ def shard_ids(store: CompactPostgresStore, digest: bytes, shard: int) -> list[st
     return ids
 
 
+# VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--digest", required=True)
@@ -177,6 +187,8 @@ def main() -> int:
     parser.add_argument("--group", choices=tuple(SELECTOR_GROUPS))
     args = parser.parse_args()
     require_x86_build_features(args.group or "")
+    if args.group == "native-avx512f":
+        require_native_avx512f()
     digest = bytes.fromhex(args.digest)
     if len(digest) != 32:
         parser.error("digest must be a SHA-256 hex string")

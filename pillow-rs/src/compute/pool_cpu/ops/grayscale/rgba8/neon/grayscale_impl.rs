@@ -1,16 +1,10 @@
-//! Native rgba8 vector traversal with its mode semantics already selected.
+//! Native rgba8 NEON grayscale strategy.
 
-use super::super::super::helpers::interleaved::grayscale_interleaved;
+use super::super::super::helpers::neon_luma;
 use super::super::default::grayscale_impl as scalar;
 use crate::error::PilError;
 
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
 pub(crate) fn execute(input: scalar::Kernel<'_>) -> Result<(Vec<u8>, u64, u64), PilError> {
-    let source = input.samples;
-    let output = grayscale_interleaved::<4>(source)?;
-    Ok((
-        output,
-        input.dimensions.total_pixels().div_ceil(16) as u64,
-        0,
-    ))
+    neon_luma::execute::<false>(input.samples)
 }
