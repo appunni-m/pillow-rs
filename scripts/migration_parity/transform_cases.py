@@ -248,11 +248,15 @@ def transform_wide_cases(image_type, core=None, selector="oracle"):
                         if len(operations) != 1 or not operations[0].get("strategy_selections"):
                             raise RuntimeError(f"{selector} wide {mode}/{method} omitted its strategy")
                         selection = operations[0]["strategy_selections"][0]
-                        eligible = (resample == 2 and width >= 16 and
-                                    (method != "MESH" or width >= 16))
-                        eligible |= mode == "I" and resample == 0 and width >= 32
-                        if selector == "avx512f" and eligible and selection["architecture"] != selector:
-                            raise RuntimeError(f"{selector} wide {mode}/{method}/{width} skipped its strategy")
+                        # Match the declared AVX-512F admission guards. Nearest
+                        # gathers require two 16-lane blocks for either I or F
+                        # MESH; F has no AVX-512F affine/projective nearest route.
+                        eligible = resample == 2 and width >= 16
+                        eligible |= resample == 0 and width >= 32 and (mode == "I" or method == "MESH")
+                        if selector == "avx512f" and (selection["architecture"] == selector) != eligible:
+                            raise RuntimeError(
+                                f"{selector} wide {mode}/{method}/{width}/{resample} "
+                                f"selected {selection['architecture']} with eligibility {eligible}")
                     results.append([mode, method, width, resample, digest])
     return results
 
