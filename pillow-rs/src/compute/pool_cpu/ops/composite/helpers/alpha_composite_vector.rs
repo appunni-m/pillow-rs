@@ -47,7 +47,7 @@ pub(crate) fn apply<const CHANNELS: usize>(
     Ok(output)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn alpha_composite_div255(value: u32x8) -> u32x8 {
     // Pillow's SHIFTFORDIV255(a) is ((a >> 8) + a) >> 8.  This is the
@@ -56,7 +56,7 @@ fn alpha_composite_div255(value: u32x8) -> u32x8 {
     ((value >> 8u32) + value) >> 8u32
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn alpha_composite_coefficient(source_alpha: u32x8, denominator: u32x8) -> u32x8 {
     const NUMERATOR_SCALE: u32x8 = u32x8::new([255 * 255 * 128; 8]);
@@ -74,7 +74,7 @@ fn alpha_composite_coefficient(source_alpha: u32x8, denominator: u32x8) -> u32x8
     quotient + (quotient * denominator).simd_gt(numerator)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn alpha_composite_store_vector_block<const CHANNELS: usize>(
     source: u32x8,
@@ -111,7 +111,7 @@ fn alpha_composite_store_vector_block<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn alpha_composite_vector_block<const CHANNELS: usize>(source: &[u8], output: &mut [u8]) {
     const BYTE: u32x8 = u32x8::new([255; 8]);
@@ -143,7 +143,7 @@ fn alpha_composite_vector_block<const CHANNELS: usize>(source: &[u8], output: &m
     );
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn alpha_composite_uniform_vector_block<const CHANNELS: usize>(
     source: &[u8],
@@ -179,7 +179,7 @@ fn alpha_composite_uniform_vector_block<const CHANNELS: usize>(
     );
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn alpha_composite_uniform_alpha_pair<const CHANNELS: usize>(
     source: &[u8],
@@ -196,7 +196,7 @@ fn alpha_composite_uniform_alpha_pair<const CHANNELS: usize>(
     Some((source_alpha, destination_alpha))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn alpha_composite_repeated_pixel_pair<const CHANNELS: usize>(
     source: &[u8],
@@ -236,7 +236,7 @@ pub(crate) fn alpha_composite_repeated_pixel_pair<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn alpha_composite_broadcast_pixel<const CHANNELS: usize>(
     pixel: &[u8],
@@ -253,7 +253,7 @@ pub(crate) fn alpha_composite_broadcast_pixel<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn alpha_composite_chunk<const CHANNELS: usize>(source: &[u8], output: &mut [u8]) {
     let block_bytes = CHANNELS * 8;
     let vector_bytes = output.len() / block_bytes * block_bytes;
@@ -332,7 +332,7 @@ pub(crate) fn alpha_composite_chunk<const CHANNELS: usize>(source: &[u8], output
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn alpha_composite_scalar_pixel(source: &[u8], output: &mut [u8], channels: usize) {
     let source_alpha = u32::from(source[channels - 1]);

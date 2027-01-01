@@ -35,7 +35,7 @@ pub(crate) fn secondary_facts(image: &DynamicImage) -> SecondaryInputFacts {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn require_operation_mode(
     selection: &StrategySelection,
     operation: OperationId,
@@ -50,7 +50,7 @@ pub(crate) fn require_operation_mode(
     Ok(())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn require_default(
     selection: &StrategySelection,
     operation: OperationId,

@@ -3,7 +3,7 @@
 use crate::error::PilError;
 use crate::raster::RgbaImage;
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, destination: &RgbaImage) -> Result<RgbaImage, PilError> {
     let (width, height) = destination.dimensions();
     let output = crate::compute::pool_cpu::ops::composite::helpers::alpha_composite_vector::apply::<

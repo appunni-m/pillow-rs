@@ -68,7 +68,7 @@ fn execute_u16_channels<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn blend_u16_samples<const CHANNELS: usize>(
     source: &[u8],
     destination: &mut [u8],

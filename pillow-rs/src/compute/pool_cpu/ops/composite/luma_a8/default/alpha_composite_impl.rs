@@ -4,7 +4,7 @@ use crate::compute::pool_cpu::ops::composite::helpers::alpha_composite;
 use crate::error::PilError;
 use crate::raster::GrayAlphaImage;
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &GrayAlphaImage,
     destination: &GrayAlphaImage,
