@@ -1056,7 +1056,7 @@ image-slash-star-ci: image-slash-star-check image-slash-star-feature-test image-
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 .PHONY: fixtures migration-parity-inventory migration-parity-inventory-check migration-parity-manifest migration-parity-inputs migration-parity-fixtures migration-parity-fixtures-check migration-parity-inputs-check migration-parity-inputs-cache-check migration-parity-inputs-recipe-check migration-parity-inputs-lock-update migration-parity-inputs-regenerate-check migration-parity-evidence-check
-.PHONY: operation-source-crosswalk implementation-structure-audit implementation-structure-inventory
+.PHONY: operation-source-crosswalk operation-source-crosswalk-check implementation-structure-audit implementation-structure-inventory
 
 fixtures: migration-parity-fixtures ## Import the active parity input snapshot into PostgreSQL
 
@@ -1068,6 +1068,9 @@ migration-parity-inventory-check: ## Verify endpoint authority expansion and ali
 
 operation-source-crosswalk: ## Generate the operation crosswalk and Rust module inventory
 	$(PYTHON) scripts/build_operation_source_crosswalk.py --output target/operation-source-crosswalk.json
+
+operation-source-crosswalk-check: ## Check the database-backed crosswalk without saving case IDs
+	$(PYTHON) scripts/build_operation_source_crosswalk.py --summary-only
 
 implementation-structure-audit: ## Generate review-only path findings for added and moved maintained files
 	$(PYTHON) scripts/check_implementation_structure.py
@@ -1191,7 +1194,7 @@ coverage-wasm:
 bench bench-incr bench-priority: migration-parity-benchmark ## Run the fixed correctness-gated benchmark lane
 
 # ── Documentation ─────────────────────────────────────────────────────────────
-.PHONY: repo-map-check repo-map-update docs-check
+.PHONY: repo-map-check repo-map-update docs-check docs-static-check
 
 repo-map-check: ## Validate docs/REPO_MAP.md generated tree
 	$(PYTHON) scripts/check_repo_map.py
@@ -1199,7 +1202,9 @@ repo-map-check: ## Validate docs/REPO_MAP.md generated tree
 repo-map-update: ## Refresh docs/REPO_MAP.md generated tree
 	$(PYTHON) scripts/check_repo_map.py --write
 
-docs-check: docs-lint repo-map-check implementation-structure-audit implementation-structure-inventory operation-source-crosswalk migration-parity-inputs-recipe-check migration-parity-pipeline-roadmap-check release-tools-test ## Validate documentation, input recipe, structure, and release configuration
+docs-static-check: docs-lint repo-map-check implementation-structure-audit implementation-structure-inventory migration-parity-inputs-recipe-check migration-parity-pipeline-roadmap-check release-tools-test ## Validate documentation and source contracts without PostgreSQL
+
+docs-check: docs-static-check operation-source-crosswalk-check ## Validate documentation and the PostgreSQL-backed operation crosswalk
 
 .PHONY: migration-parity-pipeline-roadmap-check
 migration-parity-pipeline-roadmap-check: ## Validate all 64 public roadmap IDs without claiming benchmark execution

@@ -475,7 +475,7 @@ jobs:
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
           rustup default "$RUST_TOOLCHAIN"
-      - name: build the parity API for the source crosswalk
+      - name: build the parity API for the source contract
         env:
           VIRTUAL_ENV: ${{ github.workspace }}/.venv
           PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
@@ -483,20 +483,34 @@ jobs:
           python -m venv .venv
           .venv/bin/python -m pip install --requirement requirements-ci.txt --requirement requirements-parity-store.txt
           make PYTHON=.venv/bin/python build-parity
-      - name: check documentation and database-backed crosswalk
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+      - name: check documentation and source contracts
+        run: make PYTHON=.venv/bin/python docs-static-check workflows-check
+  source-crosswalk:
+    name: PostgreSQL operation crosswalk
+    needs: [parity-database]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PARITY_STORE_DSN: ${{ secrets.PARITY_STORE_DSN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12.10"
+      - name: install locked Rust toolchain
         run: |
-          if [ -n "$PARITY_STORE_DSN" ]; then
-            make PYTHON=.venv/bin/python docs-check
-          else
-            echo "::notice::Database-backed crosswalk deferred until PARITY_STORE_DSN is configured."
-            make PYTHON=.venv/bin/python docs-lint repo-map-check implementation-structure-inventory workflows-check
-          fi
-      - name: check documentation without the database on fork pull requests
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        run: make PYTHON=.venv/bin/python docs-lint repo-map-check implementation-structure-inventory workflows-check
-      - run: make PYTHON=.venv/bin/python release-tools-test
-      - run: make PYTHON=.venv/bin/python workflows-check
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+      - name: build the parity API
+        env:
+          VIRTUAL_ENV: ${{ github.workspace }}/.venv
+          PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --requirement requirements-ci.txt --requirement requirements-parity-store.txt
+          make PYTHON=.venv/bin/python build-parity
+      - name: check the prepared snapshot without writing case IDs
+        run: make PYTHON=.venv/bin/python operation-source-crosswalk-check
 
   # ── WASM: build sanity and host parity ──
   wasm:

@@ -131,12 +131,15 @@ jobs:
           fontdone_version="$(DEP_NAME=fontdone python -c 'import os,tomllib; d=tomllib.load(open("pillow-rs/Cargo.toml", "rb")); print(d["dependencies"][os.environ["DEP_NAME"]]["version"].lstrip("="))')"
           npm view "fontdone@$fontdone_version" version --registry=https://registry.npmjs.org >/dev/null
       - name: validate repository contracts
+        env:
+          VIRTUAL_ENV: ${{ github.workspace }}/.venv
+          PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
         run: |
-          make docs-check
+          # Exact main CI already checks the PostgreSQL-backed crosswalk.
+          make PYTHON=.venv/bin/python build-parity docs-static-check
           make migration-parity-evidence-check
           make fmt
           make clippy
-          make release-tools-test
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

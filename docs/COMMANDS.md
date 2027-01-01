@@ -36,6 +36,8 @@ enabled.
 | Rust lint | `make clippy` | Runs workspace Clippy and reports function-size violations only above the 100-line hard limit |
 | Source map | `make repo-map-update` / `make repo-map-check` | Regenerates / validates the tracked source inventory |
 | Operation source crosswalk | `make operation-source-crosswalk` | Generates the ignored manifest→Python→PyO3→backend crosswalk and Rust module inventory; input declarations never count as execution |
+| Operation crosswalk check | `make operation-source-crosswalk-check` | Checks the PostgreSQL-backed crosswalk and prints aggregate counts without saving case IDs |
+| Documentation checks | `make docs-static-check` / `make docs-check` | The full check also reads the PostgreSQL snapshot for the crosswalk |
 | Implementation structure | `make implementation-structure-inventory` / `make implementation-structure-audit` | Inventories maintained paths and audits additions and moves against the shared guide |
 | Full operation and pipeline benchmark | `MIGRATION_BENCHMARK_PROFILE=standard make migration-parity-benchmark` | Benchmarks every declared operation and pipeline workload against Pillow, CPU, SIMD, and GPU; see the protocol |
 | CPU architecture benchmark matrix | `MIGRATION_BENCHMARK_PROFILE=standard make migration-parity-benchmark-cpu-architectures` | Reuses the correctness-gated inputs for each CPU architecture selector and writes a separate result and parity artifact per selector; use `MIGRATION_BENCHMARK_ARGS='--workload-id <id>'` and `MIGRATION_CPU_BENCHMARK_ARCHITECTURES` to narrow a large sweep |

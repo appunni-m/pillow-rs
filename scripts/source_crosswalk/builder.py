@@ -1601,8 +1601,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT, help="pillow-rs checkout")
     parser.add_argument("--output", type=Path, help="write JSON here; default is stdout")
+    parser.add_argument(
+        "--summary-only", action="store_true",
+        help="print aggregate counts without emitting parity case IDs or a report file",
+    )
     args = parser.parse_args(argv)
+    if args.summary_only and args.output:
+        parser.error("--summary-only cannot be combined with --output")
     report = build_crosswalk(args.root.resolve())
+    if args.summary_only:
+        print(json.dumps(report["summary"], sort_keys=True))
+        return 0
     rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
