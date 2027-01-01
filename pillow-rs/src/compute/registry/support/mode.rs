@@ -256,13 +256,22 @@ impl ModeSupport {
     }
 
     /// Returns the declared scope of an accepted source/target pair.
-    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/setmode; parity=pending; benchmark=pending
     #[must_use]
     pub fn scope_for_target(self, target: Mode) -> Option<SupportScope> {
-        let Self::Supported { scope, inputs, .. } = self else {
+        let Self::Supported {
+            scope,
+            default,
+            inputs,
+            ..
+        } = self
+        else {
             return None;
         };
         for input in inputs {
+            if let InputContract::CallerValidatedSetModeTargets { targets } = input {
+                return (target == default.id.mode || targets.contains(&target)).then_some(scope);
+            }
             if let InputContract::Color3DLutTarget { targets } = input {
                 return targets
                     .iter()
