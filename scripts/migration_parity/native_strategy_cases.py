@@ -833,7 +833,7 @@ def probe_histogram_coreonly_masks(image_type, core, selector):
                 if actual != expected or not selections or any(s["mode"] != mode for s in selections):
                     raise RuntimeError(f"{selector} {mode} histogram width {width} mask differs")
 
-# VERIFY: source=reviewed@2027-01-02/histogram-scalar; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/histogram-scalar-extremes; parity=pass@2027-01-02/native-arm64-i32-extremes; benchmark=n/a
 def histogram_scalar_cases(image_type, core=None):
     """Capture signed and float histogram scaling around bin and extrema boundaries."""
     import hashlib
@@ -860,6 +860,27 @@ def histogram_scalar_cases(image_type, core=None):
                     result = [type(error).__name__, str(error)]
                 receipt = core.take_pipeline_telemetry() if core is not None else None
                 results.append([mode, count, extrema, result, receipt])
+    import random
+    random_values = random.Random(40)
+    extremes = (-2147483648, -2147483647, -2000000000, -1073741824, -65536,
+                -1, 0, 1, 65535, 1073741824, 2000000000, 2147483646, 2147483647)
+    bounds = (None, (-2147483648, 2147483647), (-2147483648, 0),
+              (-1, 2147483647), (-2000000000, 2000000000), (0, 1),
+              (2147483646, 2147483647))
+    for count in (1, 2, 3, 15, 16, 17, 33, 257):
+        for pattern in range(12):
+            samples = [random_values.choice(extremes) for _ in range(count)]
+            image = image_type.frombytes("I", (count, 1), struct.pack(f"={count}i", *samples))
+            for extrema in bounds:
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                try:
+                    bins = image.histogram(extrema=extrema)
+                    result = ["ok", len(bins), hashlib.sha256(repr(bins).encode()).hexdigest()]
+                except (ValueError, TypeError, OSError, OverflowError) as error:
+                    result = [type(error).__name__, str(error)]
+                receipt = core.take_pipeline_telemetry() if core is not None else None
+                results.append(["I-extremes", [count, pattern], extrema, result, receipt])
     return results
 
 
@@ -883,7 +904,7 @@ def probe_histogram_scalar(image_type, core, selector, expected):
         operations = [op for op in (actual[-1] or {}).get("operation_telemetry", ())
                       if op.get("operation") == "Histogram"]
         if actual[3][0] == "ok" and not any(
-            selection.get("mode") == actual[0]
+            selection.get("mode") == ("I" if actual[0] == "I-extremes" else actual[0])
             for op in operations for selection in op.get("strategy_selections", ())
         ):
             raise RuntimeError(f"{selector} scalar Histogram {actual[:3]} omitted its mode")

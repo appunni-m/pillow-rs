@@ -262,12 +262,10 @@ pub(crate) fn i32_scalar(
 }
 
 /// Scans native I samples using Pillow's float32 scale and truncating bin cast.
-// NO_PILLOW_SUPPORT: Pillow 12.2 Histo.c subtracts INT32 extrema and samples
+// NOTE: Pillow's Histo.c subtracts INT32 extrema and samples
 // in signed C arithmetic, whose overflow is undefined. Rust defines those
 // edge cases with two's-complement wrapping before the float32 scaling.
-// TODO(pillow-rs#3ptb): freeze the full-range INT32 extrema behavior against
-// the pinned Pillow build; the C source does not define the overflow result.
-// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-histogram-extremes; allocation=fallible-propagated; parity=pass@2027-01-02/native-arm64-i32-extremes; benchmark=pending
 pub(crate) fn i32_scalar_with_extrema(
     image: &crate::raster::RgbaImage,
     mask_raw: Option<&[u8]>,
