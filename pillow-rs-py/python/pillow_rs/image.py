@@ -17,7 +17,44 @@ from . import _core
 from ._core import Image as RustImage
 from .enums import Palette, Resampling, Transform, Transpose
 
-ImagePointTransform = _core.ImagePointTransform
+
+class ImagePointTransform:
+    """Represent an affine expression passed to a scalar image point callback."""
+
+    __module__ = "PIL.Image"
+
+    def __init__(self, scale, offset):
+        self.scale = scale
+        self.offset = offset
+
+    def __neg__(self):
+        return ImagePointTransform(-self.scale, -self.offset)
+
+    def __add__(self, other):
+        if isinstance(other, ImagePointTransform):
+            return ImagePointTransform(self.scale + other.scale, self.offset + other.offset)
+        return ImagePointTransform(self.scale, self.offset + other)
+
+    __radd__ = __add__
+
+    def __sub__(self, other):
+        return self + -other
+
+    def __rsub__(self, other):
+        return other + -self
+
+    def __mul__(self, other):
+        if isinstance(other, ImagePointTransform):
+            return NotImplemented
+        return ImagePointTransform(self.scale * other, self.offset * other)
+
+    __rmul__ = __mul__
+
+    def __truediv__(self, other):
+        if isinstance(other, ImagePointTransform):
+            return NotImplemented
+        return ImagePointTransform(self.scale / other, self.offset / other)
+
 DecompressionBombError = _core.DecompressionBombError
 MAX_IMAGE_PIXELS = 1024 * 1024 * 1024 // 4 // 3
 _IMAGE_EXECUTION_CONTEXT = _ContextVar("pillow_rs_image_execution_context", default=None)

@@ -141,6 +141,19 @@ def point_host_cases(image_type):
         except (TypeError, ValueError, OverflowError) as error:
             result = [type(error).__name__, str(error)]
         results.append([source, mode, length, result])
+    for source in ("I", "F", "I;16"):
+        for name, callback in (("multiply", lambda x: x * x),
+                               ("divide", lambda x: x / x),
+                               ("reverse-divide", lambda x: 1 / x),
+                               ("power", lambda x: x ** 2),
+                               ("float", lambda x: float(x))):
+            try:
+                output = image_type.new(source, (1, 1), 0).point(callback)
+                output.load()
+                result = ["ok", output.mode]
+            except (TypeError, ValueError, ZeroDivisionError) as error:
+                result = [type(error).__name__, str(error)]
+            results.append([source, name, result])
     return results
 
 

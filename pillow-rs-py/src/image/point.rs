@@ -2,171 +2,30 @@ use super::execution::{PyExecutionContext, route_from_context, route_pending_ima
 use crate::*;
 use pyo3::basic::CompareOp;
 use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::pymethods;
 use pyo3::types::{PyAnyMethods, PyInt, PyList, PyListMethods, PyString, PyTuple, PyTupleMethods};
-use pyo3::{pyclass, pymethods};
-
-/// Affine transform object passed to scalar Image.point callables.
-///
-/// Pillow uses this object to recognize expressions such as ``x + 1`` and
-/// ``x * 0.5`` without enumerating a byte lookup table. Its arithmetic follows
-/// Python's numeric protocols, and the resulting scale and offset are applied
-/// by the Rust core.
-// TODO(pillow-rs#3ptb): add public-access, custom-numeric, and fault parity cases.
-#[pyclass(name = "ImagePointTransform", module = "PIL.Image", subclass)]
-pub struct PyPointTransform {
-    scale: Py<PyAny>,
-    offset: Py<PyAny>,
-}
-
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-fn point_transform_neg(value: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<Py<PyAny>> {
-    let scale = value.getattr("scale")?.neg()?.unbind();
-    let offset = value.getattr("offset")?.neg()?.unbind();
-    Ok(Py::new(py, PyPointTransform { scale, offset })?.into_any())
-}
-
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-fn point_transform_add(
-    value: &Bound<'_, PyAny>,
-    other: &Bound<'_, PyAny>,
-    py: Python<'_>,
-) -> PyResult<Py<PyAny>> {
-    let value_scale = value.getattr("scale")?;
-    let value_offset = value.getattr("offset")?;
-    let (scale, offset) = if other.extract::<PyRef<'_, PyPointTransform>>().is_ok() {
-        let other_scale = other.getattr("scale")?;
-        let other_offset = other.getattr("offset")?;
-        (
-            value_scale.add(&other_scale)?.unbind(),
-            value_offset.add(&other_offset)?.unbind(),
-        )
-    } else {
-        (
-            value_scale.clone().unbind(),
-            value_offset.add(other)?.unbind(),
-        )
-    };
-    Ok(Py::new(py, PyPointTransform { scale, offset })?.into_any())
-}
-
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-fn point_transform_multiply(
-    value: &Bound<'_, PyAny>,
-    other: &Bound<'_, PyAny>,
-    py: Python<'_>,
-) -> PyResult<Py<PyAny>> {
-    if other.extract::<PyRef<'_, PyPointTransform>>().is_ok() {
-        return Ok(py.NotImplemented());
-    }
-    let scale = value.getattr("scale")?.mul(other)?.unbind();
-    let offset = value.getattr("offset")?.mul(other)?.unbind();
-    Ok(Py::new(py, PyPointTransform { scale, offset })?.into_any())
-}
 
 /// Probes a callable with Pillow's affine point-transform sentinel.
 ///
 /// The callback is intentionally invoked while the GIL is held.  Only the
 /// resulting scalar parameters cross into the Rust core, so the core never
 /// needs to retain or call a Python object.
-// VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/point-host-transform; parity=pending; benchmark=n/a
 pub(super) fn point_transform_from_python(
     input: &Bound<'_, PyAny>,
     py: Python<'_>,
 ) -> PyResult<(f64, f64)> {
-    let seed = Py::new(
-        py,
-        PyPointTransform {
-            scale: PyInt::new(py, 1).unbind().into_any(),
-            offset: PyInt::new(py, 0).unbind().into_any(),
-        },
-    )?;
+    let transform_type = py
+        .import("pillow_rs.image")?
+        .getattr("ImagePointTransform")?;
+    let seed = transform_type.call1((1, 0))?;
     let result = input.call1((seed,))?;
-    if result.extract::<PyRef<'_, PyPointTransform>>().is_ok() {
+    if result.is_instance(&transform_type)? {
         let scale = result.getattr("scale")?.extract::<f64>()?;
         let offset = result.getattr("offset")?.extract::<f64>()?;
         return Ok((scale, offset));
     }
     Ok((0.0, result.extract::<f64>()?))
-}
-
-#[pymethods]
-impl PyPointTransform {
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    #[new]
-    fn new(scale: Py<PyAny>, offset: Py<PyAny>) -> Self {
-        Self { scale, offset }
-    }
-
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    #[getter]
-    fn scale(&self, py: Python<'_>) -> Py<PyAny> {
-        self.scale.clone_ref(py)
-    }
-
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    #[setter]
-    fn set_scale(&mut self, scale: Py<PyAny>) {
-        self.scale = scale;
-    }
-
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    #[getter]
-    fn offset(&self, py: Python<'_>) -> Py<PyAny> {
-        self.offset.clone_ref(py)
-    }
-
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    #[setter]
-    fn set_offset(&mut self, offset: Py<PyAny>) {
-        self.offset = offset;
-    }
-
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    fn __neg__(slf: Py<Self>, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        point_transform_neg(slf.bind(py), py)
-    }
-
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    fn __add__(slf: Py<Self>, other: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        point_transform_add(slf.bind(py), other, py)
-    }
-
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    fn __radd__(slf: Py<Self>, other: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        point_transform_add(slf.bind(py), other, py)
-    }
-
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    fn __sub__(slf: Py<Self>, other: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        let negative = other.neg()?;
-        Ok(slf.bind(py).add(&negative)?.unbind())
-    }
-
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    fn __rsub__(slf: Py<Self>, other: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        let negative = slf.bind(py).neg()?;
-        Ok(other.add(&negative)?.unbind())
-    }
-
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    fn __mul__(slf: Py<Self>, other: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        point_transform_multiply(slf.bind(py), other, py)
-    }
-
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    fn __rmul__(slf: Py<Self>, other: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        point_transform_multiply(slf.bind(py), other, py)
-    }
-
-    // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
-    fn __truediv__(slf: Py<Self>, other: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        if other.extract::<PyRef<'_, PyPointTransform>>().is_ok() {
-            return Ok(py.NotImplemented());
-        }
-        let scale = slf.bind(py).getattr("scale")?.div(other)?.unbind();
-        let offset = slf.bind(py).getattr("offset")?.div(other)?.unbind();
-        Ok(Py::new(py, Self { scale, offset })?.into_any())
-    }
 }
 
 enum PointExecution {

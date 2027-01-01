@@ -25,7 +25,6 @@ mod sequence;
 mod transform;
 pub(crate) use execution::{PyExecutionContext, route_from_active_wrapper, route_pending_image};
 pub(crate) use palette::palette_model_from_python;
-use point::PyPointTransform;
 use sequence::PyImageSequenceIterator;
 #[pyclass(name = "Image")]
 pub(crate) struct PyImage {
@@ -36,9 +35,8 @@ pub(super) fn register_image_class(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyImage>()?;
     Ok(())
 }
-// VERIFY: source=reviewed@2026-11-23; parity=n/a; benchmark=n/a
+// VERIFY: source=reviewed@2027-01-01/point-host-transform; parity=pending; benchmark=pending
 pub(super) fn register_adapter_classes(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_class::<PyPointTransform>()?;
     m.add_class::<PyExecutionContext>()?;
     m.add_class::<PyImageSequenceIterator>()?;
     m.add_class::<operations::PyRotatePlan>()?;
