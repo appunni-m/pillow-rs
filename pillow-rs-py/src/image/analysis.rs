@@ -228,12 +228,13 @@ impl PyImage {
     }
 
     /// Expose ImagingCore's low-level color count to Filter callbacks.
+    // VERIFY: source=reviewed@2027-01-02/getcolors-limit-protocol; parity=pending; benchmark=pending
     fn getcolors(
         slf: Py<Self>,
         maxcolors: &Bound<'_, PyAny>,
         py: Python<'_>,
     ) -> PyResult<Option<Py<PyAny>>> {
-        Self::getcolors_formatted(slf, Some(maxcolors), Some(false), None, py)
+        Self::getcolors_formatted(slf, maxcolors, Some(false), None, py)
     }
 
     /// ImagingCore orders optional arguments as extrema, then mask.
@@ -414,14 +415,14 @@ impl PyImage {
     }
 
     /// Return getcolors formatted as PIL expects.
-    #[pyo3(signature = (maxcolors=None, histogram_mode=None, execution_context=None))]
+    #[pyo3(signature = (maxcolors, histogram_mode=None, execution_context=None))]
     // The Python Image.getcolors adapter passes the result of its overridable
     // `self.mode in ("1", "L", "P")` branch after loading. Keep that branch
     // decision as a bool; pixel strategies use the actual DynamicImage mode.
-    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/getcolors-limit-protocol; parity=pending; benchmark=pending
     fn getcolors_formatted(
         slf: Py<Self>,
-        maxcolors: Option<&Bound<'_, PyAny>>,
+        maxcolors: &Bound<'_, PyAny>,
         histogram_mode: Option<bool>,
         execution_context: Option<pyo3::PyRef<'_, PyExecutionContext>>,
         py: Python<'_>,
@@ -440,10 +441,7 @@ impl PyImage {
             py.detach(move || inner.getcolors_via_histogram_mode_with_context(execution_context))
                 .map_err(map_error)?
         } else {
-            let maxcolors = maxcolors
-                .map(|value| value.extract::<i32>())
-                .transpose()?
-                .unwrap_or(256);
+            let maxcolors = crate::c_int_from_python(maxcolors)?;
             py.detach({
                 let inner = inner.clone();
                 move || {
@@ -465,13 +463,11 @@ impl PyImage {
                 .map(|(count, color)| getcolors::PyGetColorsEntry { count, color }),
         )?;
         if histogram_mode {
-            if let Some(maxcolors) = maxcolors {
-                let too_many = PyInt::new(py, values.len())
-                    .rich_compare(maxcolors, CompareOp::Gt)?
-                    .is_truthy()?;
-                if too_many {
-                    return Ok(None);
-                }
+            let too_many = PyInt::new(py, values.len())
+                .rich_compare(maxcolors, CompareOp::Gt)?
+                .is_truthy()?;
+            if too_many {
+                return Ok(None);
             }
         }
         Ok(Some(values.into_py_any(py)?))

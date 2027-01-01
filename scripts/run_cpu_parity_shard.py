@@ -19,6 +19,7 @@ from scripts.migration_parity.cpu_strategy_receipts import (
 from scripts.migration_parity.histogram_public_cases import (
     histogram_public_oracle_cases, probe_histogram_public,
 )
+from scripts.migration_parity.getcolors_coreonly_cases import probe_getcolors_coreonly
 from scripts.migration_parity.load_public_cases import (
     load_public_oracle_cases, probe_load_public,
 )
@@ -591,6 +592,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_histogram_i16_rows(Image, audited, selector, histogram_i16_expected)
             probe_histogram_scalar(Image, audited, selector, histogram_scalar_expected)
             probe_histogram_coreonly_masks(Image, audited, selector)
+            probe_getcolors_coreonly(Image, audited, selector)
             probe_histogram_public(Image, audited, selector, histogram_public_expected)
             probe_load_public(Image, selector, load_public_expected)
             probe_alpha_composite(Image, audited, selector, alpha_composite_expected)

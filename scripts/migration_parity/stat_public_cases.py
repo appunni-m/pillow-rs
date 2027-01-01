@@ -17,7 +17,7 @@ def stat_public_cases(image_type, image_stat):
     def observe(action):
         try:
             return ["ok", repr(action())]
-        except (ValueError, TypeError, OSError, OverflowError, ZeroDivisionError,
+        except (ValueError, TypeError, OSError, OverflowError, ZeroDivisionError, RuntimeError,
                 IndexError, NotImplementedError) as error:
             return [type(error).__name__, str(error)]
 
@@ -95,6 +95,59 @@ def stat_public_cases(image_type, image_stat):
             stat.bands = iter(values)
             results.append(["iterated-bands", repr(values), name,
                             observe(lambda: getattr(stat, name))])
+
+    class Index:
+        def __index__(self):
+            return 2
+
+    class FailingIndex:
+        def __index__(self):
+            raise RuntimeError("index failed")
+
+    # The histogram modes compare maxcolors in Python. Other modes parse a
+    # signed C int, including the index protocol and its overflow ordering.
+    limits = (0, 1, 2, 3, 256, -1, None, 2.0, "2", Index(), FailingIndex(),
+              2**40, -2**40, 2**80, -2**80)
+    for mode in modes:
+        for size in ((0, 0), (7, 2)):
+            image = image_type.new(mode, size)
+            if size != (0, 0):
+                bands = len(image.getbands())
+                for index in range(14):
+                    value = index % 3
+                    image.putpixel((index % 7, index // 7),
+                                   (value,) * bands if bands > 1 else value)
+            for index, limit in enumerate(limits):
+                # Pillow's low-level hash table can hang for negative limits
+                # once it fills. These images contain at most three colors.
+                results.append(["getcolors-limit", mode, list(size), index,
+                                observe(lambda: image.getcolors(limit))])
+
+    class VisibleMode(image_type.Image):
+        @property
+        def mode(self):
+            return self.visible_mode
+
+        @mode.setter
+        def mode(self, value):
+            self.visible_mode = value
+
+    class Comparison:
+        def __gt__(self, other):
+            raise RuntimeError("comparison failed")
+
+        def __index__(self):
+            return 2
+
+    for actual_mode in ("L", "LA", "RGB", "I;16"):
+        for visible_mode in ("L", "P", "RGB", "unknown"):
+            base = image_type.new(actual_mode, (2, 1))
+            image = VisibleMode()
+            image.__dict__.update(base.__dict__)
+            image.visible_mode = visible_mode
+            for index, limit in enumerate((0, 2, None, 2.0, Comparison())):
+                results.append(["getcolors-visible-mode", actual_mode, visible_mode, index,
+                                observe(lambda: image.getcolors(limit))])
 
     for mode, channels in modes.items():
         image = image_type.frombytes(mode, (9, 3), bytes(
