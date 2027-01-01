@@ -21,10 +21,11 @@ from scripts.migration_parity.native_strategy_cases import (
     histogram_oracle_cases, imageops_crop_oracle_cases, paste_i16_oracle_cases,
     probe_alpha_composite, probe_bbox, probe_crop_modes, probe_histogram,
     probe_imageops_crop, probe_paste_i16, probe_point, probe_point_l_rgb, probe_projection,
-    point_host_oracle_cases, point_oracle_cases, probe_point_host, projection_oracle_cases,
+    point_oracle_cases, projection_oracle_cases,
     probe_rotate, probe_transpose, rotate_oracle_cases, transpose_oracle_cases,
     probe_resize_boxes, resize_box_oracle_cases, probe_putalpha, putalpha_oracle_cases,
 )
+from scripts.migration_parity.point_host_cases import point_host_oracle_cases, probe_point_host
 from scripts.parity_store.connection import DEFAULT_ENV_FILE, database_dsn, load_env_file
 from scripts.migration_parity.reduce_cases import probe_reduce, reduce_oracle_cases
 from scripts.migration_parity.transform_cases import (

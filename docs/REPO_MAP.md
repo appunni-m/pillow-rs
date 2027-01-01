@@ -8938,6 +8938,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- pillow_fixture_adapter.py
     |   |-- pipeline_contract.py
     |   |-- point_benchmark.py
+    |   |-- point_host_cases.py
     |   |-- projection_inputs.py
     |   |-- putdata_inputs.py
     |   |-- quantize_inputs.py

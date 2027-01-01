@@ -122,31 +122,40 @@ fn point_lut_items_from_python(input: &Bound<'_, PyAny>) -> PyResult<Vec<Py<PyAn
         .collect()
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/point-unrounded-routing; parity=pending; benchmark=pending
 #[allow(unsafe_code)] // PySequence_Check preserves the ImagingCore protocol order.
-fn point_float_lut_items_from_python(input: &Bound<'_, PyAny>) -> PyResult<Vec<Py<PyAny>>> {
-    // Pillow's float-LUT core path checks PySequence_Check, then calls
+fn point_unrounded_lut_items_from_python(
+    input: &Bound<'_, PyAny>,
+    source: pillow_rs::Mode,
+    target: Option<pillow_rs::Mode>,
+) -> PyResult<Vec<Py<PyAny>>> {
+    // Pillow's unrounded LUT core path checks PySequence_Check, then calls
     // PySequence_Size before snapshotting or converting any item.
     // SAFETY: `input` is a live Python object and this adapter holds the GIL.
     if unsafe { pyo3::ffi::PySequence_Check(input.as_ptr()) } == 0 {
         return Err(PyTypeError::new_err("argument must be a sequence"));
     }
-    if input.len()? != 256 {
-        return Err(PyValueError::new_err("wrong number of lut entries"));
+    let length = input.len()?;
+    if target == Some(pillow_rs::Mode::ImageF32) {
+        if length != 256 {
+            return Err(PyValueError::new_err("wrong number of lut entries"));
+        }
+    } else {
+        pillow_rs::validate_point_lut_length(source, target, length, false).map_err(map_error)?;
     }
 
     let values = if let Ok(items) = input.cast::<PyList>() {
-        (0..256)
+        (0..length)
             .map(|index| items.get_item(index).map(|item| item.unbind()))
             .collect::<PyResult<Vec<_>>>()?
     } else if let Ok(items) = input.cast::<PyTuple>() {
-        (0..256)
+        (0..length)
             .map(|index| items.get_item(index).map(|item| item.unbind()))
             .collect::<PyResult<Vec<_>>>()?
     } else {
         point_lut_items_from_python(input)?
     };
-    if values.len() != 256 {
+    if values.len() != length {
         return Err(PyValueError::new_err("wrong number of lut entries"));
     }
     Ok(values)
@@ -245,6 +254,96 @@ fn point_uses_affine_transform(mode: pillow_rs::Mode) -> bool {
     )
 }
 
+// VERIFY: source=reviewed@2027-01-01/point-unrounded-routing; parity=pending; benchmark=pending
+fn point_lut_execution(
+    input: &Bound<'_, PyAny>,
+    mode: Option<&Bound<'_, PyAny>>,
+    source_mode: pillow_rs::Mode,
+    callable: bool,
+    py: Python<'_>,
+) -> PyResult<PointExecution> {
+    // Pillow constructs callable LUTs before comparing mode with "F";
+    // sequence iteration and rounding happen after that comparison.
+    let callback_values = callable
+        .then(|| point_lut_items_from_python(input))
+        .transpose()?;
+    let round_lut = point_mode_rounds_lut(mode, py)?;
+    // The core parser checks the mode argument before reading a
+    // non-rounded F LUT; rounded LUTs are iterated before core parsing.
+    let early_target_mode = if round_lut {
+        None
+    } else {
+        Some(point_target_mode(mode)?)
+    };
+    let values = match callback_values {
+        Some(values) => values,
+        None if round_lut => point_lut_items_from_python(input)?,
+        None => {
+            point_unrounded_lut_items_from_python(input, source_mode, early_target_mode.flatten())?
+        }
+    };
+    let values = if round_lut {
+        point_round_lut_items(values, py)?
+    } else {
+        values
+    };
+    // This typed conversion follows Pillow's LUT callback, mode comparison,
+    // and optional round calls. Unknown strings retain the source mode.
+    let target_mode = match early_target_mode {
+        Some(target_mode) => target_mode,
+        None => point_target_mode(mode)?,
+    };
+    let float_output = target_mode == Some(pillow_rs::Mode::ImageF32);
+    if !float_output {
+        pillow_rs::validate_point_lut_length(source_mode, target_mode, values.len(), callable)
+            .map_err(map_error)?;
+    }
+    let operation = if float_output {
+        let entries = if callable {
+            values.len().checked_mul(source_mode.pillow_band_count())
+        } else {
+            Some(values.len())
+        };
+        if entries != Some(256) {
+            return Err(PyValueError::new_err("wrong number of lut entries"));
+        }
+        PointExecution::FloatLut(point_lut_to_floats(&values, py)?)
+    } else if target_mode == Some(pillow_rs::Mode::ImageI32)
+        && matches!(
+            source_mode,
+            pillow_rs::Mode::One | pillow_rs::Mode::ImageLuma8 | pillow_rs::Mode::ImagePalette8
+        )
+    {
+        PointExecution::IntegerLut(point_lut_to_i32(&values, py)?)
+    } else {
+        let lut = point_lut_to_bytes(&values, py)?;
+        match (callable, target_mode) {
+            (_, Some(target))
+                if target == source_mode
+                    && (2..=4).contains(&target.pillow_band_count())
+                    && target != pillow_rs::Mode::ImageI32 =>
+            {
+                PointExecution::ExplicitSameModeLut {
+                    lut,
+                    repeat: callable,
+                }
+            }
+            (_, Some(target)) if target == source_mode => {
+                if callable {
+                    PointExecution::ReplicatedLut(lut)
+                } else {
+                    PointExecution::ValidatedLut(lut)
+                }
+            }
+            (true, Some(target)) => PointExecution::ReplicatedModeLut { target, lut },
+            (true, None) => PointExecution::ReplicatedLut(lut),
+            (false, Some(target)) => PointExecution::ModeLut { target, lut },
+            (false, None) => PointExecution::ValidatedLut(lut),
+        }
+    };
+    Ok(operation)
+}
+
 #[pymethods]
 impl PyImage {
     /// Applies a sequence or callable LUT through the Rust-owned public path.
@@ -253,7 +352,7 @@ impl PyImage {
     // u16 transforms for I;16L/B/N.
     // Byte LUTs compare with "F" after callable evaluation and extract the
     // typed mode after optional round.
-    // VERIFY: source=reviewed@2027-01-01/point-lut-preflight; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/point-unrounded-routing; parity=pending; benchmark=pending
     #[pyo3(signature = (input, mode=None, execution_context=None))]
     fn point(
         slf: Py<Self>,
@@ -277,86 +376,7 @@ impl PyImage {
                 "point operation not supported for this mode".into(),
             )));
         } else {
-            // Pillow constructs callable LUTs before comparing mode with "F";
-            // sequence iteration and rounding happen after that comparison.
-            let callback_values = callable
-                .then(|| point_lut_items_from_python(input))
-                .transpose()?;
-            let round_lut = point_mode_rounds_lut(mode, py)?;
-            // The core parser checks the mode argument before reading a
-            // non-rounded F LUT; rounded LUTs are iterated before core parsing.
-            let early_target_mode = if round_lut {
-                None
-            } else {
-                Some(point_target_mode(mode)?)
-            };
-            let values = match callback_values {
-                Some(values) => values,
-                None if round_lut => point_lut_items_from_python(input)?,
-                None => point_float_lut_items_from_python(input)?,
-            };
-            let values = if round_lut {
-                point_round_lut_items(values, py)?
-            } else {
-                values
-            };
-            // TODO(pillow-rs#3ptb): verify non-string mode objects, custom __ne__,
-            // and LUT exceptions against Pillow's post-round core argument parsing.
-            // This typed conversion follows Pillow's LUT callback, mode comparison,
-            // and optional round calls. Unknown strings retain the source mode.
-            let target_mode = match early_target_mode {
-                Some(target_mode) => target_mode,
-                None => point_target_mode(mode)?,
-            };
-            if round_lut {
-                pillow_rs::validate_point_lut_length(
-                    source_mode,
-                    target_mode,
-                    values.len(),
-                    callable,
-                )
-                .map_err(map_error)?;
-            }
-            if !round_lut {
-                if callable && source_mode.pillow_band_count() != 1 {
-                    return Err(PyValueError::new_err("wrong number of lut entries"));
-                }
-                PointExecution::FloatLut(point_lut_to_floats(&values, py)?)
-            } else if target_mode == Some(pillow_rs::Mode::ImageI32)
-                && matches!(
-                    source_mode,
-                    pillow_rs::Mode::One
-                        | pillow_rs::Mode::ImageLuma8
-                        | pillow_rs::Mode::ImagePalette8
-                )
-            {
-                PointExecution::IntegerLut(point_lut_to_i32(&values, py)?)
-            } else {
-                let lut = point_lut_to_bytes(&values, py)?;
-                match (callable, target_mode) {
-                    (_, Some(target))
-                        if target == source_mode
-                            && (2..=4).contains(&target.pillow_band_count())
-                            && target != pillow_rs::Mode::ImageI32 =>
-                    {
-                        PointExecution::ExplicitSameModeLut {
-                            lut,
-                            repeat: callable,
-                        }
-                    }
-                    (_, Some(target)) if target == source_mode => {
-                        if callable {
-                            PointExecution::ReplicatedLut(lut)
-                        } else {
-                            PointExecution::ValidatedLut(lut)
-                        }
-                    }
-                    (true, Some(target)) => PointExecution::ReplicatedModeLut { target, lut },
-                    (true, None) => PointExecution::ReplicatedLut(lut),
-                    (false, Some(target)) => PointExecution::ModeLut { target, lut },
-                    (false, None) => PointExecution::ValidatedLut(lut),
-                }
-            }
+            point_lut_execution(input, mode, source_mode, callable, py)?
         };
         let route = route_from_context(execution_context, py);
         let inner = slf.bind(py).borrow().inner.clone();
