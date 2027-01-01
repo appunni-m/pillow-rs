@@ -88,6 +88,12 @@ fn pyimage_convert_with_metadata(
     } else {
         None
     };
+    // Non-CMS LAB conversions parse dither before rejecting the mode.
+    let early_dither = if image_needs_early_convert_dither(&inner, &plan)? {
+        Some(convert_dither_for_plan(&inner, &plan, dither)?)
+    } else {
+        None
+    };
     validate_pillow_conversion(&inner, &plan, colors)?;
     let (prepared_inner, plan, clear_transparency) =
         prepare_convert_palette_alpha_before_dither(inner, plan, preflight_context, py)?;
@@ -125,10 +131,10 @@ fn pyimage_convert_with_metadata(
     {
         return Err(PyValueError::new_err("image has wrong mode"));
     }
-    let dither = if matches!(&plan, pillow_rs::ConvertInputPlan::Convert { .. }) {
-        convert_dither_input_from_python(dither)?
-    } else {
-        pillow_rs::DitherInput::None
+    // Palette alpha is applied before dither extraction, including on errors.
+    let dither = match early_dither {
+        Some(dither) => dither,
+        None => convert_dither_for_plan(&inner, &plan, dither)?,
     };
     let compare_output_palette = plan.compares_output_palette();
     let route = route_from_context(execution_context, py);
@@ -154,6 +160,21 @@ fn pyimage_convert_with_metadata(
         route,
         py,
     )
+}
+
+// VERIFY: source=reviewed@2027-01-01/convert-dither-lab-order; parity=pending; benchmark=n/a
+fn image_needs_early_convert_dither(
+    image: &pillow_rs::Image,
+    plan: &pillow_rs::ConvertInputPlan,
+) -> PyResult<bool> {
+    use pillow_rs::{ConvertInputPlan, Mode};
+
+    Ok(image.mode_identity().map_err(map_error)? == Mode::ImageLab8
+        && matches!(
+            plan,
+            ConvertInputPlan::Convert { target_mode, .. }
+                if !matches!(target_mode, Mode::ImageRgb8 | Mode::ImageRgba8 | Mode::ImageRgbx8)
+        ))
 }
 
 // VERIFY: source=pending; parity=pending; benchmark=pending
@@ -345,6 +366,35 @@ fn validate_pillow_conversion(
         }
         _ => Ok(()),
     }
+}
+
+// VERIFY: source=reviewed@2027-01-01/convert-dither-lab; parity=pending; benchmark=n/a
+fn convert_dither_for_plan(
+    image: &pillow_rs::Image,
+    plan: &pillow_rs::ConvertInputPlan,
+    dither: Option<&Bound<'_, PyAny>>,
+) -> PyResult<pillow_rs::DitherInput> {
+    use pillow_rs::{ConvertInputPlan, DitherInput, Mode};
+
+    let ConvertInputPlan::Convert { target_mode, .. } = plan else {
+        return Ok(DitherInput::None);
+    };
+    let source = image.mode_identity().map_err(map_error)?;
+    if *target_mode == Mode::ImageLab8
+        || (source == Mode::ImageLab8
+            && matches!(
+                target_mode,
+                Mode::ImageRgb8 | Mode::ImageRgba8 | Mode::ImageRgbx8
+            ))
+    {
+        return Ok(DitherInput::None);
+    }
+    let dither = convert_dither_input_from_python(dither)?;
+    if source == Mode::ImageLab8 {
+        // ImagingCore parses dither before rejecting a non-CMS LAB target.
+        pillow_rs::normalize_convert_dither(dither.clone()).map_err(map_error)?;
+    }
+    Ok(dither)
 }
 
 // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending

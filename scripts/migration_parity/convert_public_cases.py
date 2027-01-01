@@ -303,6 +303,47 @@ def probe_convert_matrix_callbacks(image_type, selector, expected):
         raise RuntimeError(f"{selector} Convert matrix callbacks differ in {len(failures)} cases: {failures[:8]}")
 
 
+def convert_dither_callback_cases(image_type):
+    """Capture dither index faults, including LAB and palette bypasses."""
+    class Dither:
+        def __init__(self):
+            self.called = False
+
+        def __index__(self):
+            self.called = True
+            raise RuntimeError("dither failed")
+
+    results = []
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    for source in modes:
+        for target in modes:
+            dither = Dither()
+            try:
+                output = image_type.new(source, (3, 2)).convert(target, dither=dither)
+                result = ["ok", output.mode]
+            except (ValueError, TypeError, OSError, OverflowError, RuntimeError) as error:
+                result = [type(error).__name__, str(error)]
+            results.append([source, target, dither.called, result])
+    return results
+
+
+def convert_dither_callback_oracle_cases():
+    """Collect dither fault ordering from isolated Pillow."""
+    program = (inspect.getsource(convert_dither_callback_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(convert_dither_callback_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_dither_callbacks(image_type, selector, expected):
+    """Compare dither consumption and resulting faults with Pillow."""
+    failures = [(a, b) for a, b in zip(convert_dither_callback_cases(image_type), expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} Convert dither callbacks differ in {len(failures)} cases: {failures[:8]}")
+
+
 def convert_transparency_cases(image_type, receipts=None):
     """Capture conversion and source mutations with transparency keys."""
     import hashlib
