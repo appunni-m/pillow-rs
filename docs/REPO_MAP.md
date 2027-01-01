@@ -1361,8 +1361,16 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |   |   `-- high_depth.rs
 |   |   |   |       |   |   |   |   `-- avx512f.rs
 |   |   |   |       |   |   |   |-- binary.rs
-|   |   |   |       |   |   |   |-- four_byte_layout.rs
-|   |   |   |       |   |   |   |-- four_byte_to_luma_alpha.rs
+|   |   |   |       |   |   |   |-- four_byte_layout/
+|   |   |   |       |   |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |   |-- sse2.rs
+|   |   |   |       |   |   |   |   |-- ssse3.rs
+|   |   |   |       |   |   |   |   `-- wasm_simd128.rs
+|   |   |   |       |   |   |   |-- four_byte_to_luma_alpha/
+|   |   |   |       |   |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |   |-- neon.rs
+|   |   |   |       |   |   |   |   |-- sse2.rs
+|   |   |   |       |   |   |   |   `-- wasm_simd128.rs
 |   |   |   |       |   |   |   |-- high_depth.rs
 |   |   |   |       |   |   |   |-- high_depth_avx512f.rs
 |   |   |   |       |   |   |   |-- hsv_avx512f.rs
@@ -1702,13 +1710,15 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- ops.rs
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- convert_impl.rs
-|   |   |   |       |   |   |   `-- mod.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rgba_impl.rs
 |   |   |   |       |   |   |-- ssse3/
 |   |   |   |       |   |   |   |-- convert_impl.rs
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   `-- wasm_simd128/
 |   |   |   |       |   |       |-- convert_impl.rs
-|   |   |   |       |   |       `-- mod.rs
+|   |   |   |       |   |       |-- mod.rs
+|   |   |   |       |   |       `-- rgba_impl.rs
 |   |   |   |       |   |-- rgb_premultiplied8/
 |   |   |   |       |   |   |-- avx2/
 |   |   |   |       |   |   |   |-- convert_impl.rs
@@ -1771,23 +1781,30 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- helpers/
 |   |   |   |       |   |   |   |-- luma_alpha.rs
 |   |   |   |       |   |   |   |-- mod.rs
-|   |   |   |       |   |   |   |-- opaque_padding.rs
+|   |   |   |       |   |   |   |-- opaque_padding/
+|   |   |   |       |   |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |   |-- neon.rs
+|   |   |   |       |   |   |   |   |-- sse2.rs
+|   |   |   |       |   |   |   |   `-- wasm_simd128.rs
 |   |   |   |       |   |   |   |-- premultiply.rs
 |   |   |   |       |   |   |   `-- vector.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- neon/
 |   |   |   |       |   |   |   |-- convert_impl.rs
-|   |   |   |       |   |   |   `-- mod.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- premultiply_impl.rs
 |   |   |   |       |   |   |-- ops.rs
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- convert_impl.rs
-|   |   |   |       |   |   |   `-- mod.rs
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- premultiply_impl.rs
 |   |   |   |       |   |   |-- ssse3/
 |   |   |   |       |   |   |   |-- convert_impl.rs
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   `-- wasm_simd128/
 |   |   |   |       |   |       |-- convert_impl.rs
-|   |   |   |       |   |       `-- mod.rs
+|   |   |   |       |   |       |-- mod.rs
+|   |   |   |       |   |       `-- premultiply_impl.rs
 |   |   |   |       |   |-- rgbx8/
 |   |   |   |       |   |   |-- avx2/
 |   |   |   |       |   |   |   |-- convert_impl.rs
@@ -4427,10 +4444,20 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- helpers/
-|   |   |   |       |   |   |-- cmyk.rs
-|   |   |   |       |   |   |-- interleaved.rs
 |   |   |   |       |   |   |-- luma.rs
-|   |   |   |       |   |   `-- mod.rs
+|   |   |   |       |   |   |-- mod.rs
+|   |   |   |       |   |   |-- neon_luma/
+|   |   |   |       |   |   |   |-- grayscale.rs
+|   |   |   |       |   |   |   `-- mod.rs
+|   |   |   |       |   |   |-- wasm_luma/
+|   |   |   |       |   |   |   |-- grayscale.rs
+|   |   |   |       |   |   |   `-- mod.rs
+|   |   |   |       |   |   `-- x86_luma/
+|   |   |   |       |   |       |-- avx2.rs
+|   |   |   |       |   |       |-- common.rs
+|   |   |   |       |   |       |-- mod.rs
+|   |   |   |       |   |       |-- sse2.rs
+|   |   |   |       |   |       `-- ssse3.rs
 |   |   |   |       |   |-- hsv8/
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- grayscale_impl.rs
@@ -4646,7 +4673,6 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |       |   `-- mod.rs
 |   |   |   |       |       |-- ssse3/
 |   |   |   |       |       |   |-- grayscale_impl.rs
-|   |   |   |       |       |   |-- grayscale_wide_impl.rs
 |   |   |   |       |       |   `-- mod.rs
 |   |   |   |       |       `-- wasm_simd128/
 |   |   |   |       |           |-- grayscale_impl.rs
