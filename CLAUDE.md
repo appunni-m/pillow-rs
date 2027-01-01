@@ -106,10 +106,9 @@
   optimization; broaden verification only when the push affects that scope.
 - Keep verification that can run locally on the native architecture local.
   Select explicit affected cases and directly related regression guards.
-  Run full-pipeline verification and reruns on GitHub Actions, using native
-  runners for other architectures and requiring actual strategy-selection
-  evidence there.
-- Batch long-running verification and defer it to GitHub Actions so agents can
+- Defer agent-initiated full-pipeline verification and reruns to GitHub Actions
+  whenever possible, using native runners and requiring actual strategy-selection
+  evidence for other architectures. Batch long-running checks so agents can
   continue development while those jobs run. Avoid waiting on long verification
   when independent development work can proceed.
 - Fix implementation failures without weakening assertions, thresholds, or the
