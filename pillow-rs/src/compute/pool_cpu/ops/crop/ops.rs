@@ -1,9 +1,10 @@
 //! Crop entry point, exhaustive mode support, and prepared strategy composition.
 //!
-//! TODO(pillow-rs#3ptb): expand parity across every exact mode and available
-//! architecture, including the archived SIMD admissions, unsupported-mode
-//! fallbacks, I;16 vector-copy tails, and CropBorder empty/error cases. Also
-//! verify crop load/error order and P/PA palette plus metadata preservation for
+//! TODO(pillow-rs#3ptb): finish parity across every exact mode and available
+//! architecture, including archived SIMD admissions, unsupported-mode fallbacks,
+//! and CropBorder empty/error cases. I;16 row and tail cases are covered by
+//! the focused native crop probes. Verify crop load/error order and P/PA
+//! palette plus metadata preservation for
 //! empty, full-box, and out-of-bounds results. Source
 //! review also found direct public `Image::push_op` crop requests can contain
 //! invalid bounds; `CropRegion::new` now rejects out-of-bounds and empty raw

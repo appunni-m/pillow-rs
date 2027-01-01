@@ -401,6 +401,53 @@ def crop_oracle_cases() -> list:
     return json.loads(result.stdout)
 
 
+
+# VERIFY: source=reviewed@2027-01-02/crop-i16-rows; parity=pass@2027-01-02/native-arm64-crop-i16; benchmark=n/a
+def crop_i16_row_cases(image_type, core=None):
+    """Capture native I;16 crop rows at vector and tail boundaries."""
+    import hashlib
+
+    results = []
+    for mode in ("I;16", "I;16L", "I;16B", "I;16N"):
+        raw = bytes((i * 73 + (i // 5) * 11 + 19) & 255 for i in range(72 * 5 * 2))
+        image = image_type.frombytes(mode, (72, 5), raw)
+        for width in (1, 2, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65):
+            if core is not None:
+                core.take_pipeline_telemetry()
+            output = image.crop((2, 1, 2 + width, 4))
+            pixels = hashlib.sha256(output.tobytes()).hexdigest()
+            receipt = core.take_pipeline_telemetry() if core is not None else None
+            results.append([mode, width, output.mode, list(output.size), pixels, receipt])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/crop-i16-rows; parity=pass@2027-01-02/native-arm64-crop-i16; benchmark=n/a
+def crop_i16_row_oracle_cases():
+    """Collect exact I;16 crop row outputs from pinned Pillow."""
+    program = (inspect.getsource(crop_i16_row_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(crop_i16_row_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/crop-i16-rows; parity=pass@2027-01-02/native-arm64-crop-i16; benchmark=n/a
+def probe_crop_i16_rows(image_type, core, selector, expected):
+    """Verify row copy selections, block counts and exact I;16 pixels."""
+    for actual, reference in zip(crop_i16_row_cases(image_type, core), expected, strict=True):
+        mode, width, receipt = actual[0], actual[1], actual[-1] or {}
+        if actual[:-1] != reference[:-1]:
+            raise RuntimeError(f"{selector} Crop {mode} width {width} differs from Pillow")
+        operations = [op for op in receipt.get("operation_telemetry", ()) if op.get("operation") == "Crop"]
+        selections = [s for op in operations for s in op.get("strategy_selections", ())]
+        if len(selections) != 1 or selections[0].get("mode") != mode:
+            raise RuntimeError(f"{selector} Crop {mode} width {width} omitted its selection")
+        if selections[0]["architecture"] != "default":
+            blocks = ((width * 2 + 15) // 16) * 3
+            if not any(op.get("vector_block_count", 0) == blocks for op in operations):
+                raise RuntimeError(f"{selector} Crop {mode} width {width} omitted row blocks")
+
 # VERIFY: source=reviewed@2027-01-01/crop-coordinate-boundary; parity=pending; benchmark=n/a
 def crop_coordinate_cases(image_type):
     """Capture public crop results at signed coordinate boundaries."""
