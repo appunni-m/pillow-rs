@@ -449,6 +449,19 @@ def convert_mode_callback_cases(image_type):
         def __getitem__(self, index):
             return (1.0, 0.0, 0.0, 0.0)[index]
 
+    class StatefulMode(ModeString):
+        def __new__(cls, value, answers):
+            instance = super().__new__(cls, value)
+            instance.answers = iter(answers)
+            return instance
+
+        def __eq__(self, other):
+            self.log.append("eq:" + str(other))
+            answer = next(self.answers, None)
+            if answer == "error":
+                raise RuntimeError("mode equality failed")
+            return str.__eq__(self, other) if answer is None else answer
+
     results = []
     for source in ("L", "P", "RGB", "RGBA", "LAB"):
         for truth in (False, True, "error"):
@@ -473,6 +486,15 @@ def convert_mode_callback_cases(image_type):
                     result = [type(error).__name__, str(error)]
                 results.append([source, "string", target, truth, mode.log,
                                 [] if matrix is None else matrix.log, result])
+            for answers in ((False,), (True,), (False, True), (False, False, True),
+                            ("error",), (False, "error")):
+                mode = StatefulMode(target, answers)
+                try:
+                    output = image_type.new(source, (2, 2)).convert(mode)
+                    result = ["ok", output.mode, output.tobytes().hex()]
+                except Exception as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([source, "stateful", target, answers, mode.log, [], result])
     return results
 
 

@@ -1181,13 +1181,21 @@ class Image:
             )
             if copy:
                 return self.copy()
+            if check_output == "normalize_cms":
+                output = self.convert("RGB").convert("LAB")
+                bool(original_mode == "P")
+                return output
             if check_output:
                 host_mode = original_mode
+            if check_output == "ordinary" and mode == self.mode and not matrix_truthiness[1]:
+                # The host already rejected identity equality, so execute the
+                # native conversion without repeating its copy preflight.
+                matrix_truthiness = (True, False)
         builtin_mode = type(mode) in (str, bool, int, tuple, list) or mode is None
         if builtin_mode and not mode and self.mode != "P":
             return self.copy()
         builtin_matrix = type(matrix) in (str, bool, int, tuple, list) or matrix is None
-        if (type(mode) is str and mode and mode == self.mode and builtin_matrix and not matrix):
+        if (host_mode is None and type(mode) is str and mode and mode == self.mode and builtin_matrix and not matrix):
             return self.copy()
         execution_context = self._current_execution_context()
         source_mutation_state = {"palette_alpha_mutated": False}
@@ -1238,9 +1246,8 @@ class Image:
             self._rebaseline_info_after_convert_source_mutation()
         img = self._new(rust_image)
         if check_output == "cms":
-            # Pillow checks the original mode after the CMS result is made.
             bool(host_mode == "P")
-        elif check_output:
+        elif check_output == "ordinary":
             compare_output_palette = host_mode in ("P", "PA")
         if compare_output_palette and palette != Palette.ADAPTIVE:
             # Pillow compares the palette again after creating the output.

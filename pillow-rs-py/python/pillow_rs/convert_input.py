@@ -36,21 +36,25 @@ def resolve_custom_mode(source, mode, matrix, palette):
     if mode == "P" and palette == Palette.ADAPTIVE:
         return False, "P", None, Palette.ADAPTIVE, False, None
     if source == "LAB" or mode == "LAB":
-        if mode == "LAB":
+        normalize = mode == "LAB"
+        if normalize:
             if source == "La":
                 raise ValueError("conversion from La to L not supported")
             cms = True
         else:
             cms = mode in ("RGB", "RGBA", "RGBX")
         if cms and isinstance(mode, str):
-            return False, str.__str__(mode), None, palette, "cms", None
+            value = str.__str__(mode)
+            expected = ("LAB",) if normalize or source != "LAB" else ("RGB", "RGBA", "RGBX")
+            if value not in expected:
+                raise PyCMSError("cannot build transform")
+            route = "normalize_cms" if normalize and source == "LAB" else "cms"
+            return False, value, None, palette, route, None
         if cms:
             error = TypeError(
                 f"buildTransform() argument 4 must be str, not {type(mode).__name__}"
             )
             raise PyCMSError(error) from error
     if isinstance(mode, str):
-        # Native argument parsing reads the string payload after Python has
-        # performed the subclass's comparisons.
-        return False, str.__str__(mode), matrix, palette, True, truthiness
+        return False, str.__str__(mode), matrix, palette, "ordinary", truthiness
     raise TypeError(f"argument 1 must be str, not {type(mode).__name__}")
