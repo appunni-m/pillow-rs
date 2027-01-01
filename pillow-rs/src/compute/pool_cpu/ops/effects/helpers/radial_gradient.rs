@@ -1,6 +1,6 @@
 //! Shared Pillow radial-distance sample formula for native mode strategies.
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn sample(x: usize, y: usize) -> u8 {
     let dx = x as f64 - 128.0;

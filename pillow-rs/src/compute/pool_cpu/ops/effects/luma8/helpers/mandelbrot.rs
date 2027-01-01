@@ -1,12 +1,12 @@
 //! Pillow-compatible scalar rules shared by L-mode Mandelbrot strategies.
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn membership_margin(quality: i32) -> f64 {
     128.0 * f64::EPSILON * (f64::from(quality) + 1.0).powi(2)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn known_interior(cr: f64, ci: f64, margin: f64) -> bool {
     let ci2 = ci * ci;
@@ -25,7 +25,7 @@ pub(crate) fn known_interior(cr: f64, ci: f64, margin: f64) -> bool {
     bulb_distance < 0.0625 - margin * (1.0 + bulb_distance.abs())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline(always)]
 pub(crate) fn pixel_value(cr: f64, ci: f64, quality: i32) -> u8 {
     let mut zx = 0.0f64;

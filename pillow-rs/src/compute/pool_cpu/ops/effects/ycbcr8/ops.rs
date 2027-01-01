@@ -113,7 +113,7 @@ pub(crate) fn prepare_spread<'a>(
     Ok(Prepared::new(implementation, selection))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn from_spread_vector(output: spread_vector::Output) -> Result<Input, PilError> {
     let spread_vector::Output {
         width,

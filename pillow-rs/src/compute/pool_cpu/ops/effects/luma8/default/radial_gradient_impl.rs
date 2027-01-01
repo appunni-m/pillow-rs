@@ -8,7 +8,7 @@ use crate::raster::{DynamicImage, GrayImage};
 const WIDTH: u32 = 256;
 const HEIGHT: u32 = 256;
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 const fn integer_sqrt(value: u32) -> u32 {
     let mut low = 0u32;
     let mut high = 256u32;
@@ -23,7 +23,7 @@ const fn integer_sqrt(value: u32) -> u32 {
     low
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 const fn build_template() -> [u8; 256 * 256] {
     let mut output = [0u8; 256 * 256];
     let mut y = 0usize;
@@ -55,7 +55,7 @@ pub(crate) fn execute() -> Result<GeneratedImage, PilError> {
     })
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn execute_vector() -> Result<GeneratedImage, PilError> {
     super::super::helpers::radial_gradient_vector::execute(&TEMPLATE)
 }

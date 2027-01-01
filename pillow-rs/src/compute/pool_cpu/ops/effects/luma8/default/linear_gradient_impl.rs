@@ -32,7 +32,7 @@ pub(crate) fn execute_vector() -> Result<GeneratedImage, PilError> {
     from_pixels(pixels, vector_blocks, 0)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn from_pixels(
     pixels: Vec<u8>,
     vector_blocks: u64,
