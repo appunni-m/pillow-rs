@@ -6,6 +6,7 @@ use crate::compute::registry::support::StrategySelection;
 use crate::error::PilError;
 use crate::image::Image;
 use crate::ops::analysis::HistogramExtrema;
+use std::borrow::Cow;
 
 impl Image {
     /// Computes a per-band 256-bin histogram.
@@ -52,7 +53,7 @@ impl Image {
     }
 
     /// Computes a masked histogram with a parent's captured CPU context.
-    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/histogram-route-reuse; parity=pass@2027-01-02/native-arm64-histogram-receipts; benchmark=pending
     #[doc(hidden)]
     pub fn histogram_with_mask_and_extrema_with_context(
         &self,
@@ -60,10 +61,12 @@ impl Image {
         extrema: Option<HistogramExtrema>,
         context: Option<crate::compute::ExecutionContext>,
     ) -> Result<Vec<u32>, PilError> {
-        let routed_image = context.map_or_else(
-            || self.clone(),
-            |context| self.clone().with_execution_context(context),
-        );
+        // Loaded storage has no pipeline to route. Avoid cloning its metadata
+        // and resolving the global backend again for a supplied context.
+        let routed_image = match (self, context) {
+            (Image::Loaded(_) | Image::Paletted(_), _) | (_, None) => Cow::Borrowed(self),
+            (_, Some(context)) => Cow::Owned(self.clone().with_execution_context(context)),
+        };
         let mut operation_receipts = PipelineOperationTelemetryCapture::begin();
         let image = routed_image.materialized_shared()?;
         operation_receipts.capture();
@@ -80,8 +83,14 @@ impl Image {
         operation_receipts.capture();
         let prepared_mask = prepare_histogram_mask(image.as_ref(), mask_image)?;
         let mask_raw = prepared_mask.raw();
-        let (requested_backend, routed_context) = self.cpu_arch_execution_route_advisory();
-        let context = context.unwrap_or(routed_context);
+        let telemetry_enabled = crate::compute::Backend::pipeline_telemetry_enabled();
+        let (requested_backend, context) = match (context, telemetry_enabled) {
+            (Some(context), false) => (None, context),
+            (context, _) => {
+                let (requested_backend, routed_context) = self.cpu_arch_execution_route_advisory();
+                (requested_backend, context.unwrap_or(routed_context))
+            }
+        };
         let extrema = if mask_raw.is_some() {
             None
         } else {
@@ -102,7 +111,7 @@ impl Image {
                 }
             }
         };
-        let telemetry = if crate::compute::Backend::pipeline_telemetry_enabled() {
+        let telemetry = if telemetry_enabled {
             // This timing/resource sample covers the terminal scan; ordered
             // source and mask graph operation receipts are restored separately.
             let telemetry =
