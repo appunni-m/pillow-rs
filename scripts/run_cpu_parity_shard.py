@@ -79,7 +79,8 @@ from scripts.migration_parity.quantize_public_cases import (
     rgba_palette_oracle_cases,
 )
 from scripts.migration_parity.bands_public_cases import (
-    bands_public_oracle_cases, probe_bands_public,
+    bands_public_oracle_cases, getdata_band_oracle_cases, probe_bands_public, probe_getdata_bands,
+    probe_getdata_native_bands,
 )
 from scripts.migration_parity.stat_public_cases import (
     probe_direct_stat, probe_stat_public, stat_public_oracle_cases,
@@ -472,6 +473,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     quantize_public_expected = quantize_public_oracle_cases()
     rgba_palette_expected = rgba_palette_oracle_cases()
     bands_public_expected = bands_public_oracle_cases()
+    getdata_band_expected = getdata_band_oracle_cases()
     stat_public_expected = stat_public_oracle_cases()
     getcolors_scalar_expected = getcolors_scalar_oracle()
     draw_public_expected = draw_public_oracle_cases()
@@ -592,6 +594,8 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_quantize_public(Image, selector, quantize_public_expected)
             probe_rgba_palette(Image, selector, rgba_palette_expected)
             probe_bands_public(Image, selector, bands_public_expected)
+            probe_getdata_bands(Image, audited, selector, getdata_band_expected)
+            probe_getdata_native_bands(Image, audited, selector)
             probe_stat_public(Image, ImageStat, selector, stat_public_expected)
             probe_draw_public(Image, ImageDraw, selector, draw_public_expected)
             probe_color3dlut_modes(Image, ImageFilter, audited, selector, color3dlut_cases)
