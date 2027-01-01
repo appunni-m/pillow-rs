@@ -64,7 +64,7 @@ fn pyimage_convert_with_metadata(
     )?;
     let colors = if plan.consumes_colors() {
         colors
-            .map(|value| value.extract::<i32>())
+            .map(crate::inputs::c_int_from_python)
             .transpose()?
             .map(i64::from)
     } else {

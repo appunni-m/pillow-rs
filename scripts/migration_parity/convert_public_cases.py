@@ -133,6 +133,53 @@ def probe_convert_palette_options(image_type, receipts, selector, expected):
         raise RuntimeError(f"{selector} Convert palette options differ in {len(failures)} cases: {failures[:12]}")
 
 
+def convert_argument_boundary_cases(image_type):
+    """Observe conversion argument validation, including signed C-int overflow."""
+    import hashlib
+    import warnings
+
+    results = []
+    for source, channels in {"L": 1, "LA": 2, "P": 1, "PA": 2, "RGB": 3, "RGBA": 4}.items():
+        image = image_type.frombytes(source, (7, 5), bytes((i * 79 + 13) % 256 for i in range(35 * channels)))
+        if source in ("P", "PA"):
+            image.putpalette(bytes((i * 17) % 256 for i in range(768)))
+        for target in ("P", "PA", "L", "RGB", "RGBA", "1"):
+            for options in ({"dither": "bad"}, {"dither": []}, {"dither": -1},
+                            {"dither": 2**31}, {"dither": -(2**31)-1}, {"dither": 2**100},
+                            {"palette": 1, "colors": "bad"}, {"palette": 1, "colors": 2**40},
+                            {"palette": 1, "colors": -(2**40)}, {"palette": "ADAPTIVE", "colors": 3}):
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter("always")
+                    try:
+                        output = image.convert(target, **options)
+                        palette = output.getpalette("RGBA")
+                        result = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest(),
+                                  hashlib.sha256(bytes(palette)).hexdigest() if palette else None]
+                    except (ValueError, TypeError, OSError, OverflowError, NotImplementedError) as error:
+                        result = [type(error).__name__, str(error)]
+                results.append([source, target, repr(options), result,
+                                [(type(w.message).__name__, str(w.message)) for w in caught]])
+    return results
+
+
+def convert_argument_boundary_oracle_cases():
+    """Collect argument validation from the isolated Pillow oracle."""
+    program = (inspect.getsource(convert_argument_boundary_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(convert_argument_boundary_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_argument_boundaries(image_type, selector, expected):
+    """Compare argument error classes, messages and successful outputs."""
+    actual = json.loads(json.dumps(convert_argument_boundary_cases(image_type)))
+    failures = [(a[:3], a[3][:2], b[3][:2]) for a, b in zip(actual, expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} Convert argument boundaries differ in {len(failures)} cases: {failures[:12]}")
+
+
 def convert_transparency_cases(image_type, receipts=None):
     """Capture conversion and source mutations with transparency keys."""
     import hashlib

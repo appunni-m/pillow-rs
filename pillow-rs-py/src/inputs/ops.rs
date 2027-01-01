@@ -595,14 +595,14 @@ pub(crate) fn convert_matrix_from_python(value: &Bound<'_, PyAny>) -> PyResult<V
     Ok(coefficients)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn convert_dither_input_from_python(
     value: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<pillow_rs::DitherInput> {
     let Some(value) = value else {
         return Ok(pillow_rs::DitherInput::None);
     };
-    match value.extract::<i32>() {
+    match c_int_from_python(value) {
         Ok(value) => Ok(pillow_rs::DitherInput::SignedInteger(value)),
         Err(_) if value.cast::<PyString>().is_ok() => {
             Ok(pillow_rs::DitherInput::Name(value.extract::<String>()?))
