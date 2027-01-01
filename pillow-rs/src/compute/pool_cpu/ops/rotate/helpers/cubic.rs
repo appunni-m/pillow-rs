@@ -1,6 +1,6 @@
 //! Pillow's horizontal cubic interpolation equations used by Rotate kernels.
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn horizontal_f32(samples: [f32; 4], distance: f64) -> f64 {
     let [v1, v2, v3, v4] = samples;
@@ -11,7 +11,7 @@ pub(crate) fn horizontal_f32(samples: [f32; 4], distance: f64) -> f64 {
     distance.mul_add(distance.mul_add(distance.mul_add(p4, p3), p2), p1)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn horizontal_f64(samples: [f64; 4], distance: f64) -> f64 {
     let [v1, v2, v3, v4] = samples;
@@ -22,7 +22,7 @@ pub(crate) fn horizontal_f64(samples: [f64; 4], distance: f64) -> f64 {
     distance.mul_add(distance.mul_add(distance.mul_add(p4, p3), p2), p1)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn horizontal_i32(samples: [i32; 4], distance: f64) -> f64 {
     let [v1, v2, v3, v4] = samples;
@@ -43,7 +43,7 @@ pub(crate) fn horizontal_i32(samples: [i32; 4], distance: f64) -> f64 {
     distance.mul_add(distance.mul_add(distance.mul_add(p4, p3), p2), p1)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn vertical_f64_fma(samples: [f64; 4], distance: f64) -> f64 {
     let [v1, v2, v3, v4] = samples;
@@ -54,7 +54,7 @@ pub(crate) fn vertical_f64_fma(samples: [f64; 4], distance: f64) -> f64 {
     distance.mul_add(distance.mul_add(distance.mul_add(p4, p3), p2), p1)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn vertical_f64(samples: [f64; 4], distance: f64) -> f64 {
     horizontal_f64(samples, distance)

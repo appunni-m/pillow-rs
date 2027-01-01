@@ -35052,3 +35052,21 @@ four selected F32 Resize boundary cases passed for Default and NEON
 (PostgreSQL runs `d1736ff00b384206a352fa8ac48ddd38` and
 `baa2364b6d794351a06e74430519c422`). The native x86 rerun remains a CI
 check. No full local campaign or coverage ran.
+
+2027-01-01 Rotate source review traced the I;16B/L/N and internal
+LA16/RGB16/RGBA16/RGB32F/RGBA32F owners through their exact support rows,
+injected preparation, Default leaves, and exact output variants. The I;16
+leaves select byte order at compile time. The internal numeric leaves retain
+their native sample type and channel count, with alpha handling enabled only
+for LA/RGBA. Reviewed the shared geometry, admission, sample conversions,
+fill mapping, bounds, and premultiplication helpers. The I;16 filtered
+byte-plane implementation and numeric interpolation leaves still need
+separate source review. Runtime parity and latency remain pending.
+The follow-up Rotate review traced I;16 nearest coordinates and filtered
+byte-plane sampling against the archived affine path, including endian
+encoding, fill, and output reconstruction. The numeric sampler's bounds,
+channel indexing, alpha scaling, and bilinear/bicubic calculations were
+reviewed with the cubic coefficients and their archived equivalents.
+The internal numeric modes have no Pillow identity. These are source
+reviews only. Runtime parity, architecture receipts, and full-call latency
+remain pending.

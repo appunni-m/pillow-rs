@@ -108,9 +108,10 @@
   run only explicitly selected cases for the native architecture, including
   directly affected regression guards. Use the native CI runner for other
   architectures and require actual strategy-selection evidence there.
-- Keep quick, focused verification local. Batch completed changes for GitHub
-  Actions verification and let long-running CI jobs proceed while development
-  continues. Avoid delaying development for checks that can run in CI.
+- Keep verification that can run locally on the native architecture local and
+  focused. Defer long-running and full-pipeline verification to GitHub Actions
+  runners. Batch completed changes and let those jobs run while development
+  continues so verification does not delay routine development.
 - Fix implementation failures without weakening assertions, thresholds, or the
   selected contract. Do not special-case fixture identities in runtime code.
 - For Pillow comparisons, use `make build-parity` and isolated processes or

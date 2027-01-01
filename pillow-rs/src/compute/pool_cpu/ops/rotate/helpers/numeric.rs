@@ -19,38 +19,38 @@ pub(crate) trait NativeSample: Copy + Default {
 }
 
 impl NativeSample for u16 {
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn to_f64(self) -> f64 {
         f64::from(self)
     }
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn from_f64(value: f64) -> Self {
         value.clamp(0.0, f64::from(u16::MAX)) as u16
     }
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn fill_sample(value: u8) -> Self {
         u16::from(value) * 257
     }
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn alpha_max() -> f64 {
         f64::from(u16::MAX)
     }
 }
 
 impl NativeSample for f32 {
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn to_f64(self) -> f64 {
         f64::from(self)
     }
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn from_f64(value: f64) -> Self {
         value as f32
     }
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn fill_sample(value: u8) -> Self {
         f32::from(value) / 255.0
     }
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn alpha_max() -> f64 {
         1.0
     }
@@ -237,7 +237,7 @@ fn copy_pixel<S: Copy, const CHANNELS: usize>(
         .copy_from_slice(&source[source_start..source_start + CHANNELS]);
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn native_fill<S: NativeSample, const CHANNELS: usize>(
     fill: Option<(u8, u8, u8, u8)>,
 ) -> [S; CHANNELS] {
@@ -320,7 +320,7 @@ fn filtered_affine<S: NativeSample, const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn sample_pixel<S: NativeSample, const CHANNELS: usize>(
     source: &[S],
     size: (u32, u32),
@@ -388,12 +388,12 @@ fn bicubic<S: NativeSample, const CHANNELS: usize>(
     super::cubic::vertical_f64(rows, fy)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn in_filter_support(x: f64, y: f64, size: (u32, u32)) -> bool {
     x >= -0.5 && x < f64::from(size.0) - 0.5 && y >= -0.5 && y < f64::from(size.1) - 0.5
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn premultiply<S: NativeSample, const CHANNELS: usize>(samples: &mut [S]) {
     let scale = S::alpha_max();
     for pixel in samples.chunks_exact_mut(CHANNELS) {
@@ -404,7 +404,7 @@ fn premultiply<S: NativeSample, const CHANNELS: usize>(samples: &mut [S]) {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn unpremultiply<S: NativeSample, const CHANNELS: usize>(samples: &mut [S]) {
     let scale = S::alpha_max();
     for pixel in samples.chunks_exact_mut(CHANNELS) {
