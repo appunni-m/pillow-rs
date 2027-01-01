@@ -11,11 +11,13 @@ pub(crate) trait RgbPixelSource {
 }
 
 impl RgbPixelSource for [u8] {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.len() / 3
     }
 
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     #[inline(always)]
     fn rgb_at(&self, index: usize) -> [u8; 3] {
         let offset = index * 3;
@@ -24,11 +26,13 @@ impl RgbPixelSource for [u8] {
 }
 
 impl RgbPixelSource for [[u8; 3]] {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.len()
     }
 
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     #[inline(always)]
     fn rgb_at(&self, index: usize) -> [u8; 3] {
         self[index]

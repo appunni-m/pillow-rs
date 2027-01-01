@@ -8888,6 +8888,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |-- check_repo_map.py
     |-- check_rust_file_sizes.py
     |-- check_source_contracts.py
+    |-- check_verify_markers.py
     |-- check_workflows.py
     |-- codex-worktree-setup.sh
     |-- copy_parity_seed_assets_postgres.py

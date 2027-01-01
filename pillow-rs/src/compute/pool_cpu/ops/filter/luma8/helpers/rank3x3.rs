@@ -5,6 +5,7 @@ use crate::error::PilError;
 use crate::raster::GrayImage;
 use wide::u8x16;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn compare_exchange(values: &mut [u8x16; 9], left: usize, right: usize) {
     let a = values[left];
@@ -13,6 +14,7 @@ fn compare_exchange(values: &mut [u8x16; 9], left: usize, right: usize) {
     values[right] = a.max(b);
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn median_of_nine(mut values: [u8x16; 9]) -> u8x16 {
     compare_exchange(&mut values, 1, 2);
@@ -37,6 +39,7 @@ fn median_of_nine(mut values: [u8x16; 9]) -> u8x16 {
     values[4]
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn second_order_statistic(values: &[u8x16; 9]) -> u8x16 {
     let mut smallest = values[0].min(values[1]);
@@ -50,6 +53,7 @@ fn second_order_statistic(values: &[u8x16; 9]) -> u8x16 {
     second
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn luma_window_vector(
     source_row: &[u8],
@@ -77,6 +81,7 @@ fn luma_window_vector(
     u8x16::new(lanes)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn filter_luma_row(
     raw: &[u8],
     output: &mut [u8],

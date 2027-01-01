@@ -24,6 +24,7 @@ pub(crate) fn execute_native_filter_identity_copy(
     Ok(output)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn record_filter3x3_vector_work(vector_blocks: u64, scalar_tail: u64) {
     crate::compute::record_pipeline_operation_path("vector");
     if vector_blocks != 0 {

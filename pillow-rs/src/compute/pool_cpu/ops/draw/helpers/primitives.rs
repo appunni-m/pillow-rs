@@ -30,6 +30,7 @@ pub(super) fn draw_line_on_canvas<C: DrawCanvas>(
     scanline_polygon_fill(canvas, &points, fill, w, h, false)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Draw a rectangle directly on a canvas.
 pub(super) fn draw_horizontal_span<C: DrawCanvas>(
     canvas: &mut C,
@@ -53,6 +54,7 @@ pub(super) fn draw_horizontal_span<C: DrawCanvas>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Draw the vertical line primitive used by Pillow's rectangle outline.
 /// `ImagingDrawRectangle` intentionally omits the final endpoint of each
 /// vertical line, unlike the public line wrapper which adds its endpoint.
@@ -88,6 +90,7 @@ pub(super) fn draw_vertical_segment_exclusive<C: DrawCanvas>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(super) fn draw_rect_on_canvas<C: DrawCanvas>(
     canvas: &mut C,
     x0: i32,

@@ -22,6 +22,7 @@ pub(crate) fn apply_text<const RGBA_MASK: bool>(
     )
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn apply_bitmap(
     selection: &StrategySelection,
     image: DynamicImage,

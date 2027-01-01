@@ -3,6 +3,7 @@
 use crate::compute::pool_cpu::helpers::sample::copy::try_copy_samples;
 use crate::error::PilError;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn kernel_row<const SIZE: usize>(samples: [u16; SIZE], kernel: &[f32]) -> f32 {
     let mut result = 0.0f32;
@@ -12,11 +13,13 @@ fn kernel_row<const SIZE: usize>(samples: [u16; SIZE], kernel: &[f32]) -> f32 {
     result
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn window3(input: &[u16], row: usize, x: usize) -> [u16; 3] {
     [input[row + x - 1], input[row + x], input[row + x + 1]]
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn window5(input: &[u16], row: usize, x: usize) -> [u16; 5] {
     [
@@ -28,6 +31,7 @@ fn window5(input: &[u16], row: usize, x: usize) -> [u16; 5] {
     ]
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn result_to_sample(result: f32) -> u16 {
     // Pillow rounds half away from zero, then clips the output bytes separately.

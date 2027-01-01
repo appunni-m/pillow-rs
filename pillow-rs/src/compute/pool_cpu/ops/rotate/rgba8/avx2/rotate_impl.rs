@@ -1,6 +1,7 @@
 use crate::compute::pool_cpu::ops::rotate::ops::RotateRequest;
 use crate::error::PilError;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &super::super::ops::Input,
     request: RotateRequest,

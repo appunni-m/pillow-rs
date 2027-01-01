@@ -1,5 +1,6 @@
 //! Row spans and contiguous-copy helpers for Pillow's fixed-point nearest path.
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn fixed_coordinate_in_bounds_span(
     origin: i64,
     step: i64,
@@ -21,6 +22,7 @@ pub(crate) fn fixed_coordinate_in_bounds_span(
     ))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn ceil_div_positive_denominator(value: i128, denominator: i128) -> Option<i128> {
     if denominator <= 0 {
         return None;
@@ -33,6 +35,7 @@ fn ceil_div_positive_denominator(value: i128, denominator: i128) -> Option<i128>
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn positive_step_in_bounds_span(
     y: u32,
     destination_width: u32,
@@ -64,6 +67,7 @@ pub(crate) fn positive_step_in_bounds_span(
     Some((start, end, source_x, source_y))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn contiguous_three_byte_run_len(
     source_x: i64,
     source_y: i64,
@@ -96,12 +100,14 @@ pub(crate) fn contiguous_three_byte_run_len(
     usize::try_from(x_run.min(y_run).min(remaining)).ok()
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn fill_three_byte(bytes: &mut [u8], fill: [u8; 3]) {
     for pixel in bytes.chunks_exact_mut(3) {
         pixel.copy_from_slice(&fill);
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn fill_rgba(bytes: &mut [u8], fill: [u8; 4]) {
     for pixel in bytes.chunks_exact_mut(4) {
         pixel.copy_from_slice(&fill);

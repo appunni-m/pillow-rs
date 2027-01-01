@@ -139,6 +139,7 @@ fn kernel_row_3(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn apply_rows(
     raw: &[u8],
     output: &mut [u8],
@@ -181,6 +182,7 @@ fn apply_rows(
     ((blocks_per_row * interior_height) as u64, 0)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn apply_grouped_row(
     raw: &[u8],
     row: &mut [u8],
@@ -213,6 +215,7 @@ fn apply_grouped_row(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn apply_channel_rows(
     raw: &[u8],
     row: &mut [u8],
@@ -235,6 +238,7 @@ fn apply_channel_rows(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn channel_block(
     raw: &[u8],
     width: usize,
@@ -273,6 +277,7 @@ fn channel_block(
     total.to_array().map(clip_byte)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn pixel_block(
     raw: &[u8],
     width: usize,
@@ -300,6 +305,7 @@ fn pixel_block(
     total.to_array().map(clip_byte)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn load_byte_block(raw: &[u8], start: usize, active_bytes: usize) -> f32x8 {
     let mut values = [0.0; 8];
     for lane in 0..active_bytes {
@@ -308,6 +314,7 @@ fn load_byte_block(raw: &[u8], start: usize, active_bytes: usize) -> f32x8 {
     f32x8::from(values)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn apply_rgb_stream(
     raw: &[u8],
     output: &mut [u8],
@@ -346,6 +353,7 @@ fn apply_rgb_stream(
     Some(((blocks_per_row * (height - 2)) as u64, 0))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn rgb_byte_block(
     raw: &[u8],
     row_stride: usize,
@@ -370,6 +378,7 @@ fn rgb_byte_block(
     total.to_array().map(clip_byte)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn load_rgb_block(raw: &[u8], start: usize, active_bytes: usize) -> f32x8 {
     let mut padded = [0u8; 16];
     padded[..active_bytes].copy_from_slice(&raw[start..start + active_bytes]);
@@ -378,6 +387,7 @@ fn load_rgb_block(raw: &[u8], start: usize, active_bytes: usize) -> f32x8 {
     f32x8::from_i32x8(i32x8::from_u16x8(low))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn clip_byte(value: f32) -> u8 {
     if value <= 0.0 {
         0

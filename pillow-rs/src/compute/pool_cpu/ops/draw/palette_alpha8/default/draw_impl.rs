@@ -2,6 +2,7 @@ use crate::error::PilError;
 use crate::pipeline::PipelineOp;
 use crate::raster::{ImageBuffer, LumaA};
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute(
     image: &ImageBuffer<LumaA<u8>, Vec<u8>>,
     ops: &[PipelineOp],

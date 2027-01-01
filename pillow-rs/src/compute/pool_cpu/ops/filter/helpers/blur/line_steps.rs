@@ -2,6 +2,7 @@
 
 use super::{BOX_BLUR_BIAS, blur_line_step};
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 pub(super) fn l_step<const FRACTIONAL: bool>(
     source: &[u8],
@@ -28,6 +29,7 @@ pub(super) fn l_step<const FRACTIONAL: bool>(
     destination[output_base] = (bulk.wrapping_add(BOX_BLUR_BIAS) >> 24) as u8;
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 pub(super) fn la_step<const FRACTIONAL: bool>(
     source: &[u8],
@@ -75,6 +77,7 @@ pub(super) fn la_step<const FRACTIONAL: bool>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 pub(super) fn rgb_step<const FRACTIONAL: bool>(
     source: &[u8],
@@ -134,6 +137,7 @@ pub(super) fn rgb_step<const FRACTIONAL: bool>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 pub(super) fn interleaved_step<const FRACTIONAL: bool>(
     source: &[u8],
@@ -186,6 +190,7 @@ pub(super) fn interleaved_step<const FRACTIONAL: bool>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 pub(super) fn run<const FRACTIONAL: bool>(
     source: &[u8],

@@ -9,6 +9,7 @@ pub(crate) struct Geometry {
     pub(crate) affine: [f64; 6],
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn rotate_geometry(width: u32, height: u32, request: RotateRequest) -> Geometry {
     if let Some(affine) = request.affine {
         let (width, height) = request.output_size.unwrap_or((width, height));
@@ -50,6 +51,7 @@ pub(crate) fn rotate_geometry(width: u32, height: u32, request: RotateRequest) -
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn transformed_bounds(
     a: f64,
     b: f64,
@@ -72,11 +74,13 @@ fn transformed_bounds(
     (min_x, min_y, max_x, max_y)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn transform(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, x: f64, y: f64) -> (f64, f64) {
     (a * x + b * y + c, d * x + e * y + f)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn discrete_angle(request: RotateRequest) -> Option<u32> {
     if request.center.is_some()
         || request.translate.is_some()
@@ -91,6 +95,7 @@ pub(crate) fn discrete_angle(request: RotateRequest) -> Option<u32> {
         .map(|angle| angle as u32)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn identity_contract(request: RotateRequest) -> bool {
     request.angle.is_finite()
         && request.center.is_none()
@@ -99,6 +104,7 @@ pub(crate) fn identity_contract(request: RotateRequest) -> bool {
         && request.angle.rem_euclid(360.0).abs() <= f64::EPSILON
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn discrete_fast_angle(request: RotateRequest, width: u32, height: u32) -> Option<u32> {
     let angle = discrete_angle(request)?;
     (angle == 180 || request.expand || width == height).then_some(angle)

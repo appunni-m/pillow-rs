@@ -109,6 +109,7 @@ fn write_mode_pixel<const CHANNELS: usize>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn find_mode_with_count(histogram: &[u32; 256]) -> (u8, u32) {
     let mut mode = 0u8;
     let mut max_count = histogram[0];

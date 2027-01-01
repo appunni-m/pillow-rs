@@ -4,6 +4,7 @@ use crate::compute::pool_cpu::ops::grayscale::rgb_premultiplied8::default::grays
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode, RgbaImage};
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     if target != Mode::ImageLuma8 {
         return super::super::helpers::vector::execute(source, target);
@@ -11,6 +12,7 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
     luma8(source)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn luma8(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let kernel = grayscale_impl::prepare(source)?;
     let output = crate::compute::pool_cpu::ops::grayscale::rgb_premultiplied8::wasm_simd128::grayscale_impl::execute(

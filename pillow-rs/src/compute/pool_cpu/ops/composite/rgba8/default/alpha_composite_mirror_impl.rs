@@ -48,6 +48,7 @@ pub(crate) fn execute(
     Ok(output)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn uniform_rgba_pixel(bytes: &[u8]) -> Option<[u8; 4]> {
     let first: [u8; 4] = bytes.get(..4)?.try_into().ok()?;
     bytes

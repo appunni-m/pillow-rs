@@ -4,6 +4,7 @@ use crate::compute::pool_cpu::helpers::channel::wide::simd_pack_u16x16;
 use crate::compute::pool_cpu::ops::filter::helpers::try_filter_u16_rows;
 use wide::{u8x16, u16x16};
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn fill_horizontal_row(
     raw: &[u8],
     row_samples: usize,

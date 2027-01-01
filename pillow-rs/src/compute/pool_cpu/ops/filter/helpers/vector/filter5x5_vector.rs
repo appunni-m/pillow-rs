@@ -78,6 +78,7 @@ pub(crate) fn apply(
     Some(((blocks_per_row * interior_height) as u64, 0))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn apply_pixel_row(
     raw: &[u8],
     row: &mut [u8],
@@ -110,6 +111,7 @@ fn apply_pixel_row(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn apply_channel_row(
     raw: &[u8],
     row: &mut [u8],
@@ -132,6 +134,7 @@ fn apply_channel_row(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn pixel_block_values(
     raw: &[u8],
     width: usize,
@@ -155,6 +158,7 @@ fn pixel_block_values(
     clip_lanes(sum_rows(row, rounding_bias))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn channel_block(
     raw: &[u8],
     width: usize,
@@ -179,6 +183,7 @@ fn channel_block(
     clip_lanes(sum_rows(row, rounding_bias))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn sum_rows(row: impl Fn(isize, usize) -> f32x8, rounding_bias: f32) -> [f32; 8] {
     let mut total = f32x8::splat(rounding_bias);
     total += row(2, 0);
@@ -189,6 +194,7 @@ fn sum_rows(row: impl Fn(isize, usize) -> f32x8, rounding_bias: f32) -> [f32; 8]
     total.to_array()
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn load_byte_block(raw: &[u8], start: usize, active_bytes: usize) -> f32x8 {
     let mut values = [0.0f32; 8];
     for lane in 0..active_bytes {
@@ -197,6 +203,7 @@ fn load_byte_block(raw: &[u8], start: usize, active_bytes: usize) -> f32x8 {
     f32x8::from(values)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn clip_lanes(values: [f32; 8]) -> [u8; 8] {
     values.map(|value| {
         if value <= 0.0 {

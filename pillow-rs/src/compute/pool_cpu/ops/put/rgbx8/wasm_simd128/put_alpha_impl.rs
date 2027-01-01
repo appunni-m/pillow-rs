@@ -7,11 +7,13 @@ use crate::raster::DynamicImage;
 
 pub(crate) type Kernel<'a> = scalar::Kernel<'a>;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn prepare(input: scalar::Kernel<'_>) -> Kernel<'_> {
     input
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     put_alpha_vector::rgba_constant(input).map(DynamicImage::ImageRgba8)

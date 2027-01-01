@@ -4,6 +4,7 @@ use crate::compute::pool_cpu::ops::rotate::ops::RotateRequest;
 use crate::error::PilError;
 use crate::raster::RgbaImage;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute<const FLOAT: bool>(
     image: &RgbaImage,
     request: RotateRequest,

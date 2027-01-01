@@ -39,6 +39,7 @@ pub(crate) fn execute<const CHANNELS: usize>(
     Ok(output)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute_into<const CHANNELS: usize>(
     source: &[u8],
     source_dimensions: (u32, u32),
@@ -139,6 +140,7 @@ fn execute_into_impl<const CHANNELS: usize, const TRACK_VALIDITY: bool>(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn byte_len<const CHANNELS: usize>(width: u32, height: u32) -> Result<usize, PilError> {
     (width as usize)
         .checked_mul(height as usize)
@@ -248,6 +250,7 @@ fn sample_floating<const CHANNELS: usize, const TRACK_VALIDITY: bool>(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn record_vector_work(dimensions: (u32, u32), pixels_per_block: usize) {
     let blocks = (dimensions.0 as usize).div_ceil(pixels_per_block) * dimensions.1 as usize;
     crate::compute::record_pipeline_operation_path("vector");

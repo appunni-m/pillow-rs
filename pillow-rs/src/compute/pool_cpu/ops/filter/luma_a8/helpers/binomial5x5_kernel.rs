@@ -3,6 +3,7 @@
 use crate::compute::pool_cpu::ops::filter::helpers::try_filter_u16_rows;
 use wide::{i16x8, u8x16, u16x16};
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn pack_u16x16(value: u16x16) -> u8x16 {
     let [low, high]: [wide::u16x8; 2] = bytemuck::cast(value);
@@ -11,6 +12,7 @@ fn pack_u16x16(value: u16x16) -> u8x16 {
     u8x16::narrow_i16x8(low, high)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn load_vector(samples: &[u16], start: usize) -> Option<u16x16> {
     Some(u16x16::new(
         samples
@@ -20,6 +22,7 @@ fn load_vector(samples: &[u16], start: usize) -> Option<u16x16> {
     ))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn weighted_horizontal(raw: &[u8], row_start: usize, x: usize) -> Option<u16x16> {
     let load = |tap: usize| {
         let source_x = x.checked_add(tap)?.checked_sub(2)?;
@@ -35,6 +38,7 @@ fn weighted_horizontal(raw: &[u8], row_start: usize, x: usize) -> Option<u16x16>
     )
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn fill_horizontal_row(
     raw: &[u8],
     width: usize,
@@ -65,12 +69,14 @@ fn fill_horizontal_row(
     Some(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn weighted_vertical(rows: [&[u16]; 5], start: usize) -> Option<u16x16> {
     let outer = load_vector(rows[0], start)? + load_vector(rows[4], start)?;
     let inner = load_vector(rows[1], start)? + load_vector(rows[3], start)?;
     Some(outer + inner * u16x16::splat(4) + load_vector(rows[2], start)? * u16x16::splat(6))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn write_vertical_row(
     rows: [&[u16]; 5],
     output: &mut [u8],

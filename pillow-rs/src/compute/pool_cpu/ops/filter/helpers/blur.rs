@@ -143,6 +143,7 @@ fn blur_horizontal_passes(
     Ok((work, scratch))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn blur_rows_repeated(
     work: &mut Vec<u8>,
@@ -248,12 +249,14 @@ fn blur_vertical_passes(
 
 const UNIFORM_BOX_BLUR_MAX_PIXELS: usize = 64 * 64;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Check whether a box blur has no image domain or no active radius.
 #[inline(always)]
 fn box_blur_input_is_noop(width: u32, height: u32, radius_x: f32, radius_y: f32) -> bool {
     width == 0 || height == 0 || (radius_x == 0.0 && radius_y == 0.0)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Check small images for the replicated-edge box-blur identity case.
 #[inline(always)]
 fn small_uniform_box_blur_is_identity(
@@ -273,6 +276,7 @@ fn small_uniform_box_blur_is_identity(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Return whether Pillow's fixed-point box pass leaves one constant byte
 /// unchanged for every position in a replicated-edge line.
 #[inline]
@@ -300,6 +304,7 @@ fn box_blur_preserves_constant_byte(
     (weighted.wrapping_add(BOX_BLUR_BIAS) >> 24) as u8 == value
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Prove that a large four-channel image is uniform and one horizontal and one
 /// vertical fixed-point pass preserve each of its channel values. The full
 /// scan is intentional: sampled probes cannot prove that an arbitrary input
@@ -347,6 +352,7 @@ fn uniform_four_channel_box_blur_is_identity(
     raw.chunks_exact(4).all(|pixel| pixel == first_pixel)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Preserve the exact large-uniform four-channel Gaussian fast path.
 #[inline(always)]
 fn large_uniform_four_channel_gaussian_blur_is_identity(
@@ -362,6 +368,7 @@ fn large_uniform_four_channel_gaussian_blur_is_identity(
         && uniform_four_channel_box_blur_is_identity(raw, width, height, horizontal, vertical)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn blur_parameters(radius: f32) -> (usize, u32, u32) {
     // Share Pillow's exact f32 weighting arithmetic with strategy guards.
@@ -575,16 +582,19 @@ pub(in crate::compute::pool_cpu::ops::filter) fn copy_native_byte_blur_input(
     .ok_or_else(|| PilError::InternalError("native-byte blur identity output mode mismatch".into()))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Match Pillow's three-pass Gaussian-to-box radius calculation.
 fn gaussian_blur_box_radius(sigma: f32) -> f32 {
     crate::compute::helpers::filters::gaussian_blur_three_pass_radius(sigma)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Return the exact native-byte box parameters used by Pillow's Gaussian blur.
 pub(crate) fn gaussian_blur_box_parameters(sigma: f32) -> (usize, u32, u32) {
     crate::compute::helpers::filters::gaussian_blur_box_parameters(sigma)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_native_byte_blur<const CHANNELS: usize>(
     image: &crate::raster::DynamicImage,
     mode: crate::raster::Mode,

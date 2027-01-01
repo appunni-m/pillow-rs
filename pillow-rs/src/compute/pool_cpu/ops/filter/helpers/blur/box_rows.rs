@@ -4,6 +4,7 @@ use super::line::blur_one_row;
 
 use super::{BOX_BLUR_BIAS, CheckedDims, PilError};
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Apply a single native-byte BoxBlur(1) pass with a three-row horizontal
 /// scratch ring. This keeps the horizontal intermediate in cache and writes
 /// each final row directly, avoiding a full-frame source clone and vertical
@@ -50,6 +51,7 @@ fn blur_box_radius_one_horizontal_row(
     );
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn blur_box_radius_one_horizontal_l_row(
     source: &[u8],
@@ -89,6 +91,7 @@ fn blur_box_radius_one_horizontal_l_row(
     destination[last] = (sum.wrapping_mul(weight).wrapping_add(BOX_BLUR_BIAS) >> 24) as u8;
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn blur_box_radius_one_horizontal_rgb_row(
     source: &[u8],

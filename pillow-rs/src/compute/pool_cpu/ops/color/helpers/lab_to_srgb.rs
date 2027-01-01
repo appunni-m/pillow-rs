@@ -77,10 +77,12 @@ fn build_clut() -> Result<Vec<[u16; 3]>, PilError> {
     Ok(clut)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn grid_coordinate(index: usize) -> u16 {
     ((index * u16::MAX as usize + GRID_LAST / 2) / GRID_LAST) as u16
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn lab_v4_node_to_srgb(l: u16, a: u16, b: u16) -> [u16; 3] {
     // LittleCMS evaluates the sampled pipeline as f32 between its Lab, XYZ,
     // matrix, and tone-curve stages. Keep those boundaries: calculating the
@@ -105,6 +107,7 @@ fn lab_v4_node_to_srgb(l: u16, a: u16, b: u16) -> [u16; 3] {
     })
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn lab_inverse_curve(value: f64) -> f64 {
     if value > 6.0 / 29.0 {
@@ -114,6 +117,7 @@ fn lab_inverse_curve(value: f64) -> f64 {
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn encode_srgb(linear: f32) -> u16 {
     let linear = f64::from(linear);
@@ -176,6 +180,7 @@ struct GridAxis {
     step: usize,
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn grid_axis(value: u16) -> GridAxis {
     let scaled = u32::from(value) * GRID_LAST as u32;
     let fixed = scaled + ((scaled + 0x7fff) / u32::from(u16::MAX));
@@ -186,6 +191,7 @@ fn grid_axis(value: u16) -> GridAxis {
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn tetrahedron_order(fractions: [i64; 3]) -> [usize; 3] {
     let [first, second, third] = fractions;
     if first >= second {
@@ -205,6 +211,7 @@ fn tetrahedron_order(fractions: [i64; 3]) -> [usize; 3] {
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn interpolate_channel(
     first: i32,

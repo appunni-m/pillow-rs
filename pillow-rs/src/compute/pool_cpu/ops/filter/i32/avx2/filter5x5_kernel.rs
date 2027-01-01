@@ -96,6 +96,7 @@ fn native_filter_5x5_i32_vector(
     })
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Applies the vector row strategy while preserving the copied I-mode border.
 pub(crate) fn native_filter_5x5_i32_rows(
     raw: &[u8],

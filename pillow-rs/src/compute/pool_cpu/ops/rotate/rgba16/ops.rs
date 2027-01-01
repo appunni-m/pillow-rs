@@ -27,6 +27,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
     "native typed Rotate is a core extension for this internal raster identity",
 );
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: &'a Input,
     request: RotateRequest,
@@ -37,6 +38,7 @@ pub(crate) fn prepare<'a>(
     Ok(Prepared::new(Rotate { input, request }, selection))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute(plan: Strategy<'_>) -> Result<DynamicImage, PilError> {
     let image = super::default::rotate_impl::execute(
         plan.implementation.input,

@@ -4,6 +4,7 @@
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
 use crate::error::PilError;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &crate::raster::RgbImage,
     factor: f64,

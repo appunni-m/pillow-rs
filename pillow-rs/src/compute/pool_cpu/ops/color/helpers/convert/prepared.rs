@@ -30,6 +30,7 @@ pub(crate) enum ConvertWrapperMetadata {
 }
 
 impl PreparedConvertOutput {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     fn raster(image: DynamicImage) -> Self {
         Self {
             image,
@@ -49,10 +50,12 @@ pub(crate) struct Prepared<'a> {
 }
 
 impl Prepared<'_> {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     pub(crate) fn composed_selections(&self) -> &[StrategySelection] {
         &[]
     }

@@ -14,6 +14,7 @@ pub(crate) struct ScanEvidence {
     pub(crate) scalar_tail_pixels: u64,
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Prove a large RGB image is constant, returning the vector work performed.
 pub(crate) fn scan_uniform(raw: &[u8], width: usize, height: usize) -> Option<ScanEvidence> {
     let pixel_count = width.checked_mul(height)?;
@@ -58,6 +59,7 @@ pub(crate) fn scan_uniform(raw: &[u8], width: usize, height: usize) -> Option<Sc
     })
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn sampled_pixels_match(raw: &[u8], width: usize, height: usize, first: [u8; CHANNELS]) -> bool {
     let last_x = width - 1;
     let last_y = height - 1;
@@ -74,16 +76,19 @@ fn sampled_pixels_match(raw: &[u8], width: usize, height: usize, first: [u8; CHA
     true
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn load_u8x16(raw: &[u8], start: usize) -> Option<u8x16> {
     let end = start.checked_add(INPUT_LANES)?;
     Some(u8x16::new(raw.get(start..end)?.try_into().ok()?))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn load_u16x8(values: &[u16], start: usize) -> Option<u16x8> {
     let end = start.checked_add(OUTPUT_LANES)?;
     Some(u16x8::new(values.get(start..end)?.try_into().ok()?))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn sum_rows_into_columns(
     raw: &[u8],
     row_stride: usize,
@@ -128,6 +133,7 @@ fn sum_rows_into_columns(
     Some(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn slide_columns(
     raw: &[u8],
     row_stride: usize,

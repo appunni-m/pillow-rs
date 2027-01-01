@@ -65,6 +65,7 @@ fn projective_source_at(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn projective_fill_sample(destination: &mut [u8], fill_color: (u8, u8, u8, u8)) {
     for (channel, value) in destination.iter_mut().enumerate() {
@@ -83,6 +84,7 @@ fn projective_nearest_coordinate(value: f64) -> i64 {
     super::affine::nearest_sample_coordinate(value)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn transform_projective_sample(
     raw: &[u8],
@@ -353,6 +355,7 @@ pub(super) fn transform_mesh_source_coordinate(
     (sx, sy)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn transform_mesh_sample_pixel(
     raw: &[u8],
@@ -500,6 +503,7 @@ pub(super) fn transform_mesh_with_filter(
     Ok(out)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Apply a complete MESH request into a caller-owned native output buffer.
 pub(super) fn transform_mesh_with_filter_into(
     raw: &[u8],
@@ -538,6 +542,7 @@ pub(super) fn transform_mesh_with_filter_into(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Applies one MESH record directly to an existing output buffer.
 ///
 /// The caller initializes the output once and can then stream records into it
@@ -574,6 +579,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_record_with_f
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Applies a host-shaped MESH record with QUAD coefficients already resolved.
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_record_with_coefficients(
     raw: &[u8],
@@ -606,6 +612,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_record_with_c
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn apply_mesh_record(
     raw: &[u8],
     source_dimensions: (u32, u32),
@@ -632,6 +639,7 @@ fn apply_mesh_record(
     );
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn apply_mesh_record_geometry(
     raw: &[u8],
     source_dimensions: (u32, u32),
@@ -678,6 +686,7 @@ fn apply_mesh_record_geometry(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn mesh_output_len(width: u32, height: u32, channels: usize) -> Result<usize, PilError> {
     if channels == 0 {
         return Err(PilError::InternalError(
@@ -695,6 +704,7 @@ fn mesh_output_len(width: u32, height: u32, channels: usize) -> Result<usize, Pi
         .ok_or_else(|| PilError::ValueError("image dimensions are too large".into()))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn mesh_coefficients(mesh: &[f64; 12]) -> Option<((i64, i64, i64, i64), [f64; 8])> {
     let [x0, y0, x1, y1]: [f64; 4] = mesh[..4].try_into().ok()?;
     let (x0_d, y0_d, x1_d, y1_d) = (x0 as i64, y0 as i64, x1 as i64, y1 as i64);
@@ -723,6 +733,7 @@ fn mesh_coefficients(mesh: &[f64; 12]) -> Option<((i64, i64, i64, i64), [f64; 8]
     ))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn clipped_mesh_box(
     (x0, y0, x1, y1): (i64, i64, i64, i64),
     (dst_w, dst_h): (u32, u32),
@@ -735,6 +746,7 @@ fn clipped_mesh_box(
     )
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 pub(super) fn cubic_sample(samples: [f64; 4], distance: f64) -> f64 {
     let p1 = samples[1];

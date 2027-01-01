@@ -48,6 +48,7 @@ impl super::super::helpers::RadiusSevenHorizontalKernel for Avx2Kernel {
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[target_feature(enable = "avx2")]
 unsafe fn blur_middle_block(
     source: &[u8],
@@ -123,6 +124,7 @@ unsafe fn blur_middle_block(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[target_feature(enable = "avx2")]
 unsafe fn process_channel<const SHIFT: i32>(
     leaving_pixels: __m256i,

@@ -216,7 +216,8 @@ fn one_stat_output(statistics: Vec<f64>) -> Result<StatOutput, PilError> {
 }
 
 /// Converts an exact nonnegative integer ratio to its correctly rounded `f64`.
-// VERIFY: source=reviewed@2026-12-14; parity=pass@migration-parity-fd2dac291b8048e39dde660533387660 (13/13 ImageStat var/stddev, CPU/default); benchmark=pending
+// The parity run covered 13 ImageStat var/stddev cases on CPU/default.
+// VERIFY: source=reviewed@2026-12-14; parity=pass@migration-parity-fd2dac291b8048e39dde660533387660; benchmark=pending
 fn exact_integer_ratio_to_f64(numerator: u128, denominator: u64) -> f64 {
     if numerator == 0 {
         return 0.0;

@@ -13,6 +13,7 @@ pub(super) struct QuarterState {
 }
 
 impl QuarterState {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     fn new(a: i32, b: i32) -> Self {
         if a < 0 || b < 0 {
             return Self {
@@ -40,10 +41,12 @@ impl QuarterState {
         }
     }
 
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     fn delta(&self, x: i128, y: i128) -> i128 {
         (self.a2 * y * y + self.b2 * x * x - self.a2b2).abs()
     }
 
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     fn next(&mut self) -> Option<(i32, i32)> {
         if self.finished {
             return None;
@@ -187,6 +190,7 @@ impl EllipseState {
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(super) fn draw_hline<C: DrawCanvas>(
     canvas: &mut C,
     x0: i32,
@@ -209,6 +213,7 @@ pub(super) fn draw_hline<C: DrawCanvas>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Enumerate Pillow's ellipse scan-conversion spans without writing pixels.
 ///
 /// The state machine is scalar geometry/control-plane work.  Backends may
@@ -242,6 +247,7 @@ where
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(super) fn draw_ellipse_segments<C: DrawCanvas>(
     canvas: &mut C,
     x0: i32,
@@ -256,6 +262,7 @@ pub(super) fn draw_ellipse_segments<C: DrawCanvas>(
     });
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Draw an ellipse using Pillow 12.2's `ellipse_state` scan conversion.
 pub(super) fn draw_ellipse_on_canvas<C: DrawCanvas>(
     canvas: &mut C,

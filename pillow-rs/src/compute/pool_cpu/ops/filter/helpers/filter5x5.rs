@@ -28,6 +28,7 @@ pub(in crate::compute::pool_cpu::ops::filter) use native_bytes::{
 /// Bounded scan limit used only by the exact-mode L/LA/RGB/RGBA leaves.
 pub(crate) const SMALL_UNIFORM_LIMIT: usize = SMALL_UNIFORM_BYTE_MAX_PIXELS;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Detect a bounded uniform byte image for a mode-owned shortcut.
 #[inline]
 pub(crate) fn is_small_uniform_bytes(
@@ -45,6 +46,7 @@ pub(crate) fn is_small_uniform_bytes(
     )
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Normalize once outside the pixel loop with the original raw f32 divisor.
 #[inline]
 pub(crate) fn normalized_kernel(kernel: &[f32; 25], scale: f32) -> [f32; 25] {
@@ -91,6 +93,7 @@ pub(crate) fn execute_filter5x5_native_bytes(
     Ok(output)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Prove and copy a bounded uniform image when Filter5x5 is an identity.
 pub(crate) fn execute_filter5x5_small_uniform_bytes(
     raw: &[u8],

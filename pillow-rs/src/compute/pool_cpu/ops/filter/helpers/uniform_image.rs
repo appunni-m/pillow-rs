@@ -3,6 +3,7 @@
 pub(in crate::compute::pool_cpu::ops::filter) const SMALL_UNIFORM_BYTE_MAX_PIXELS: usize = 64 * 64;
 const ZERO_BYTE_MAX_PIXELS: usize = 256 * 256;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Return whether a small native-byte image contains one repeated channel tuple.
 ///
 /// Constant neighborhoods remain unchanged by these filters. Keep the scan
@@ -30,6 +31,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn native_small_uniform_bytes(
     raw.chunks_exact(channels).all(|pixel| pixel == first)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Return whether a bounded native-byte image is all zero.
 #[inline]
 pub(in crate::compute::pool_cpu::ops::filter) fn native_zero_bytes(

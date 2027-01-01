@@ -11,6 +11,7 @@ pub(super) use vertical::{
 #[path = "radius_one/vertical.rs"]
 mod vertical;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn store_radius_one_fractional_sample(
     destination: &mut u8,
@@ -26,6 +27,7 @@ fn store_radius_one_fractional_sample(
     *destination = (bulk >> 24) as u8;
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Blur one L row with Pillow's radius-one fractional taps.
 pub(super) fn blur_luma_radius_one_fractional_line(
     source: &[u8],
@@ -116,6 +118,7 @@ pub(super) fn blur_luma_radius_one_fractional_line(
     );
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Blur one RGB row for a radius-one fractional Gaussian box pass.
 pub(super) fn blur_rgb_radius_one_fractional_line(
     source: &[u8],
@@ -210,6 +213,7 @@ pub(super) fn blur_rgb_radius_one_fractional_line(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Blur one RGBA row for a radius-one fractional Gaussian box pass.
 pub(super) fn blur_rgba_radius_one_fractional_line(
     source: &[u8],
@@ -421,6 +425,7 @@ pub(super) fn blur_interleaved_rows_three_passes<const CHANNELS: usize>(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Apply one fractional radius-one Gaussian box pass to an LA row. The three
 /// regions keep the replicated edge indices out of the interior loop.
 pub(super) fn blur_la_radius_one_fractional_line(

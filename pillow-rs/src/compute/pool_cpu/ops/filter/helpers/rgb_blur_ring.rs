@@ -12,6 +12,7 @@ const BLUR_RING_KERNEL: [f32; 25] = [
     1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
 ];
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Admit only Pillow's native BLUR kernel and its original divisor/offset.
 #[inline]
 pub(in crate::compute::pool_cpu::ops::filter) fn parameters_match(

@@ -18,6 +18,7 @@ pub(crate) struct NativeByteCanvas<'a, P: Pixel<Subpixel = u8>, const CHANNELS: 
 }
 
 impl<'a, P: Pixel<Subpixel = u8>, const CHANNELS: usize> NativeByteCanvas<'a, P, CHANNELS> {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     pub(crate) fn new(
         width: u32,
         height: u32,
@@ -46,10 +47,12 @@ impl<'a, P: Pixel<Subpixel = u8>, const CHANNELS: usize> NativeByteCanvas<'a, P,
 impl<P: Pixel<Subpixel = u8>, const CHANNELS: usize> DrawCanvas
     for NativeByteCanvas<'_, P, CHANNELS>
 {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     fn width(&self) -> u32 {
         self.width
     }
 
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     fn height(&self) -> u32 {
         self.height
     }
@@ -129,6 +132,7 @@ pub(crate) struct Luma16Canvas<'a, const DECLARED_BIG_ENDIAN: bool> {
 }
 
 impl<'a, const DECLARED_BIG_ENDIAN: bool> Luma16Canvas<'a, DECLARED_BIG_ENDIAN> {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     pub(crate) fn new(pixels: &'a mut ImageBuffer<Luma<u16>, Vec<u16>>) -> Self {
         Self {
             width: pixels.width(),
@@ -138,6 +142,7 @@ impl<'a, const DECLARED_BIG_ENDIAN: bool> Luma16Canvas<'a, DECLARED_BIG_ENDIAN> 
         }
     }
 
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     fn set_operation_ink_order(&mut self, op: &PipelineOp) {
         let packed_ink = matches!(
             op,
@@ -148,14 +153,17 @@ impl<'a, const DECLARED_BIG_ENDIAN: bool> Luma16Canvas<'a, DECLARED_BIG_ENDIAN> 
 }
 
 impl<const DECLARED_BIG_ENDIAN: bool> DrawCanvas for Luma16Canvas<'_, DECLARED_BIG_ENDIAN> {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     fn width(&self) -> u32 {
         self.width
     }
 
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     fn height(&self) -> u32 {
         self.height
     }
 
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     fn put_rgba(&mut self, x: u32, y: u32, color: [u8; 4]) {
         let raw = u16::from_le_bytes([color[0], color[1]]);
         let sample = if self.big_endian_ink {
@@ -175,6 +183,7 @@ pub(crate) trait ConfigureDrawCanvas: DrawCanvas {
 impl<P: Pixel<Subpixel = u8>, const CHANNELS: usize> ConfigureDrawCanvas
     for NativeByteCanvas<'_, P, CHANNELS>
 {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     fn configure(&mut self, op: &PipelineOp) {
         self.alpha_blend_rgb = CHANNELS == 3 && alpha_blend_enabled(op);
     }
@@ -183,6 +192,7 @@ impl<P: Pixel<Subpixel = u8>, const CHANNELS: usize> ConfigureDrawCanvas
 impl<const DECLARED_BIG_ENDIAN: bool> ConfigureDrawCanvas
     for Luma16Canvas<'_, DECLARED_BIG_ENDIAN>
 {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     fn configure(&mut self, op: &PipelineOp) {
         self.set_operation_ink_order(op);
     }

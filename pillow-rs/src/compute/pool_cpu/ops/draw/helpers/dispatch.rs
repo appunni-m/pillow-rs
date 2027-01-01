@@ -8,6 +8,7 @@ use crate::draw::{DrawCanvas, plot, validate_rounded_rect};
 use crate::error::PilError;
 use crate::pipeline::PipelineOp;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn alpha_blend_enabled(op: &PipelineOp) -> bool {
     match op {
         PipelineOp::DrawLine {
@@ -56,6 +57,7 @@ pub(crate) fn draw_op_on_canvas<C: DrawCanvas + ConfigureDrawCanvas>(
     draw_primitive_operation(canvas, op)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn draw_arc_operation<C: DrawCanvas>(canvas: &mut C, op: &PipelineOp) -> bool {
     match op {
         PipelineOp::DrawArc {
@@ -204,6 +206,7 @@ fn draw_primitive_operation<C: DrawCanvas>(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn is_draw_op(op: &PipelineOp) -> bool {
     matches!(
         op,
@@ -220,6 +223,7 @@ pub(crate) fn is_draw_op(op: &PipelineOp) -> bool {
     )
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn validate_draw_ops(ops: &[PipelineOp]) -> Result<(), PilError> {
     for op in ops {
         if !is_draw_op(op) {

@@ -160,6 +160,7 @@ fn filter_3x3_byte_rows(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Evaluate a constant native-byte 3x3 convolution without visiting every
 /// neighborhood.  The border remains the cloned input, matching the scalar
 /// kernel's untouched edge pixels; every interior pixel has the same result

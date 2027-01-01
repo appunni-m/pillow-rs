@@ -4,6 +4,7 @@ use crate::compute::pool_cpu::ops::composite::helpers::alpha_composite;
 use crate::error::PilError;
 use crate::raster::RgbaImage;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage, destination: &RgbaImage) -> Result<RgbaImage, PilError> {
     let (width, height) = destination.dimensions();
     let output =

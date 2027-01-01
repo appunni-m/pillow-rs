@@ -1161,8 +1161,12 @@ install-hooks: ## Enable the repository's local pre-commit guard
 	git config --local core.hooksPath .githooks
 	@echo "Installed .githooks as this checkout's Git hooks directory."
 
-quality: large-files-check repo-map-check docs-lint fmt checkstyle ## Run consolidated static quality checks
+quality: large-files-check repo-map-check docs-lint fmt checkstyle verify-markers-check ## Run consolidated static quality checks
 	PYTHON="$(PYTHON)" CARGO="$(CARGO)" bash scripts/lint.sh --supplemental
+
+.PHONY: verify-markers-check
+verify-markers-check: ## Check verification markers on changed Rust functions
+	$(PYTHON) -m scripts.check_verify_markers --require-cpu --base "$(or $(VERIFY_MARKER_BASE),HEAD)"
 
 lint: quality ## Compatibility alias for the consolidated quality gate
 

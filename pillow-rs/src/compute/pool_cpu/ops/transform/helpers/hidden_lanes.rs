@@ -65,6 +65,7 @@ pub(crate) fn finish(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn initialize_mesh_output(output: &DynamicImage) -> Result<Option<Vec<u8>>, PilError> {
     let mode = output.mode();
     let Some(lane_count) = mode.hidden_pixel_lane_count() else {
@@ -91,6 +92,7 @@ pub(crate) fn initialize_mesh_output(output: &DynamicImage) -> Result<Option<Vec
     Ok(Some(values))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn apply_mesh_record(
     source: &DynamicImage,
     output: &DynamicImage,
@@ -130,6 +132,7 @@ pub(crate) fn apply_mesh_record(
     apply_filtered_mesh_lanes(output, mode, request, box_coordinates, values)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn attach_mesh_output(
     output: &mut DynamicImage,
     values: Option<Vec<u8>>,
@@ -147,6 +150,7 @@ pub(crate) fn attach_mesh_output(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn apply_filtered_mesh_lanes(
     output: &DynamicImage,
     mode: Mode,
@@ -186,6 +190,7 @@ fn apply_filtered_mesh_lanes(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn clipped_mesh_box(
     coordinates: (i64, i64, i64, i64),
     dimensions: (u32, u32),
@@ -202,11 +207,13 @@ fn clipped_mesh_box(
 
 // A missing source sidecar is recoverable from luma except when a nearest
 // transform's explicit packed fill carries different physical bytes.
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn two_band_fill_matches_luma(mode: Mode, request: TransformRequest<'_>) -> bool {
     let luma = request.fill.map_or(0, |fill| fill.0);
     hidden_fill(mode, request) == [luma, luma]
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn sample_source_lanes<const CHANNELS: usize>(
     source: &DynamicImage,
     mode: Mode,
@@ -228,6 +235,7 @@ fn sample_source_lanes<const CHANNELS: usize>(
         .ok_or_else(invalid_lanes)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn validate_selection(selection: &StrategySelection, mode: Mode) -> Result<(), PilError> {
     let implementation = selection.implementation;
     if implementation.operation != OperationId::Transform
@@ -301,6 +309,7 @@ fn source_lane_plane_into(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn sample_default<const CHANNELS: usize>(
     source: &DynamicImage,
     request: TransformRequest<'_>,
@@ -356,6 +365,7 @@ fn sample_default<const CHANNELS: usize>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn sample_vector<const CHANNELS: usize>(
     source: &DynamicImage,
     request: TransformRequest<'_>,
@@ -424,6 +434,7 @@ fn repeat_first_sample(
     HiddenPixelLanes::per_pixel(lane_count, pixel_count, values).ok_or_else(invalid_lanes)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn hidden_fill(mode: Mode, request: TransformRequest<'_>) -> [u8; 2] {
     if request.fill_is_none {
         return [0, 0];
@@ -439,6 +450,7 @@ fn hidden_fill(mode: Mode, request: TransformRequest<'_>) -> [u8; 2] {
     })
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn pixel_count(image: &DynamicImage) -> Result<usize, PilError> {
     usize::try_from(image.width())
         .ok()
@@ -450,6 +462,7 @@ fn pixel_count(image: &DynamicImage) -> Result<usize, PilError> {
         .ok_or_else(invalid_lanes)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn pixel_count_from_request(request: TransformRequest<'_>) -> Result<usize, PilError> {
     usize::try_from(request.width)
         .ok()
@@ -461,10 +474,12 @@ fn pixel_count_from_request(request: TransformRequest<'_>) -> Result<usize, PilE
         .ok_or_else(invalid_lanes)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn invalid_request() -> PilError {
     PilError::InternalError("Transform coefficients changed after admission".into())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn invalid_lanes() -> PilError {
     PilError::InternalError("Transform physical lane output was invalid".into())
 }

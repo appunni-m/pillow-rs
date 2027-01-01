@@ -282,6 +282,19 @@ jobs:
         if: matrix.task == 'fmt-clippy'
         run: make quality
 
+      - name: check verification markers against the change base
+        if: matrix.task == 'fmt-clippy'
+        env:
+          MARKER_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base="$MARKER_BASE"
+          if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ]; then
+            base=HEAD^
+          elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$base"
+          fi
+          make verify-markers-check VERIFY_MARKER_BASE="$base"
+
       - name: parity build
         if: matrix.task == 'parity-build'
         run: make pillow-rs-build

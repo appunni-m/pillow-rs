@@ -10,6 +10,7 @@ use wide::{u8x16, u16x16};
 mod line;
 pub(in crate::compute::pool_cpu::ops::draw::helpers::simd) use line::simd_draw_line_native;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Return the inclusive pixel span of a horizontal line after clipping it to
 /// the destination.  Geometry is deliberately kept scalar: the SIMD kernel
 /// below only owns the contiguous native-byte span once this control-plane
@@ -31,6 +32,7 @@ fn clipped_horizontal_span(
     (start <= end).then_some((start as usize, end as usize, y0 as usize))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn draw_line_blend_byte(source: u8, destination: u8, alpha: u8) -> u8 {
     let weighted =

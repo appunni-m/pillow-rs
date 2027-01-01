@@ -242,11 +242,13 @@ fn rank_filter_native_bytes(
     Ok(output)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn rank_filter_identity(select_max: bool) -> u8 {
     if select_max { 0 } else { u8::MAX }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn rank_filter_horizontal_window(
     raw: &[u8],
@@ -273,6 +275,7 @@ fn rank_filter_horizontal_window(
     u8x16::new(values)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn rank_filter_vertical_window(
     horizontal: &[u8],
@@ -302,6 +305,7 @@ fn rank_filter_vertical_window(
     u8x16::new(values)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn rank_filter_horizontal_row(
     raw: &[u8],
     output: &mut [u8],
@@ -343,6 +347,7 @@ fn rank_filter_horizontal_row(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn rank_filter_vertical_row(
     horizontal: &[u8],
     output: &mut [u8],
@@ -388,6 +393,7 @@ fn rank_filter_vertical_row(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn store_channel_vector(
     output: &mut [u8],

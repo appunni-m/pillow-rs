@@ -1,5 +1,6 @@
 //! Shared Pillow-compatible convolution arithmetic.
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// PIL's clip8: truncating cast to u8, clamping at 0 and 255.
 /// Matches PIL ImagingFilter's clip8(): `return ss <= 0.0 ? 0 : ss >= 255.0 ? 255 : (UINT8)ss`
 pub(super) fn clip8_filter(v: f32) -> u8 {

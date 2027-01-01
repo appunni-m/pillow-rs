@@ -3,6 +3,7 @@
 use crate::error::PilError;
 use crate::raster::GrayAlphaImage;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &GrayAlphaImage,
     destination: &GrayAlphaImage,

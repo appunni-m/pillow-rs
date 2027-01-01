@@ -11,11 +11,13 @@ const PIXELS_PER_VECTOR: usize = LANES / 2;
 const BLUR_SCALE: u32 = 1 << 24;
 const BLUR_BIAS: u32 = 1 << 23;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn load_u8x16(source: &[u8], start: usize) -> u8x16 {
     bytemuck::pod_read_unaligned(&source[start..start + LANES])
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn load_padded_u8x16(source: &[u8], start: usize, count: usize) -> u8x16 {
     let mut bytes = [0u8; LANES];
@@ -23,6 +25,7 @@ fn load_padded_u8x16(source: &[u8], start: usize, count: usize) -> u8x16 {
     u8x16::new(bytes)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn pack_bytes(values: u32x16) -> [u8; LANES] {
     let [low, high]: [i32x8; 2] = bytemuck::cast(values);
@@ -31,6 +34,7 @@ fn pack_bytes(values: u32x16) -> [u8; LANES] {
     bytemuck::cast(u8x16::narrow_i16x8(low, high))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn scalar_horizontal_pixel(
     source: &[u8],
@@ -59,6 +63,7 @@ fn scalar_horizontal_pixel(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn horizontal_radius_one_row(
     source: &[u8],
     destination: &mut [u8],
@@ -161,6 +166,7 @@ fn horizontal_radius_one_three_passes(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn vertical_radius_one_pass(
     source: &[u8],
     destination: &mut [u8],

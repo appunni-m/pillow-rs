@@ -6,6 +6,7 @@ use crate::compute::pool_cpu::ops::geometry::helpers::{
 use crate::error::PilError;
 use crate::raster::GrayImage;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn pad(image: &GrayImage, frame: PadFrame) -> Result<(GrayImage, u64, u64), PilError> {
     native_vector::pad(
         image,

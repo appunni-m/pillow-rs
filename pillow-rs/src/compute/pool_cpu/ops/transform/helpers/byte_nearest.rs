@@ -24,6 +24,7 @@ pub(crate) fn execute<const CHANNELS: usize>(
     Ok(output)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute_into<const CHANNELS: usize>(
     source: &[u8],
     source_dimensions: (u32, u32),
@@ -75,6 +76,7 @@ pub(crate) fn execute_into<const CHANNELS: usize>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute_into_with_validity<const CHANNELS: usize>(
     source: &[u8],
     source_dimensions: (u32, u32),
@@ -137,6 +139,7 @@ pub(crate) fn execute_into_with_validity<const CHANNELS: usize>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn validate_request(request: TransformRequest<'_>) -> Result<(), PilError> {
     if !matches!(request.filter, ResampleFilter::Nearest) {
         return Err(PilError::InternalError(

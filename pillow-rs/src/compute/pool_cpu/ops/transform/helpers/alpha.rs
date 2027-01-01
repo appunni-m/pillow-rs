@@ -45,6 +45,7 @@ pub(crate) fn premultiply_into(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn unpremultiply(output: &mut [u8], channels: usize) {
     let alpha_index = channels - 1;
     for pixel in output.chunks_exact_mut(channels) {
@@ -58,6 +59,7 @@ pub(crate) fn unpremultiply(output: &mut [u8], channels: usize) {
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn unpremultiply_region(
     output: &mut [u8],
     channels: usize,

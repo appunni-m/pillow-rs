@@ -92,6 +92,7 @@ pub(crate) fn execute_palette_target(
     )
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn gray_output(source: &RgbImage) -> Result<GrayImage, PilError> {
     let bytes = encode_samples::<1>(source, |[red, green, blue]| {
         [crate::color::rgb_to_luma_u8(red, green, blue)]
@@ -100,6 +101,7 @@ fn gray_output(source: &RgbImage) -> Result<GrayImage, PilError> {
         .ok_or_else(|| PilError::InternalError("LAB to L output shape mismatch".into()))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn luma_alpha_output(source: &RgbImage) -> Result<GrayAlphaImage, PilError> {
     let bytes = encode_samples::<2>(source, |[red, green, blue]| {
         [crate::color::rgb_to_luma_u8(red, green, blue), u8::MAX]
@@ -108,6 +110,7 @@ fn luma_alpha_output(source: &RgbImage) -> Result<GrayAlphaImage, PilError> {
         .ok_or_else(|| PilError::InternalError("LAB to LA output shape mismatch".into()))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn cmyk_output(source: &RgbImage) -> Result<RgbaImage, PilError> {
     let bytes = encode_samples::<4>(source, |[red, green, blue]| {
         [u8::MAX - red, u8::MAX - green, u8::MAX - blue, 0]
@@ -116,6 +119,7 @@ fn cmyk_output(source: &RgbImage) -> Result<RgbaImage, PilError> {
         .ok_or_else(|| PilError::InternalError("LAB to CMYK output shape mismatch".into()))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn scalar_output(source: &RgbImage, integer: bool) -> Result<RgbaImage, PilError> {
     let bytes = if integer {
         encode_samples::<4>(source, |[red, green, blue]| {

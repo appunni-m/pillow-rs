@@ -69,6 +69,7 @@ where
     crate::image_utils::typed_bytes_to_buffer::<P>(dimensions, output)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(super) fn copy_nearest_rows<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -144,6 +145,7 @@ pub(super) fn copy_nearest_rows<const CHANNELS: usize>(
     (vector_blocks, scalar_tail)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn copy_contiguous_three_byte_runs(
     source: &[u8],
     output: &mut [u8],
@@ -238,6 +240,7 @@ fn copy_contiguous_three_byte_runs(
     Some((vector_blocks, scalar_tail_bytes))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn copy_vector_bytes(source: &[u8], destination: &mut [u8]) -> Option<(u64, u64)> {
     if source.len() != destination.len() {
         return None;
@@ -259,6 +262,7 @@ fn copy_vector_bytes(source: &[u8], destination: &mut [u8]) -> Option<(u64, u64)
     ))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn copy_nearest_pixel<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),

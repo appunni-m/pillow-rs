@@ -134,6 +134,7 @@ fn execute_filtered<const BIG_ENDIAN: bool>(
         .ok_or_else(|| PilError::InternalError("rotate I;16 result shape mismatch".into()))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn sample_bilinear<const BIG_ENDIAN: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     x: f64,
@@ -156,6 +157,7 @@ fn sample_bilinear<const BIG_ENDIAN: bool>(
     (bottom - top).mul_add(fy, top)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn sample_bicubic<const BIG_ENDIAN: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     x: f64,
@@ -188,10 +190,12 @@ fn plane_sample<const BIG_ENDIAN: bool>(
     encode::<BIG_ENDIAN>(sample)[(x % 2) as usize]
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn in_support(x: f64, y: f64, width: u32, height: u32) -> bool {
     x >= -0.5 && x < f64::from(width) - 0.5 && y >= -0.5 && y < f64::from(height) - 0.5
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn encode<const BIG_ENDIAN: bool>(value: u16) -> [u8; 2] {
     if BIG_ENDIAN {
         value.to_be_bytes()
@@ -200,6 +204,7 @@ fn encode<const BIG_ENDIAN: bool>(value: u16) -> [u8; 2] {
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn decode<const BIG_ENDIAN: bool>(bytes: [u8; 2]) -> u16 {
     if BIG_ENDIAN {
         u16::from_be_bytes(bytes)

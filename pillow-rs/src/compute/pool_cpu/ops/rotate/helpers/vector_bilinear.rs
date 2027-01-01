@@ -95,6 +95,7 @@ struct BilinearSampler<'a> {
 }
 
 impl BilinearSampler<'_> {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     #[inline(always)]
     fn vector_block(
         &self,

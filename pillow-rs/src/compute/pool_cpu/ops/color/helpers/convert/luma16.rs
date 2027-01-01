@@ -38,6 +38,7 @@ const AVX512F_TARGETS: &[Mode] = &[
     Mode::ImagePaletteAlpha8,
 ];
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 const fn target_architecture_support(mode: Mode, target: Mode) -> [ImplementationSupport; 3] {
     [
         ImplementationSupport::cpu(
@@ -67,6 +68,7 @@ const fn target_architecture_support(mode: Mode, target: Mode) -> [Implementatio
     ]
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 const fn flatten_architecture_support(
     luma: [ImplementationSupport; 3],
     luma_alpha: [ImplementationSupport; 3],
@@ -592,6 +594,7 @@ fn to_f32(source: &Samples) -> Result<RgbaImage, PilError> {
     Ok(output)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn clip(sample: u16) -> u8 {
     sample.min(u16::from(u8::MAX)) as u8

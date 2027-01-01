@@ -11,6 +11,7 @@ pub(crate) const INPUTS: &[InputContract] = &[];
 pub(crate) type Input = Rgb32FImage;
 pub(crate) type Crop<'a> = SampleCrop<'a, Rgb<f32>>;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(image: &'a Input, region: CropRegion) -> Crop<'a> {
     SampleCrop::new(image, region)
 }

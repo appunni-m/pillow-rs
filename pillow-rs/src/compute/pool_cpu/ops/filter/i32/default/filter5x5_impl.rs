@@ -9,6 +9,7 @@ use crate::raster::{DynamicImage, RgbaImage};
 struct PortableF32Fma;
 
 impl F32MulAdd for PortableF32Fma {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     #[inline(always)]
     fn mul_add(&self, sample: f32, weight: f32, accumulator: f32) -> f32 {
         sample.mul_add(weight, accumulator)
@@ -94,6 +95,7 @@ use bounded_binomial::{
     i32_filter5x5_bounded_binomial_kernel_is_applicable,
 };
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn read_i32_pixel_le(raw: &[u8], pixel_index: usize) -> i32 {
     let byte = pixel_index * 4;
@@ -525,6 +527,7 @@ fn filter_5x5_i32_fast_path(
         .map(|output| (output, false))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn filter_5x5_i32_image(width: u32, height: u32, raw: Vec<u8>) -> Result<DynamicImage, PilError> {
     crate::raster::RgbaImage::from_raw(width, height, raw)
         .map(DynamicImage::ImageI32)

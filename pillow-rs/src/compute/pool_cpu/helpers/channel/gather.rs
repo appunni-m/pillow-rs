@@ -2,6 +2,7 @@
 
 use wide::u8x16;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 pub(crate) fn gather_interleaved_channel<const CHANNELS: usize, const CHANNEL: usize>(
     blocks: &[u8x16; 4],

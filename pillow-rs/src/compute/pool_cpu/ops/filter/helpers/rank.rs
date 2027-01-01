@@ -8,6 +8,7 @@ use super::uniform_image::{SMALL_UNIFORM_BYTE_MAX_PIXELS, native_small_uniform_b
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Push one source index into a monotonic queue used by a byte min/max line.
 /// The queue stores indices rather than samples so stale values can be
 /// removed when the replicated-edge window advances.
@@ -40,6 +41,7 @@ fn push_extreme_index(
     queue.push(index);
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Apply a replicated-edge min/max window to one contiguous byte line.
 ///
 /// A queue is reused for every channel, so the pass has no allocation in the
@@ -87,6 +89,7 @@ fn rank_filter_bytes_extreme_line(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Evaluate one output row of the vertical extrema pass. Rebuilding a
 /// monotonic queue for each bounded vertical window reduces the square scan
 /// to one horizontal and one vertical window traversal per pixel.
@@ -229,6 +232,7 @@ fn try_index_queues(capacity: usize) -> Option<[Vec<usize>; 4]> {
 
 pub(crate) const SMALL_RANK_AREA: usize = 49;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn select_rank_histogram(histogram: &[usize; 256], rank: usize) -> u8 {
     let mut seen = 0usize;
@@ -241,6 +245,7 @@ fn select_rank_histogram(histogram: &[usize; 256], rank: usize) -> u8 {
     255
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn rank_filter_bytes_extreme_row(
     raw: &[u8],
     row: &mut [u8],
@@ -273,6 +278,7 @@ fn rank_filter_bytes_extreme_row(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn rank_filter_bytes_extreme(
     raw: &[u8],
     out: &mut [u8],
@@ -299,6 +305,7 @@ fn rank_filter_bytes_extreme(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn rank_filter_bytes_small_row(
     raw: &[u8],
     row: &mut [u8],
@@ -336,6 +343,7 @@ fn rank_filter_bytes_small_row(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn rank_filter_bytes_small(
     raw: &[u8],
     out: &mut [u8],
@@ -364,6 +372,7 @@ fn rank_filter_bytes_small(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Apply a 3x3 byte rank filter without constructing the maximum-sized
 /// 7x7 scratch array for every output pixel. The clamped coordinates preserve
 /// Pillow's replicated-edge window, and only the requested order statistic is
@@ -376,6 +385,7 @@ fn compare_swap_median9(values: &mut [u8; 9], left: usize, right: usize) {
     values[right] = a.max(b);
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn median9_u8(mut values: [u8; 9]) -> u8 {
     // A fixed 19-comparator selection network leaves the median at index 4.
@@ -401,6 +411,7 @@ fn median9_u8(mut values: [u8; 9]) -> u8 {
     values[4]
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn rank_filter_bytes_3x3_row(
     raw: &[u8],
     row: &mut [u8],
@@ -456,6 +467,7 @@ fn rank_filter_bytes_3x3_row(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn rank_filter_bytes_3x3(
     raw: &[u8],
     out: &mut [u8],
@@ -480,6 +492,7 @@ fn rank_filter_bytes_3x3(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn rank_filter_bytes_histogram_row(
     raw: &[u8],
     row: &mut [u8],
@@ -524,6 +537,7 @@ fn rank_filter_bytes_histogram_row(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn rank_filter_bytes_histogram(
     raw: &[u8],
     out: &mut [u8],
@@ -609,6 +623,7 @@ fn rank_filter_impl(
     Ok(Some(out))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Execute a byte rank filter without inferring mode from its carrier.
 pub(crate) fn execute_native_bytes(
     raw: &[u8],

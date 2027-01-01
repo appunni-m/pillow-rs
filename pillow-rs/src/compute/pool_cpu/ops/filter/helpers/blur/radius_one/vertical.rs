@@ -1,4 +1,5 @@
 use super::BOX_BLUR_BIAS;
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Apply one L vertical Gaussian box pass with five replicated-edge taps.
 /// The direct row-major form keeps every source row contiguous and avoids the
 /// generic transposed-line accumulator for this common radius.
@@ -64,6 +65,7 @@ pub(in crate::compute::pool_cpu::ops::filter::helpers::blur) fn blur_luma_vertic
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Apply one interleaved vertical Gaussian box pass with five replicated-edge taps.
 pub(in crate::compute::pool_cpu::ops::filter::helpers::blur) fn blur_interleaved_vertical_radius_one_fractional_rows(
     source: &[u8],

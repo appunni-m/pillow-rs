@@ -86,6 +86,7 @@ pub(crate) fn rotate_arbitrary_scalar<const FLOAT: bool>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn rotate_scalar_sample<const FLOAT: bool>(
     source: &[u8],
@@ -247,6 +248,7 @@ fn rotate_scalar_bilinear_sample<const FLOAT: bool>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute<const FLOAT: bool>(
     image: &RgbaImage,
     request: RotateRequest,

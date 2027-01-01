@@ -28,6 +28,7 @@ pub(crate) enum ArchitectureStrategy<'a> {
 
 pub(crate) type Strategy<'a> = Prepared<ArchitectureStrategy<'a>>;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     image: &'a super::default::crop_impl::Input,
     region: CropRegion,

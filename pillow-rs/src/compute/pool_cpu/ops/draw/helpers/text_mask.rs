@@ -18,6 +18,7 @@ pub(crate) fn coverage<const RGBA_MASK: bool>(mask: &[u8], pixel_index: usize) -
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Read the mask's RGB ink when present, otherwise use the mode's resolved fill.
 #[inline]
 pub(crate) fn color<const RGBA_MASK: bool>(

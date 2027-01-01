@@ -136,6 +136,7 @@ pub(crate) trait IntoVectorOutputResult {
 }
 
 impl IntoVectorOutputResult for (Vec<u8>, u64, u64) {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     #[inline]
     fn into_result(self) -> Result<(Vec<u8>, u64, u64), PilError> {
         Ok(self)
@@ -143,6 +144,7 @@ impl IntoVectorOutputResult for (Vec<u8>, u64, u64) {
 }
 
 impl IntoVectorOutputResult for Result<(Vec<u8>, u64, u64), PilError> {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     #[inline]
     fn into_result(self) -> Result<(Vec<u8>, u64, u64), PilError> {
         self

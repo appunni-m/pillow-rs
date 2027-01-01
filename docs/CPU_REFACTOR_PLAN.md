@@ -2670,6 +2670,16 @@ function unless its selected path is known. Use `n/a` only when that evidence
 type cannot apply. Do not claim evidence that has not run. Functions without
 a marker have no recorded verification status.
 
+`make verify-markers-check` checks every source-visible maintained CPU function
+and compares changed first-party Rust functions with `HEAD`. Set
+`VERIFY_MARKER_BASE` to another Git revision to check a commit range. CI uses
+the push or pull request base. Changes to a function or its outer attributes
+must clear stale evidence or record fresh evidence. Use a distinct review
+identifier after the date, such as `reviewed@2027-01-01/review-2`, when a
+second review occurs on the same day. The check cannot establish that a review
+or run actually happened, and it does not expand Rust macros. Record evidence
+only after reviewing or running the relevant path.
+
 Implementation starts from this baseline with Stage 0. The user has authorized
 the ordered stages below. Do not repeat the reset or discard work created after
 the baseline. Keep `pillow-rs-bad` as reference.

@@ -5,6 +5,7 @@ use super::clipping::{
 use super::ellipse::{draw_ellipse_on_canvas, draw_ellipse_segments, draw_hline};
 use crate::draw::DrawCanvas;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(super) fn draw_clipped_ellipse<C: DrawCanvas>(
     canvas: &mut C,
     x0: i32,
@@ -19,6 +20,7 @@ pub(super) fn draw_clipped_ellipse<C: DrawCanvas>(
     });
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(super) fn draw_arc_on_canvas<C: DrawCanvas>(
     canvas: &mut C,
     x0: i32,
@@ -56,6 +58,7 @@ pub(super) fn draw_arc_on_canvas<C: DrawCanvas>(
     draw_clipped_ellipse(canvas, x0, y0, a, b, state, fill);
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(super) fn draw_chord_on_canvas<C: DrawCanvas>(
     canvas: &mut C,
     x0: i32,
@@ -95,6 +98,7 @@ pub(super) fn draw_chord_on_canvas<C: DrawCanvas>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Draw a pieslice directly on a canvas.
 pub(super) fn draw_pieslice_on_canvas<C: DrawCanvas>(
     canvas: &mut C,

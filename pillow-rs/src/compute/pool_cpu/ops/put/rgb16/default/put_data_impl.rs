@@ -7,6 +7,7 @@ use crate::raster::DynamicImage;
 pub(crate) type Input = crate::raster::ImageBuffer<crate::raster::Rgb<u16>, Vec<u16>>;
 pub(crate) type Kernel<'a> = DataInput<'a, crate::raster::Rgb<u16>>;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn prepare<'a>(input: &'a Input, data: &'a [u8], payload: PayloadLayout) -> Kernel<'a> {
     DataInput {

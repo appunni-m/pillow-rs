@@ -2,6 +2,7 @@ use crate::compute::pool_cpu::ops::draw::{TextComposeResult, gray_alpha_text};
 use crate::error::PilError;
 use crate::raster::DynamicImage;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn apply<const RGBA_MASK: bool>(
     mut image: DynamicImage,
     x: i32,

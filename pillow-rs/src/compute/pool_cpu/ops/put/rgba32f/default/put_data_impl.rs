@@ -7,6 +7,7 @@ use crate::raster::DynamicImage;
 pub(crate) type Input = crate::raster::Rgba32FImage;
 pub(crate) type Kernel<'a> = DataInput<'a, crate::raster::Rgba<f32>>;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn prepare<'a>(input: &'a Input, data: &'a [u8], payload: PayloadLayout) -> Kernel<'a> {
     DataInput {

@@ -90,6 +90,7 @@ pub(crate) fn execute_binary(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute_palette_target(
     source: &RgbImage,
     target: Mode,
@@ -106,6 +107,7 @@ pub(crate) fn execute_palette_target(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &RgbImage,
     target: Mode,

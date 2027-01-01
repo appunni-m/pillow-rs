@@ -4,6 +4,7 @@ pub(crate) use crate::compute::pool_cpu::helpers::bytes::unpremultiply::unpremul
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbImage, Rgba, RgbaImage};
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn premultiply_byte(value: u8, alpha: u8) -> u8 {
     ((u16::from(value) * u16::from(alpha) + 127) / 255) as u8

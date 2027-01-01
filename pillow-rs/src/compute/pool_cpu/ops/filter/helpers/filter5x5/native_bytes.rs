@@ -147,6 +147,7 @@ pub(crate) fn filter_5x5_byte_rows(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Evaluate one constant native-byte 5x5 convolution tuple in the same tap and
 /// row-add order as [`filter_5x5_byte_row`].
 #[inline]
@@ -175,6 +176,7 @@ fn filter_5x5_constant_pixel(
     filtered
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Evaluate a constant native-byte 5x5 convolution with one computed interior
 /// tuple and the same untouched border contract as the regular scalar path.
 pub(crate) fn filter_5x5_constant_bytes(
@@ -196,6 +198,7 @@ pub(crate) fn filter_5x5_constant_bytes(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Return whether a large RGBA raster is uniform and its exact 5x5 output
 /// tuple is byte-identical to the source tuple. The untouched two-pixel border
 /// is already preserved by the caller's output copy.

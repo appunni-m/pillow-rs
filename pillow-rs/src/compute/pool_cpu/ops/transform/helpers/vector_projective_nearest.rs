@@ -44,6 +44,7 @@ pub(crate) fn execute<const CHANNELS: usize>(
     Ok(output)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute_into<const CHANNELS: usize>(
     source: &[u8],
     source_dimensions: (u32, u32),
@@ -160,6 +161,7 @@ fn execute_into_impl<const CHANNELS: usize, const TRACK_VALIDITY: bool>(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn checked_len<const CHANNELS: usize>(width: u32, height: u32) -> Result<usize, PilError> {
     (width as usize)
         .checked_mul(height as usize)
@@ -167,6 +169,7 @@ fn checked_len<const CHANNELS: usize>(width: u32, height: u32) -> Result<usize, 
         .ok_or_else(|| PilError::ValueError("transform image is too large".into()))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn nearest_coordinate(value: f64) -> i64 {
     if !value.is_finite() || value < 0.0 {
         -1
@@ -175,6 +178,7 @@ fn nearest_coordinate(value: f64) -> i64 {
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn source_points(
     coefficients: [f64; 8],
     quad: bool,

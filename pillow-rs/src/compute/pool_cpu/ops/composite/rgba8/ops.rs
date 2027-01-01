@@ -239,6 +239,7 @@ pub(crate) fn prepare_mirror_fusion<'a>(
     }))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn select_mirror_strategy(
     destination: &RgbaImage,
     ctx: &ExecutionContext,
@@ -257,10 +258,12 @@ fn select_mirror_strategy(
 }
 
 impl MirrorFusionStrategy<'_> {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.alpha_selection
     }
 
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     pub(crate) fn mirror_selection(&self) -> &StrategySelection {
         &self.mirror_selection
     }
@@ -321,6 +324,7 @@ impl MirrorFusionStrategy<'_> {
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn fused_vector_output(
     source: &RgbaImage,
     destination: &RgbaImage,

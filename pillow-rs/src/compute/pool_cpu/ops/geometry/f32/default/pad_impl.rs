@@ -6,6 +6,7 @@ use crate::compute::pool_cpu::ops::geometry::helpers::{
 use crate::error::PilError;
 use crate::raster::RgbaImage;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) const fn fill(color: Option<(u8, u8, u8, u8)>) -> [u8; 4] {
     match color {
         Some(color) => [color.0, color.1, color.2, color.3],

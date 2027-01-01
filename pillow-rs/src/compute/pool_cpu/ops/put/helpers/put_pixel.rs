@@ -58,6 +58,7 @@ pub(crate) fn write_native_bytes(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn write_native_luma16(
     samples: &mut [u16],
     pixel_index: usize,

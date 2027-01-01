@@ -1,3 +1,4 @@
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Return the native-image coordinate for a text-mask pixel when it is visible.
 #[inline]
 pub(crate) fn destination(

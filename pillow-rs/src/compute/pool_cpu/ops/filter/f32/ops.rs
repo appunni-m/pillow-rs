@@ -131,6 +131,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn has_rank_vector_architecture(
     })
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn rejected(mode: Mode) -> ModeSupport {
     ModeSupport::Rejected {
         mode,

@@ -11,11 +11,13 @@ pub(crate) trait RgbaPixelSource {
 }
 
 impl RgbaPixelSource for [u8] {
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.len() / 4
     }
 
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     #[inline(always)]
     fn rgba_at(&self, index: usize) -> [u8; 4] {
         let offset = index * 4;

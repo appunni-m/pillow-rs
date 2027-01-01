@@ -25,6 +25,7 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn luma8(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let kernel =
         crate::compute::pool_cpu::ops::grayscale::rgbx8::default::grayscale_impl::prepare(source)?;

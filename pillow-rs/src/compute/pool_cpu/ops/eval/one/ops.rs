@@ -96,6 +96,7 @@ pub(crate) fn prepare<'a>(
     Ok(Prepared::new(implementation, selection))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn from_vector(output: vector::Output) -> Result<super::default::eval_impl::Input, PilError> {
     super::default::eval_impl::Input::from_raw(output.width, output.height, output.bytes)
         .ok_or_else(|| PilError::InternalError("Eval LUT output dimensions were invalid".into()))

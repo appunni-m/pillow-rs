@@ -369,6 +369,7 @@ struct TypedSamples {
     fy: [f64; LANES],
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn typed_samples<const FLOAT: bool>(
     source: &[u8],
     width: usize,
@@ -408,6 +409,7 @@ fn typed_samples<const FLOAT: bool>(
     samples
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn scalar_sample<const FLOAT: bool>(source: &[u8], width: usize, x: usize, y: usize) -> f64 {
     let index = (y * width + x) * 4;
     let bytes = [

@@ -63,6 +63,7 @@ pub(crate) fn execute(
     ))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn process_vector_groups(
     source: &[u8],
     destination: &[u8],
@@ -90,6 +91,7 @@ fn process_vector_groups(
     Ok(mirror_vector_blocks)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn composite_repeated_rgba_pair(
     source: &[u8],
     destination: &[u8],
@@ -109,6 +111,7 @@ fn composite_repeated_rgba_pair(
     true
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn write_reversed_vector_group(
     composite: &[u8; 32],
     output: &mut [u8],
@@ -129,6 +132,7 @@ fn write_reversed_vector_group(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn process_scalar_tail(
     source: &[u8],
     destination: &[u8],

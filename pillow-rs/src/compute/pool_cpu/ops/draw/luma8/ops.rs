@@ -4,6 +4,7 @@ use crate::error::PilError;
 use crate::pipeline::PipelineOp;
 use crate::raster::{DynamicImage, Mode};
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn apply_bitmap(
     selection: &StrategySelection,
     image: DynamicImage,

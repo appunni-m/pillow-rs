@@ -2,6 +2,7 @@
 
 const KERNEL: [f32; 9] = [0.0, 0.125, 0.0, 0.125, 0.5, 0.125, 0.0, 0.125, 0.0];
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(super) fn matches(kernel: &[f32; 9], offset: f32) -> bool {
     offset.to_bits() == 0.0f32.to_bits()
         && kernel
@@ -10,12 +11,14 @@ pub(super) fn matches(kernel: &[f32; 9], offset: f32) -> bool {
             .all(|(actual, expected)| actual.to_bits() == expected.to_bits())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn read_pixel(raw: &[u8], row_start: usize, x: usize) -> i32 {
     let index = row_start + x * 4;
     i32::from_le_bytes([raw[index], raw[index + 1], raw[index + 2], raw[index + 3]])
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn filtered_pixel(top_center: i32, left: i32, center: i32, right: i32, bottom_center: i32) -> i32 {
     // The active weights are powers of two, so every product is exact for an
@@ -33,6 +36,7 @@ fn filtered_pixel(top_center: i32, left: i32, center: i32, right: i32, bottom_ce
     if value >= 0.0 { value as i32 } else { 0 }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 /// Apply the cross kernel. The checked typed view removes four byte-index
 /// bounds checks per sample on aligned little-endian images; unaligned or
 /// big-endian inputs use the exact byte decoding path.
@@ -49,6 +53,7 @@ pub(super) fn apply(raw: &[u8], output: &mut [u8], width: usize, height: usize) 
     apply_bytes(raw, output, width, height);
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[cfg(target_endian = "little")]
 fn apply_samples(raw: &[i32], output: &mut [i32], width: usize, height: usize) {
     if width < 3 || height < 3 {
@@ -82,6 +87,7 @@ fn apply_samples(raw: &[i32], output: &mut [i32], width: usize, height: usize) {
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn apply_bytes(raw: &[u8], output: &mut [u8], width: usize, height: usize) {
     if width < 3 || height < 3 {
         return;

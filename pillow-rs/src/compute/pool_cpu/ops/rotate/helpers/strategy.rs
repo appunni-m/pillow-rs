@@ -9,6 +9,7 @@ use crate::raster::{ImageBuffer, Pixel};
 
 use super::super::ops::RotateRequest;
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn facts<P: Pixel>(
     image: &ImageBuffer<P, Vec<P::Subpixel>>,
     request: RotateRequest,
@@ -25,6 +26,7 @@ pub(crate) fn facts<P: Pixel>(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn select(
     support: ModeSupport,
     input: StrategyInputs,

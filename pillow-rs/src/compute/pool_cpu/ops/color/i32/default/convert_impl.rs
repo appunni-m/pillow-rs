@@ -51,6 +51,7 @@ pub(crate) fn execute(source: &RgbaImage, target: Mode) -> Result<DynamicImage, 
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn convert_luma16(source: &RgbaImage, target: Mode) -> Result<DynamicImage, PilError> {
     // I;16 identities share unsigned-u16 sample semantics. Preserve the
     // clamped numeric value; the selected identity controls byte order later.
@@ -167,6 +168,7 @@ pub(crate) fn execute_palette_target(
     })
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline]
 fn sample(bytes: [u8; 4]) -> u8 {
     i32::from_le_bytes(bytes).clamp(0, i32::from(u8::MAX)) as u8

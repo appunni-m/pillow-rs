@@ -19,10 +19,12 @@ struct RadiusOnePlan {
     passes: u32,
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn axis(radius: f32) -> (usize, u32, u32) {
     crate::compute::helpers::filters::box_blur_parameters(radius)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn radius_one_plan(request: FilterRequest) -> Option<RadiusOnePlan> {
     let (horizontal, vertical, passes) = match request {
         FilterRequest::GaussianBlur { sigma } if sigma.is_finite() && sigma != 0.0 => {
@@ -55,11 +57,13 @@ fn radius_one_plan(request: FilterRequest) -> Option<RadiusOnePlan> {
     })
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn load_u8x16(source: &[u8], start: usize) -> u8x16 {
     bytemuck::pod_read_unaligned(&source[start..start + LANES])
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn load_padded_u8x16(source: &[u8], start: usize, count: usize) -> u8x16 {
     let mut bytes = [0u8; LANES];
@@ -67,6 +71,7 @@ fn load_padded_u8x16(source: &[u8], start: usize, count: usize) -> u8x16 {
     u8x16::new(bytes)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn pack_bytes(values: u32x16) -> [u8; LANES] {
     let [low, high]: [i32x8; 2] = bytemuck::cast(values);
@@ -75,6 +80,7 @@ fn pack_bytes(values: u32x16) -> [u8; LANES] {
     bytemuck::cast(u8x16::narrow_i16x8(low, high))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 #[inline(always)]
 fn blur_horizontal_pixel(
     source: &[u8],
@@ -100,6 +106,7 @@ fn blur_horizontal_pixel(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn horizontal_radius_one_rows(
     source: &[u8],
     destination: &mut [u8],
@@ -185,6 +192,7 @@ fn horizontal_radius_one_rows(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn vertical_radius_one_rows(
     source: &[u8],
     destination: &mut [u8],

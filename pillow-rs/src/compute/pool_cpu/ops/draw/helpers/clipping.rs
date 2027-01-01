@@ -247,6 +247,7 @@ impl ClipEllipseState {
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn normalize_angles(mut start: f32, mut end: f32) -> (f32, f32) {
     if end - start >= 360.0 {
         return (0.0, 360.0);
@@ -286,6 +287,7 @@ pub(super) fn or(left: ClipNode, right: ClipNode) -> ClipNode {
     ClipNode::combine(left, right, false)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn arc_clip_state(a: i32, b: i32, width: i32, start: f32, end: f32) -> ClipEllipseState {
     if a < b {
         let mut state = arc_clip_state(b, a, width, 90.0 - end, 90.0 - start);
@@ -364,6 +366,7 @@ pub(crate) fn arc_clip_state(a: i32, b: i32, width: i32, start: f32, end: f32) -
     ClipEllipseState::new(EllipseState::new(a, b, width), root)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn chord_clip_state(
     a: i32,
     b: i32,
@@ -386,6 +389,7 @@ pub(crate) fn chord_clip_state(
     )
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn chord_line_clip_state(
     a: i32,
     b: i32,
@@ -412,6 +416,7 @@ pub(crate) fn chord_line_clip_state(
     )
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn pie_side_clip_state(a: i32, b: i32, width: i32, angle: f32) -> ClipEllipseState {
     let angle = f64::from(angle).to_radians();
     let x = f64::from(a) * angle.cos();
@@ -428,6 +433,7 @@ pub(crate) fn pie_side_clip_state(a: i32, b: i32, width: i32, angle: f32) -> Cli
     )
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn pie_clip_state(a: i32, b: i32, width: i32, start: f32, end: f32) -> ClipEllipseState {
     let start_radians = f64::from(start).to_radians();
     let end_radians = f64::from(end).to_radians();
@@ -451,6 +457,7 @@ pub(crate) fn pie_clip_state(a: i32, b: i32, width: i32, start: f32, end: f32) -
     ClipEllipseState::new(EllipseState::new(a, b, width), Some(root))
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn for_each_clipped_ellipse_span<F>(
     x0: i32,
     y0: i32,

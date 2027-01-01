@@ -61,6 +61,7 @@ pub(crate) fn srgb_pixels(
     crate::compute::pool_cpu::ops::color::helpers::lab_to_srgb::srgb_pixels(source)
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn auxiliary_byte(
     hidden_lanes: Option<&crate::raster::buffer::HiddenPixelLanes>,
     pixel_index: usize,

@@ -59,6 +59,7 @@ pub(crate) fn execute_into(
     )
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(crate) fn execute_into_with_validity(
     source: &[u16],
     source_dimensions: (u32, u32),
@@ -85,6 +86,7 @@ pub(crate) fn execute_into_with_validity(
     )
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn prepare(
     source: &[u16],
     source_dimensions: (u32, u32),
@@ -276,6 +278,7 @@ fn execute_bilinear_into<const TRACK_VALIDITY: bool>(
     Ok(())
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn floor_coordinate(value: f64) -> i64 {
     if value.is_finite() {
         value.floor() as i64
@@ -284,6 +287,7 @@ fn floor_coordinate(value: f64) -> i64 {
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn record_vector_work(blocks: u64) {
     crate::compute::record_pipeline_operation_path("vector");
     crate::compute::record_pipeline_operation_vector_blocks(blocks);

@@ -367,6 +367,7 @@ fn execute_filter3x3(
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn mode_filter_support()
 -> crate::compute::registry::support::ModeSupport {
     super::super::ops::serial_mode_filter(MODE)

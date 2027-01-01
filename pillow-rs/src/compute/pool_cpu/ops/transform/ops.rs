@@ -213,6 +213,7 @@ fn classify_mode(mode: Mode) -> ModeSupport {
     }
 }
 
+// VERIFY: source=pending; parity=pending; benchmark=pending
 const fn rejected(mode: Mode, reason: &'static str) -> ModeSupport {
     ModeSupport::Rejected {
         mode,
