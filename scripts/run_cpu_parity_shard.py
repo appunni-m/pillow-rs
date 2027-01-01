@@ -18,6 +18,7 @@ from scripts.migration_parity.cpu_strategy_receipts import (
 )
 from scripts.migration_parity.native_strategy_cases import (
     alpha_composite_oracle_cases, bbox_oracle_cases, crop_oracle_cases,
+    point_integer_luma_oracle_cases, probe_point_integer_luma,
     crop_coordinate_oracle_cases, probe_crop_coordinates,
     histogram_oracle_cases, imageops_crop_oracle_cases, paste_i16_oracle_cases,
     probe_alpha_composite, probe_bbox, probe_crop_modes, probe_histogram,
@@ -468,6 +469,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     resize_expected = resize_box_oracle_cases()
     putalpha_expected = putalpha_oracle_cases()
     point_expected = point_oracle_cases()
+    point_integer_luma_expected = point_integer_luma_oracle_cases()
     point_host_expected = point_host_oracle_cases()
     filter_i16_expected = filter_i16_oracle_cases()
     blur_mode_expected = blur_mode_oracle_cases()
@@ -584,6 +586,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_transpose(Image, audited, selector, transpose_expected)
             probe_putalpha(Image, audited, selector, putalpha_expected)
             probe_point(Image, audited, selector, point_expected)
+            probe_point_integer_luma(Image, audited, selector, point_integer_luma_expected)
             probe_point_host(Image, selector, point_host_expected)
             probe_filter_i16(Image, ImageFilter, audited, selector, filter_i16_expected)
             probe_blur_modes(Image, ImageFilter, audited, selector, blur_mode_expected)

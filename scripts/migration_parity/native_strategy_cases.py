@@ -99,6 +99,56 @@ def probe_point(image_type, core, selector, expected):
         raise RuntimeError(f"{selector} Point differs in {len(failures)} cases: {failures[:8]}")
 
 
+
+# VERIFY: source=reviewed@2027-01-02/point-i-l; parity=pending; benchmark=n/a
+def point_integer_luma_cases(image_type, core=None):
+    """Capture I-to-L lookup behavior around clamp and vector boundaries."""
+    import struct
+
+    values = (-2147483648, -65536, -1, 0, 1, 127, 255, 256, 32767, 65534, 65535, 65536, 2147483647)
+    lut = [((index * 73) ^ (index >> 7) ^ 19) & 255 for index in range(65536)]
+    results = []
+    for count in (1, 15, 16, 17, 31, 32, 33, 257):
+        raw = struct.pack(f"={count}i", *(values[i % len(values)] for i in range(count)))
+        image = image_type.frombytes("I", (count, 1), raw)
+        if core is not None:
+            core.take_pipeline_telemetry()
+        output = image.point(lut, "L")
+        pixels = output.tobytes()
+        receipt = core.take_pipeline_telemetry() if core is not None else None
+        results.append([count, output.mode, pixels.hex(), receipt])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/point-i-l; parity=pending; benchmark=n/a
+def point_integer_luma_oracle_cases():
+    """Collect I-to-L lookup outputs from the isolated Pillow interpreter."""
+    program = (inspect.getsource(point_integer_luma_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(point_integer_luma_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/point-i-l; parity=pending; benchmark=n/a
+def probe_point_integer_luma(image_type, core, selector, expected):
+    """Verify the I-to-L lookup and its selected architecture and vector tail."""
+    for actual, reference in zip(point_integer_luma_cases(image_type, core), expected, strict=True):
+        count, receipt = actual[0], actual[-1] or {}
+        if actual[:-1] != reference[:-1]:
+            raise RuntimeError(f"{selector} I-to-L Point {count} differs from Pillow")
+        operations = [op for op in receipt.get("operation_telemetry", ())
+                      if op.get("operation") == "PointModeOutput"]
+        selections = [selection for op in operations for selection in op.get("strategy_selections", ())]
+        vector = selector == "avx512f" and count >= 16 and core.has_declared_architecture("PointModeOutput", "I")
+        architecture = "avx512f" if vector else "default"
+        if not selections or any(s["mode"] != "I" or s["architecture"] != architecture for s in selections):
+            raise RuntimeError(f"{selector} I-to-L Point {count} selected the wrong strategy")
+        if vector and not any(op.get("vector_block_count", 0) == count // 16
+                              and op.get("scalar_tail_count", 0) == count % 16 for op in operations):
+            raise RuntimeError(f"{selector} I-to-L Point {count} omitted vector/tail execution")
+
 # VERIFY: source=reviewed@2027-01-01/point-l-rgb-oracle; parity=pending; benchmark=n/a
 def probe_point_l_rgb(image_type: object, core: object, selector: str) -> None:
     """Verify L-to-RGB Point outputs and guarded architecture selections."""
