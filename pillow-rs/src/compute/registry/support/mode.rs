@@ -255,14 +255,20 @@ impl ModeSupport {
         }
     }
 
-    /// Returns the declared scope of an accepted conversion target pair.
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    /// Returns the declared scope of an accepted source/target pair.
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     #[must_use]
     pub fn scope_for_target(self, target: Mode) -> Option<SupportScope> {
         let Self::Supported { scope, inputs, .. } = self else {
             return None;
         };
         for input in inputs {
+            if let InputContract::Color3DLutTarget { targets } = input {
+                return targets
+                    .iter()
+                    .any(|rule| rule.mode == target)
+                    .then_some(scope);
+            }
             if let InputContract::ConvertTarget {
                 targets,
                 core_only_targets,
