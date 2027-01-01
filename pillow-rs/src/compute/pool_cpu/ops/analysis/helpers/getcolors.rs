@@ -311,8 +311,8 @@ struct NativeColorKey {
     samples: [u32; 4],
 }
 
-// TODO(pillow-rs#3ptb): add a recorded Rust-only result for an empty CoreOnly
-// image with maxcolors at and above Pillow's table-size ceiling.
+// The native contract also covers empty images at and above Pillow's table
+// ceiling in getcolors_coreonly_cases.py.
 // VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn u16_bands<P>(
     maxcolors: u32,
