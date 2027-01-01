@@ -93,14 +93,13 @@
 - During development, use focused builds, reproductions, or diagnostics when
   they resolve a specific uncertainty. Routine verification belongs at Git push,
   not after each edit or local commit.
-- Agents should run as much verification as practical locally, keeping local
-  runs to specific affected cases, workloads, and regression guards on the
-  native architecture. Defer full pipeline runs and reruns to GitHub Actions,
-  using native runners and requiring strategy-selection evidence for other
-  architectures. Batch related changes and long-running verification at
-  checkpoints so verification does not delay development. Continue independent
-  work while CI runs, track the results, and address failures before treating
-  the batch as verified.
+- Run as much verification as possible locally for affected cases, workloads,
+  and regression guards on the native architecture. Defer full pipeline runs
+  and reruns to GitHub Actions, using native runners and requiring strategy-
+  selection evidence for other architectures. Batch related changes and
+  long-running verification at checkpoints so verification does not delay
+  development. Continue independent work while CI runs, track the results, and
+  address failures before treating the batch as verified.
 - Before parity or benchmark execution, freeze the affected case/workload IDs,
   backend profiles, and necessary guards. Reuse passing evidence for unchanged
   inputs, source/build, producer, oracle, and executed paths. Retry only failures
@@ -133,9 +132,10 @@
 - Use the `kata` CLI to search for, create, and track repository issues. Use
   `pillow-rs#<short_id>` references and follow `kata quickstart` for the issue
   lifecycle; close work only after it is complete and verified.
-- Default to one completed work item per commit/push checkpoint. Count an item
-  after its focused verification; keep separate in-progress experiments out of
-  that checkpoint. Increase the batch only when the user explicitly requests it.
+- Batch related completed work items at commit/push checkpoints when this
+  prevents long-running verification from delaying development. Count items
+  after focused verification and keep separate in-progress experiments out of
+  the checkpoint.
 - Keep `main` as the integration branch. Fetch `origin/main` before integrating,
   and bring completed, scoped-verified work into `main` at the agreed batch
   boundary so it does not remain only on a topic branch or worktree.

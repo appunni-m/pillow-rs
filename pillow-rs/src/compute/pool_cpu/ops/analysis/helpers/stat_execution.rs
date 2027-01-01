@@ -116,13 +116,16 @@ impl PreparedStat<'_> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/stat-child-receipt; parity=pending; benchmark=pending
     /// Runs scalar Stat directly or consumes its prepared Histogram child.
     pub(crate) fn execute(self) -> Result<StatOutput, PilError> {
         self.validate_selection()?;
         let histogram = self
             .histogram
-            .map(|histogram| histogram.execute())
+            .map(|histogram| {
+                crate::compute::record_pipeline_operation_selection(histogram.selection());
+                histogram.execute()
+            })
             .transpose()?;
         let request = match histogram.as_deref() {
             Some(histogram) => StatRequest::Histogram(histogram),

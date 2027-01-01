@@ -82,7 +82,7 @@ from scripts.migration_parity.bands_public_cases import (
     bands_public_oracle_cases, probe_bands_public,
 )
 from scripts.migration_parity.stat_public_cases import (
-    probe_stat_public, stat_public_oracle_cases,
+    probe_direct_stat, probe_stat_public, stat_public_oracle_cases,
 )
 from scripts.migration_parity.draw_public_cases import (
     draw_public_oracle_cases, probe_draw_public,
@@ -514,6 +514,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             audited.requested = selector
             _core.take_pipeline_telemetry()
             probe_stat_public(Image, ImageStat, selector, stat_expected)
+            probe_direct_stat(Image, ImageStat, audited, selector)
             probe_getcolors_coreonly(Image, audited, selector)
             probe_getcolors_scalar(Image, audited, selector, getcolors_expected)
             image = Image.frombytes("F", (128, 96), source)

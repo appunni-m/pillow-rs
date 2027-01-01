@@ -6,6 +6,53 @@ import subprocess
 import sys
 
 
+# VERIFY: source=reviewed@2027-01-02/stat-child-receipt; parity=pending; benchmark=n/a
+def probe_direct_stat(image_type, image_stat, core, selector):
+    """Check the native Stat owner against ImageStat and its executed child."""
+    from scripts.migration_parity.target_output_contracts import DIRECT_STAT_MODES, _direct_stat_input
+
+    names = ("count", "sum", "sum2", "mean", "median", "rms", "var", "stddev", "extrema")
+
+    def observe(action):
+        try:
+            return "ok", action()
+        except (ValueError, TypeError, OSError, OverflowError, ZeroDivisionError) as error:
+            return type(error).__name__, str(error)
+
+    def image_stat_values(image, mask):
+        stat = image_stat.Stat(image, mask)
+        return {name: getattr(stat, name) for name in names}
+
+    for mode, _mode_id in DIRECT_STAT_MODES:
+        size, raw = _direct_stat_input(mode)
+        for repeat in (1, 3):
+            dimensions = (size[0] * repeat, size[1])
+            image = image_type.frombytes(mode, dimensions, raw * repeat)
+            count = dimensions[0] * dimensions[1]
+            masks = (None, bytes([1] * count), bytes(count),
+                     bytes(255 if i % 2 == 0 else 0 for i in range(count)))
+            for mask_bytes in masks:
+                mask = (None if mask_bytes is None else
+                        image_type.frombytes("L", dimensions, mask_bytes))
+                expected = observe(lambda: image_stat_values(image, mask))
+                core.take_pipeline_telemetry()
+                actual = observe(lambda: image.im._migration_direct_stat(
+                    None if mask is None else mask.im))
+                receipt = core.take_pipeline_telemetry() or {}
+                if actual != expected:
+                    raise RuntimeError(f"{selector} native Stat {mode} {dimensions} mask differs")
+                if actual[0] != "ok":
+                    continue
+                operations = [op for op in receipt.get("operation_telemetry", ())
+                              if op.get("operation") == "Stat"]
+                selections = [selection for op in operations
+                              for selection in op.get("strategy_selections", ())]
+                children = [] if mask is None and mode in ("I", "F") else ["Histogram"]
+                if ([s["operation"] for s in selections] != children + ["Stat"]
+                        or any(s["mode"] != mode for s in selections)):
+                    raise RuntimeError(f"{selector} native Stat {mode} omitted its child selection")
+
+
 def stat_public_cases(image_type, image_stat):
     """Capture analysis values, errors, and cached property behavior."""
     modes = {"1": 1, "L": 1, "LA": 2, "La": 2, "P": 1, "PA": 2,
