@@ -372,6 +372,44 @@ def is_benchmark_runner_argv(argv: Any) -> bool:
     )
 
 
+# VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=pending
+def benchmark_memory_bytes() -> int:
+    """Report physical memory when the host exposes it."""
+    if platform.system() == "Darwin":
+        try:
+            return int(subprocess.check_output(
+                ["sysctl", "-n", "hw.memsize"], text=True, timeout=5,
+            ).strip())
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return 0
+    try:
+        return int(os.sysconf("SC_PHYS_PAGES")) * int(os.sysconf("SC_PAGE_SIZE"))
+    except (AttributeError, OSError, ValueError):
+        return 0
+
+
+# VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=pending
+def benchmark_power_mode() -> str:
+    """Record observable power settings without changing the host policy."""
+    if platform.system() == "Darwin":
+        try:
+            power = subprocess.check_output(["pmset", "-g", "batt"], text=True, timeout=5)
+            settings = subprocess.check_output(["pmset", "-g"], text=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            return "unknown"
+        supply = next((name for name in ("AC Power", "Battery Power") if name in power), "unknown")
+        low_power = next((line.split()[-1] for line in settings.splitlines()
+                          if line.strip().startswith("lowpowermode ")), "unknown")
+        return f"{supply};lowpowermode={low_power}"
+    governors = set()
+    for path in Path("/sys/devices/system/cpu/cpufreq").glob("policy*/scaling_governor"):
+        try:
+            governors.add(path.read_text(encoding="ascii").strip())
+        except OSError:
+            continue
+    return "governors=" + ",".join(sorted(governors)) if governors else "unavailable"
+
+
 def benchmark_environment() -> dict[str, Any]:
     try:
         rustc = subprocess.run(
@@ -387,8 +425,8 @@ def benchmark_environment() -> dict[str, Any]:
         "cpu": os.environ.get("MIGRATION_BENCHMARK_CPU_MODEL", "").strip()
         or platform.processor()
         or "unknown",
-        "memory_bytes": 0,
-        "power_mode": "unknown",
+        "memory_bytes": benchmark_memory_bytes(),
+        "power_mode": benchmark_power_mode(),
         "toolchain": platform.python_version(),
         "rustc_version": rustc,
         "rustflags": os.environ.get("CARGO_ENCODED_RUSTFLAGS",

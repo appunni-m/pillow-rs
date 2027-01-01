@@ -135,6 +135,9 @@ def cpu_run_identity(result: dict[str, Any]) -> tuple[Any, ...] | None:
     if any(str(environment[field]).lower() in {"", "unknown", "none"}
            for field in (*host_fields[:5], "rustc_version")):
         return None
+    if (type(environment["memory_bytes"]) is not int or environment["memory_bytes"] <= 0
+            or str(environment["power_mode"]).lower() in {"", "unknown", "none", "unavailable"}):
+        return None
     targets = [item for item in identity.get("targets", [])
                if item.get("target_profile") == "python-cpu"]
     if len(targets) != 1:
