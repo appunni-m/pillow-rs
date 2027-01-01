@@ -139,6 +139,93 @@ def probe_convert_scalar_rgbx(image_type, receipts, selector, expected):
             raise RuntimeError(f"{selector} scalar RGBX {mode}/{count} omitted vector execution")
 
 
+def convert_captured_route_cases(image_type, receipts=None, selector=None):
+    """Compare eager and lazy Convert paths with a captured CPU route."""
+    import hashlib
+    import warnings
+    from contextlib import nullcontext
+
+    if receipts is not None:
+        from pillow_rs import _core
+        from pillow_rs.image import _execution_context_scope
+
+    cases = (("L", "RGB", {}, None), ("RGB", "L", {}, None),
+             ("RGB", "RGB", {}, None), ("RGB", "L", {"matrix": (.3, .59, .11, 0)}, None),
+             ("RGB", "P", {"colors": 8}, None), ("P", "RGBA", {}, bytes((0, 128, 255))),
+             ("L", "RGBA", {}, 17), ("I", "RGBX", {}, None))
+    results = []
+    for source, target, options, transparency in cases:
+        bands = {"L": 1, "RGB": 3, "P": 1, "I": 4}[source]
+        data = bytes((i * 37 + 11) % 256 for i in range(33 * 2 * bands))
+        image = image_type.frombytes(source, (33, 2), data)
+        if source == "P":
+            image.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
+        image.info["comment"] = b"captured route"
+        if transparency is not None:
+            image.info["transparency"] = transparency
+        scope = None
+        if receipts is not None:
+            _core._set_migration_target_architecture(selector)
+            context = image._capture_execution_context()
+            _core._set_migration_target_architecture("default")
+            scope = _execution_context_scope(image, context, override=True)
+            receipts.take_pipeline_telemetry()
+        with (scope if scope is not None else nullcontext()):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                try:
+                    output = image.convert(target, **options)
+                    immediate = receipts.take_pipeline_telemetry() if receipts is not None else None
+                    pixels = hashlib.sha256(output.tobytes()).hexdigest()
+                    palette = output.getpalette("RGBA")
+                    info = repr(sorted(output.info.items()))
+                    result = ["ok", output.mode, pixels, palette, info]
+                except (ValueError, TypeError, OSError, OverflowError, NotImplementedError) as error:
+                    result = [type(error).__name__, str(error)]
+                    immediate = None
+                terminal = receipts.take_pipeline_telemetry() if receipts is not None else None
+        results.append([source, target, result, [(type(w.message).__name__, str(w.message)) for w in caught],
+                        [immediate or {}, terminal or {}] if receipts is not None else None])
+    if receipts is not None:
+        _core._set_migration_target_architecture(selector)
+    return results
+
+
+def convert_captured_route_oracle_cases():
+    """Collect public Convert results without the target's routing context."""
+    program = (inspect.getsource(convert_captured_route_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(convert_captured_route_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_captured_routes(image_type, receipts, selector, expected):
+    """Check results and ensure captured routes survive eager and lazy work."""
+    actual = convert_captured_route_cases(image_type, receipts, selector)
+    phases = {0: (1, "Convert"), 1: (1, "Grayscale"), 3: (0, "Convert"),
+              4: (0, "Convert"), 5: (1, "Convert"),
+              6: (0, "ImagingCoreConvertTransparent"), 7: (0, "Convert")}
+    for case_index, (case, reference) in enumerate(zip(actual, expected, strict=True)):
+        if case[:-1] != reference[:-1]:
+            raise RuntimeError(f"{selector} captured Convert {case[:2]} differs from Pillow")
+        phase = phases.get(case_index)
+        if phase is not None:
+            index, name = phase
+            operations = case[-1][index].get("operation_telemetry", ())
+            if not any(operation.get("operation") == name and operation.get("strategy_selections")
+                       for operation in operations):
+                raise RuntimeError(f"{selector} captured Convert {case[:2]} omitted {name}")
+            # These two routes have eligible NEON kernels on ARM. The global
+            # selector was reset after capture, so selecting NEON proves handoff.
+            if selector == "neon" and case_index in (0, 1):
+                selections = [selection for operation in operations if operation.get("operation") == name
+                              for selection in operation.get("strategy_selections", ())]
+                if not any(selection["architecture"] == "neon" for selection in selections):
+                    raise RuntimeError(f"captured Convert {case[:2]} lost its NEON route")
+
+
 def convert_palette_options_cases(image_type, receipts=None):
     """Compare adaptive admission and RGBA palette conversions at several sizes."""
     import hashlib

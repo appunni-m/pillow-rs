@@ -39,6 +39,7 @@ from scripts.migration_parity.convert_public_cases import (
     convert_dither_retry_oracle_cases, probe_convert_dither_retries,
     convert_mode_callback_oracle_cases, probe_convert_mode_callbacks,
     convert_scalar_rgbx_oracle_cases, probe_convert_scalar_rgbx,
+    convert_captured_route_oracle_cases, probe_convert_captured_routes,
 )
 from scripts.migration_parity.enhancement_public_cases import (
     lab_convert_cases, probe_lab_convert, probe_public_enhancement, public_enhancement_cases,
@@ -425,6 +426,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     lab_convert_expected = lab_convert_cases()
     convert_public_expected = convert_public_oracle_cases()
     convert_scalar_rgbx_expected = convert_scalar_rgbx_oracle_cases()
+    convert_captured_route_expected = convert_captured_route_oracle_cases()
     convert_transparency_expected = convert_transparency_oracle_cases()
     convert_copy_expected = convert_copy_override_oracle_cases()
     convert_matrix_expected = convert_matrix_oracle_cases()
@@ -525,6 +527,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_lab_convert(Image, selector, lab_convert_expected)
             probe_convert_public(Image, audited, selector, convert_public_expected)
             probe_convert_scalar_rgbx(Image, audited, selector, convert_scalar_rgbx_expected)
+            probe_convert_captured_routes(Image, audited, selector, convert_captured_route_expected)
             probe_convert_transparency(Image, audited, selector, convert_transparency_expected)
             probe_convert_copy_override(Image, selector, convert_copy_expected)
             probe_convert_matrix(Image, selector, convert_matrix_expected)
