@@ -23,7 +23,7 @@ from scripts.migration_parity.native_strategy_cases import (
     crop_i16_row_oracle_cases, probe_crop_i16_rows,
     histogram_oracle_cases, imageops_crop_oracle_cases, paste_i16_oracle_cases,
     histogram_i16_row_oracle_cases, probe_histogram_i16_rows,
-    histogram_scalar_oracle_cases, probe_histogram_scalar,
+    histogram_scalar_oracle_cases, probe_histogram_scalar, probe_histogram_coreonly_masks,
     probe_alpha_composite, probe_bbox, probe_crop_modes, probe_histogram,
     probe_imageops_crop, probe_paste_i16, probe_point, probe_point_l_rgb, probe_projection,
     point_oracle_cases, projection_oracle_cases,
@@ -582,6 +582,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_histogram(Image, audited, selector, histogram_expected)
             probe_histogram_i16_rows(Image, audited, selector, histogram_i16_expected)
             probe_histogram_scalar(Image, audited, selector, histogram_scalar_expected)
+            probe_histogram_coreonly_masks(Image, audited, selector)
             probe_alpha_composite(Image, audited, selector, alpha_composite_expected)
             geometry_failures = []
             for probe, expected in ((probe_rotate, rotate_expected),

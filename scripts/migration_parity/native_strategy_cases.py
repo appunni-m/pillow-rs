@@ -754,6 +754,47 @@ def projection_oracle_cases() -> list:
 
 
 
+
+# VERIFY: source=reviewed@2027-01-02/histogram-coreonly-masks; parity=pass@2027-01-02/native-arm64-coreonly-histogram; benchmark=n/a
+def probe_histogram_coreonly_masks(image_type, core, selector):
+    """Check native multiband histogram bins and masks with independent bin counts."""
+    import struct
+    from scripts.migration_parity.target_output_contracts import (
+        CORE_ONLY_CHANNELS, CORE_ONLY_RAW_MODES, _core_only_histogram_matrix_value,
+    )
+
+    for mode, _mode_id, _raw in CORE_ONLY_RAW_MODES:
+        channels = CORE_ONLY_CHANNELS[mode]
+        is_float = mode in ("ImageRgb32F", "ImageRgba32F")
+        values = ((float("nan"), -float("inf"), -1.0, -0.0, 0.0, 0.5, 1.0, float("inf"))
+                  if is_float else (0, 1, 127, 128, 129, 256, 257, 32768, 65534, 65535))
+        pixel_format = f"={channels}{'f' if is_float else 'H'}"
+        for width in (1, 3, 15, 16, 17, 33):
+            height = 3
+            pixels = [struct.pack(pixel_format, *(values[(index * 3 + lane * 5) % len(values)]
+                                                   for lane in range(channels)))
+                      for index in range(width * height)]
+            image = image_type.frombytes(mode, (width, height), b"".join(pixels))
+            masks = (None, bytes(width * height),
+                     bytes(255 if i % 3 == 0 else 0 for i in range(width * height)),
+                     bytes((i * 37 + 1) & 255 for i in range(width * height)))
+            for mask_bytes in masks:
+                mask = (None if mask_bytes is None
+                        else image_type.frombytes("L", (width, height), mask_bytes))
+                included = b"".join(pixel for i, pixel in enumerate(pixels)
+                                    if mask_bytes is None or mask_bytes[i] != 0)
+                expected = _core_only_histogram_matrix_value(
+                    mode, "f32n" if is_float else "u16n", included
+                )
+                core.take_pipeline_telemetry()
+                actual = image.histogram(mask=mask)
+                receipt = core.take_pipeline_telemetry() or {}
+                operations = [op for op in receipt.get("operation_telemetry", ())
+                              if op.get("operation") == "Histogram"]
+                selections = [s for op in operations for s in op.get("strategy_selections", ())]
+                if actual != expected or not selections or any(s["mode"] != mode for s in selections):
+                    raise RuntimeError(f"{selector} {mode} histogram width {width} mask differs")
+
 # VERIFY: source=reviewed@2027-01-02/histogram-scalar; parity=pending; benchmark=n/a
 def histogram_scalar_cases(image_type, core=None):
     """Capture signed and float histogram scaling around bin and extrema boundaries."""

@@ -6,8 +6,8 @@
 //! Scans are bounded by logical image pixels; trailing carrier storage is ignored.
 //! The CoreOnly contract favors a single typed scan over reusing byte-mode
 //! readers. Its frozen extension cases must cover every boundary below.
-// TODO(pillow-rs#3ptb): freeze CoreOnly histogram parity for u16 rounding,
-// f32 clamp/NaN/rounding, RGB32F's opaque fourth band, and masked scans.
+// CoreOnly histogram probes cover u16 rounding, f32 clamp/NaN/rounding,
+// RGB32F's opaque fourth band, and sparse, empty, and varying masks.
 
 use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
