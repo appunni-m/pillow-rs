@@ -49,7 +49,19 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
 );
 
 // VERIFY: source=reviewed@2026-12-15; matrix=source-reconciled; parity=pending; benchmark=pending
-static ARCHITECTURES: [ImplementationSupport; 18] = [
+static ARCHITECTURES: [ImplementationSupport; 19] = [
+    ImplementationSupport::cpu(
+        OperationId::Convert,
+        Mode::ImageF32,
+        Architecture::Neon,
+        cfg!(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        )),
+        &[Architecture::Neon],
+        StrategyGuard::ConvertTargetModeNonEmpty(Mode::ImageLuma8),
+    ),
     ImplementationSupport::cpu(
         OperationId::Convert,
         Mode::ImageF32,
@@ -141,7 +153,7 @@ const fn avx512f_packed16_target(target_mode: Mode) -> ImplementationSupport {
     )
 }
 
-// VERIFY: source=reviewed@2027-01-02/neon-f-i; parity=pass@2027-01-02/native-f-i; benchmark=pass@2027-01-02/arm64-f-i-focused
+// VERIFY: source=reviewed@2027-01-02/neon-f-i-l; parity=pass@2027-01-02/native-f-i-l; benchmark=pass@2027-01-02/arm64-f-i-l-focused
 pub(crate) fn execute(
     source: &RgbaImage,
     target: Mode,
@@ -155,6 +167,18 @@ pub(crate) fn execute(
             target_endian = "little"
         ))]
         Architecture::Neon if target == Mode::ImageI32 => super::neon::convert_impl::to_i32(source),
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
+        Architecture::Neon if target == Mode::ImageLuma8 => {
+            crate::compute::pool_cpu::ops::grayscale::f32::neon::grayscale_impl::execute_with_path(
+                source,
+                "neon-f32-convert-to-luma",
+            )
+            .map(DynamicImage::ImageLuma8)
+        }
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         Architecture::Avx512F
             if selection.guard

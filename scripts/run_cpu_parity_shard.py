@@ -42,6 +42,7 @@ from scripts.migration_parity.convert_public_cases import (
     convert_captured_route_oracle_cases, probe_convert_captured_routes,
     convert_float_integer_oracle_cases, probe_convert_float_integer, probe_convert_float_integer_defined,
     convert_integer_float_oracle_cases, probe_convert_integer_float,
+    convert_float_luma_oracle_cases, probe_convert_float_luma, probe_grayscale_float_luma, probe_float_luma_nonfinite,
 )
 from scripts.migration_parity.enhancement_public_cases import (
     lab_convert_cases, probe_lab_convert, probe_public_enhancement, public_enhancement_cases,
@@ -431,6 +432,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     convert_captured_route_expected = convert_captured_route_oracle_cases()
     convert_float_integer_expected = convert_float_integer_oracle_cases()
     convert_integer_float_expected = convert_integer_float_oracle_cases()
+    convert_float_luma_expected = convert_float_luma_oracle_cases()
     convert_transparency_expected = convert_transparency_oracle_cases()
     convert_copy_expected = convert_copy_override_oracle_cases()
     convert_matrix_expected = convert_matrix_oracle_cases()
@@ -535,6 +537,9 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_convert_float_integer(Image, audited, selector, convert_float_integer_expected)
             probe_convert_float_integer_defined(Image, audited, selector)
             probe_convert_integer_float(Image, audited, selector, convert_integer_float_expected)
+            probe_convert_float_luma(Image, audited, selector, convert_float_luma_expected)
+            probe_grayscale_float_luma(Image, audited, selector, convert_float_luma_expected)
+            probe_float_luma_nonfinite(Image, audited, selector)
             probe_convert_transparency(Image, audited, selector, convert_transparency_expected)
             probe_convert_copy_override(Image, selector, convert_copy_expected)
             probe_convert_matrix(Image, selector, convert_matrix_expected)

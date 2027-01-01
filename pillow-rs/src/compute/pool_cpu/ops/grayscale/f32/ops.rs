@@ -21,30 +21,52 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-static ARCHITECTURES: [ImplementationSupport; 1] = [ImplementationSupport::cpu(
-    OperationId::Grayscale,
-    Mode::ImageF32,
-    Architecture::Avx512F,
-    cfg!(any(target_arch = "x86", target_arch = "x86_64")),
-    &[Architecture::Avx512F],
-    StrategyGuard::NativePointwiseBytesAtLeast {
-        channels: 4,
-        minimum_bytes: 64,
-    },
-)];
+static ARCHITECTURES: [ImplementationSupport; 2] = [
+    ImplementationSupport::cpu(
+        OperationId::Grayscale,
+        Mode::ImageF32,
+        Architecture::Neon,
+        cfg!(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        )),
+        &[Architecture::Neon],
+        StrategyGuard::NativePointwiseBytesAtLeast {
+            channels: 4,
+            minimum_bytes: 64,
+        },
+    ),
+    ImplementationSupport::cpu(
+        OperationId::Grayscale,
+        Mode::ImageF32,
+        Architecture::Avx512F,
+        cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+        &[Architecture::Avx512F],
+        StrategyGuard::NativePointwiseBytesAtLeast {
+            channels: 4,
+            minimum_bytes: 64,
+        },
+    ),
+];
 
 // TODO(pillow-rs#3ptb): add target-only direct Grayscale cases for 15/16/17
-// pixels, material input, NaN/inf edges, and selected/fallback receipts.
-// Python ImageOps.grayscale calls Convert and does not execute this strategy.
+// pixels and selected/fallback receipts. Python ImageOps.grayscale calls Convert.
 
 pub(crate) enum ArchitectureStrategy<'a> {
     Default(grayscale_impl::Kernel<'a>),
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    Neon(grayscale_impl::Kernel<'a>),
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     Avx512F(grayscale_impl::Kernel<'a>),
 }
 pub(crate) type Strategy<'a> = Prepared<ArchitectureStrategy<'a>>;
 
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/neon-f-l; parity=pass@2027-01-02/native-f-l; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: &'a grayscale_impl::Input,
     ctx: &ExecutionContext,
@@ -60,6 +82,20 @@ pub(crate) fn prepare<'a>(
     let selection = SUPPORT.select(ctx, facts)?;
     let strategy = match selection.implementation.architecture {
         Architecture::Default => ArchitectureStrategy::Default(implementation),
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
+        Architecture::Neon
+            if selection.guard
+                == (StrategyGuard::NativePointwiseBytesAtLeast {
+                    channels: 4,
+                    minimum_bytes: 64,
+                }) =>
+        {
+            ArchitectureStrategy::Neon(implementation)
+        }
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         Architecture::Avx512F
             if selection.guard
@@ -79,13 +115,21 @@ pub(crate) fn prepare<'a>(
     Ok(Prepared::new(strategy, selection))
 }
 
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/neon-f-l; parity=pass@2027-01-02/native-f-l; benchmark=pending
 #[allow(
     unsafe_code,
     reason = "prepared AVX-512F strategy validates host support"
 )]
 pub(crate) fn execute(strategy: Strategy<'_>) -> Result<DynamicImage, PilError> {
     match strategy.implementation {
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
+        ArchitectureStrategy::Neon(input) => {
+            super::neon::grayscale_impl::execute(input).map(DynamicImage::ImageLuma8)
+        }
         ArchitectureStrategy::Default(input) => {
             grayscale_impl::execute(input).map(DynamicImage::ImageLuma8)
         }

@@ -4457,6 +4457,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- grayscale_impl.rs
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- mod.rs
+|   |   |   |       |   |   |-- neon/
+|   |   |   |       |   |   |   |-- grayscale_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- helpers/
 |   |   |   |       |   |   |-- luma.rs

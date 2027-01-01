@@ -278,6 +278,94 @@ def probe_convert_integer_float(image_type, receipts, selector, expected):
             raise RuntimeError(f"{selector} I-to-F {count} omitted vector/tail execution")
 
 
+
+def convert_float_luma_cases(image_type, receipts=None, core=None, values=None):
+    """Capture F-to-L casts at clamp, truncation, and vector boundaries."""
+    import struct
+
+    if values is None:
+        values = (-1e30, -1.1, -0.0, 0.5, 1.9, 127.99, 128.0, 254.99, 255.0, 256.0, 1e30)
+    results = []
+    for count in (1, 15, 16, 17, 31, 32, 33, 257):
+        data = struct.pack(f"={count}f", *(values[i % len(values)] for i in range(count)))
+        image = image_type.frombytes("F", (count, 1), data)
+        if receipts is not None:
+            receipts.take_pipeline_telemetry()
+        output = (image.convert("L") if core is None
+                  else image._new(core.ops_grayscale(image._rust_image)))
+        pixels = output.tobytes()
+        receipt = receipts.take_pipeline_telemetry() if receipts is not None else None
+        results.append([count, output.mode, list(output.size), pixels.hex(), receipt])
+    return results
+
+
+def convert_float_luma_oracle_cases():
+    """Collect finite F-to-L output from the isolated Pillow interpreter."""
+    program = (inspect.getsource(convert_float_luma_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(convert_float_luma_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_float_luma(image_type, receipts, selector, expected):
+    """Check F-to-L output, selection, and complete NEON blocks and tails."""
+    for actual, reference in zip(convert_float_luma_cases(image_type, receipts), expected, strict=True):
+        count, receipt = actual[0], actual[-1] or {}
+        if actual[:-1] != reference[:-1]:
+            raise RuntimeError(f"{selector} F-to-L {count} differs from Pillow")
+        operations = [op for op in receipt.get("operation_telemetry", ())
+                      if op.get("operation") == "Convert"]
+        selections = [selection for op in operations for selection in op.get("strategy_selections", ())]
+        neon = selector == "neon" and receipts.has_declared_architecture("Convert", "F")
+        vector = selector == "avx512f" and count >= 16 and receipts.has_declared_architecture("Convert", "F")
+        architecture = "neon" if neon else "avx512f" if vector else "default"
+        if not selections or any(s["mode"] != "F" or s["architecture"] != architecture for s in selections):
+            raise RuntimeError(f"{selector} F-to-L {count} selected the wrong strategy")
+        if (neon or vector) and not any(op.get("vector_block_count", 0) == count // 16
+                                      and op.get("scalar_tail_count", 0) == count % 16 for op in operations):
+            raise RuntimeError(f"{selector} F-to-L {count} omitted vector/tail execution")
+
+
+
+def probe_float_luma_nonfinite(image_type, receipts, selector):
+    """Check the Rust-defined nonfinite cast contract for both public routes."""
+    from pillow_rs import _core
+
+    values = (float("nan"), float("inf"), -float("inf"), -1.0, 0.0, 255.0)
+    expected = bytes((0, 255, 0, 0, 0, 255))
+    for core in (None, _core):
+        for count, mode, size, pixels, receipt in convert_float_luma_cases(
+            image_type, receipts, core, values
+        ):
+            target = (expected * ((count + len(expected) - 1) // len(expected)))[:count]
+            if mode != "L" or size != [count, 1] or bytes.fromhex(pixels) != target:
+                raise RuntimeError(f"{selector} F-to-L {count} nonfinite cast differs")
+            if not (receipt or {}).get("operation_telemetry"):
+                raise RuntimeError(f"{selector} F-to-L {count} omitted execution receipt")
+
+def probe_grayscale_float_luma(image_type, receipts, selector, expected):
+    """Verify the Rust Grayscale strategy against public Pillow F-to-L output."""
+    from pillow_rs import _core
+
+    for actual, reference in zip(convert_float_luma_cases(image_type, receipts, _core), expected, strict=True):
+        count, receipt = actual[0], actual[-1] or {}
+        if actual[:-1] != reference[:-1]:
+            raise RuntimeError(f"{selector} F Grayscale {count} differs from Pillow")
+        operations = [op for op in receipt.get("operation_telemetry", ())
+                      if op.get("operation") == "Grayscale"]
+        selections = [selection for op in operations for selection in op.get("strategy_selections", ())]
+        neon = selector == "neon" and count >= 16 and receipts.has_declared_architecture("Grayscale", "F")
+        vector = selector == "avx512f" and count >= 16 and receipts.has_declared_architecture("Grayscale", "F")
+        architecture = "neon" if neon else "avx512f" if vector else "default"
+        if not selections or any(s["mode"] != "F" or s["architecture"] != architecture for s in selections):
+            raise RuntimeError(f"{selector} F Grayscale {count} selected the wrong strategy")
+        if (neon or vector) and not any(op.get("vector_block_count", 0) == count // 16
+                                      and op.get("scalar_tail_count", 0) == count % 16 for op in operations):
+            raise RuntimeError(f"{selector} F Grayscale {count} omitted vector/tail execution")
+
+
 def convert_captured_route_cases(image_type, receipts=None, selector=None):
     """Compare eager and lazy Convert paths with a captured CPU route."""
     import hashlib
