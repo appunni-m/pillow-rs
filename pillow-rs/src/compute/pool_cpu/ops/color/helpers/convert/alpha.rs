@@ -29,12 +29,12 @@ pub(crate) fn unpremultiply_block<const CHANNELS: usize>(input: u8x16) -> u8x16 
     preserve_alpha.select(input, zero_alpha.select(input, converted))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn alpha_indices<const CHANNELS: usize>() -> [u8; 16] {
     std::array::from_fn(|lane| (lane / CHANNELS * CHANNELS + CHANNELS - 1) as u8)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn alpha_lane_mask<const CHANNELS: usize>() -> u8x16 {
     u8x16::new(std::array::from_fn(|lane| {
         if lane % CHANNELS == CHANNELS - 1 {

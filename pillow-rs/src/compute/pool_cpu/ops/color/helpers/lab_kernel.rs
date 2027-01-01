@@ -16,7 +16,7 @@ struct Axis {
     step: usize,
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 const fn make_axes() -> [Axis; 256] {
     let mut axes = [Axis {
         cell: 0,

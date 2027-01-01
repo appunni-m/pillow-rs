@@ -123,7 +123,7 @@ fn classify_adaptive_quantize_composition(
     })
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn classify_palette_composition(
     source: Mode,
     target: Mode,
@@ -146,7 +146,7 @@ fn classify_palette_composition(
     })
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn classify_convert_guard(
     source: Mode,
     target: Mode,
@@ -164,7 +164,7 @@ fn classify_convert_guard(
     )
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn classify_premultiplied_composition(
     source: Mode,
     target: Mode,
@@ -217,7 +217,7 @@ fn classify_premultiplied_composition(
     ))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn rejected_target_composition(
     source: Mode,
     target: Mode,
@@ -244,7 +244,7 @@ fn rejected_target_composition(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn target_rejection(support: ModeSupport, target: Mode) -> Option<(&'static str, RejectionKind)> {
     match support {
         ModeSupport::Rejected { reason, kind, .. } => Some((reason, kind)),
@@ -259,7 +259,7 @@ fn target_rejection(support: ModeSupport, target: Mode) -> Option<(&'static str,
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 const fn is_premultiplied_target(mode: Mode) -> bool {
     matches!(
         mode,
@@ -267,7 +267,7 @@ const fn is_premultiplied_target(mode: Mode) -> bool {
     )
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 const fn rejects_luma_to_premultiplied(mode: Mode) -> bool {
     matches!(
         mode,

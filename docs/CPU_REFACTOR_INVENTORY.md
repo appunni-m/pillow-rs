@@ -35139,3 +35139,8 @@ hidden-lane writes, text masks and I;16 byte order, ellipse and clipping
 state, polygon and rectangle geometry, and SIMD span and line traversal.
 Circle bounds now use saturating arithmetic consistently with SIMD.
 The Draw source markers do not claim fresh runtime parity or latency proof.
+Convert source review traced the typed prepared dispatch, palette and LAB
+composition declarations, I;16 architecture guards, alpha arithmetic and
+native LAB lookup interpolation. Public LAB composition and direct typed
+Convert-to-LAB remain distinct contracts in the current implementation.
+Runtime output, architecture selection and latency remain pending.
