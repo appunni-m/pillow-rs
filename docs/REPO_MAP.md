@@ -8923,6 +8923,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |-- migration_materialization_witness.py
     |-- migration_parity/
     |   |-- channel_inputs.py
+    |   |-- cpu_strategy_receipts.py
     |   |-- display.py
     |   |-- display_inputs.py
     |   |-- fault_contracts.py

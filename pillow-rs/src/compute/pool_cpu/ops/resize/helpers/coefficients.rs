@@ -90,6 +90,18 @@ pub(crate) fn horizontal_first(source: (u32, u32), destination: (u32, u32)) -> b
     !(vertical_reduction > 0 && vertical_reduction > horizontal_reduction * 2)
 }
 
+/// Checks pass order using boxed axis work, including unchanged dimensions
+/// whose source bounds still require filtering.
+// VERIFY: source=reviewed@2027-01-01/boxed-pass-order; parity=pending; benchmark=pending
+pub(crate) fn boxed_vertical_first(
+    source: (u32, u32),
+    destination: (u32, u32),
+    bounds: BoxBounds,
+) -> bool {
+    let (horizontal, vertical) = resample_pass_requirements(source, destination, bounds);
+    horizontal && vertical && !horizontal_first(source, destination)
+}
+
 // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 pub(crate) fn byte_coefficients_fit_i32(coefficients: &FilterCoeffs) -> bool {
     if coefficients.count.len() != coefficients.offsets.len()

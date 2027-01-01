@@ -5,7 +5,7 @@ use super::{bounded_i32, boxed, convolution, plan, telemetry};
 
 use crate::checked_dims::CheckedDims;
 use crate::compute::pool_cpu::ops::resize::helpers::coefficients::{
-    byte_coefficients_fit_i32, byte_coefficients_fit_source, horizontal_first,
+    boxed_vertical_first, byte_coefficients_fit_i32, byte_coefficients_fit_source, horizontal_first,
 };
 use crate::error::PilError;
 use crate::ops::pil_resize::try_precompute_coeffs;
@@ -51,7 +51,7 @@ pub(crate) fn execute_boxed_with_sparse_rows<
     )
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/boxed-vector-pass-order; parity=pending; benchmark=pending
 fn execute_boxed_with_row_facts<const CHANNELS: usize, const PREMULTIPLY_STRAIGHT_ALPHA: bool>(
     source: &[u8],
     source_size: (u32, u32),
@@ -60,7 +60,7 @@ fn execute_boxed_with_row_facts<const CHANNELS: usize, const PREMULTIPLY_STRAIGH
     filter: ResampleFilter,
     sparse_source_rows: Option<&[bool]>,
 ) -> Result<Vec<u8>, PilError> {
-    if !needs_vertical_first(source_size, destination_size)
+    if !boxed_vertical_first(source_size, destination_size, Some(bounds))
         || matches!(filter, ResampleFilter::Nearest)
     {
         return boxed::execute::<CHANNELS, PREMULTIPLY_STRAIGHT_ALPHA>(

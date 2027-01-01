@@ -474,7 +474,7 @@ fn affine_filter<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/affine-coordinate-order; parity=pending; benchmark=pending
 fn sample_coordinates(
     a: f64,
     b: f64,
@@ -486,7 +486,10 @@ fn sample_coordinates(
     y: u32,
 ) -> (f64, f64) {
     let (x, y) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
-    (a.mul_add(x, b * y) + c - 0.5, d.mul_add(x, e * y) + f - 0.5)
+    (
+        super::geometry::affine_coordinate(a, x, b, y, c) - 0.5,
+        super::geometry::affine_coordinate(d, x, e, y, f) - 0.5,
+    )
 }
 
 // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending

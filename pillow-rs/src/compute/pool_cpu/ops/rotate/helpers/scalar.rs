@@ -11,7 +11,7 @@ use super::cubic::{
     horizontal_f32 as rotate_cubic_horizontal_f32, horizontal_i32 as rotate_cubic_horizontal_i32,
     vertical_f64 as rotate_cubic_vertical_f64, vertical_f64_fma as rotate_cubic_vertical_f64_fma,
 };
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/affine-coordinate-order; parity=pending; benchmark=pending
 
 /// Apply Pillow's bilinear/bicubic transform to native four-byte `I`/`F`
 /// samples.
@@ -57,12 +57,10 @@ pub(crate) fn rotate_arbitrary_scalar<const FLOAT: bool>(
         for dx in 0..destination_width {
             let xin = dx as f64 + 0.5;
             let yin = dy as f64 + 0.5;
-            // Geometry.c evaluates affine coordinates as a product followed
-            // by a fused multiply-add and a separate translation add for both
-            // typed 32-bit and FLOAT32 images. The filter subtracts 0.5 only
-            // after the center-space bounds check.
-            let sx = a.mul_add(xin, b * yin) + c;
-            let sy = d.mul_add(xin, e * yin) + f;
+            // Preserve the reference platform's affine contraction. The
+            // filter subtracts 0.5 after the center-space bounds check.
+            let sx = super::geometry::affine_coordinate(a, xin, b, yin, c);
+            let sy = super::geometry::affine_coordinate(d, xin, e, yin, f);
             let output_index = (dy as usize * destination_width as usize + dx as usize) * channels;
 
             let value = rotate_scalar_sample::<FLOAT>(

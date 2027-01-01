@@ -9,7 +9,7 @@ use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
 
 /// Run boxed vector resize with an architecture-selected coefficient kernel.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/boxed-vector-pass-order; allocation=fallible; parity=pending; benchmark=pending
 pub(super) fn execute_with_filter<const PRODUCT_BLOCK_WIDTH: usize>(
     image: &RgbaImage,
     output_width: u32,
@@ -60,6 +60,38 @@ pub(super) fn execute_with_filter<const PRODUCT_BLOCK_WIDTH: usize>(
             output_count,
             bounds,
         )?
+    } else if super::super::super::super::helpers::coefficients::boxed_vertical_first(
+        (image.width(), image.height()),
+        (output_width as u32, output_height as u32),
+        Some(bounds),
+    ) {
+        let (kernel, support) = resolve_filter(filter);
+        let vertical = try_precompute_coeffs_f64_boxed_with_kernel(
+            output_height as u32,
+            source_height as u32,
+            top,
+            bottom,
+            kernel,
+            support,
+        )?;
+        let (intermediate, vertical_blocks) =
+            boxed_f_resize_vertical(&samples, source_width, output_height, &vertical)?;
+        let horizontal = try_precompute_coeffs_f64_boxed_with_kernel(
+            output_width as u32,
+            source_width as u32,
+            left,
+            right,
+            kernel,
+            support,
+        )?;
+        let (output, horizontal_blocks) = boxed_f_resize_horizontal::<PRODUCT_BLOCK_WIDTH>(
+            &intermediate,
+            source_width,
+            output_height,
+            output_width,
+            &horizontal,
+        )?;
+        (output, vertical_blocks.saturating_add(horizontal_blocks))
     } else {
         boxed_f_resize_filter::<PRODUCT_BLOCK_WIDTH>(
             &samples,

@@ -397,7 +397,7 @@ pub(crate) fn try_precompute_coeffs_f64(
 /// Precompute boxed f64 coefficients with an explicitly selected filter kernel.
 /// Architecture strategies use this entry point to match their reference
 /// coefficient arithmetic while sharing Pillow's geometry and normalization.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/boxed-f64-tap-order; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn try_precompute_coeffs_f64_boxed_with_kernel(
     out_size: u32,
     in_size: u32,
@@ -416,6 +416,11 @@ pub(crate) fn try_precompute_coeffs_f64_boxed_with_kernel(
     let mut count = try_vec_with_capacity(out_size as usize)?;
     let mut weights = try_vec_with_capacity(out_size as usize)?;
     for output in 0..out_size as usize {
+        // The reference build contracts this expression on AArch64. Keeping
+        // the x86 products separate preserves its coefficient rounding.
+        #[cfg(target_arch = "aarch64")]
+        let center = (output as f64 + 0.5).mul_add(scale, box_start);
+        #[cfg(not(target_arch = "aarch64"))]
         let center = box_start + (output as f64 + 0.5) * scale;
         let mut x0 = (center - src_support + 0.5).trunc() as i64;
         let mut x1 = (center + src_support + 0.5).trunc() as i64;
@@ -428,7 +433,7 @@ pub(crate) fn try_precompute_coeffs_f64_boxed_with_kernel(
         let mut sum = 0.0;
         let ss = 1.0 / filterscale;
         for tap in 0..sample_count {
-            let value = kernel((x0 as f64 + tap as f64 - center + 0.5) * ss);
+            let value = kernel(((x0 + tap as i64) as f64 - center + 0.5) * ss);
             row_weights.push(value);
             sum += value;
         }
@@ -459,7 +464,7 @@ pub(crate) fn try_precompute_coeffs(
 /// The box is a (left, top, right, bottom) tuple in source coordinates,
 /// mapping to the output size. All coordinates are in the source image
 /// coordinate system (floating point).
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/boxed-byte-tap-order; allocation=fallible; parity=pending; benchmark=pending
 fn try_precompute_coeffs_boxed(
     out_size: u32,
     in_size: u32,
@@ -517,7 +522,7 @@ fn try_precompute_coeffs_boxed(
         let mut wsum = 0.0;
         for ix in 0..cnt {
             let sx = x0 + ix as i64;
-            let val = kernel((sx as f64 + 0.5 - center) * ss);
+            let val = kernel((sx as f64 - center + 0.5) * ss);
             w_f64.push(val);
             wsum += val;
         }
@@ -603,7 +608,7 @@ pub(crate) fn compact_resize_coeffs_to_source_span(
 }
 
 /// Internal implementation with explicit scale, called by pil_resize (double scale).
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/byte-tap-order; allocation=fallible; parity=pending; benchmark=pending
 fn try_precompute_coeffs_impl(
     out_size: u32,
     in_size: u32,
@@ -652,7 +657,7 @@ fn try_precompute_coeffs_impl(
         for ix in 0..cnt {
             let sx = x0 + ix as i64;
             // PIL: kernel((sx + 0.5 - center) * ss)
-            let val = kernel((sx as f64 + 0.5 - center) * ss);
+            let val = kernel((sx as f64 - center + 0.5) * ss);
             w_f64.push(val);
             wsum += val;
         }

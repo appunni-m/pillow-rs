@@ -9,6 +9,18 @@ pub(crate) struct Geometry {
     pub(crate) affine: [f64; 6],
 }
 
+/// Evaluate the affine coordinate with the reference platform's contraction
+/// behavior. The native AArch64 build contracts the first product and sum.
+// VERIFY: source=reviewed@2027-01-01/affine-coordinate-order; parity=pending; benchmark=pending
+#[inline(always)]
+pub(crate) fn affine_coordinate(a: f64, x: f64, b: f64, y: f64, c: f64) -> f64 {
+    #[cfg(target_arch = "aarch64")]
+    let value = a.mul_add(x, b * y);
+    #[cfg(not(target_arch = "aarch64"))]
+    let value = a * x + b * y;
+    value + c
+}
+
 // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn rotate_geometry(width: u32, height: u32, request: RotateRequest) -> Geometry {
     if let Some(affine) = request.affine {

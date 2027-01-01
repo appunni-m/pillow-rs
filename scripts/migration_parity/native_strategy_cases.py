@@ -11,8 +11,6 @@ import sys
 # VERIFY: source=reviewed@2027-01-01/rotate-contract; parity=pending; benchmark=n/a
 def rotate_cases(image_type, core=None, selector="oracle"):
     """Capture public rotation output across modes, filters and geometry."""
-    import hashlib
-
     modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
              "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
     results = []
@@ -39,8 +37,7 @@ def rotate_cases(image_type, core=None, selector="oracle"):
                         core.take_pipeline_telemetry()
                     try:
                         output = image.rotate(angle, resample, expand)
-                        result = ["ok", output.mode, list(output.size),
-                                  hashlib.sha256(output.tobytes()).hexdigest()]
+                        result = ["ok", output.mode, list(output.size), output.tobytes().hex()]
                     except (ValueError, TypeError) as error:
                         result = [type(error).__name__, str(error)]
                     if core is not None:
@@ -59,9 +56,19 @@ def rotate_cases(image_type, core=None, selector="oracle"):
 def probe_rotate(image_type: object, core: object, selector: str, expected: list) -> None:
     """Compare native Rotate output and faults with the pinned Pillow oracle."""
     actual = rotate_cases(image_type, core, selector)
+    failures = []
     for observed, reference in zip(actual, expected, strict=True):
-        if observed != reference:
-            raise RuntimeError(f"{selector} Rotate {observed[:4]} differs from Pillow")
+        if observed == reference:
+            continue
+        detail = None
+        if observed[4][0] == reference[4][0] == "ok":
+            actual_bytes, expected_bytes = map(bytes.fromhex, (observed[4][3], reference[4][3]))
+            detail = next(((i, a, b) for i, (a, b) in enumerate(zip(actual_bytes, expected_bytes))
+                           if a != b), None)
+        failures.append((observed[:4], observed[4][0], reference[4][0], detail))
+    if failures:
+        raise RuntimeError(f"{selector} Rotate differs from Pillow in {len(failures)} cases: "
+                           f"{failures[:12]}")
 
 
 # VERIFY: source=reviewed@2027-01-01/rotate-oracle; parity=pending; benchmark=n/a
@@ -616,6 +623,85 @@ def alpha_composite_oracle_cases() -> list:
     """Capture AlphaComposite results from the isolated Pillow process."""
     program = (inspect.getsource(alpha_composite_cases)
                + "\nimport json\nfrom PIL import Image\nprint(json.dumps(alpha_composite_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/resize-contract; parity=pending; benchmark=n/a
+def resize_box_cases(image_type, core=None, selector="oracle"):
+    """Capture public Resize box, pass-elision, alpha and float boundary outputs."""
+    import hashlib
+    import struct
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    boxes = (None, (0, 0, 11, 9), (1, 2, 10, 8), (0.5, 1.25, 10.5, 8.5),
+             (0, 2, 11, 8), (1, 0, 10, 9))
+    sizes = ((11, 9), (11, 5), (6, 9), (5, 4), (15, 13))
+    results = []
+    for mode in modes:
+        if mode.startswith("I;16"):
+            raw = bytes((i * 37 + 11) % 256 for i in range(11 * 9 * 2))
+            image = image_type.frombytes(mode, (11, 9), raw)
+        elif mode == "F":
+            samples = [((i * 17) % 101 - 50) / 7 for i in range(11 * 9)]
+            image = image_type.frombytes(mode, (11, 9), struct.pack("=" + "f" * len(samples), *samples))
+        else:
+            image = image_type.new(mode, (11, 9))
+            for y in range(9):
+                for x in range(11):
+                    value = (x * 17 + y * 31 + 11) % 256
+                    if mode in ("LA", "La", "PA"):
+                        value = (value, 255 - value)
+                    elif mode in ("RGB", "YCbCr", "LAB", "HSV"):
+                        value = (value, (value + 23) % 256, (value + 47) % 256)
+                    elif mode in ("RGBA", "RGBa", "RGBX", "CMYK"):
+                        value = (value, (value + 23) % 256, (value + 47) % 256, 255 - value)
+                    image.putpixel((x, y), value)
+        sources = [("finite", image)]
+        if mode == "F":
+            samples[0:5] = [float("nan"), float("inf"), -float("inf"), -0.0, 0.0]
+            raw = struct.pack("=" + "f" * len(samples), *samples)
+            sources.append(("nonfinite", image_type.frombytes(mode, (11, 9), raw)))
+        for pattern, source in sources:
+            for size in sizes:
+                for box in boxes:
+                    for resample in (0, 2, 3):
+                        if core is not None:
+                            core.take_pipeline_telemetry()
+                        try:
+                            output = source.resize(size, resample, box=box)
+                            result = ["ok", output.mode, list(output.size),
+                                      hashlib.sha256(output.tobytes()).hexdigest()]
+                        except (ValueError, TypeError, OverflowError) as error:
+                            result = [type(error).__name__, str(error)]
+                        if core is not None:
+                            receipt = core.take_pipeline_telemetry() or {}
+                            operations = [item for item in receipt.get("operation_telemetry", [])
+                                          if item.get("operation") in ("Resize", "ResizeBoxed")]
+                            if result[0] == "ok" and size != (11, 9) and not operations:
+                                raise RuntimeError(f"{selector} Resize {mode} omitted its strategy")
+                        results.append([mode, pattern, size, box, resample, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/resize-probe; parity=pending; benchmark=n/a
+def probe_resize_boxes(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare boxed Resize outputs and errors with the pinned Pillow oracle."""
+    failures = [observed[:5] for observed, reference in zip(
+        resize_box_cases(image_type, core, selector), expected, strict=True)
+        if json.dumps(observed) != json.dumps(reference)]
+    if failures:
+        raise RuntimeError(f"{selector} Resize differs from Pillow in {len(failures)} cases: "
+                           f"{failures[:12]}")
+
+
+# VERIFY: source=reviewed@2027-01-01/resize-oracle; parity=pending; benchmark=n/a
+def resize_box_oracle_cases() -> list:
+    """Capture boxed Resize results from the isolated Pillow process."""
+    program = (inspect.getsource(resize_box_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(resize_box_cases(Image)))")
     result = subprocess.run([sys.executable, "-I", "-c", program],
                             capture_output=True, text=True, check=True)
     return json.loads(result.stdout)

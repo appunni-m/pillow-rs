@@ -29,7 +29,7 @@ pub(crate) fn execute_with_fma<const PRODUCT_BLOCK_WIDTH: usize, F: F64MulAdd>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/boxed-f32-pass-order; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_with_fma_and_filter<const PRODUCT_BLOCK_WIDTH: usize, F: F64MulAdd>(
     input: &RgbaImage,
     width: u32,
@@ -68,12 +68,11 @@ pub(crate) fn execute_with_fma_and_filter<const PRODUCT_BLOCK_WIDTH: usize, F: F
         return repeated(width, height, constant);
     }
 
-    let vertical_first = source_width != width
-        && source_height != height
-        && !super::super::super::helpers::coefficients::horizontal_first(
-            (source_width, source_height),
-            (width, height),
-        );
+    let vertical_first = super::super::super::helpers::coefficients::boxed_vertical_first(
+        (source_width, source_height),
+        (width, height),
+        bounds,
+    );
     let (kernel, support) = resolve_filter(filter);
     super::filtered::execute::<PRODUCT_BLOCK_WIDTH, _>(
         &samples,

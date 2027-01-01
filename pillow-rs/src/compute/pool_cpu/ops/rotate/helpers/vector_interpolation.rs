@@ -15,7 +15,7 @@ pub(crate) struct RotateSample {
     pub(crate) fy: f64,
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/affine-coordinate-order; parity=pending; benchmark=pending
 pub(crate) fn sample_coordinates(
     affine: [f64; 6],
     width: usize,
@@ -24,8 +24,8 @@ pub(crate) fn sample_coordinates(
     y: usize,
 ) -> RotateSample {
     let [a, b, c, d, e, f] = affine;
-    let source_x = a.mul_add(x as f64 + 0.5, b * (y as f64 + 0.5)) + c;
-    let source_y = d.mul_add(x as f64 + 0.5, e * (y as f64 + 0.5)) + f;
+    let source_x = super::geometry::affine_coordinate(a, x as f64 + 0.5, b, y as f64 + 0.5, c);
+    let source_y = super::geometry::affine_coordinate(d, x as f64 + 0.5, e, y as f64 + 0.5, f);
     sample_coordinates_from_source(source_x, source_y, width, height)
 }
 

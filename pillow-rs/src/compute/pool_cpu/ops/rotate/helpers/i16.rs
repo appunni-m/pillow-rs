@@ -65,7 +65,7 @@ fn rotate_discrete(
         .ok_or_else(|| PilError::InternalError("rotate I;16 result shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/affine-coordinate-order; parity=pending; benchmark=pending
 fn execute_nearest<const BIG_ENDIAN: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     request: RotateRequest,
@@ -84,8 +84,10 @@ fn execute_nearest<const BIG_ENDIAN: bool>(
             // affine mapping; other byte carriers use the 16.16 sampler.
             let destination_x = f64::from(x) + 0.5;
             let destination_y = f64::from(y) + 0.5;
-            let source_x = a.mul_add(destination_x, b * destination_y) + c;
-            let source_y = d.mul_add(destination_x, e * destination_y) + f;
+            let source_x =
+                super::geometry::affine_coordinate(a, destination_x, b, destination_y, c);
+            let source_y =
+                super::geometry::affine_coordinate(d, destination_x, e, destination_y, f);
             if source_x >= 0.0
                 && source_x < f64::from(width)
                 && source_y >= 0.0
@@ -100,7 +102,7 @@ fn execute_nearest<const BIG_ENDIAN: bool>(
         .ok_or_else(|| PilError::InternalError("rotate I;16 result shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/affine-coordinate-order; parity=pending; benchmark=pending
 fn execute_filtered<const BIG_ENDIAN: bool>(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     request: RotateRequest,
@@ -116,8 +118,12 @@ fn execute_filtered<const BIG_ENDIAN: bool>(
     let (source_width, source_height) = image.dimensions();
     for y in 0..geometry.height {
         for x in 0..geometry.width {
-            let sx = a.mul_add(f64::from(x) + 0.5, b * (f64::from(y) + 0.5)) + c - 0.5;
-            let sy = d.mul_add(f64::from(x) + 0.5, e * (f64::from(y) + 0.5)) + f - 0.5;
+            let sx =
+                super::geometry::affine_coordinate(a, f64::from(x) + 0.5, b, f64::from(y) + 0.5, c)
+                    - 0.5;
+            let sy =
+                super::geometry::affine_coordinate(d, f64::from(x) + 0.5, e, f64::from(y) + 0.5, f)
+                    - 0.5;
             let index = y as usize * geometry.width as usize + x as usize;
             if !in_support(sx, sy, source_width, source_height) {
                 continue;

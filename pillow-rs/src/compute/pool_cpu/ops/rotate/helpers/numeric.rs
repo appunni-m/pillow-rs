@@ -286,7 +286,7 @@ fn nearest_affine<S: Copy, const CHANNELS: usize>(
         }
     }
 }
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/affine-coordinate-order; parity=pending; benchmark=pending
 
 fn filtered_affine<S: NativeSample, const CHANNELS: usize>(
     source: &[S],
@@ -301,8 +301,8 @@ fn filtered_affine<S: NativeSample, const CHANNELS: usize>(
         for x in 0..geometry.width {
             let dx = f64::from(x) + 0.5;
             let dy = f64::from(y) + 0.5;
-            let sx = a.mul_add(dx, b * dy) + c - 0.5;
-            let sy = d.mul_add(dx, e * dy) + f - 0.5;
+            let sx = super::geometry::affine_coordinate(a, dx, b, dy, c) - 0.5;
+            let sy = super::geometry::affine_coordinate(d, dx, e, dy, f) - 0.5;
             let start = (y as usize * geometry.width as usize + x as usize) * CHANNELS;
             if !in_filter_support(sx, sy, size) {
                 output[start..start + CHANNELS].copy_from_slice(&fill);

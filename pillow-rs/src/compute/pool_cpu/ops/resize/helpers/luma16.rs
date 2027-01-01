@@ -6,7 +6,7 @@ use crate::ops::pil_resize::FilterCoeffsF64;
 use crate::pipeline::ResampleFilter;
 use crate::raster::{ImageBuffer, Luma};
 
-// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/boxed-u16-pass-order; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn resize<const BIG_ENDIAN: bool>(
     input: &ImageBuffer<Luma<u16>, Vec<u16>>,
     destination_width: u32,
@@ -44,7 +44,7 @@ pub(crate) fn resize<const BIG_ENDIAN: bool>(
             &vertical,
         );
     }
-    if vertical_first(source_size, destination_size) {
+    if !super::coefficients::horizontal_first(source_size, destination_size) {
         return resize_vertical_first::<BIG_ENDIAN>(
             input,
             destination_width,
@@ -83,13 +83,6 @@ pub(crate) fn resize<const BIG_ENDIAN: bool>(
         }
     }
     Ok(output)
-}
-
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
-fn vertical_first(source: (u32, u32), destination: (u32, u32)) -> bool {
-    source.0 != destination.0
-        && source.1 != destination.1
-        && !super::coefficients::horizontal_first(source, destination)
 }
 
 // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending

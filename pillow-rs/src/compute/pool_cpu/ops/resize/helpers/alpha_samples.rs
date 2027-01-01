@@ -285,7 +285,7 @@ fn filtered_standard_ordered<const CHANNELS: usize>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/boxed-alpha-pass-order; parity=pending; benchmark=pending
 fn filtered_boxed<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -294,8 +294,13 @@ fn filtered_boxed<const CHANNELS: usize>(
     bounds: (f64, f64, f64, f64),
     source_is_premultiplied: bool,
 ) -> Result<Vec<u8>, PilError> {
-    if source_size.0 != destination_size.0
-        && source_size.1 != destination_size.1
+    let (need_horizontal, need_vertical) = super::coefficients::resample_pass_requirements(
+        source_size,
+        destination_size,
+        Some(bounds),
+    );
+    if need_horizontal
+        && need_vertical
         && !super::coefficients::horizontal_first(source_size, destination_size)
     {
         let dimensions =
@@ -341,11 +346,6 @@ fn filtered_boxed<const CHANNELS: usize>(
         bottom,
         filter,
     )?;
-    let (left, top, right, bottom) = (left as f32, top as f32, right as f32, bottom as f32);
-    let need_horizontal =
-        destination_width != source_width || left != 0.0 || right != destination_width as f32;
-    let need_vertical =
-        destination_height != source_height || top != 0.0 || bottom != destination_height as f32;
     let (first_source_row, intermediate_rows) = if need_vertical {
         compact_resize_coeffs_to_source_span(&mut vertical, source_height)
             .unwrap_or((0, source_height))
