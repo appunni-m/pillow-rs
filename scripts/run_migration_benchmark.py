@@ -59,6 +59,7 @@ try:
         classify_pipeline_case,
         git_dirty,
         git_revision,
+        identity_asset_records,
         process_group_options,
         reap_timed_out_process,
         receipt_terminal_complete,
@@ -91,6 +92,7 @@ except ModuleNotFoundError:  # imported as ``scripts.run_migration_benchmark`` i
         classify_pipeline_case,
         git_dirty,
         git_revision,
+        identity_asset_records,
         process_group_options,
         reap_timed_out_process,
         receipt_terminal_complete,
@@ -466,9 +468,10 @@ def load_manifest(path: Path) -> dict[str, Any]:
     return load_parity_manifest(input_store="postgres")
 
 
-# VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+# VERIFY: source=pending; parity=n/a; benchmark=pending
 def load_parity_cases(
-    manifest: dict[str, Any], case_ids: list[str]
+    manifest: dict[str, Any], case_ids: list[str],
+    sources: dict[str, tuple[str, str]] | None = None,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, str], str]:
     """Hydrate only selected parity cases from bounded PostgreSQL pages."""
 
@@ -501,6 +504,10 @@ def load_parity_cases(
                     raise ValueError(f"duplicate PostgreSQL parity case: {record.case_id}")
                 cases[record.case_id] = record_to_runner_case(record)
                 case_digests[record.case_id] = record.case_digest.hex()
+                if sources is not None:
+                    sources[record.case_id] = (
+                        record.source_document, record.source_document_digest.hex()
+                    )
     finally:
         store.close()
     if cases.keys() != expected:
@@ -1452,6 +1459,7 @@ def subject_result(
     }
 
 
+# VERIFY: source=pending; parity=n/a; benchmark=pending
 def identity(
     manifest: Path,
     input_paths: list[str],
@@ -1460,7 +1468,10 @@ def identity(
     started_at: str,
     target_profiles: list[str] | tuple[str, ...] | None = None,
     source_subject_requested: bool = True,
+    assets: list[dict[str, Any]] | None = None,
+    parity_documents: dict[str, str] | None = None,
 ) -> dict[str, Any]:
+    parity_documents = parity_documents or {}
     return {
         "run_id": f"migration-benchmark-{uuid.uuid4().hex}",
         "started_at": started_at,
@@ -1484,7 +1495,11 @@ def identity(
                 ),
             }
             for path in input_paths
+        ] + [
+            {"path": path, "schema": "migration-parity/parity-input@3", "sha256": digest}
+            for path, digest in sorted(parity_documents.items())
         ],
+        "assets": [] if assets is None else assets,
         "parity_input_snapshot": parity_identity.get("input_snapshot"),
         "oracles": (
             parity_identity["oracles"] if source_subject_requested else []
@@ -1942,7 +1957,7 @@ def validate_selected_workloads(
             )
 
 
-# VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+# VERIFY: source=pending; parity=pending; benchmark=pending
 def run(args: argparse.Namespace) -> int:
     GPU_ADAPTER_IDENTITIES.clear()
     benchmark_started_at = now()
@@ -1999,8 +2014,9 @@ def run(args: argparse.Namespace) -> int:
             if workload["input"]["kind"] == "parity_case"
         )
     )
+    case_sources: dict[str, tuple[str, str]] = {}
     cases_by_id, case_digests, parity_snapshot_digest = load_parity_cases(
-        manifest_data, requested_case_ids
+        manifest_data, requested_case_ids, case_sources
     )
     simd_source_contracts = benchmark_simd_source_contracts(
         manifest_data, selected_workloads, cases_by_id
@@ -2770,6 +2786,14 @@ def run(args: argparse.Namespace) -> int:
             for workload in selected_workloads
             for subject in workload["subjects"]
         ),
+        assets=identity_asset_records(
+            {case["case_id"]: case for case in workload_cases.values()}.values(),
+            {case["case_id"]: case_sources[case["case_id"]][0]
+             if case["case_id"] in case_sources
+             else workload_inputs[workload_id].removeprefix("source:")
+             for workload_id, case in workload_cases.items()},
+        ),
+        parity_documents=dict(case_sources.values()),
     )
     result_identity["parity_case_digests"] = {
         case_id: case_digests[case_id]
