@@ -35042,3 +35042,13 @@ Regenerated it from the committed file list. The full CPU parity matrix was
 skipped because the shared PARITY_STORE_DSN Actions secret is not configured.
 The native probes are focused checks and do not establish full corpus parity
 or the performance gate.
+
+The x86 CI probe also exposed a stale fallback reason when an earlier guard
+for the same requested architecture failed and a later guard succeeded.
+Selection now clears the reason on an exact match. The probe requires a
+positive vector-block count for AVX-512F F32 Resize and rejects fallback
+reasons on exact matches. The native ARM64 probe passed after the change;
+four selected F32 Resize boundary cases passed for Default and NEON
+(PostgreSQL runs `d1736ff00b384206a352fa8ac48ddd38` and
+`baa2364b6d794351a06e74430519c422`). The native x86 rerun remains a CI
+check. No full local campaign or coverage ran.

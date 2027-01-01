@@ -76,6 +76,7 @@ def require_native_avx512f() -> None:
         raise RuntimeError("native AVX-512F verification requires Linux x86-64 with avx512f")
 
 
+# VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
 def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     """Check a materialized F32 resize and report its actual selected strategy."""
     facade = Path(__file__).resolve().parents[1] / "pillow-rs-py" / "python"
@@ -124,6 +125,10 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
                 raise RuntimeError(f"{selector} did not select native {baseline}")
             if selector in native and selected != selector:
                 raise RuntimeError(f"{selector} did not select its available native strategy")
+            if selected == selector and reasons:
+                raise RuntimeError(f"{selector} selected its strategy but reported a fallback")
+            if selected == "avx512f" and operation.get("vector_block_count", 0) <= 0:
+                raise RuntimeError("AVX-512F F32 resize did not execute vector blocks")
             if selector not in {"default", selected} and not reasons:
                 raise RuntimeError(f"{selector} omitted its fallback reason")
             print(f"host={host} selector={selector} resize_f32={selected} "

@@ -726,7 +726,9 @@ unavailable and cannot certify that kernel.
 Configure the repository Actions secret `PARITY_STORE_DSN` for the shared
 PostgreSQL instance, with network access from both runner operating systems.
 The snapshot must include its pinned seed blobs or have a configured source
-database for the initial copy. The workflow reuses the snapshot by digest.
+database for the initial copy. Set the optional `PARITY_STORE_SOURCE_DSN`
+Actions secret to that source database when copying seeds is necessary. The
+workflow reuses the snapshot by digest.
 Run output stays in memory. PostgreSQL retains counts and distinct failures.
 Fork pull requests do not receive the secret, so these database-backed jobs
 are skipped for forks.
