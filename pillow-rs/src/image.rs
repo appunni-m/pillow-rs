@@ -96,7 +96,7 @@ mod statistics;
 pub use statistics::{
     StatHistogram, StatInteger, StatNumber, StatPropertyRequest, StatResult, StatSeries, StatValue,
     stat_from_big_integer_histogram, stat_from_histogram, stat_from_integer_histogram,
-    stat_from_list, stat_histogram_property,
+    stat_from_list, stat_histogram_property, stat_median_nonnegative_by,
 };
 
 /// A decoded P-mode (palette) image.

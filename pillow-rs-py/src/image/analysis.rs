@@ -580,7 +580,7 @@ fn stat_from_histogram(data: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
 
 #[pyfunction]
 #[pyo3(signature = (data, bands, property, count=None, sum=None, sum2=None, variance=None))]
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/stat-lazy-dependencies; parity=pass@2027-01-02/native-arm64-stat-public; benchmark=pending
 fn stat_histogram_property(
     data: &Bound<'_, PyAny>,
     bands: &Bound<'_, PyAny>,
@@ -591,8 +591,24 @@ fn stat_histogram_property(
     variance: Option<&Bound<'_, PyAny>>,
     py: Python<'_>,
 ) -> PyResult<Py<PyAny>> {
-    let histogram = stat_histogram_from_python(data)?;
-    let bands = bands.extract::<Vec<usize>>()?;
+    if property == "median"
+        && let Some(result) = try_stat_median(data, bands, count)?
+    {
+        return stat_value_to_python(py, &result);
+    }
+    // Cached properties such as mean and variance only read their cached
+    // dependencies. The public histogram may have changed since they were
+    // calculated, so do not inspect it for these requests.
+    let histogram = if matches!(property, "count" | "sum" | "sum2" | "median" | "extrema") {
+        stat_histogram_from_python(data)?
+    } else {
+        ParsedStatHistogram::Integer(Vec::new())
+    };
+    let bands = if matches!(property, "mean" | "median" | "rms" | "var" | "stddev") {
+        bands.extract::<Vec<usize>>()?
+    } else {
+        Vec::new()
+    };
     let count = count.map(stat_series_from_python).transpose()?;
     let sum = sum.map(stat_series_from_python).transpose()?;
     let sum2 = sum2.map(stat_series_from_python).transpose()?;
@@ -638,6 +654,42 @@ fn stat_histogram_property(
     };
     let result = pillow_rs::stat_histogram_property(request).map_err(map_error)?;
     stat_value_to_python(py, &result)
+}
+
+/// Read just the visited bins for ordinary integer histograms. Other input
+/// types use the general property path, including its error handling.
+// VERIFY: source=reviewed@2027-01-02/stat-median-reader; parity=pass@2027-01-02/native-arm64-stat-public; benchmark=pending
+fn try_stat_median(
+    data: &Bound<'_, PyAny>,
+    bands: &Bound<'_, PyAny>,
+    count: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Option<pillow_rs::StatValue>> {
+    let (Ok(data), Ok(bands), Some(count)) = (
+        data.cast_exact::<PyList>(),
+        bands.cast_exact::<PyList>(),
+        count.and_then(|value| value.cast_exact::<PyList>().ok()),
+    ) else {
+        return Ok(None);
+    };
+    if !bands.iter().all(|value| is_builtin_stat_integer(&value))
+        || !count.iter().all(|value| is_builtin_stat_integer(&value))
+    {
+        return Ok(None);
+    }
+    let (Ok(bands), Ok(count)) = (bands.extract::<Vec<usize>>(), count.extract::<Vec<i64>>())
+    else {
+        return Ok(None);
+    };
+    pillow_rs::stat_median_nonnegative_by(&bands, &count, |index| {
+        let Ok(value) = data.get_item(index) else {
+            return Ok(None);
+        };
+        if !is_builtin_stat_integer(&value) {
+            return Ok(None);
+        }
+        Ok(value.extract::<u64>().ok())
+    })
+    .map_err(map_error)
 }
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {

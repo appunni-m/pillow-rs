@@ -425,6 +425,8 @@ pub use crate::image::stat_from_histogram;
 pub use crate::image::stat_from_integer_histogram;
 pub use crate::image::stat_from_list;
 pub use crate::image::stat_histogram_property;
+#[doc(hidden)]
+pub use crate::image::stat_median_nonnegative_by;
 pub use crate::image::validate_open_inputs;
 #[doc(hidden)]
 pub use crate::image::validate_open_inputs as validate_python_open_inputs;

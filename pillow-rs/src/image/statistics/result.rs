@@ -390,16 +390,63 @@ fn median_bin_unsigned_big_integer(
     Ok(255)
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-edc333a877734f8fbd4e453124375a71; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/stat-median-accumulation; parity=pass@2027-01-02/native-arm64-stat-public; benchmark=pending
 fn median_bin_integer(data: &[u64], start: usize, half: u64) -> Result<i64, PilError> {
-    let mut cumulative = 0u128;
+    Ok(median_bin_integer_by(start, half, |index| {
+        data.get(index)
+            .copied()
+            .ok_or_else(stat_index_error)
+            .map(Some)
+    })?
+    .ok_or_else(stat_index_error)?)
+}
+
+// VERIFY: source=reviewed@2027-01-02/stat-median-reader; parity=pass@2027-01-02/native-arm64-stat-public; benchmark=pending
+fn median_bin_integer_by(
+    start: usize,
+    half: u64,
+    mut read: impl FnMut(usize) -> Result<Option<u64>, PilError>,
+) -> Result<Option<i64>, PilError> {
+    let mut cumulative = 0u64;
     for bin in 0..256 {
-        cumulative += u128::from(*data.get(start + bin).ok_or_else(stat_index_error)?);
-        if cumulative > u128::from(half) {
-            return Ok(bin as i64);
+        let Some(frequency) = read(start.checked_add(bin).ok_or_else(stat_index_error)?)? else {
+            return Ok(None);
+        };
+        let Some(total) = cumulative.checked_add(frequency) else {
+            // An overflow necessarily exceeds any representable half count.
+            return Ok(Some(bin as i64));
+        };
+        cumulative = total;
+        if cumulative > half {
+            return Ok(Some(bin as i64));
         }
     }
-    Ok(255)
+    Ok(Some(255))
+}
+
+/// Read only the bins needed for a median, or return `None` when the caller
+/// cannot supply a native nonnegative integer. The caller can then use the
+/// general histogram strategy.
+#[doc(hidden)]
+// VERIFY: source=reviewed@2027-01-02/stat-median-reader; parity=pass@2027-01-02/native-arm64-stat-public; benchmark=pending
+pub fn stat_median_nonnegative_by(
+    bands: &[usize],
+    counts: &[i64],
+    mut read: impl FnMut(usize) -> Result<Option<u64>, PilError>,
+) -> Result<Option<StatValue>, PilError> {
+    let mut values = Vec::with_capacity(bands.len());
+    for &band in bands {
+        let count = *counts.get(band).ok_or_else(stat_index_error)?;
+        if count < 0 {
+            return Ok(None);
+        }
+        let start = band.checked_mul(256).ok_or_else(stat_index_error)?;
+        let Some(value) = median_bin_integer_by(start, count as u64 / 2, &mut read)? else {
+            return Ok(None);
+        };
+        values.push(value);
+    }
+    Ok(Some(StatValue::IntList(values)))
 }
 
 // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending

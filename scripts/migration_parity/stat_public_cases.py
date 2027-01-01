@@ -36,6 +36,27 @@ def stat_public_cases(image_type, image_stat):
                      "stddev", "extrema"):
             results.append(["histogram", index, name, observe(lambda: getattr(stat, name))])
 
+    # Cached dependencies remain usable even when the original histogram is
+    # subsequently replaced. Count/sum do not consult the public band list.
+    stat = image_stat.Stat([1, 2] + [0] * 254)
+    for name in ("count", "sum", "sum2"):
+        getattr(stat, name)
+    stat.h = None
+    for name in ("mean", "rms", "var", "stddev"):
+        results.append(["cached-histogram", name, None, observe(lambda: getattr(stat, name))])
+    stat = image_stat.Stat([1, 2] + [0] * 254)
+    stat.bands = None
+    for name in ("count", "sum", "sum2", "extrema"):
+        results.append(["unused-bands", name, None, observe(lambda: getattr(stat, name))])
+    for bins, count in (([1, object()], 0), ([0, 1, object()], 0),
+                        ([0] * 255, 0), ([2**64 - 1, 1], 2**65),
+                        ([-1, 4], 2), ([0.5, 1.0], 1.0)):
+        stat = image_stat.Stat([0] * 256)
+        stat.h = bins
+        stat.count = [count]
+        results.append(["cached-median", len(bins), repr(count),
+                        observe(lambda: stat.median)])
+
     for mode, channels in modes.items():
         image = image_type.frombytes(mode, (9, 3), bytes(
             (i * 37 + 11) % 256 for i in range(27 * channels)))

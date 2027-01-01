@@ -7,7 +7,7 @@ pub use integer::StatInteger;
 pub use result::{
     StatHistogram, StatNumber, StatPropertyRequest, StatResult, StatSeries, StatValue,
     stat_from_big_integer_histogram, stat_from_histogram, stat_from_integer_histogram,
-    stat_from_list, stat_histogram_property,
+    stat_from_list, stat_histogram_property, stat_median_nonnegative_by,
 };
 
 use crate::compute::PipelineOperationTelemetryCapture;
