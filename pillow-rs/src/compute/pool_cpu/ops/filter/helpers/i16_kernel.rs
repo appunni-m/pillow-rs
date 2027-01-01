@@ -3,23 +3,13 @@
 use crate::compute::pool_cpu::helpers::sample::copy::try_copy_samples;
 use crate::error::PilError;
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-#[inline]
-fn kernel_row<const SIZE: usize>(samples: [u16; SIZE], kernel: &[f32]) -> f32 {
-    let mut result = 0.0f32;
-    for index in 0..SIZE {
-        result += f32::from(samples[index]) * kernel[index];
-    }
-    result
-}
-
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/i16-filter-contraction; parity=pending; benchmark=pending
 #[inline]
 fn window3(input: &[u16], row: usize, x: usize) -> [u16; 3] {
     [input[row + x - 1], input[row + x], input[row + x + 1]]
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/i16-filter-contraction; parity=pending; benchmark=pending
 #[inline]
 fn window5(input: &[u16], row: usize, x: usize) -> [u16; 5] {
     [
@@ -29,6 +19,25 @@ fn window5(input: &[u16], row: usize, x: usize) -> [u16; 5] {
         input[row + x + 1],
         input[row + x + 2],
     ]
+}
+
+/// The I;16 Pillow loop accumulates each tap in order, contracting on ARM.
+// VERIFY: source=reviewed@2027-01-01/i16-filter-contraction; parity=pending; benchmark=pending
+#[inline]
+fn kernel_row<const SIZE: usize>(samples: [u16; SIZE], kernel: &[f32]) -> f32 {
+    let mut sum = 0.0f32;
+    for index in 0..SIZE {
+        let sample = f32::from(samples[index]);
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        {
+            sum += sample * kernel[index];
+        }
+        #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+        {
+            sum = sample.mul_add(kernel[index], sum);
+        }
+    }
+    sum
 }
 
 // VERIFY: source=reviewed@2027-01-01/i16-filter-clip; parity=pending; benchmark=pending
@@ -41,7 +50,7 @@ fn result_to_sample(result: f32) -> u16 {
 }
 
 /// Runs Pillow's bottom-to-top 3x3 I;16 convolution directly on u16 samples.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/i16-filter-contraction; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_u16_filter3x3(
     input: &[u16],
     width: usize,
@@ -76,7 +85,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute_u16_filter3x3(
 }
 
 /// Runs Pillow's bottom-to-top 5x5 I;16 convolution directly on u16 samples.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/i16-filter-contraction; allocation=fallible; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute_u16_filter5x5(
     input: &[u16],
     width: usize,

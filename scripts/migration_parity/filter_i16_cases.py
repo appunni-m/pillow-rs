@@ -49,6 +49,24 @@ def filter_i16_cases(image_type, filters, core=None):
                             if not operations:
                                 raise RuntimeError(f"{mode} {size}x{size} Kernel omitted its strategy")
                     results.append([mode, width, height, size, name, result])
+    # Fractional coefficients expose architecture-dependent row contraction.
+    # Keep a fixed set of inputs that distinguished fused and separate sums.
+    import random
+
+    random_source = random.Random(2381)
+    selected = {12, 111, 138, 193, 263, 265, 273, 310, 336, 343, 392, 421, 487, 662}
+    for size in (3, 5):
+        for index in range(400):
+            raw = struct.pack("<49H", *(random_source.randrange(65536) for _ in range(49)))
+            kernel = [random_source.randrange(-1000, 1001) / random_source.choice((3, 7, 11, 19, 31, 100))
+                      for _ in range(size * size)]
+            scale = random_source.choice((1, 3, 7, 11, 19, 31, 100))
+            offset = random_source.randrange(-1000, 1000) / 7
+            if index + (400 if size == 5 else 0) not in selected:
+                continue
+            image = image_type.frombytes("I;16", (7, 7), raw)
+            output = image.filter(filters.Kernel((size, size), kernel, scale, offset))
+            results.append(["I;16", size, index, hashlib.sha256(output.tobytes()).hexdigest()])
     return results
 
 
