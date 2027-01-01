@@ -442,6 +442,13 @@ def convert_mode_callback_cases(image_type):
 
         __hash__ = str.__hash__
 
+    class MatrixValues(Matrix):
+        def __len__(self):
+            return 4
+
+        def __getitem__(self, index):
+            return (1.0, 0.0, 0.0, 0.0)[index]
+
     results = []
     for source in ("L", "P", "RGB", "RGBA", "LAB"):
         for truth in (False, True, "error"):
@@ -456,13 +463,16 @@ def convert_mode_callback_cases(image_type):
                         result = [type(error).__name__, str(error)]
                     results.append([source, truth, equality, matrix_truth, mode.log, matrix.log, result])
         for target in ("1", "L", "P", "PA", "RGB", "RGBA", "RGBX", "LAB", "I;16"):
-            mode = ModeString(target)
-            try:
-                output = image_type.new(source, (2, 2)).convert(mode)
-                result = ["ok", output.mode, output.tobytes().hex()]
-            except Exception as error:
-                result = [type(error).__name__, str(error)]
-            results.append([source, "string", target, None, mode.log, [], result])
+            for truth in (None, False, True, "error"):
+                mode = ModeString(target)
+                matrix = None if truth is None else MatrixValues(truth)
+                try:
+                    output = image_type.new(source, (2, 2)).convert(mode, matrix=matrix)
+                    result = ["ok", output.mode, output.tobytes().hex()]
+                except Exception as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([source, "string", target, truth, mode.log,
+                                [] if matrix is None else matrix.log, result])
     return results
 
 

@@ -58,6 +58,7 @@ fn pyimage_convert_with_metadata(
     slf: Py<PyImage>,
     mode: Option<&Bound<'_, PyAny>>,
     matrix: Option<&Bound<'_, PyAny>>,
+    matrix_truthiness: Option<(bool, bool)>,
     dither: Option<&Bound<'_, PyAny>>,
     palette: Option<&Bound<'_, PyAny>>,
     colors: ConvertColors,
@@ -74,6 +75,7 @@ fn pyimage_convert_with_metadata(
         &inner,
         mode,
         matrix,
+        matrix_truthiness,
         palette,
         transparency_info,
         transparency_owner,
@@ -235,6 +237,7 @@ pub(super) fn convert_input_plan_from_python(
     image: &pillow_rs::Image,
     mode: pillow_rs::ConvertModeInput,
     matrix: Option<&Bound<'_, PyAny>>,
+    matrix_truthiness_override: Option<(bool, bool)>,
     palette: Option<&Bound<'_, PyAny>>,
     transparency_info: Option<&Bound<'_, PyDict>>,
     transparency_owner: Option<&Bound<'_, PyAny>>,
@@ -281,17 +284,23 @@ pub(super) fn convert_input_plan_from_python(
             })?;
         match plan {
             pillow_rs::ConvertInputPlan::NeedsMatrixTruthiness => {
-                let truthy = matrix
-                    .map(|value| value.is_truthy())
-                    .transpose()?
-                    .unwrap_or(false);
+                let truthy = match matrix_truthiness_override {
+                    Some((first, _)) => first,
+                    None => matrix
+                        .map(|value| value.is_truthy())
+                        .transpose()?
+                        .unwrap_or(false),
+                };
                 matrix_truthiness = pillow_rs::ConvertMatrixTruthiness::First(truthy);
             }
             pillow_rs::ConvertInputPlan::NeedsMatrixTruthinessAgain { first } => {
-                let second = matrix
-                    .map(|value| value.is_truthy())
-                    .transpose()?
-                    .unwrap_or(false);
+                let second = match matrix_truthiness_override {
+                    Some((_, second)) => second,
+                    None => matrix
+                        .map(|value| value.is_truthy())
+                        .transpose()?
+                        .unwrap_or(false),
+                };
                 matrix_truthiness = pillow_rs::ConvertMatrixTruthiness::Repeated { first, second };
             }
             pillow_rs::ConvertInputPlan::NeedsTransparencyValue {
@@ -834,6 +843,7 @@ impl PyImage {
             slf,
             mode,
             matrix,
+            None,
             dither,
             palette,
             colors,
@@ -849,7 +859,7 @@ impl PyImage {
     // TODO(pillow-rs#3ptb): parity-check custom mode/matrix/dither callbacks,
     // P-to-alpha mutation across dither faults, and Image.info replacement.
     // VERIFY: source=pending; parity=pending; benchmark=pending
-    #[pyo3(signature = (mode=None, matrix=None, dither=None, palette=None, colors=ConvertColors::Default, execution_context=None, transparency_info=None, transparency_owner=None, source_mutation_state=None))]
+    #[pyo3(signature = (mode=None, matrix=None, dither=None, palette=None, colors=ConvertColors::Default, execution_context=None, transparency_info=None, transparency_owner=None, source_mutation_state=None, matrix_truthiness=None))]
     fn _convert_with_metadata(
         slf: Py<Self>,
         mode: Option<&Bound<'_, PyAny>>,
@@ -861,12 +871,14 @@ impl PyImage {
         transparency_info: Option<&Bound<'_, PyDict>>,
         transparency_owner: Option<&Bound<'_, PyAny>>,
         source_mutation_state: Option<&Bound<'_, PyDict>>,
+        matrix_truthiness: Option<(bool, bool)>,
         py: Python<'_>,
     ) -> PyResult<ConvertMetadataResult> {
         pyimage_convert_with_metadata(
             slf,
             mode,
             matrix,
+            matrix_truthiness,
             dither,
             palette,
             colors,

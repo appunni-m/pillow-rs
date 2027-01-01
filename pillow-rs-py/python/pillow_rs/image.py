@@ -1169,13 +1169,14 @@ class Image:
         # Keep palette-default resolution on the typed conversion path.
         host_mode = None
         check_output = False
+        matrix_truthiness = None
         if mode is not None and type(mode) not in (
             str, bool, int, tuple, list
         ):
             from .convert_input import resolve_custom_mode
 
             original_mode = mode
-            copy, mode, matrix, palette, check_output = resolve_custom_mode(
+            copy, mode, matrix, palette, check_output, matrix_truthiness = resolve_custom_mode(
                 self.mode, mode, matrix, palette
             )
             if copy:
@@ -1201,6 +1202,7 @@ class Image:
                     transparency_info=transparency_info,
                     transparency_owner=self,
                     source_mutation_state=source_mutation_state,
+                    matrix_truthiness=matrix_truthiness,
                 )
             else:
                 converted = self._rust_image._convert_with_metadata(
@@ -1213,6 +1215,7 @@ class Image:
                     transparency_info=transparency_info,
                     transparency_owner=self,
                     source_mutation_state=source_mutation_state,
+                    matrix_truthiness=matrix_truthiness,
                 )
         except BaseException:
             # A later conversion fault may follow Pillow's in-place P-alpha
