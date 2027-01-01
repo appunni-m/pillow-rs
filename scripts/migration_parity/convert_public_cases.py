@@ -9,6 +9,7 @@ import sys
 def convert_public_cases(image_type, receipts=None):
     """Capture pixels, palettes, metadata and errors for direct conversions."""
     import hashlib
+    import random
     import struct
 
     modes = {"1": 1, "L": 1, "LA": 2, "La": 2, "P": 1, "PA": 2,
@@ -16,10 +17,22 @@ def convert_public_cases(image_type, receipts=None):
              "YCbCr": 3, "LAB": 3, "HSV": 3, "I": 4, "F": 4,
              "I;16": 2, "I;16L": 2, "I;16B": 2, "I;16N": 2}
     results = []
-    for size in ((7, 3), (19, 11)):
+    for size in ((7, 3), (19, 11), (17, 19), (257, 1)):
         count = size[0] * size[1]
         for source, channels in modes.items():
-            if source == "F":
+            if size in ((17, 19), (257, 1)):
+                # A fixed seed exercises nonuniform pixels in complete vector
+                # blocks and tails, including row boundaries.
+                rng = random.Random(718231)
+                if source == "F":
+                    data = struct.pack("<" + "f" * count, *(rng.uniform(-1000, 1000) for _ in range(count)))
+                elif source == "I":
+                    data = struct.pack("<" + "i" * count, *(rng.randrange(-100000, 100000) for _ in range(count)))
+                elif source == "1":
+                    data = rng.randbytes(((size[0] + 7) // 8) * size[1])
+                else:
+                    data = rng.randbytes(count * channels)
+            elif source == "F":
                 data = struct.pack("<" + "f" * count, *((i * 37 % 401 - 50) / 3 for i in range(count)))
             elif source == "I":
                 data = struct.pack("<" + "i" * count, *(i * 997 - 4000 for i in range(count)))
