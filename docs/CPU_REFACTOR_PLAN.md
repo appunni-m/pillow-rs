@@ -5120,8 +5120,9 @@ The CPU receipt now retains individual operation, mode, architecture, and
 fallback selections when Thumbnail executes composed Reduce and Resize plans.
 The native F32 Thumbnail probe checks those child selections and compares
 materialized output with the pinned Pillow oracle. Focused AArch64 Default and
-NEON probes passed on 2027-01-01. This does not establish full matrix parity
-or performance.
+NEON probes passed on 2027-01-01. The native Rust-only LAB Contrast probe
+also checks the recorded conversion and blend selections against its recorded
+output. These probes do not establish full matrix parity or performance.
 
 Preserve the earlier performance requirement after parity passes: compare the
 frozen CPU workload IDs with compatible pre-refactor evidence under quiet

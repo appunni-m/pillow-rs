@@ -97,7 +97,7 @@ pub(crate) fn prepare_contrast<'a>(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn lab_contrast_luma(
     source: &RgbImage,
     facts: StrategyInputs,
@@ -108,6 +108,7 @@ fn lab_contrast_luma(
         facts.with_convert_target(Mode::ImageLuma8),
         context,
     )?;
+    crate::compute::record_pipeline_operation_selection(&selection);
     let image = crate::compute::pool_cpu::ops::color::lab8::ops::execute(
         source,
         Mode::ImageLuma8,
@@ -121,7 +122,7 @@ fn lab_contrast_luma(
     Ok((gray, selection))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn luma_contrast_rgb(
     source: &GrayImage,
     context: &ExecutionContext,
@@ -139,6 +140,7 @@ fn luma_contrast_rgb(
         facts,
         context,
     )?;
+    crate::compute::record_pipeline_operation_selection(&selection);
     let image = crate::compute::pool_cpu::ops::color::luma8::convert::execute(
         source,
         Mode::ImageRgb8,
@@ -152,7 +154,7 @@ fn luma_contrast_rgb(
     Ok((rgb, selection))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn rgb_contrast_lab(
     source: &RgbImage,
     context: &ExecutionContext,
@@ -174,6 +176,7 @@ fn rgb_contrast_lab(
             "ConvertLab selected an undeclared RGB architecture".into(),
         ));
     }
+    crate::compute::record_pipeline_operation_selection(&selection);
     let image =
         crate::compute::pool_cpu::ops::color::rgb8::default::convert_lab_impl::execute(source)?;
     let DynamicImage::ImageLab8(lab) = image else {

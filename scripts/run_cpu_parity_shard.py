@@ -76,6 +76,29 @@ def require_native_avx512f() -> None:
         raise RuntimeError("native AVX-512F verification requires Linux x86-64 with avx512f")
 
 
+# VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=n/a
+def probe_lab_contrast_selections(image_type: object, core: object, selector: str) -> None:
+    """Check the Rust-only LAB Contrast composition and its executed children."""
+    image = image_type.frombytes("LAB", (4, 2), bytes(range(24)))
+    core.take_pipeline_telemetry()
+    output = image._new(image._rust_image._migration_direct_enhance("contrast", 0.5))
+    pixels = output.tobytes()
+    receipt = core.take_pipeline_telemetry() or {}
+    operations = [
+        item for item in receipt.get("operation_telemetry", [])
+        if item.get("operation") == "Contrast"
+    ]
+    # NO_PILLOW_SUPPORT: direct LAB Contrast is a Rust-only contract.
+    expected_pixels = bytes.fromhex("0500010602020803040905050b06070c08080e090a0f0b0b")
+    if pixels != expected_pixels or len(operations) != 1:
+        raise RuntimeError(f"{selector} LAB contrast omitted output or receipt")
+    selections = operations[0].get("strategy_selections", [])
+    expected = [("Convert", "LAB"), ("Convert", "L"), ("ConvertLab", "RGB"),
+                ("Contrast", "LAB"), ("BlendModule", "LAB")]
+    if [(item["operation"], item["mode"]) for item in selections] != expected:
+        raise RuntimeError(f"{selector} LAB contrast omitted typed child selections")
+
+
 # VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
 def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     """Check a materialized F32 resize and report its actual selected strategy."""
@@ -156,6 +179,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
                     != ["Thumbnail", "Reduce", "ResizeBoxed"]
                     or any(child["mode"] != "F" for child in children)):
                 raise RuntimeError(f"{selector} thumbnail omitted its typed child selections")
+            probe_lab_contrast_selections(Image, _core, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "
                   f"fallback={','.join(reasons) or 'none'}", flush=True)
     finally:

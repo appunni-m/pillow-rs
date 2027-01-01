@@ -41,7 +41,7 @@ pub(crate) fn execute(
 }
 
 /// Blend the base and input LAB rasters through the portable byte strategy.
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn execute_lab_samples(
     base: &RgbImage,
     source: &RgbImage,
@@ -63,6 +63,7 @@ pub(crate) fn execute_lab_samples(
     {
         return Err(PilError::ValueError("images do not match".into()));
     }
+    crate::compute::record_pipeline_operation_selection(selection);
     let mut output = blend_bytes(
         base.width(),
         base.height(),
