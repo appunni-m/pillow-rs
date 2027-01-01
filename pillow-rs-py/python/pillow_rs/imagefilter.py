@@ -212,37 +212,72 @@ def _validate_rank_filter(size, rank):
         raise ValueError("bad rank value")
 
 
-class MaxFilter(Filter):
+class RankFilter(Filter):
+    name = "Rank"
+
+    # VERIFY: source=reviewed@2027-01-01/rank-host-window; parity=pending; benchmark=n/a
+    def __init__(self, size, rank):
+        _validate_rank_filter(size, rank)
+        self.size = size
+        self.rank = rank
+
+    # VERIFY: source=reviewed@2027-01-01/rank-host-window; parity=pending; benchmark=n/a
+    def filter(self, rust_image):
+        if self._native_window():
+            return rust_image.rank_filter(self.size, self.rank)
+        # Pillow expands before parsing the native rank arguments. Preserve
+        # Python's arithmetic and index protocols for nonstandard windows.
+        if rust_image.mode == "P":
+            raise ValueError("cannot filter palette images")
+        return rust_image.expand(self.size // 2).rankfilter(self.size, self.rank)
+
+    # VERIFY: source=reviewed@2027-01-01/rank-mutable-window; parity=pending; benchmark=n/a
+    def _native_window(self):
+        return (
+            type(self.size) is int and type(self.rank) is int
+            and self.size > 0 and self.size % 2 == 1
+            and self.size * self.size * 4 <= 2**31 - 1
+            and 0 <= self.rank < self.size * self.size
+        )
+
+
+class MaxFilter(RankFilter):
     name = "Max"
 
-    # VERIFY: source=reviewed@2026-11-15; parity=pass@migration-parity-7c21795fe4c64b9fb62b5c0f747ef248; benchmark=n/a
+    # VERIFY: source=reviewed@2027-01-01/rank-host-window; parity=pending; benchmark=n/a
     def __init__(self, size=3):
-        _validate_rank_filter(size, size * size - 1)
-        self.size = size
+        super().__init__(size, size * size - 1)
+
     def filter(self, rust_image):
-        return rust_image.max_filter(self.size)
+        if self._native_window() and self.rank == self.size * self.size - 1:
+            return rust_image.max_filter(self.size)
+        return super().filter(rust_image)
 
 
-class MinFilter(Filter):
+class MinFilter(RankFilter):
     name = "Min"
 
-    # VERIFY: source=reviewed@2026-11-15; parity=pass@migration-parity-7c21795fe4c64b9fb62b5c0f747ef248; benchmark=n/a
+    # VERIFY: source=reviewed@2027-01-01/rank-host-window; parity=pending; benchmark=n/a
     def __init__(self, size=3):
-        _validate_rank_filter(size, 0)
-        self.size = size
+        super().__init__(size, 0)
+
     def filter(self, rust_image):
-        return rust_image.min_filter(self.size)
+        if self._native_window() and self.rank == 0:
+            return rust_image.min_filter(self.size)
+        return super().filter(rust_image)
 
 
-class MedianFilter(Filter):
+class MedianFilter(RankFilter):
     name = "Median"
 
-    # VERIFY: source=reviewed@2026-11-15; parity=pass@migration-parity-7c21795fe4c64b9fb62b5c0f747ef248; benchmark=n/a
+    # VERIFY: source=reviewed@2027-01-01/rank-host-window; parity=pending; benchmark=n/a
     def __init__(self, size=3):
-        _validate_rank_filter(size, size * size // 2)
-        self.size = size
+        super().__init__(size, size * size // 2)
+
     def filter(self, rust_image):
-        return rust_image.median_filter(self.size)
+        if self._native_window() and self.rank == self.size * self.size // 2:
+            return rust_image.median_filter(self.size)
+        return super().filter(rust_image)
 
 
 class ModeFilter(Filter):
@@ -258,18 +293,6 @@ class ModeFilter(Filter):
     # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
     def _filter_with_execution_context(self, rust_image, execution_context):
         return rust_image.modefilter(self.size, execution_context)
-
-
-class RankFilter(Filter):
-    name = "Rank"
-
-    # VERIFY: source=reviewed@2026-11-15; parity=pass@migration-parity-7c21795fe4c64b9fb62b5c0f747ef248; benchmark=n/a
-    def __init__(self, size, rank):
-        _validate_rank_filter(size, rank)
-        self.size = size
-        self.rank = rank
-    def filter(self, rust_image):
-        return rust_image.rank_filter(self.size, self.rank)
 
 
 class Kernel(BuiltinFilter):

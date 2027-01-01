@@ -240,3 +240,79 @@ def probe_rank_boundaries(image_type, filters, selector, expected):
         if observed != reference:
             raise RuntimeError(f"{selector} rank boundary differs for {observed[:-1]} "
                                f"with {observed[-1]} versus {reference[-1]}")
+
+
+# VERIFY: source=reviewed@2027-01-01/rank-host-window; parity=pending; benchmark=n/a
+def rank_host_cases(image_type, filters):
+    """Capture public numeric protocols and rank window error ordering."""
+    import hashlib
+
+    class Index:
+        def __index__(self):
+            return 3
+
+        def __mod__(self, other):
+            return 1
+
+        def __mul__(self, other):
+            return 9
+
+        def __floordiv__(self, other):
+            return 1
+
+        def __lt__(self, other):
+            return False
+
+        def __ge__(self, other):
+            return False
+
+    results = []
+    for mode in ("L", "P", "RGB", "I", "F"):
+        image = image_type.new(mode, (5, 5))
+        for kind, constructor in (("min", filters.MinFilter), ("max", filters.MaxFilter),
+                                  ("median", filters.MedianFilter), ("rank", filters.RankFilter),
+                                  ("mode", filters.ModeFilter)):
+            for label, size in (("none", None), ("string", "3"), ("float", 3.0),
+                                ("fraction", 3.5), ("bool", True), ("index", Index()),
+                                ("zero-float", 0.0), ("negative-float", -3.0),
+                                ("list", []), ("large", 2**40)):
+                try:
+                    operation = constructor(size, 1) if kind == "rank" else constructor(size)
+                    output = image.filter(operation)
+                    result = ["ok", output.mode, list(output.size), hashlib.sha256(output.tobytes()).hexdigest()]
+                except (ValueError, TypeError, OverflowError) as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([mode, kind, label, result])
+    image = image_type.frombytes("L", (7, 7), bytes((index * 73) % 256 for index in range(49)))
+    for constructor in (filters.MinFilter, filters.MaxFilter, filters.MedianFilter, filters.RankFilter):
+        for attribute, value in (("rank", 0), ("rank", 8), ("rank", 2),
+                                 ("size", 5), ("size", 2), ("size", -1)):
+            try:
+                operation = constructor(3, 4) if constructor is filters.RankFilter else constructor(3)
+                setattr(operation, attribute, value)
+                output = image.filter(operation)
+                result = ["ok", output.mode, list(output.size), hashlib.sha256(output.tobytes()).hexdigest()]
+            except (ValueError, TypeError, OverflowError) as error:
+                result = [type(error).__name__, str(error)]
+            results.append(["L", constructor.__name__, [attribute, value], result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/rank-host-oracle; parity=pending; benchmark=n/a
+def rank_host_oracle_cases():
+    """Collect the host numeric protocol cases from isolated Pillow."""
+    program = (inspect.getsource(rank_host_cases)
+               + "\nimport json\nfrom PIL import Image, ImageFilter\n"
+               + "print(json.dumps(rank_host_cases(Image, ImageFilter)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/rank-host-probe; parity=pending; benchmark=n/a
+def probe_rank_host(image_type, filters, selector, expected):
+    """Compare public rank filter host protocol outcomes."""
+    for observed, reference in zip(rank_host_cases(image_type, filters), expected, strict=True):
+        if observed != reference:
+            raise RuntimeError(f"{selector} rank host differs for {observed[:-1]} "
+                               f"with {observed[-1]} versus {reference[-1]}")
