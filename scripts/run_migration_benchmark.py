@@ -54,6 +54,7 @@ try:
         TARGET_ID,
         TARGET_FEATURES,
         TARGET_ARCHITECTURE,
+        TARGET_ARCHITECTURE_EXPLICIT,
         TIMED_SOURCE_FLAG,
         classify_pipeline_case,
         git_dirty,
@@ -85,6 +86,7 @@ except ModuleNotFoundError:  # imported as ``scripts.run_migration_benchmark`` i
         TARGET_ID,
         TARGET_FEATURES,
         TARGET_ARCHITECTURE,
+        TARGET_ARCHITECTURE_EXPLICIT,
         TIMED_SOURCE_FLAG,
         classify_pipeline_case,
         git_dirty,
@@ -1459,7 +1461,7 @@ def execution_identity(
                 "dirty": git_dirty(),
                 "runtime": platform.python_version(),
                 "backend": backend,
-                "architecture": TARGET_ARCHITECTURE if backend == "cpu" else None,
+                "architecture": benchmark_cpu_architecture() if backend == "cpu" else None,
                 "features": TARGET_FEATURES.copy(),
             }
             for profile in requested_profiles
@@ -1485,7 +1487,17 @@ def benchmark_target_identities(
         {item["target_profile"]: item for item in parity_identity.get("targets", [])}
     )
     requested = TARGET_PROFILES if target_profiles is None else target_profiles
-    return [records[profile] for profile in requested]
+    return [
+        {**records[profile], "architecture": benchmark_cpu_architecture()}
+        if profile == "python-cpu" else records[profile]
+        for profile in requested
+    ]
+
+
+# VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=pending
+def benchmark_cpu_architecture() -> str:
+    """Return the CPU policy used with or without the test selector hook."""
+    return TARGET_ARCHITECTURE if TARGET_ARCHITECTURE_EXPLICIT else "default"
 
 
 def benchmark_workflow_case(
