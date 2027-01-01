@@ -1150,7 +1150,7 @@ class Image:
     # after success/failure, P-output palette callback exception scopes and
     # dirty commit/warning order, no-palette transparency, plus matrix and
     # transparent-alpha outputs and receipts.
-    # VERIFY: source=reviewed@2027-01-01/convert-public; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2027-01-01/convert-transparency; parity=pending; benchmark=pending
     def _convert_with_execution_context(
         self,
         mode: Optional[str],
@@ -1210,6 +1210,15 @@ class Image:
         if source_palette_mutated:
             self._rebaseline_info_after_convert_source_mutation()
         img = self._new(rust_image)
+        if img.mode in ("P", "PA") and self._rust_image.mode not in ("P", "PA", "RGBA"):
+            # ImagingCore's ordinary palette conversion returns a fresh raw
+            # palette. Keep the wrapper palette attached for transparency
+            # allocation and realize its changes on the next load.
+            from . import imagepalette
+
+            img._palette_object = imagepalette.raw(
+                "RGB", bytes(rust_image.getpalette_with_input("RGB") or [])
+            )
         if not copy_source_info:
             # ImageCms constructs a fresh mapping with the generated profile.
             img.info = {"icc_profile": rust_image.compatibility_info()["icc_profile"]}

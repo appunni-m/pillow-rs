@@ -645,7 +645,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2027-01-01/convert-public; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/lab-transparency; parity=pending; benchmark=pending
     fn execute_convert_transparent_alpha(
         &self,
         target_mode: Mode,
@@ -654,20 +654,35 @@ impl Image {
         requested_backend: Option<crate::compute::Backend>,
         pinned_backend: Option<crate::compute::Backend>,
     ) -> Result<ConvertInputOutput, PilError> {
+        let alpha_target = if target_mode == Mode::ImageLab8 {
+            Mode::ImageRgba8
+        } else {
+            target_mode
+        };
         let image = match context {
             Some(context) => self.imaging_core_convert_transparent_with_execution_context(
-                target_mode,
+                alpha_target,
                 key,
                 requested_backend,
                 pinned_backend,
                 context,
             ),
-            None => self.imaging_core_convert_transparent(target_mode, key),
+            None => self.imaging_core_convert_transparent(alpha_target, key),
         }?;
+        let image = if target_mode == Mode::ImageLab8 {
+            match context {
+                Some(context) => {
+                    image.convert_with_execution_context(target_mode, None, None, context)
+                }
+                None => image.convert(target_mode, None, None, None, None),
+            }?
+        } else {
+            image
+        };
         Ok(ConvertInputOutput {
             image,
             transparency_info: ConvertTransparencyInfoDelta::Remove,
-            copy_source_info: true,
+            copy_source_info: target_mode != Mode::ImageLab8,
             warning: None,
         })
     }

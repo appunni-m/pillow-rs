@@ -59,15 +59,21 @@ pub(crate) fn c_int_from_c_long(value_as_long: std::os::raw::c_long) -> PyResult
     })
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2027-01-01/convert-transparency; parity=pending; benchmark=pending
 pub(crate) fn imaging_core_transparency_key_from_python(
     value: &Bound<'_, PyAny>,
 ) -> PyResult<pillow_rs::ImagingCoreTransparencyKey> {
+    if value.cast::<PyBytes>().is_ok() {
+        return Err(PyTypeError::new_err(
+            "argument 2 must be 3-item sequence, not bytes",
+        ));
+    }
     if let Ok(sequence) = value.cast::<PySequence>() {
         if sequence.len()? != 3 {
-            return Err(PyTypeError::new_err(
-                "transparency must contain exactly three integer components",
-            ));
+            return Err(PyTypeError::new_err(format!(
+                "argument 2 must be sequence of length 3, not {}",
+                sequence.len()?
+            )));
         }
         return Ok(pillow_rs::ImagingCoreTransparencyKey::Rgb(
             c_int_from_python(&sequence.get_item(0)?)?,

@@ -72,7 +72,7 @@ impl Image {
     }
 
     /// Resolves wrapper transparency into a typed Convert preflight before execution.
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/lab-transparency; parity=pending; benchmark=pending
     pub fn prepare_convert_transparency(
         &self,
         target_mode: Mode,
@@ -80,6 +80,14 @@ impl Image {
         background_index: Option<u32>,
     ) -> Result<ConvertTransparencyPreflight, PilError> {
         let source_mode = self.mode_identity()?;
+        // Public LAB conversion first normalizes these sources to RGBA.
+        // Validate the nested transparent conversion before the LAB transform.
+        if target_mode == Mode::ImageLab8
+            && source_mode != Mode::ImageRgb8
+            && is_convert_transparent_alpha_route(source_mode, Mode::ImageRgba8)
+        {
+            return transparent_alpha_preflight(value);
+        }
         // Pillow 13 promotes only the source/target pairs declared by the
         // native ConvertTransparent operation; keep route selection tied to
         // that same support contract.
@@ -355,12 +363,16 @@ pub(super) fn is_convert_transparent_alpha_route(source: Mode, target: Mode) -> 
 }
 
 /// Selects the host value parser from the same staged source/target routes.
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/lab-transparency; parity=pending; benchmark=pending
 pub(super) fn convert_transparency_input_kind(
     source: Mode,
     target: Mode,
 ) -> Option<ConvertTransparencyInputKind> {
-    if is_convert_transparent_alpha_route(source, target) {
+    if is_convert_transparent_alpha_route(source, target)
+        || (target == Mode::ImageLab8
+            && source != Mode::ImageRgb8
+            && is_convert_transparent_alpha_route(source, Mode::ImageRgba8))
+    {
         Some(ConvertTransparencyInputKind::ImagingCoreKey)
     } else if is_palette_alpha_route(source, target) {
         Some(ConvertTransparencyInputKind::PaletteAlpha)
@@ -448,12 +460,12 @@ fn rgb_transparency_key([red, green, blue]: [i32; 3]) -> ImagingCoreTransparency
     ImagingCoreTransparencyKey::Rgb(red, green, blue)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/convert-transparency; parity=pending; benchmark=pending
 fn is_palette_alpha_route(source: Mode, target: Mode) -> bool {
     source == Mode::ImagePalette8
         && matches!(
             target,
-            Mode::ImageLumaA8 | Mode::ImagePaletteAlpha8 | Mode::ImageRgba8
+            Mode::ImageLumaA8 | Mode::ImagePaletteAlpha8 | Mode::ImageRgba8 | Mode::ImageLab8
         )
 }
 

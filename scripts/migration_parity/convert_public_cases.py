@@ -77,3 +77,63 @@ def probe_convert_public(image_type, receipts, selector, expected):
                 if actual != reference]
     if failures:
         raise RuntimeError(f"{selector} Convert differs in {len(failures)} cases: {failures[:12]}")
+
+
+def convert_transparency_cases(image_type, receipts=None):
+    """Capture conversion and source mutations with transparency keys."""
+    import hashlib
+    import warnings
+
+    def snapshot(image):
+        palette = image.getpalette("RGBA")
+        info = []
+        for key, value in sorted(image.info.items()):
+            if key == "icc_profile" and isinstance(value, bytes) and len(value) > 36:
+                value = value[:24] + bytes(12) + value[36:]
+            info.append((key, hashlib.sha256(value).hexdigest() if isinstance(value, bytes) else repr(value)))
+        return [image.mode, hashlib.sha256(image.tobytes()).hexdigest(),
+                hashlib.sha256(bytes(palette)).hexdigest() if palette else None, info]
+
+    results = []
+    for source in ("1", "L", "LA", "P", "PA", "RGB", "RGBA", "I", "I;16", "I;16L", "I;16B", "I;16N"):
+        for key in (17, (12, 34, 56), bytes((0, 128, 255))):
+            for target in ("L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "LAB"):
+                image = image_type.new(source, (4, 2))
+                if source in ("P", "PA"):
+                    image.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
+                image.info.update(transparency=key, comment=b"source")
+                if receipts is not None:
+                    receipts.take_pipeline_telemetry()
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter("always")
+                    try:
+                        output = image.convert(target)
+                        result = ["ok", snapshot(output)]
+                        if output.mode == "LAB":
+                            result.append(snapshot(output.convert("RGBA")))
+                    except (ValueError, TypeError, OSError, OverflowError, NotImplementedError) as error:
+                        result = [type(error).__name__, str(error)]
+                if receipts is not None:
+                    receipts.take_pipeline_telemetry()
+                results.append([source, repr(key), target, result, snapshot(image),
+                                [(type(w.message).__name__, str(w.message)) for w in caught]])
+    return results
+
+
+def convert_transparency_oracle_cases():
+    """Collect public transparency behavior from the pinned Pillow."""
+    program = (inspect.getsource(convert_transparency_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(convert_transparency_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_transparency(image_type, receipts, selector, expected):
+    """Compare output and source metadata after transparent conversions."""
+    actual = json.loads(json.dumps(convert_transparency_cases(image_type, receipts)))
+    failures = [(a[:3], [i for i in range(3, 6) if a[i] != b[i]])
+                for a, b in zip(actual, expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} Convert transparency differs in {len(failures)} cases: {failures[:12]}")
