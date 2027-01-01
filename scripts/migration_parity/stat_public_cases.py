@@ -149,6 +149,26 @@ def stat_public_cases(image_type, image_stat):
                 results.append(["getcolors-visible-mode", actual_mode, visible_mode, index,
                                 observe(lambda: image.getcolors(limit))])
 
+    import struct
+
+    # The low-level F table keys the physical float bits, including signed
+    # zero and NaN payloads. Compare the returned samples by bits as well.
+    float_patterns = (
+        (0, 0x80000000, 0, 0x80000000),
+        (0x7F800000, 0xFF800000, 0x3F800000, 0x7F800000),
+        (0x7FC00000, 0x7FC00001, 0xFFC00000, 0x7FC00000),
+        (1, 0x80000001, 0x007FFFFF, 0x00800000),
+    )
+    for pattern_index, bits in enumerate(float_patterns):
+        image = image_type.frombytes("F", (len(bits), 1), struct.pack("=4I", *bits))
+        for limit in (1, 2, 3, 4, 256):
+            def float_colors():
+                colors = image.getcolors(limit)
+                return (None if colors is None else
+                        [(count, struct.pack("=f", value).hex()) for count, value in colors])
+            results.append(["getcolors-float-bits", pattern_index, limit,
+                            observe(float_colors)])
+
     for mode, channels in modes.items():
         image = image_type.frombytes(mode, (9, 3), bytes(
             (i * 37 + 11) % 256 for i in range(27 * channels)))

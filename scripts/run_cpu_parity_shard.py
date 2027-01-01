@@ -20,6 +20,9 @@ from scripts.migration_parity.histogram_public_cases import (
     histogram_public_oracle_cases, probe_histogram_public,
 )
 from scripts.migration_parity.getcolors_coreonly_cases import probe_getcolors_coreonly
+from scripts.migration_parity.getcolors_public_cases import (
+    getcolors_scalar_oracle, probe_getcolors_scalar,
+)
 from scripts.migration_parity.load_public_cases import (
     load_public_oracle_cases, probe_load_public,
 )
@@ -410,6 +413,8 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, ImageStat
     from pillow_rs import _core
 
+    stat_expected = stat_public_oracle_cases()
+    getcolors_expected = getcolors_scalar_oracle()
     # Run the pinned Pillow oracle in an isolated interpreter before using the
     # target facade. Compare native F32 bytes on nonconstant input.
     samples = array("f", (((index * 37) % 251 - 125) / 7 for index in range(128 * 96)))
@@ -464,6 +469,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     rgba_palette_expected = rgba_palette_oracle_cases()
     bands_public_expected = bands_public_oracle_cases()
     stat_public_expected = stat_public_oracle_cases()
+    getcolors_scalar_expected = getcolors_scalar_oracle()
     draw_public_expected = draw_public_oracle_cases()
     color3dlut_cases = color3dlut_oracle_cases()
     crop_expected = crop_oracle_cases()
@@ -503,6 +509,9 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             _core._set_migration_target_architecture(selector)
             audited.requested = selector
             _core.take_pipeline_telemetry()
+            probe_stat_public(Image, ImageStat, selector, stat_expected)
+            probe_getcolors_coreonly(Image, audited, selector)
+            probe_getcolors_scalar(Image, audited, selector, getcolors_expected)
             image = Image.frombytes("F", (128, 96), source)
             output = image.resize((64, 48), Image.Resampling.BILINEAR).tobytes()
             if output != oracle:
@@ -593,6 +602,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_histogram_scalar(Image, audited, selector, histogram_scalar_expected)
             probe_histogram_coreonly_masks(Image, audited, selector)
             probe_getcolors_coreonly(Image, audited, selector)
+            probe_getcolors_scalar(Image, audited, selector, getcolors_scalar_expected)
             probe_histogram_public(Image, audited, selector, histogram_public_expected)
             probe_load_public(Image, selector, load_public_expected)
             probe_alpha_composite(Image, audited, selector, alpha_composite_expected)

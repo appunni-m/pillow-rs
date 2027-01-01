@@ -8950,6 +8950,8 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- fault_contracts.py
     |   |-- filter_i16_cases.py
     |   |-- fixture_io.py
+    |   |-- getcolors_coreonly_cases.py
+    |   |-- getcolors_public_cases.py
     |   |-- gpu_batch_inputs.py
     |   |-- grayscale_inputs.py
     |   |-- histogram_public_cases.py
