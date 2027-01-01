@@ -107,6 +107,9 @@ pub enum OutputModeRule {
     ByPayload(&'static [PayloadOutput]),
     /// Output identity supplied as a typed target-mode operation parameter.
     ByTargetMode,
+    /// Blend retains the source mode except at the float32 alpha=1 endpoint,
+    /// where it copies the secondary image's mode.
+    ByBlendEndpoint,
     /// Target-mode output whose palette bytes are returned alongside the raster.
     ByTargetModeWithPalette,
 }

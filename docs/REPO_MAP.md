@@ -8925,6 +8925,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |-- migration_materialization_witness.py
     |-- migration_parity/
     |   |-- channel_inputs.py
+    |   |-- composite_public_cases.py
     |   |-- cpu_strategy_receipts.py
     |   |-- display.py
     |   |-- display_inputs.py

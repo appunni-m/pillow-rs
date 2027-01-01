@@ -256,7 +256,7 @@ impl ModeSupport {
     }
 
     /// Returns the declared scope of an accepted source/target pair.
-    // VERIFY: source=reviewed@2027-01-01/color3dlut-mode-scope; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/blend-output-mode; parity=pending; benchmark=n/a
     #[must_use]
     pub fn scope_for_target(self, target: Mode) -> Option<SupportScope> {
         let Self::Supported {
@@ -270,6 +270,14 @@ impl ModeSupport {
             return None;
         };
         for input in inputs {
+            if let InputContract::BlendInputs {
+                compatible_modes, ..
+            } = input
+            {
+                return (output == OutputModeRule::ByBlendEndpoint
+                    && compatible_modes.contains(&target))
+                .then_some(scope);
+            }
             if let InputContract::CallerValidatedSetModeTargets { targets } = input {
                 return (target == default.id.mode || targets.contains(&target)).then_some(scope);
             }

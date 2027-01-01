@@ -328,7 +328,7 @@ static BLEND_RGB_PREMULTIPLIED_ARCHITECTURES: [ImplementationSupport; 3] =
 static BLEND_RGBX_ARCHITECTURES: [ImplementationSupport; 3] =
     blend_vector_architectures(Mode::ImageRgbx8, 4, BLEND_RGBA_VECTOR_MODES);
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-output-mode; parity=pending; benchmark=pending
 fn blend_support(mode: Mode) -> ModeSupport {
     let (inputs, architectures) = match mode {
         Mode::ImageLuma8 => (BLEND_LUMA_INPUT, &BLEND_L_ARCHITECTURES[..]),
@@ -368,12 +368,12 @@ fn blend_support(mode: Mode) -> ModeSupport {
             };
         }
     };
-    // Pillow wraps ImagingBlend with im1._new(...): alpha=1 copies im2's
-    // bytes but the public result keeps im1's Mode.
+    // At the float32 alpha=1 endpoint Pillow returns a copy of im2, including
+    // its mode. Other factors construct the result in im1's mode.
     ModeSupport::cpu(
         OperationId::BlendModule,
         mode,
-        OutputModeRule::Preserve,
+        OutputModeRule::ByBlendEndpoint,
         inputs,
         architectures,
     )
@@ -397,15 +397,22 @@ impl PreparedBlendModule<'_> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/blend-output-mode; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
-        execute_blend_mode(
+        let output = execute_blend_mode(
             self.mode,
             self.source,
             &self.other,
             self.alpha,
             &self.selection,
-        )
+        )?;
+        if self.alpha as f32 == 1.0 {
+            output.with_mode(self.other.mode()).map_err(|_| {
+                PilError::InternalError("Blend endpoint has incompatible storage".into())
+            })
+        } else {
+            Ok(output)
+        }
     }
 }
 
