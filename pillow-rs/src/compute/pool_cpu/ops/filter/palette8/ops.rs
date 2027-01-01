@@ -24,19 +24,19 @@ pub(crate) struct PreparedImagingRankFilter<'a> {
 }
 
 impl PreparedImagingRankFilter<'_> {
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &crate::compute::registry::support::StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, crate::error::PilError> {
         validate_imaging_rank_selection(&self.selection)?;
         execute_imaging_rank_filter(self.input, self.size, self.rank)
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn prepare_imaging_rank_filter<'a>(
     input: &'a DynamicImage,
     size: u32,
@@ -78,13 +78,13 @@ pub(crate) fn prepare_imaging_rank_filter<'a>(
     })
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn imaging_core_rank_filter_support()
 -> crate::compute::registry::support::ModeSupport {
     IMAGING_RANK_FILTER_SUPPORT
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn validate_imaging_rank_selection(
     selection: &crate::compute::registry::support::StrategySelection,
 ) -> Result<(), crate::error::PilError> {
@@ -136,7 +136,7 @@ fn execute_imaging_rank_filter(
     DynamicImage::ImagePalette8(output).try_crop_imm(half, half, width, height)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn mode_filter_support()
 -> crate::compute::registry::support::ModeSupport {
     super::super::ops::serial_mode_filter(MODE)

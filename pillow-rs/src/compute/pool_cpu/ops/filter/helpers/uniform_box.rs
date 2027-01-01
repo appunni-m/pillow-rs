@@ -9,7 +9,7 @@ const CHANNELS_MIN: usize = 2;
 const CHANNELS_MAX: usize = 4;
 const UNIFORM_COEFFICIENT: f32 = 1.0f32 / 25.0f32;
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Apply the exact normalized all-ones kernel for native interleaved LA, RGB,
 /// or RGBA bytes. Intended as the single low-level admission call from the
 /// generic byte-row fallback; serial-only placement is controlled by its
@@ -55,7 +55,7 @@ pub(super) fn apply_if_uniform(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn apply_uniform<const CHANNELS: usize>(
     raw: &[u8],
     out: &mut [u8],

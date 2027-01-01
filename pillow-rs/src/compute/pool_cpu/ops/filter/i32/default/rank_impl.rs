@@ -59,14 +59,14 @@ pub(super) fn execute(image: &RgbaImage, size: u32, rank: u32) -> Result<Dynamic
     native_output(image.width(), image.height(), output)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn read_sample(raw: &[u8], index: usize) -> i32 {
     let start = index * 4;
     i32::from_le_bytes([raw[start], raw[start + 1], raw[start + 2], raw[start + 3]])
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn native_output(width: u32, height: u32, bytes: Vec<u8>) -> Result<DynamicImage, PilError> {
     RgbaImage::from_raw(width, height, bytes)
         .map(DynamicImage::ImageI32)

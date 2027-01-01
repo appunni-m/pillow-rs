@@ -50,7 +50,7 @@ crate::compute::pool_cpu::ops::filter::helpers::native_filter5x5_arch_leaf!(
     2
 );
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn rejected(mode: Mode) -> ModeSupport {
     ModeSupport::Rejected {
         mode,
@@ -59,7 +59,7 @@ fn rejected(mode: Mode) -> ModeSupport {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId) -> ModeSupport {
     match operation {
         OperationId::Filter3x3 => {
@@ -105,7 +105,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId)
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn execute(
     image: &DynamicImage,
     request: super::super::ops::FilterRequest,
@@ -172,7 +172,7 @@ pub(in crate::compute::pool_cpu::ops::filter) fn execute(
     super::default::execute(image, request)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn mode_filter_support()
 -> crate::compute::registry::support::ModeSupport {
     super::super::ops::serial_mode_filter(MODE)
