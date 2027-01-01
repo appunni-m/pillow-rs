@@ -132,10 +132,7 @@ pub(crate) fn execute_filter5x5_small_uniform_bytes(
         let mut total = offset + 0.5;
         for row in 0..5 {
             let kernel_start = row * 5;
-            total += pillow_kernel_row_5(
-                [sample; 5],
-                &normalized[kernel_start..kernel_start + 5],
-            );
+            total += pillow_kernel_row_5([sample; 5], &normalized[kernel_start..kernel_start + 5]);
         }
         let filtered = if total <= 0.0 {
             0
