@@ -6,7 +6,7 @@ use crate::error::PilError;
 use crate::pipeline::{ResampleFilter, TransformMethod};
 use crate::raster::{DynamicImage, RgbaImage};
 
-// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
 pub(crate) fn execute<A: Arithmetic>(
     arithmetic: A,
     source: &RgbaImage,
@@ -23,6 +23,7 @@ pub(crate) fn execute<A: Arithmetic>(
     } else {
         match request.method {
             TransformMethod::Affine => scalar::transform_affine_f32(
+                &arithmetic,
                 source.as_raw(),
                 dimensions,
                 request.width,
@@ -64,7 +65,7 @@ pub(crate) fn execute<A: Arithmetic>(
     Ok(DynamicImage::ImageF32(output))
 }
 
-// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
 pub(crate) fn execute_into<A: Arithmetic>(
     arithmetic: A,
     source: &RgbaImage,
@@ -88,6 +89,7 @@ pub(crate) fn execute_into<A: Arithmetic>(
     }
     match request.method {
         TransformMethod::Affine => scalar::transform_affine_f32_into(
+            &arithmetic,
             source.as_raw(),
             source.dimensions(),
             request.width,
@@ -116,7 +118,7 @@ pub(crate) fn execute_into<A: Arithmetic>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
 pub(crate) fn execute_into_with_validity<A: Arithmetic>(
     arithmetic: A,
     source: &RgbaImage,
@@ -142,6 +144,7 @@ pub(crate) fn execute_into_with_validity<A: Arithmetic>(
     }
     match request.method {
         TransformMethod::Affine => scalar::transform_affine_f32_into_with_validity(
+            &arithmetic,
             source.as_raw(),
             source.dimensions(),
             request.width,

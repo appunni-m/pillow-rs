@@ -3,88 +3,15 @@ use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
-#[inline]
-fn affine_f32_bilinear_horizontal(left: f32, right: f32, distance: f64) -> f64 {
-    // Geometry.c's FLOAT32 path subtracts the f32 samples before promoting
-    // that difference, then uses an f64 fused multiply-add.
-    f64::from(right - left).mul_add(distance, f64::from(left))
-}
-
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
-#[inline]
-fn affine_f32_bicubic_horizontal(samples: [f32; 4], distance: f64) -> f64 {
-    // The native filter computes the polynomial coefficients in f32 (the
-    // source type) and evaluates the Horner chain in f64 with FMA. Keep the
-    // coefficient order from Geometry.c's BICUBIC macro.
-    let [v1, v2, v3, v4] = samples;
-    let p1 = f64::from(v2);
-    let p2 = f64::from(v3 - v1);
-    let p3 = f64::from((v1 - v2).mul_add(2.0, v3) - v4);
-    let p4 = f64::from((v2 - v1 - v3) + v4);
-    let inner = distance.mul_add(p4, p3);
-    let middle = distance.mul_add(inner, p2);
-    distance.mul_add(middle, p1)
-}
-
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
-#[inline]
-fn affine_f32_bicubic_vertical(samples: [f64; 4], distance: f64) -> f64 {
-    // Vertical rows are already f64 intermediates in Geometry.c, so the same
-    // Horner expression keeps all coefficient arithmetic in f64.
-    let [v1, v2, v3, v4] = samples;
-    let p1 = v2;
-    let p2 = -v1 + v3;
-    let p3 = (v1 - v2).mul_add(2.0, v3) - v4;
-    let p4 = -v1 + v2 - v3 + v4;
-    let inner = distance.mul_add(p4, p3);
-    let middle = distance.mul_add(inner, p2);
-    distance.mul_add(middle, p1)
-}
-
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
 #[inline(always)]
-fn transform_affine_f32_bicubic_pixel(
-    source: &[f32],
-    source_dimensions: (u32, u32),
-    floor_x: i64,
-    floor_y: i64,
-    dx_fraction: f64,
-    dy_fraction: f64,
-) -> f32 {
-    let (src_w, src_h) = source_dimensions;
-    let src_w_i = i64::from(src_w);
-    let src_h_i = i64::from(src_h);
-    let x = floor_x - 1;
-    let y = floor_y - 1;
-    let mut rows = [0.0f64; 4];
-    for row in 0..4i64 {
-        let yy = y + row;
-        if row > 0 && (yy < 0 || yy >= src_h_i) {
-            rows[row as usize] = rows[row as usize - 1];
-            continue;
-        }
-        let cy = yy.clamp(0, src_h_i - 1) as usize;
-        let samples = [
-            source[cy * src_w as usize + x.clamp(0, src_w_i - 1) as usize],
-            source[cy * src_w as usize + (x + 1).clamp(0, src_w_i - 1) as usize],
-            source[cy * src_w as usize + (x + 2).clamp(0, src_w_i - 1) as usize],
-            source[cy * src_w as usize + (x + 3).clamp(0, src_w_i - 1) as usize],
-        ];
-        rows[row as usize] = affine_f32_bicubic_horizontal(samples, dx_fraction);
-    }
-    affine_f32_bicubic_vertical(rows, dy_fraction) as f32
-}
-
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
-#[inline(always)]
-fn transform_affine_f32_pixels<const TRACK_VALIDITY: bool>(
-    source: &[f32],
+fn transform_affine_f32_pixels<const TRACK_VALIDITY: bool, A: Arithmetic>(
+    arithmetic: &A,
+    source_bytes: &[u8],
     source_dimensions: (u32, u32),
     destination_dimensions: (u32, u32),
     affine: [f64; 6],
     filter: &ResampleFilter,
-    fill_word: f32,
     output: &mut [u8],
     validity: &mut [u8],
 ) {
@@ -121,7 +48,7 @@ fn transform_affine_f32_pixels<const TRACK_VALIDITY: bool>(
                 if in_bounds {
                     let start = output_index * 4;
                     output[start..start + 4].copy_from_slice(
-                        &source[(iy as usize) * src_w as usize + ix as usize].to_le_bytes(),
+                        &source_bytes[((iy as usize) * src_w as usize + ix as usize) * 4..][..4],
                     );
                 }
                 continue;
@@ -143,56 +70,10 @@ fn transform_affine_f32_pixels<const TRACK_VALIDITY: bool>(
                 validity[output_index] = 1;
             }
 
-            let sample_x = sx - 0.5;
-            let sample_y = sy - 0.5;
-            let floor_x = sample_x.floor() as i64;
-            let floor_y = sample_y.floor() as i64;
-            let dx_fraction = sample_x - floor_x as f64;
-            let dy_fraction = sample_y - floor_y as f64;
-
-            match filter {
-                ResampleFilter::Bilinear => {
-                    let x0 = floor_x.clamp(0, src_w_i - 1) as usize;
-                    let x1 = (floor_x + 1).clamp(0, src_w_i - 1) as usize;
-                    let y0 = floor_y.clamp(0, src_h_i - 1) as usize;
-                    let y1 = (floor_y + 1).clamp(0, src_h_i - 1) as usize;
-                    let top = affine_f32_bilinear_horizontal(
-                        source[y0 * src_w as usize + x0],
-                        source[y0 * src_w as usize + x1],
-                        dx_fraction,
-                    );
-                    let bottom = affine_f32_bilinear_horizontal(
-                        source[y1 * src_w as usize + x0],
-                        source[y1 * src_w as usize + x1],
-                        dx_fraction,
-                    );
-                    let start = output_index * 4;
-                    output[start..start + 4].copy_from_slice(
-                        &((bottom - top).mul_add(dy_fraction, top) as f32).to_le_bytes(),
-                    );
-                }
-                ResampleFilter::Bicubic => {
-                    let value = transform_affine_f32_bicubic_pixel(
-                        source,
-                        source_dimensions,
-                        floor_x,
-                        floor_y,
-                        dx_fraction,
-                        dy_fraction,
-                    );
-                    let start = output_index * 4;
-                    output[start..start + 4].copy_from_slice(&value.to_le_bytes());
-                }
-                // Image.transform accepts only nearest, bilinear, and bicubic
-                // filters. Keep an internal fallback deterministic if a direct
-                // Rust caller constructs another descriptor.
-                _ => {
-                    let start = output_index * 4;
-                    output[start..start + 4].copy_from_slice(
-                        &source.first().copied().unwrap_or(fill_word).to_le_bytes(),
-                    );
-                }
-            }
+            let value =
+                sample_transform_f32(arithmetic, source_bytes, src_w, src_h, sx, sy, filter);
+            let start = output_index * 4;
+            output[start..start + 4].copy_from_slice(&value.to_le_bytes());
         }
     }
 }
@@ -206,8 +87,9 @@ fn transform_affine_f32_pixels<const TRACK_VALIDITY: bool>(
 /// into a neighbouring output byte.  Pillow's `Geometry.c` FLOAT32 filters
 /// promote each source word to `double`, compute horizontal rows with the
 /// compiler's f32-difference/f64-FMA order, then store one f32 word.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32(
+// VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32<A: Arithmetic>(
+    arithmetic: &A,
     raw: &[u8],
     source_dimensions: (u32, u32),
     dst_w: u32,
@@ -233,6 +115,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32(
         pixel.copy_from_slice(&fill_word.to_le_bytes());
     }
     transform_affine_f32_into(
+        arithmetic,
         raw,
         source_dimensions,
         dst_w,
@@ -245,64 +128,68 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
-pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32_into(
+// VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32_into<A: Arithmetic>(
+    arithmetic: &A,
     raw: &[u8],
     source_dimensions: (u32, u32),
     dst_w: u32,
     dst_h: u32,
     data: &[f64],
     filter: &ResampleFilter,
-    fill: Option<(u8, u8, u8, u8)>,
+    _fill: Option<(u8, u8, u8, u8)>,
     output: &mut [u8],
 ) -> Result<(), PilError> {
-    transform_affine_f32_into_impl::<false>(
+    transform_affine_f32_into_impl::<false, A>(
+        arithmetic,
         raw,
         source_dimensions,
         dst_w,
         dst_h,
         data,
         filter,
-        fill,
         output,
         &mut [],
     )
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
-pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32_into_with_validity(
+// VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
+pub(in crate::compute::pool_cpu::ops::transform) fn transform_affine_f32_into_with_validity<
+    A: Arithmetic,
+>(
+    arithmetic: &A,
     raw: &[u8],
     source_dimensions: (u32, u32),
     dst_w: u32,
     dst_h: u32,
     data: &[f64],
     filter: &ResampleFilter,
-    fill: Option<(u8, u8, u8, u8)>,
+    _fill: Option<(u8, u8, u8, u8)>,
     output: &mut [u8],
     validity: &mut [u8],
 ) -> Result<(), PilError> {
-    transform_affine_f32_into_impl::<true>(
+    transform_affine_f32_into_impl::<true, A>(
+        arithmetic,
         raw,
         source_dimensions,
         dst_w,
         dst_h,
         data,
         filter,
-        fill,
         output,
         validity,
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-fn transform_affine_f32_into_impl<const TRACK_VALIDITY: bool>(
+// VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
+fn transform_affine_f32_into_impl<const TRACK_VALIDITY: bool, A: Arithmetic>(
+    arithmetic: &A,
     raw: &[u8],
     source_dimensions: (u32, u32),
     dst_w: u32,
     dst_h: u32,
     data: &[f64],
     filter: &ResampleFilter,
-    fill: Option<(u8, u8, u8, u8)>,
     output: &mut [u8],
     validity: &mut [u8],
 ) -> Result<(), PilError> {
@@ -336,31 +223,18 @@ fn transform_affine_f32_into_impl<const TRACK_VALIDITY: bool>(
             "F affine Transform validity buffer shape mismatch".into(),
         ));
     }
-    let mut source = Vec::new();
-    source
-        .try_reserve_exact(source_len)
-        .map_err(|error| PilError::MemoryError(error.to_string()))?;
-    source.extend(
-        raw.chunks_exact(4)
-            .take(source_len)
-            .map(|word| f32::from_le_bytes([word[0], word[1], word[2], word[3]])),
-    );
-    if source.len() != source_len {
-        return Err(PilError::InternalError(
-            "F affine source buffer shape mismatch".into(),
-        ));
-    }
+    let source_bytes = source_len
+        .checked_mul(4)
+        .and_then(|length| raw.get(..length))
+        .ok_or_else(|| PilError::InternalError("F affine source buffer shape mismatch".into()))?;
 
-    let fill_word = fill
-        .map(|color| f32::from_le_bytes([color.0, color.1, color.2, color.3]))
-        .unwrap_or(0.0);
-    transform_affine_f32_pixels::<TRACK_VALIDITY>(
-        &source,
+    transform_affine_f32_pixels::<TRACK_VALIDITY, A>(
+        arithmetic,
+        source_bytes,
         (src_w, src_h),
         (dst_w, dst_h),
         [data[0], data[1], data[2], data[3], data[4], data[5]],
         filter,
-        fill_word,
         output,
         validity,
     );
@@ -375,7 +249,7 @@ fn transform_affine_f32_into_impl<const TRACK_VALIDITY: bool>(
 /// each source pixel is one f32 word, horizontal rows use f32 coefficient
 /// arithmetic promoted to f64, and the final value is stored as f32.
 #[inline]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
 pub(super) fn sample_transform_f32<A: Arithmetic>(
     arithmetic: &A,
     source: &[u8],
@@ -447,9 +321,14 @@ pub(super) fn sample_transform_f32<A: Arithmetic>(
             let base_x = floor_x - 1;
             let base_y = floor_y - 1;
             let mut rows = [0.0f64; 4];
-            for (row, output) in rows.iter_mut().enumerate() {
+            for row in 0..4 {
                 let y = base_y + row as i64;
-                *output = horizontal::<A>(
+                // Geometry.c repeats the preceding row outside the image.
+                if row > 0 && (y < 0 || y >= src_h_i) {
+                    rows[row] = rows[row - 1];
+                    continue;
+                }
+                rows[row] = horizontal::<A>(
                     arithmetic,
                     [
                         at(base_x, y),

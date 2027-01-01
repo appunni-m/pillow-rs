@@ -76,10 +76,100 @@ pub(crate) struct X86Arithmetic;
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 impl Arithmetic for X86Arithmetic {
-    // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
+    #[inline(always)]
+    fn f32_add(&self, left: f32, right: f32) -> f32 {
+        if left.is_nan() {
+            return f32::from_bits(left.to_bits() | 0x0040_0000);
+        }
+        if right.is_nan() {
+            return f32::from_bits(right.to_bits() | 0x0040_0000);
+        }
+        if left.is_infinite() && right.is_infinite() && left != right {
+            return f32::from_bits(0xffc0_0000);
+        }
+        left + right
+    }
+
+    // VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
+    #[inline(always)]
+    fn f32_sub(&self, left: f32, right: f32) -> f32 {
+        if left.is_nan() {
+            return f32::from_bits(left.to_bits() | 0x0040_0000);
+        }
+        if right.is_nan() {
+            return f32::from_bits(right.to_bits() | 0x0040_0000);
+        }
+        if left.is_infinite() && left == right {
+            return f32::from_bits(0xffc0_0000);
+        }
+        left - right
+    }
+
+    // VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
+    #[inline(always)]
+    fn f32_mul_add(&self, left: f32, right: f32, addend: f32) -> f32 {
+        self.f32_add(left * right, addend)
+    }
+
+    // VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
+    #[inline(always)]
+    fn f64_from_f32(&self, value: f32) -> f64 {
+        if !value.is_nan() {
+            return f64::from(value);
+        }
+        let bits = value.to_bits();
+        let payload = u64::from((bits & 0x007f_ffff) | (1 << 22)) << 29;
+        let sign = u64::from(bits & 0x8000_0000) << 32;
+        f64::from_bits(sign | 0x7ff0_0000_0000_0000 | payload)
+    }
+
+    // VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
+    #[inline(always)]
+    fn f32_from_f64(&self, value: f64) -> f32 {
+        if !value.is_nan() {
+            return value as f32;
+        }
+        let bits = value.to_bits();
+        let payload = ((bits & 0x000f_ffff_ffff_ffff) >> 29) as u32 | (1 << 22);
+        let sign = ((bits >> 32) as u32) & 0x8000_0000;
+        f32::from_bits(sign | 0x7f80_0000 | payload)
+    }
+
+    // VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
+    #[inline(always)]
+    fn f64_sub(&self, left: f64, right: f64) -> f64 {
+        if left.is_nan() {
+            return left;
+        }
+        if right.is_nan() {
+            return right;
+        }
+        if left.is_infinite() && left == right {
+            return f64::from_bits(0xfff8_0000_0000_0000);
+        }
+        left - right
+    }
+
+    // VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
+    #[inline(always)]
+    fn f64_add(&self, left: f64, right: f64) -> f64 {
+        if left.is_nan() {
+            return left;
+        }
+        if right.is_nan() {
+            return right;
+        }
+        if left.is_infinite() && right.is_infinite() && left != right {
+            return f64::from_bits(0xfff8_0000_0000_0000);
+        }
+        left + right
+    }
+
+    // VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
     #[inline(always)]
     fn f64_mul_add(&self, left: f64, right: f64, addend: f64) -> f64 {
-        left * right + addend
+        self.f64_add(left * right, addend)
     }
     // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 
