@@ -102,7 +102,7 @@ pub(crate) fn bilinear_vector(neighbors: [f64x8; 4], fx: f64x8, fy: f64x8) -> f6
     fused_mul_add(bottom - top, fy, top)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn gather_neighborhood(
     source: &[u8],
     width: usize,
@@ -157,7 +157,7 @@ pub(crate) fn gather_neighborhood(
     values.map(f64x8::new)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn unpremultiply_vector(premultiplied: f64x8, alpha: [u8; LANES]) -> [u8; LANES] {
     let premultiplied_bytes = premultiplied.to_array().map(|value| value as u8);
     let alpha_vector = f64x8::new(alpha.map(f64::from));
@@ -173,7 +173,7 @@ pub(crate) fn unpremultiply_vector(premultiplied: f64x8, alpha: [u8; LANES]) -> 
     })
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn fill_sample(fill: (u8, u8, u8, u8), channels: usize, channel: usize) -> u8 {
     if channels == 2 && channel == 1 {
         fill.3

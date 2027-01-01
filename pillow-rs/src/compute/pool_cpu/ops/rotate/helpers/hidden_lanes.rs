@@ -253,7 +253,7 @@ fn nearest_lanes<const CHANNELS: usize>(
     HiddenPixelLanes::per_pixel(CHANNELS, output_pixels, output_bytes).ok_or_else(invalid_lanes)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn validate_selection(selection: &StrategySelection, mode: Mode) -> Result<(), PilError> {
     let implementation = selection.implementation;
     if implementation.operation != OperationId::Rotate
@@ -319,7 +319,7 @@ fn repeat_output_luma(
     HiddenPixelLanes::per_pixel(lane_count, pixel_count, values).ok_or_else(invalid_lanes)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn source_lane_bytes(
     lanes: &HiddenPixelLanes,
     lane_count: usize,
@@ -351,7 +351,7 @@ fn hidden_fill(mode: Mode, request: RotateRequest) -> (u8, u8, u8, u8) {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn validate_source_lanes(
     source: &DynamicImage,
     lane_count: usize,
@@ -366,7 +366,7 @@ fn validate_source_lanes(
     Ok(())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn pixel_count(image: &DynamicImage) -> Result<usize, PilError> {
     usize::try_from(image.width())
         .ok()
@@ -378,7 +378,7 @@ fn pixel_count(image: &DynamicImage) -> Result<usize, PilError> {
         .ok_or_else(invalid_lanes)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn discrete_source_index(
     degree: u32,
     output_index: usize,
@@ -397,7 +397,7 @@ fn discrete_source_index(
     source_y * source_width + source_x
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn replace_lanes(
     output: &mut DynamicImage,
     lanes: Option<HiddenPixelLanes>,
@@ -409,7 +409,7 @@ fn replace_lanes(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn invalid_lanes() -> PilError {
     PilError::InternalError("Rotate physical lane output was invalid".into())
 }

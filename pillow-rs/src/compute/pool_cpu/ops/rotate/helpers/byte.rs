@@ -137,7 +137,7 @@ fn copy_pixel<const CHANNELS: usize>(
         .copy_from_slice(&source[source_start..source_start + CHANNELS]);
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(super) fn fill_sample<const CHANNELS: usize>(fill: (u8, u8, u8, u8), channel: usize) -> u8 {
     if CHANNELS == 2 && channel == 1 {
         fill.3
@@ -151,7 +151,7 @@ pub(super) fn fill_sample<const CHANNELS: usize>(fill: (u8, u8, u8, u8), channel
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(super) fn affine_nearest<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -173,7 +173,7 @@ pub(super) fn affine_nearest<const CHANNELS: usize>(
     );
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn affine_nearest_rows<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -196,7 +196,7 @@ fn affine_nearest_rows<const CHANNELS: usize>(
     affine_nearest_generic_rows::<CHANNELS>(source, source_size, geometry, fill, output, fixed);
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn affine_nearest_generic_rows<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -248,7 +248,7 @@ fn affine_nearest_generic_row<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn affine_nearest_rgb_rows<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -285,7 +285,7 @@ fn affine_nearest_rgb_rows<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn copy_contiguous_three_byte_runs(
     source: &[u8],
     row: &mut [u8],
@@ -327,7 +327,7 @@ fn copy_contiguous_three_byte_runs(
     true
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn advance_fixed_coordinates(
     source_x: &mut i64,
     source_y: &mut i64,
@@ -354,7 +354,7 @@ fn advance_fixed_coordinates(
     true
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn affine_nearest_rgba_rows<const CHANNELS: usize>(
     source: &[u8],
     source_size: (u32, u32),
@@ -388,7 +388,7 @@ fn affine_nearest_rgba_rows<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn copy_rgba_span(
     source: &[u8],
     row: &mut [u8],
@@ -433,7 +433,7 @@ fn copy_rgba_span(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn copy_rgba_pixel(
     source: &[u8],
     destination: &mut [u8],
@@ -474,7 +474,7 @@ fn affine_filter<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn sample_coordinates(
     a: f64,
     b: f64,
@@ -489,12 +489,12 @@ fn sample_coordinates(
     (a.mul_add(x, b * y) + c - 0.5, d.mul_add(x, e * y) + f - 0.5)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn in_filter_support(x: f64, y: f64, width: u32, height: u32) -> bool {
     x >= -0.5 && x < f64::from(width) - 0.5 && y >= -0.5 && y < f64::from(height) - 0.5
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn sample_bilinear<const CHANNELS: usize>(
     source: &[u8],
     size: (u32, u32),
@@ -522,7 +522,7 @@ fn sample_bilinear<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn sample_bicubic<const CHANNELS: usize>(
     source: &[u8],
     size: (u32, u32),
@@ -559,14 +559,14 @@ fn sample<const CHANNELS: usize>(source: &[u8], width: u32, x: u32, y: u32, chan
     source[(y as usize * width as usize + x as usize) * CHANNELS + channel]
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn write_fill<const CHANNELS: usize>(output: &mut [u8], start: usize, fill: (u8, u8, u8, u8)) {
     for channel in 0..CHANNELS {
         output[start + channel] = fill_sample::<CHANNELS>(fill, channel);
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn premultiply<const CHANNELS: usize>(samples: &mut [u8]) {
     for pixel in samples.chunks_exact_mut(CHANNELS) {
         let alpha = f64::from(pixel[CHANNELS - 1]) / 255.0;
@@ -576,7 +576,7 @@ fn premultiply<const CHANNELS: usize>(samples: &mut [u8]) {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn unpremultiply<const CHANNELS: usize>(samples: &mut [u8]) {
     for pixel in samples.chunks_exact_mut(CHANNELS) {
         let alpha = u16::from(pixel[CHANNELS - 1]);

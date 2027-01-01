@@ -58,7 +58,7 @@ where
     crate::image_utils::typed_bytes_to_buffer::<P>(dimensions, output)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn execute_discrete<P, const CHANNELS: usize>(
     image: &ImageBuffer<P, Vec<u8>>,
     degree: u32,

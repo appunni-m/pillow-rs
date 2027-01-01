@@ -35070,3 +35070,20 @@ reviewed with the cubic coefficients and their archived equivalents.
 The internal numeric modes have no Pillow identity. These are source
 reviews only. Runtime parity, architecture receipts, and full-call latency
 remain pending.
+The Rotate byte-mode source crosscheck matched 13 exact-mode owners and
+their five Default/architecture leaves to their mode, channel count,
+nearest/alpha flags, and executable dispatch branches. The native-endian
+I;16 leaf was checked against the shared endian-aware helper. Palette
+index and bilevel routes force nearest; LA/RGBA use the alpha path, while
+premultiplied and color-space carriers retain their direct channel paths.
+Shared vector helper and runtime evidence reviews remain separate.
+Rotate helper review traced fixed-point nearest row spans and contiguous
+copies, the scalar and vector sampling paths, alpha handling, I/F typed
+interpolation and AVX-512F gather admission, and hidden-lane remapping.
+The source markers record these reviews. No new runtime parity or benchmark
+evidence was collected for these functions.
+The remaining I/F and L Rotate leaf adapters were checked against their
+selected scalar/vector entry points and typed flags. The AVX-512F I/F
+adapters retain the selection argument and exact mode. The L AVX/FMA module
+re-exports the AVX2 adapter under its own build profile. Runtime receipts and
+per-route latency remain pending.
