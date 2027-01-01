@@ -22,6 +22,23 @@ fn validate_crop_order<T: PartialOrd>(
     Ok(())
 }
 
+// VERIFY: source=reviewed@2027-01-01/crop-coordinate-boundary; parity=pending; benchmark=pending
+fn check_crop_source_extent(origin: i64, source_size: u32) -> Result<(), PilError> {
+    // Pillow's native crop computes both paste edges as signed C ints, then
+    // compares their widened difference with the source size. Near INT_MIN
+    // the two edges can wrap differently and the public call reports a
+    // mismatched image, including for empty crop boxes.
+    let origin = i32::try_from(origin).map_err(|_| {
+        PilError::OverflowError("crop coordinate exceeds signed integer range".into())
+    })?;
+    let start = origin.wrapping_neg();
+    let end = (source_size as i32).wrapping_sub(origin);
+    if i64::from(end) - i64::from(start) != i64::from(source_size) {
+        return Err(PilError::ValueError("images do not match".into()));
+    }
+    Ok(())
+}
+
 // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
 // Rust callers use this fixed safety limit. Python Image.crop applies its
 // mutable Pillow warning/error policy before calling `crop_with_max_pixels`.
@@ -190,7 +207,7 @@ impl Image {
         )))
     }
 
-    // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/crop-coordinate-boundary; parity=pending; benchmark=pending
     fn crop_signed(
         &self,
         (left, top, right, bottom): (i64, i64, i64, i64),
@@ -219,10 +236,6 @@ impl Image {
             .map_err(|_| PilError::OverflowError("crop width exceeds u32".into()))?;
         let output_height = u32::try_from(output_height)
             .map_err(|_| PilError::OverflowError("crop height exceeds u32".into()))?;
-        if output_width == 0 || output_height == 0 {
-            return self.crop_canvas(output_width, output_height);
-        }
-
         for coordinate in [left, top, right, bottom] {
             if coordinate > i64::from(i32::MAX) {
                 return Err(PilError::OverflowError(
@@ -234,6 +247,12 @@ impl Image {
                     "signed integer is less than minimum".into(),
                 ));
             }
+        }
+
+        check_crop_source_extent(left, source_width)?;
+        check_crop_source_extent(top, source_height)?;
+        if output_width == 0 || output_height == 0 {
+            return self.crop_canvas(output_width, output_height);
         }
 
         let clip_left = left.max(0);

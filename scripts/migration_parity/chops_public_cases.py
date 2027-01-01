@@ -51,6 +51,14 @@ def chops_public_cases(image_type, chops):
             for scale, offset in ((0, 0), (0.5, -3), (2.0, 17), (-1, 0)):
                 results.append([operation, first, first, (scale, offset),
                                 observe(lambda: getattr(chops, operation)(a, b, scale, offset))])
+    # Include scalar tails and full vector blocks around float-to-int boundaries.
+    for width in (1, 7, 8, 9, 16, 17, 33):
+        a = source("RGB", (width, 2), 11)
+        b = source("RGB", (width, 2), 37)
+        for operation in ("add", "subtract"):
+            for scale in ("0.0", "-0.0", "nan", "inf", "1e-40", "-1e-40"):
+                results.append([operation, "RGB", "RGB", (width, scale),
+                                observe(lambda: getattr(chops, operation)(a, b, float(scale), 0))])
     return results
 
 

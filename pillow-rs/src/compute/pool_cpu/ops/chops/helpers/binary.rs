@@ -13,6 +13,19 @@ static OVERLAY_LUT: &[u8; 65_536] = include_bytes!("../../../../../ops/lut_overl
 static HARD_LIGHT_LUT: &[u8; 65_536] = include_bytes!("../../../../../ops/lut_hardlight.bin");
 static SOFT_LIGHT_LUT: &[u8; 65_536] = include_bytes!("../../../../../ops/lut_softlight.bin");
 
+/// Convert the scaled result through the native Pillow integer boundary.
+// VERIFY: source=reviewed@2027-01-01/chops-float-boundary; parity=pending; benchmark=pending
+#[inline]
+pub(super) fn affine_byte(value: f32) -> u8 {
+    // The x86 Pillow wheel converts float to signed i32 before clipping.
+    // Its invalid conversion yields INT_MIN for positive overflow or infinity.
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    if value >= 2_147_483_648.0 {
+        return 0;
+    }
+    value.clamp(0.0, 255.0) as u8
+}
+
 /// Native-byte binary operation after wrapper arguments have been normalized.
 #[derive(Clone, Copy)]
 pub(crate) enum BinaryOperation {
@@ -63,7 +76,7 @@ pub(crate) enum BinaryOperation {
 }
 
 impl BinaryOperation {
-    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/chops-float-boundary; parity=pending; benchmark=pending
     // Scope: all binary Chops formulas applied to retained physical byte lanes.
     /// Applies the same byte arithmetic as the native Chops strategy to an
     /// omitted physical pixel lane.
@@ -73,13 +86,13 @@ impl BinaryOperation {
                 left.saturating_add(right)
             }
             Self::Add { scale, offset, .. } => {
-                ((f32::from(left) + f32::from(right)) / scale + offset).clamp(0.0, 255.0) as u8
+                affine_byte((f32::from(left) + f32::from(right)) / scale + offset)
             }
             Self::Subtract { scale, offset, .. } if scale == 1.0 && offset == 0.0 => {
                 left.saturating_sub(right)
             }
             Self::Subtract { scale, offset, .. } => {
-                ((f32::from(left) - f32::from(right)) / scale + offset).clamp(0.0, 255.0) as u8
+                affine_byte((f32::from(left) - f32::from(right)) / scale + offset)
             }
             Self::Multiply => ((u32::from(left) * u32::from(right)) / 255) as u8,
             Self::Screen => {
@@ -362,7 +375,7 @@ where
         .ok_or_else(|| PilError::ValueError("channel_op_binary buffer error".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/chops-float-boundary; parity=pending; benchmark=pending
 // Scope: binary Chops per-channel arithmetic and independent-stride row clipping.
 fn apply(
     left: &[u8],
@@ -414,7 +427,7 @@ fn apply(
         }
         // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         BinaryOperation::Add { scale, offset, .. } => {
-            rows!(|a, b| ((f32::from(a) + f32::from(b)) / scale + offset).clamp(0.0, 255.0) as u8)
+            rows!(|a, b| affine_byte((f32::from(a) + f32::from(b)) / scale + offset))
         }
         // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         BinaryOperation::Subtract { scale, offset, .. } if scale == 1.0 && offset == 0.0 => {
@@ -422,7 +435,7 @@ fn apply(
         }
         // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         BinaryOperation::Subtract { scale, offset, .. } => {
-            rows!(|a, b| ((f32::from(a) - f32::from(b)) / scale + offset).clamp(0.0, 255.0) as u8)
+            rows!(|a, b| affine_byte((f32::from(a) - f32::from(b)) / scale + offset))
         }
         // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
         BinaryOperation::Multiply => rows!(|a, b| ((u32::from(a) * u32::from(b)) / 255) as u8),

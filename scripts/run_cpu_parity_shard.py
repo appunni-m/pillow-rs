@@ -18,6 +18,7 @@ from scripts.migration_parity.cpu_strategy_receipts import (
 )
 from scripts.migration_parity.native_strategy_cases import (
     alpha_composite_oracle_cases, bbox_oracle_cases, crop_oracle_cases,
+    crop_coordinate_oracle_cases, probe_crop_coordinates,
     histogram_oracle_cases, imageops_crop_oracle_cases, paste_i16_oracle_cases,
     probe_alpha_composite, probe_bbox, probe_crop_modes, probe_histogram,
     probe_imageops_crop, probe_paste_i16, probe_point, probe_point_l_rgb, probe_projection,
@@ -426,6 +427,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     draw_public_expected = draw_public_oracle_cases()
     color3dlut_cases = color3dlut_oracle_cases()
     crop_expected = crop_oracle_cases()
+    crop_coordinates_expected = crop_coordinate_oracle_cases()
     paste_i16_expected = paste_i16_oracle_cases()
     imageops_crop_expected = imageops_crop_oracle_cases()
     bbox_expected = bbox_oracle_cases()
@@ -516,6 +518,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_color3dlut_modes(Image, ImageFilter, audited, selector, color3dlut_cases)
             probe_color3dlut_channels(Image, ImageFilter, selector)
             probe_crop_modes(Image, audited, selector, crop_expected)
+            probe_crop_coordinates(Image, selector, crop_coordinates_expected)
             probe_paste_i16(Image, audited, selector, paste_i16_expected)
             probe_imageops_crop(Image, ImageOps, audited, selector, imageops_crop_expected)
             probe_bbox(Image, audited, selector, bbox_expected)

@@ -522,8 +522,8 @@ fn apply_affine(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 // Scope: ChopsAdd float32 SIMD expression and clamp/truncate conversion.
+// VERIFY: source=reviewed@2027-01-01/chops-float-boundary; parity=pending; benchmark=pending
 #[inline(always)]
 fn affine_block(left: [u8; 8], right: [u8; 8], scale: f32, offset: f32, subtract: bool) -> [u8; 8] {
     let left = f32x8::new(left.map(f32::from));
@@ -531,17 +531,17 @@ fn affine_block(left: [u8; 8], right: [u8; 8], scale: f32, offset: f32, subtract
     let values = if subtract { left - right } else { left + right };
     (values / f32x8::splat(scale) + f32x8::splat(offset))
         .to_array()
-        .map(|value| value.clamp(0.0, 255.0) as u8)
+        .map(super::binary::affine_byte)
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/chops-float-boundary; parity=pending; benchmark=pending
 // Scope: ChopsAdd float32 scalar tail expression and clamp/truncate conversion.
 #[inline]
 fn affine_sample(left: u8, right: u8, scale: f32, offset: f32, subtract: bool) -> u8 {
     let left = f32::from(left);
     let right = f32::from(right);
     let value = if subtract { left - right } else { left + right };
-    (value / scale + offset).clamp(0.0, 255.0) as u8
+    super::binary::affine_byte(value / scale + offset)
 }
 
 // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending

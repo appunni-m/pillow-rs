@@ -351,6 +351,46 @@ def crop_oracle_cases() -> list:
     return json.loads(result.stdout)
 
 
+# VERIFY: source=reviewed@2027-01-01/crop-coordinate-boundary; parity=pending; benchmark=n/a
+def crop_coordinate_cases(image_type):
+    """Capture public crop results at signed coordinate boundaries."""
+    results = []
+    for mode in ("L", "P", "PA", "RGB", "I;16", "F"):
+        for size in ((5, 3), (1, 1), (0, 3), (5, 0), (0, 0)):
+            image = image_type.new(mode, size)
+            for axis in (0, 1):
+                for delta in range(9):
+                    origin = -(2**31) + delta
+                    for extent in (0, 1):
+                        box = ((origin, 0, origin + extent, 1) if axis == 0
+                               else (0, origin, 1, origin + extent))
+                        try:
+                            output = image.crop(box)
+                            result = ["ok", output.mode, list(output.size), output.tobytes().hex()]
+                        except (ValueError, OverflowError) as error:
+                            result = [type(error).__name__, str(error)]
+                        results.append([mode, list(size), list(box), result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/crop-coordinate-oracle; parity=pending; benchmark=n/a
+def crop_coordinate_oracle_cases():
+    """Capture coordinate-boundary results in the isolated Pillow process."""
+    program = (inspect.getsource(crop_coordinate_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(crop_coordinate_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/crop-coordinate-probe; parity=pending; benchmark=n/a
+def probe_crop_coordinates(image_type, selector, expected):
+    """Compare signed crop boundary outcomes with the pinned Pillow oracle."""
+    for observed, reference in zip(crop_coordinate_cases(image_type), expected, strict=True):
+        if observed != reference:
+            raise RuntimeError(f"{selector} Crop coordinate {observed[:3]} differs from Pillow")
+
+
 # VERIFY: source=reviewed@2027-01-01/paste-i16-contract; parity=pending; benchmark=n/a
 def paste_i16_cases(image_type, core=None, selector="oracle"):
     """Capture native I;16 paste across byte orders, masks and clipping."""
