@@ -99,6 +99,55 @@ def probe_point(image_type, core, selector, expected):
         raise RuntimeError(f"{selector} Point differs in {len(failures)} cases: {failures[:8]}")
 
 
+# VERIFY: source=reviewed@2027-01-01/point-host-protocol; parity=pending; benchmark=n/a
+def point_host_cases(image_type):
+    """Capture Point's mode validation and numeric protocol ordering."""
+    events = []
+
+    class ModeValue:
+        def __ne__(self, other):
+            events.append(["ne", other])
+            return True
+
+    class Sample:
+        def __round__(self):
+            events.append(["round"])
+            return 7
+
+    class StringMode(str):
+        pass
+
+    results = []
+    for mode in (1, False, [], {}, b"RGB", ModeValue(), StringMode("L"), "unknown", "F"):
+        events.clear()
+        try:
+            output = image_type.new("L", (1, 1), 0).point([Sample()] * 256, mode)
+            result = ["ok", output.mode, output.tobytes().hex()]
+        except (TypeError, ValueError) as error:
+            result = [type(error).__name__, str(error)]
+        results.append([type(mode).__name__, result, list(events)])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/point-host-oracle; parity=pending; benchmark=n/a
+def point_host_oracle_cases():
+    """Capture mode and numeric protocol behavior from pinned Pillow."""
+    program = (inspect.getsource(point_host_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(point_host_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/point-host-probe; parity=pending; benchmark=n/a
+def probe_point_host(image_type, selector, expected):
+    """Compare host conversion errors and callback order without pixel dispatch."""
+    actual = point_host_cases(image_type)
+    if actual != expected:
+        raise RuntimeError(f"{selector} Point host protocol differs: "
+                           f"{[(a[:2], b[:2]) for a, b in zip(actual, expected) if a != b]}")
+
+
 # VERIFY: source=reviewed@2027-01-01/point-l-rgb-oracle; parity=pending; benchmark=n/a
 def probe_point_l_rgb(image_type: object, core: object, selector: str) -> None:
     """Verify L-to-RGB Point outputs and guarded architecture selections."""

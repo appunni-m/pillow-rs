@@ -354,11 +354,17 @@ fn point_mode_rounds_lut(mode: Option<&Bound<'_, PyAny>>, py: Python<'_>) -> PyR
         .is_truthy()
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/point-mode-errors; parity=pending; benchmark=pending
 fn point_target_mode(mode: Option<&Bound<'_, PyAny>>) -> PyResult<Option<pillow_rs::Mode>> {
     let Some(mode) = mode else {
         return Ok(None);
     };
+    if !mode.is_instance_of::<PyString>() {
+        return Err(PyTypeError::new_err(format!(
+            "argument 2 must be str or None, not {}",
+            mode.get_type().name()?
+        )));
+    }
     let mode = mode.extract::<String>()?;
     Ok(pillow_rs::Mode::from_pillow_name(&mode))
 }

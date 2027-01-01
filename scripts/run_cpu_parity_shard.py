@@ -21,7 +21,7 @@ from scripts.migration_parity.native_strategy_cases import (
     histogram_oracle_cases, imageops_crop_oracle_cases, paste_i16_oracle_cases,
     probe_alpha_composite, probe_bbox, probe_crop_modes, probe_histogram,
     probe_imageops_crop, probe_paste_i16, probe_point, probe_point_l_rgb, probe_projection,
-    point_oracle_cases, projection_oracle_cases,
+    point_host_oracle_cases, point_oracle_cases, probe_point_host, projection_oracle_cases,
     probe_rotate, probe_transpose, rotate_oracle_cases, transpose_oracle_cases,
     probe_resize_boxes, resize_box_oracle_cases, probe_putalpha, putalpha_oracle_cases,
 )
@@ -386,6 +386,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     resize_expected = resize_box_oracle_cases()
     putalpha_expected = putalpha_oracle_cases()
     point_expected = point_oracle_cases()
+    point_host_expected = point_host_oracle_cases()
     transform_expected = transform_oracle_cases()
     transform_fill_expected = transform_fill_oracle_cases()
     transform_float_expected = transform_float_oracle_cases()
@@ -464,6 +465,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_transpose(Image, audited, selector, transpose_expected)
             probe_putalpha(Image, audited, selector, putalpha_expected)
             probe_point(Image, audited, selector, point_expected)
+            probe_point_host(Image, selector, point_host_expected)
             probe_point_l_rgb(Image, audited, selector)
             probe_transform(Image, audited, selector, transform_expected)
             probe_transform_fill(Image, audited, selector, transform_fill_expected)
