@@ -54,7 +54,7 @@ impl<const VECTOR_BYTES: usize> SimdDrawSpanWriter<VECTOR_BYTES> {
         })
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     pub(super) fn write(
         &mut self,
         x0: i32,

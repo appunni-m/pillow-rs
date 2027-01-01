@@ -2,7 +2,7 @@ use crate::compute::pool_cpu::ops::draw::BitmapRegion;
 use crate::error::PilError;
 use crate::raster::DynamicImage;
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn apply<const RGBA_MASK: bool>(
     mut image: DynamicImage,
     x: i32,

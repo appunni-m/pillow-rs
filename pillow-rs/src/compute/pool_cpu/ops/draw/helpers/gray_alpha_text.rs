@@ -50,7 +50,7 @@ pub(crate) fn apply<const RGBA_MASK: bool>(
     Ok(true)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn blend_pixel<const RGBA_MASK: bool>(
     canvas: &mut GrayAlphaImage,
     x: u32,

@@ -48,7 +48,7 @@ pub(super) fn execute<const VECTOR_BYTES: usize>(
     Ok(output)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn vector_strategy_mismatch(operation: &'static str) -> PilError {
     PilError::InternalError(format!(
         "Draw {operation} vector strategy did not satisfy its prepared eligibility contract"

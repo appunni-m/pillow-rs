@@ -1,6 +1,6 @@
 use wide::{i16x8, u8x16, u16x8, u16x16};
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(super) fn draw_div255(value: u16x16) -> u16x16 {
     const ONE: u16x16 = u16x16::splat(1);
@@ -8,7 +8,7 @@ pub(super) fn draw_div255(value: u16x16) -> u16x16 {
     (incremented + (incremented >> 8u32)) >> 8u32
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(super) fn draw_pack_u16x16(value: u16x16) -> u8x16 {
     let [low, high]: [u16x8; 2] = bytemuck::cast(value);

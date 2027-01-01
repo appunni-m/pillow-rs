@@ -35134,3 +35134,8 @@ This avoids accepting a copy when the shortcut's floating-point contraction
 order differs from the selected scalar path. Runtime parity and latency
 for this change remain pending. ModeFilter and the RGB BLUR ring were also
 source-reviewed.
+The Draw source review covered exact-mode Default adapters, native channel and
+hidden-lane writes, text masks and I;16 byte order, ellipse and clipping
+state, polygon and rectangle geometry, and SIMD span and line traversal.
+Circle bounds now use saturating arithmetic consistently with SIMD.
+The Draw source markers do not claim fresh runtime parity or latency proof.

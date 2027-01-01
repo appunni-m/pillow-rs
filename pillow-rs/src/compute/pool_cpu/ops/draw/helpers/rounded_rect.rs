@@ -169,7 +169,7 @@ fn rounded_rect_corners(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn draw_rounded_rect_fill<C: DrawCanvas>(
     canvas: &mut C,
     x0: i32,
@@ -243,7 +243,7 @@ fn draw_rounded_rect_fill<C: DrawCanvas>(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn draw_rounded_rect_outline<C: DrawCanvas>(
     canvas: &mut C,
     x0: i32,

@@ -174,7 +174,7 @@ struct BresenhamGeometry {
 }
 
 impl BresenhamGeometry {
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn new(x0: i32, y0: i32, x1: i32, y1: i32) -> Self {
         let x = i64::from(x0);
         let y = i64::from(y0);
@@ -206,7 +206,7 @@ impl BresenhamGeometry {
         }
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn walk<const VECTOR_BYTES: usize>(
         self,
         spans: &mut BresenhamSpans<VECTOR_BYTES>,
@@ -222,7 +222,7 @@ impl BresenhamGeometry {
         }
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn walk_vertical<const VECTOR_BYTES: usize>(
         self,
         spans: &mut BresenhamSpans<VECTOR_BYTES>,
@@ -235,7 +235,7 @@ impl BresenhamGeometry {
         Ok(())
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn walk_horizontal<const VECTOR_BYTES: usize>(
         self,
         spans: &mut BresenhamSpans<VECTOR_BYTES>,
@@ -248,7 +248,7 @@ impl BresenhamGeometry {
         Ok(())
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn walk_shallow<const VECTOR_BYTES: usize>(
         self,
         spans: &mut BresenhamSpans<VECTOR_BYTES>,
@@ -270,7 +270,7 @@ impl BresenhamGeometry {
         Ok(())
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn walk_steep<const VECTOR_BYTES: usize>(
         self,
         spans: &mut BresenhamSpans<VECTOR_BYTES>,

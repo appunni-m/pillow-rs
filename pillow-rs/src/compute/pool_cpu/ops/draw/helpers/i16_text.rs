@@ -3,7 +3,7 @@ use crate::raster::{ImageBuffer, Luma};
 
 type Luma16Image = ImageBuffer<Luma<u16>, Vec<u16>>;
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Blend the font mask directly into the two stored bytes of each I;16 sample.
 ///
 /// Pillow's `fill_mask_L` uses both ink bytes at the native sample stride.
@@ -62,7 +62,7 @@ pub(crate) fn apply<const RGBA_MASK: bool, const SWAP_BYTES: bool>(
     true
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline(always)]
 fn storage_offset<const SWAP_BYTES: bool>(public_offset: usize) -> usize {
     if SWAP_BYTES {

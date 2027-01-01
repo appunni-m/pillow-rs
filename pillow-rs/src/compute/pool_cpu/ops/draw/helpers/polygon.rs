@@ -34,24 +34,24 @@ impl BinaryMask {
         })
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn contains(&self, x: u32, y: u32) -> bool {
         self.pixels[y as usize * self.width as usize + x as usize]
     }
 }
 
 impl DrawCanvas for BinaryMask {
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn width(&self) -> u32 {
         self.width
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn height(&self) -> u32 {
         self.height
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn put_rgba(&mut self, x: u32, y: u32, _color: [u8; 4]) {
         self.pixels[y as usize * self.width as usize + x as usize] = true;
     }
@@ -63,17 +63,17 @@ pub(super) struct MaskedCanvas<'a, C> {
 }
 
 impl<C: DrawCanvas> DrawCanvas for MaskedCanvas<'_, C> {
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn width(&self) -> u32 {
         self.canvas.width()
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn height(&self) -> u32 {
         self.canvas.height()
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn put_rgba(&mut self, x: u32, y: u32, color: [u8; 4]) {
         if self.mask.contains(x, y) {
             self.canvas.put_rgba(x, y, color);

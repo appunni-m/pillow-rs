@@ -2,7 +2,7 @@ use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{ImageBuffer, Pixel};
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn restore<P>(
     image: &mut ImageBuffer<P, Vec<u8>>,
     lanes: Option<HiddenPixelLanes>,
