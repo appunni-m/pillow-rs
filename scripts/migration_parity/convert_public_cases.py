@@ -175,3 +175,60 @@ def probe_convert_copy_override(image_type, selector, expected):
     """Compare public copy overrides used by identity conversion."""
     if convert_copy_override_cases(image_type) != expected:
         raise RuntimeError(f"{selector} Convert copy override differs from Pillow")
+
+
+def convert_matrix_cases(image_type):
+    """Capture matrix conversion with varied samples and metadata."""
+    import hashlib
+
+    matrices = ((1., 0., 0., 0.), (.3, .59, .11, 0.),
+                (0., 1., 0., 0., 0., 0., 1., 0., 1., 0., 0., 0.),
+                (.1, .2, .3, 4., -.2, .5, .7, 3., 1.2, -.1, 0., -7.),
+                (1., 2.), (), [1] * 13)
+    modes = ("1", "L", "LA", "P", "PA", "RGB", "RGBA", "RGBX", "CMYK",
+             "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    bands = {"LA": 2, "PA": 2, "RGB": 3, "RGBA": 4, "RGBX": 4, "CMYK": 4,
+             "YCbCr": 3, "LAB": 3, "HSV": 3, "I": 4, "F": 4,
+             "I;16": 2, "I;16L": 2, "I;16B": 2, "I;16N": 2}
+    results = []
+    for source in modes:
+        data = bytes((i * 37 + 11) % 256 for i in range(15 * bands.get(source, 1)))
+        image = image_type.frombytes(source, (5, 3), data)
+        if source in ("P", "PA"):
+            image.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
+        image.info["transparency"] = (12, 34, 56)
+        for target in ("L", "RGB", "LAB", "RGBA", source):
+            for matrix in matrices:
+                try:
+                    output = image.convert(target, matrix)
+                    pixels = output.tobytes()
+                    # Pillow leaves the other two RGB rows undefined for a
+                    # four-coefficient matrix. Compare the defined channel.
+                    if len(matrix) == 4 and target == "RGB" and source != target:
+                        pixels = pixels[::3]
+                    info = {}
+                    for key, value in output.info.items():
+                        if key == "icc_profile" and isinstance(value, bytes) and len(value) > 36:
+                            value = value[:24] + bytes(12) + value[36:]
+                        info[key] = hashlib.sha256(value).hexdigest() if isinstance(value, bytes) else value
+                    result = ["ok", output.mode, hashlib.sha256(pixels).hexdigest(), repr(sorted(info.items()))]
+                except (ValueError, TypeError, OSError, OverflowError, IndexError) as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([source, target, list(matrix), result])
+    return results
+
+
+def convert_matrix_oracle_cases():
+    """Collect matrix conversion results in the isolated Pillow process."""
+    program = (inspect.getsource(convert_matrix_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(convert_matrix_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_matrix(image_type, selector, expected):
+    """Compare defined matrix output samples and errors with Pillow."""
+    for actual, reference in zip(convert_matrix_cases(image_type), expected, strict=True):
+        if actual != reference:
+            raise RuntimeError(f"{selector} Convert matrix {actual[:3]} differs from Pillow")
