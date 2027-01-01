@@ -137,3 +137,41 @@ def probe_convert_transparency(image_type, receipts, selector, expected):
                 for a, b in zip(actual, expected, strict=True) if a != b]
     if failures:
         raise RuntimeError(f"{selector} Convert transparency differs in {len(failures)} cases: {failures[:12]}")
+
+
+def convert_copy_override_cases(image_type):
+    """Capture public copy dispatch for identity and palette conversions."""
+    class CopyImage(image_type.Image):
+        def copy(self):
+            return "copy override"
+
+    results = []
+    for mode in ("L", "RGB", "RGBA", "P", "PA"):
+        # Construct through the public factory, then change the class so both
+        # implementations retain their own native image state.
+        image = image_type.new(mode, (2, 2))
+        image.__class__ = CopyImage
+        for target in (None, "", mode):
+            for matrix in (None, ()):
+                try:
+                    output = image.convert(target, matrix)
+                    result = output if isinstance(output, str) else [output.mode, output.tobytes().hex()]
+                except (ValueError, TypeError, OSError) as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([mode, target, bool(matrix), result])
+    return results
+
+
+def convert_copy_override_oracle_cases():
+    """Collect identity conversion dispatch from the isolated Pillow process."""
+    program = (inspect.getsource(convert_copy_override_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(convert_copy_override_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_copy_override(image_type, selector, expected):
+    """Compare public copy overrides used by identity conversion."""
+    if convert_copy_override_cases(image_type) != expected:
+        raise RuntimeError(f"{selector} Convert copy override differs from Pillow")

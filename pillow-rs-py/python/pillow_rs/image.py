@@ -1150,7 +1150,7 @@ class Image:
     # after success/failure, P-output palette callback exception scopes and
     # dirty commit/warning order, no-palette transparency, plus matrix and
     # transparent-alpha outputs and receipts.
-    # VERIFY: source=reviewed@2027-01-01/convert-transparency; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2027-01-01/convert-identity; parity=pending; benchmark=pending
     def _convert_with_execution_context(
         self,
         mode: Optional[str],
@@ -1165,6 +1165,13 @@ class Image:
         # matrix values; the binding re-reads the owner after callbacks when a
         # later conversion stage consumes the current value.
         transparency_info = self.info
+        # Pillow routes identity conversions through the public copy method.
+        # Keep palette-default resolution on the typed conversion path.
+        if (mode is None or type(mode) is str and not mode) and self.mode != "P":
+            return self.copy()
+        if (type(mode) is str and mode and mode == self.mode
+                and (matrix is None or type(matrix) is tuple and not matrix)):
+            return self.copy()
         execution_context = self._current_execution_context()
         source_mutation_state = {"palette_alpha_mutated": False}
         try:
