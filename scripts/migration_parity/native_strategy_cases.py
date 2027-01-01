@@ -99,9 +99,9 @@ def probe_point(image_type, core, selector, expected):
         raise RuntimeError(f"{selector} Point differs in {len(failures)} cases: {failures[:8]}")
 
 
-# VERIFY: source=reviewed@2027-01-01/point-l-rgb-strategies; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-01/point-l-rgb-oracle; parity=pending; benchmark=n/a
 def probe_point_l_rgb(image_type: object, core: object, selector: str) -> None:
-    """Verify the Rust-only L-to-RGB Point contract and guarded selections."""
+    """Verify L-to-RGB Point outputs and guarded architecture selections."""
     tables = [((sample * 73) + 19 + 61 * channel) & 255
               for channel in range(3) for sample in range(256)]
     for width in (1, 15, 16, 17, 4095, 4096, 4097):

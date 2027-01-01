@@ -212,7 +212,7 @@ def probe_transform_fill(image_type, core, selector, expected):
         raise RuntimeError(f"{selector} Transform fills differ in {len(failures)} cases: {failures[:8]}")
 
 
-# VERIFY: source=reviewed@2027-01-01/transform-vector-width; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-01/transform-vector-guards; parity=pending; benchmark=n/a
 def transform_wide_cases(image_type, core=None, selector="oracle"):
     """Capture typed Transform results across vector and scalar tail widths."""
     import hashlib
@@ -248,12 +248,11 @@ def transform_wide_cases(image_type, core=None, selector="oracle"):
                         if len(operations) != 1 or not operations[0].get("strategy_selections"):
                             raise RuntimeError(f"{selector} wide {mode}/{method} omitted its strategy")
                         selection = operations[0]["strategy_selections"][0]
-                        # Match the declared AVX-512F admission guards. Nearest
-                        # gathers require two 16-lane blocks for either I or F
-                        # MESH; F has no AVX-512F affine/projective nearest route.
+                        # Bilinear uses eight-lane interpolation blocks. Nearest
+                        # uses sixteen-lane gathers for I and F MESH only.
                         available = core.has_declared_architecture("Transform", mode) if selector == "avx512f" else False
-                        eligible = available and resample == 2 and width >= 16
-                        eligible |= available and resample == 0 and width >= 32 and (mode == "I" or method == "MESH")
+                        eligible = available and resample == 2 and width >= 8
+                        eligible |= available and resample == 0 and width >= 16 and (mode == "I" or method == "MESH")
                         if selector == "avx512f" and (selection["architecture"] == selector) != eligible:
                             raise RuntimeError(
                                 f"{selector} wide {mode}/{method}/{width}/{resample} "

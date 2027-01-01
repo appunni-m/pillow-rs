@@ -293,8 +293,16 @@ fn point_float_lut_items_from_python(input: &Bound<'_, PyAny>) -> PyResult<Vec<P
     Ok(values)
 }
 
-// VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/point-integer-round; parity=pending; benchmark=pending
 fn point_round_lut_items(values: Vec<Py<PyAny>>, py: Python<'_>) -> PyResult<Vec<Py<PyAny>>> {
+    // Built-in integers already have the result of round(). Keep subclasses
+    // and other numeric objects on the Python protocol path.
+    if values
+        .iter()
+        .all(|value| value.bind(py).is_exact_instance_of::<PyInt>())
+    {
+        return Ok(values);
+    }
     let round = py.import("builtins")?.getattr("round")?;
     values
         .into_iter()

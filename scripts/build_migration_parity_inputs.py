@@ -40,8 +40,14 @@ from typing import Any, Mapping
 import yaml
 
 try:
+    from migration_parity.point_benchmark import (
+        POINT_L_TO_RGB_CASE_ID, point_l_to_rgb_workload,
+    )
     from migration_parity.transform_benchmark import TRANSFORM_F_BICUBIC_CASE_ID
 except ModuleNotFoundError:
+    from scripts.migration_parity.point_benchmark import (
+        POINT_L_TO_RGB_CASE_ID, point_l_to_rgb_workload,
+    )
     from scripts.migration_parity.transform_benchmark import TRANSFORM_F_BICUBIC_CASE_ID
 
 try:
@@ -64627,58 +64633,6 @@ def avx512f_chops_offset_benchmark_workloads(
 
 
 # VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
-def avx512f_point_l_to_rgb_benchmark_workloads(
-    operations: dict[tuple[str, str], dict[str, Any]],
-    cases_by_id: dict[str, dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Build the target-only material L-to-RGB Point workload."""
-
-    surface = "PIL.Image.Image"
-    operation = operations[(surface, "point")]
-    case_id = (
-        f"{surface}.point.nuanced."
-        "avx512f-point-l-to-rgb-material-1024x768"
-    )
-    case = cases_by_id.get(case_id)
-    if case is None:
-        raise ValueError(
-            f"AVX-512F Point L-to-RGB workload case is missing: {case_id}"
-        )
-    context = _workflow_benchmark_context(
-        case,
-        variant="avx512f-point-l-to-rgb-1024x768",
-        surface=surface,
-        operation="point",
-    )
-    context["chain_length"] = 1
-    context["operation_class"] = "point"
-    return [
-        {
-            "workload_id": "pipeline-op.point.avx512f-l-to-rgb.1024x768",
-            "covers": [
-                _performance_requirement(operations, surface, "point"),
-                f"{surface}.point.parameter.mode",
-                f"{surface}.point.mode.l",
-            ],
-            "subjects": target_only_benchmark_subjects(operation, case),
-            "input": {"kind": "parity_case", "case_id": case_id},
-            "measurement": {
-                "boundary": "observed_steps",
-                "step_ids": ["call", "observe-result"],
-                "metrics": operation["benchmark"]["metrics"],
-                "warmup_iterations": 5,
-                "measurement_iterations": 20,
-                "samples": 5,
-                "concurrency": 1,
-                "cache_state": "warm",
-                "correctness_gate": "parity_pass",
-            },
-            "context": context,
-        },
-    ]
-
-
-# VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
 def build_inputs(
     manifest: dict[str, Any],
     output_root: Path,
@@ -67501,14 +67455,11 @@ def build_inputs(
                     )
                     members.append({"workload_id": workload_id, "weight": 1})
         if surface_id == "PIL.Image.Image":
-            avx512f_point_workloads = avx512f_point_l_to_rgb_benchmark_workloads(
-                operations, surface_case_by_id
-            )
-            workloads.extend(avx512f_point_workloads)
-            members.extend(
-                {"workload_id": workload["workload_id"], "weight": 1}
-                for workload in avx512f_point_workloads
-            )
+            if POINT_L_TO_RGB_CASE_ID not in surface_case_by_id:
+                raise ValueError(f"Point benchmark case is missing: {POINT_L_TO_RGB_CASE_ID}")
+            point_workload = point_l_to_rgb_workload()
+            workloads.append(point_workload)
+            members.append({"workload_id": point_workload["workload_id"], "weight": 1})
             boundary_workload = reduce_fixed_point_boundary_benchmark_workload(
                 operations, surface_case_by_id
             )

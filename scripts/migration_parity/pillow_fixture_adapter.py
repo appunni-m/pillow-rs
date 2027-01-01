@@ -329,6 +329,7 @@ def parity_specification_digest(
         "scripts/migration_parity/pipeline_contract.py",
         "scripts/migration_parity/projection_inputs.py",
         "scripts/migration_parity/putdata_inputs.py",
+        "scripts/migration_parity/point_benchmark.py",
         "scripts/migration_parity/quantize_inputs.py",
         "scripts/migration_parity/target_output_contracts.py",
         "scripts/migration_parity/transform_benchmark.py",

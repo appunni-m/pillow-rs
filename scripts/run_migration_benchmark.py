@@ -516,8 +516,10 @@ def load_parity_cases(
 # VERIFY: source=reviewed@2026-11-14; parity=pending; benchmark=pending
 def load_benchmarks(manifest: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]], dict[str, str]]:
     try:
+        from migration_parity.point_benchmark import point_l_to_rgb_workload
         from migration_parity.transform_benchmark import transform_f_bicubic_workload
     except ModuleNotFoundError:
+        from scripts.migration_parity.point_benchmark import point_l_to_rgb_workload
         from scripts.migration_parity.transform_benchmark import transform_f_bicubic_workload
 
     workloads: dict[str, dict[str, Any]] = {}
@@ -533,13 +535,16 @@ def load_benchmarks(manifest: dict[str, Any]) -> tuple[dict[str, dict[str, Any]]
             workloads[workload["workload_id"]] = workload
             inputs[workload["workload_id"]] = relative
         suites.extend(payload.get("suites", []))
-    # This contract lives in source, and its pixels are generated in PostgreSQL.
-    workload = transform_f_bicubic_workload()
-    workload_id = workload["workload_id"]
-    if workload_id in workloads:
-        raise ValueError(f"duplicate benchmark workload: {workload_id}")
-    workloads[workload_id] = workload
-    inputs[workload_id] = "source:scripts/migration_parity/transform_benchmark.py"
+    # These contracts live in source and their pixels are generated in PostgreSQL.
+    for workload, source in (
+        (transform_f_bicubic_workload(), "transform_benchmark.py"),
+        (point_l_to_rgb_workload(), "point_benchmark.py"),
+    ):
+        workload_id = workload["workload_id"]
+        if workload_id in workloads:
+            raise ValueError(f"duplicate benchmark workload: {workload_id}")
+        workloads[workload_id] = workload
+        inputs[workload_id] = f"source:scripts/migration_parity/{source}"
     return workloads, suites, inputs
 
 

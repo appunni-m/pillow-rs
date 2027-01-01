@@ -35155,3 +35155,14 @@ tables and preserves the fourth physical lane on compact outputs. A focused
 Pillow 13.0 comparison covers 256 source/target/channel/size combinations on
 native Default and NEON and the AVX-512F fallback. Full architecture parity
 and complete-call latency remain pending.
+
+2027-01-01 Point L-to-RGB benchmark correction (`pillow-rs#3ptb`): the
+768-entry table is supported by Pillow, so the workload now compares the live
+oracle with CPU instead of using an expected-output-only contract. The source
+contract keeps the workload ID and uses the PostgreSQL input case. On native
+ARM64, the 535 focused Point cases passed after skipping Python `round` calls
+for exact integer LUT entries. The material L-to-RGB case passed parity. With
+five warmups and 100 measured calls, Pillow's median was 0.9719 ms and CPU's
+was 0.9474 ms. This is one local measurement, and native x86 and AVX-512F
+latency remain unverified. Full PostgreSQL-backed CI requires the configured
+`PARITY_STORE_DSN` secret.
