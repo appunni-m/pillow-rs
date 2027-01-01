@@ -29,9 +29,9 @@
 //! supported modes. Record Pillow's output-versus-error result, fill and
 //! palette/info state, callback order, and requested/selected/fallback routes;
 //! include the explicit F32 target-baseline strategies.
-//! TODO(pillow-rs#3ptb): add a valid frozen F32 Transform benchmark workload;
-//! the current mode-size benchmark fixture fails with missing transform data
-//! and cannot measure this strategy.
+//! The F bicubic affine material workload uses a dedicated parity case.
+//! TODO(pillow-rs#3ptb): verify its complete-call latency on native targets
+//! after importing the updated PostgreSQL snapshot.
 //! TODO(pillow-rs#61zk): verify all retained AVX-512F Transform candidates:
 //! twelve byte modes; ImageI32 affine, Perspective/Quad, and Mesh
 //! nearest/bilinear; and ImageF32 affine, Perspective/Quad bilinear plus Mesh

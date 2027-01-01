@@ -111,7 +111,9 @@ jobs:
         if: ${{ inputs.workload_ids != '' && inputs.workload_ids != 'all' }}
         with:
           persist-credentials: false
-          sparse-checkout: pillow-rs/tests/fixtures/inputs/benchmark
+          sparse-checkout: |
+            pillow-rs/tests/fixtures/inputs/benchmark
+            scripts/migration_parity/transform_benchmark.py
           sparse-checkout-cone-mode: false
       - name: validate selection and construct matrix
         id: selection
@@ -125,7 +127,9 @@ jobs:
         run: |
           python3 - <<'PY'
           import json
+          import gzip
           import os
+          import runpy
           import re
           from pathlib import Path
 
@@ -186,10 +190,16 @@ jobs:
           selected_workloads = []
           if workload_ids:
               available = {}
-              for path in Path("pillow-rs/tests/fixtures/inputs/benchmark").glob("*.json"):
-                  document = json.loads(path.read_text(encoding="utf-8"))
+              benchmark_dir = Path("pillow-rs/tests/fixtures/inputs/benchmark")
+              for path in [*benchmark_dir.glob("*.json"), *benchmark_dir.glob("*.json.gz")]:
+                  opener = gzip.open if path.suffix == ".gz" else open
+                  with opener(path, "rt", encoding="utf-8") as stream:
+                      document = json.load(stream)
                   for workload in document.get("workloads", []):
                       available[workload["workload_id"]] = workload
+              source = runpy.run_path("scripts/migration_parity/transform_benchmark.py")
+              workload = source["transform_f_bicubic_workload"]()
+              available[workload["workload_id"]] = workload
               unknown = [item for item in workload_ids if item not in available]
               if unknown:
                   raise SystemExit(f"Unknown benchmark workload ID: {unknown[0]!r}")

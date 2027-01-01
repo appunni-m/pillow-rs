@@ -515,6 +515,11 @@ def load_parity_cases(
 
 # VERIFY: source=reviewed@2026-11-14; parity=pending; benchmark=pending
 def load_benchmarks(manifest: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]], dict[str, str]]:
+    try:
+        from migration_parity.transform_benchmark import transform_f_bicubic_workload
+    except ModuleNotFoundError:
+        from scripts.migration_parity.transform_benchmark import transform_f_bicubic_workload
+
     workloads: dict[str, dict[str, Any]] = {}
     suites: list[dict[str, Any]] = []
     inputs: dict[str, str] = {}
@@ -528,6 +533,13 @@ def load_benchmarks(manifest: dict[str, Any]) -> tuple[dict[str, dict[str, Any]]
             workloads[workload["workload_id"]] = workload
             inputs[workload["workload_id"]] = relative
         suites.extend(payload.get("suites", []))
+    # This contract lives in source, and its pixels are generated in PostgreSQL.
+    workload = transform_f_bicubic_workload()
+    workload_id = workload["workload_id"]
+    if workload_id in workloads:
+        raise ValueError(f"duplicate benchmark workload: {workload_id}")
+    workloads[workload_id] = workload
+    inputs[workload_id] = "source:scripts/migration_parity/transform_benchmark.py"
     return workloads, suites, inputs
 
 
@@ -1449,9 +1461,16 @@ def identity(
         },
         "inputs": [
             {
-                "path": path,
-                "schema": "migration-parity/benchmark-input@1",
-                "sha256": sha256(FIXTURE_ROOT / path),
+                "path": path.removeprefix("source:"),
+                "schema": (
+                    "migration-parity/benchmark-source@1"
+                    if path.startswith("source:")
+                    else "migration-parity/benchmark-input@1"
+                ),
+                "sha256": sha256(
+                    ROOT / path.removeprefix("source:")
+                    if path.startswith("source:") else FIXTURE_ROOT / path
+                ),
             }
             for path in input_paths
         ],

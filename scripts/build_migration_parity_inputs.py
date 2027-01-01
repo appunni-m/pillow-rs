@@ -40,6 +40,11 @@ from typing import Any, Mapping
 import yaml
 
 try:
+    from migration_parity.transform_benchmark import TRANSFORM_F_BICUBIC_CASE_ID
+except ModuleNotFoundError:
+    from scripts.migration_parity.transform_benchmark import TRANSFORM_F_BICUBIC_CASE_ID
+
+try:
     from migration_parity.fixture_io import (
         read_json as read_fixture_json,
     )
@@ -49587,6 +49592,30 @@ def transform_mode_parity_cases(surface_id: str) -> list[dict[str, Any]]:
         case["steps"][0]["arguments"]["size"] = literal([256, 256])
         case["steps"][1]["arguments"]["size"] = literal([256, 256])
         cases.append(case)
+    # A full-size filtered F workload exercises the actual affine strategy.
+    # Reuse the small case's public workflow and preserve finite native samples.
+    case = copy.deepcopy(next(case for case in cases
+                              if case["case_id"].endswith("modes-F-3-affine")))
+    case["case_id"] = TRANSFORM_F_BICUBIC_CASE_ID
+    width, height = 512, 384
+    raw = b"".join(
+        struct.pack("<f", (((i * 7919) ^ ((i // width) * 104729)) % 200003 - 100001) / 8192)
+        for i in range(width * height)
+    )
+    case["assets"][0].update(data=base64.b64encode(raw).decode("ascii"),
+                             sha256=hashlib.sha256(raw).hexdigest())
+    case["steps"][0]["arguments"]["size"] = literal([width, height])
+    case["steps"][1]["arguments"]["size"] = literal([width, height])
+    # Force lazy execution inside the measured boundary without charging
+    # byte export to either implementation.
+    case["steps"].insert(2, {
+        "step_id": "load-result",
+        "surface": surface_id,
+        "operation": "load",
+        "receiver": binding("call"),
+        "arguments": {},
+    })
+    cases.append(case)
     return cases
 
 

@@ -331,6 +331,7 @@ def parity_specification_digest(
         "scripts/migration_parity/putdata_inputs.py",
         "scripts/migration_parity/quantize_inputs.py",
         "scripts/migration_parity/target_output_contracts.py",
+        "scripts/migration_parity/transform_benchmark.py",
         "scripts/migration_parity/pillow_fixture_adapter.py",
         "scripts/migration_parity/seed_assets.py",
         "scripts/validate_migration_parity_contract.py",
