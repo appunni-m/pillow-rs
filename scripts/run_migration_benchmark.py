@@ -53,6 +53,7 @@ try:
         ORACLE_VERSION,
         TARGET_ID,
         TARGET_FEATURES,
+        TARGET_ARCHITECTURE,
         TIMED_SOURCE_FLAG,
         classify_pipeline_case,
         git_dirty,
@@ -83,6 +84,7 @@ except ModuleNotFoundError:  # imported as ``scripts.run_migration_benchmark`` i
         ORACLE_VERSION,
         TARGET_ID,
         TARGET_FEATURES,
+        TARGET_ARCHITECTURE,
         TIMED_SOURCE_FLAG,
         classify_pipeline_case,
         git_dirty,
@@ -369,6 +371,13 @@ def is_benchmark_runner_argv(argv: Any) -> bool:
 
 
 def benchmark_environment() -> dict[str, Any]:
+    try:
+        rustc = subprocess.run(
+            ["rustc", "--version"], capture_output=True, text=True,
+            check=True, timeout=10,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        rustc = "unknown"
     environment: dict[str, Any] = {
         "machine_id": platform.node() or "unknown",
         "os": platform.platform(),
@@ -379,6 +388,9 @@ def benchmark_environment() -> dict[str, Any]:
         "memory_bytes": 0,
         "power_mode": "unknown",
         "toolchain": platform.python_version(),
+        "rustc_version": rustc,
+        "rustflags": os.environ.get("CARGO_ENCODED_RUSTFLAGS",
+                                    os.environ.get("RUSTFLAGS", "")),
     }
     runner_id = os.environ.get("MIGRATION_BENCHMARK_RUNNER_ID", "").strip()
     if runner_id:
@@ -1447,6 +1459,7 @@ def execution_identity(
                 "dirty": git_dirty(),
                 "runtime": platform.python_version(),
                 "backend": backend,
+                "architecture": TARGET_ARCHITECTURE if backend == "cpu" else None,
                 "features": TARGET_FEATURES.copy(),
             }
             for profile in requested_profiles
@@ -1495,6 +1508,30 @@ def benchmark_workflow_case(
         # benchmark result artifact.
         "_benchmark_cache_state": workload["context"]["cache_state"],
     }
+
+
+# VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=pending
+def workload_input_digest(workload: dict[str, Any], case_digests: dict[str, str]) -> str:
+    """Bind a workload to its input and the content identities it references."""
+    from scripts.migration_parity.seed_assets import builtin_asset_sha256
+    from scripts.parity_store.values import canonical_value_digest
+
+    input_spec = workload["input"]
+    if input_spec["kind"] == "parity_case":
+        content = case_digests[input_spec["case_id"]]
+    else:
+        content = []
+        for asset in input_spec.get("assets", []):
+            digest = (
+                builtin_asset_sha256(asset["name"])
+                if asset["kind"] == "builtin" else asset.get("sha256")
+            )
+            if not isinstance(digest, str) or len(digest) != 64:
+                raise ValueError(
+                    f"{workload['workload_id']}: asset {asset['id']} lacks a content digest"
+                )
+            content.append((asset["id"], digest))
+    return canonical_value_digest((input_spec, content)).hex()
 
 
 def select_workloads(
@@ -2657,6 +2694,13 @@ def run(args: argparse.Namespace) -> int:
     result_identity["parity_case_digests"] = {
         case_id: case_digests[case_id]
         for case_id in sorted(parity_case_ids)
+    }
+    # Bind each workload to its actual input, including inline workflows and
+    # the immutable PostgreSQL case content. A stable workload ID alone does
+    # not establish comparable benchmark inputs across revisions.
+    result_identity["workload_input_digests"] = {
+        workload["workload_id"]: workload_input_digest(workload, case_digests)
+        for workload in selected_workloads
     }
     result_identity["finished_at"] = now()
     measured = sum(

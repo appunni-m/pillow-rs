@@ -81,8 +81,24 @@ def id_array(value: Any, label: str) -> list[str]:
     return result
 
 
-def identity(value: dict[str, Any]) -> None:
-    exact(value, {"run_id", "started_at", "finished_at", "manifest", "inputs", "assets", "oracles", "targets", "command"}, "identity")
+def identity(value: dict[str, Any], *, benchmark: bool = False) -> None:
+    required = {"run_id", "started_at", "finished_at", "manifest", "inputs", "assets", "oracles", "targets", "command"}
+    optional = {"parity_input_snapshot", "parity_case_digests", "workload_input_digests"} if benchmark else set()
+    if not isinstance(value, dict) or not required.issubset(value) or set(value) - required - optional:
+        raise ValueError("identity: missing or unexpected fields")
+    for field in ("parity_case_digests", "workload_input_digests"):
+        if field in value and (
+            not isinstance(value[field], dict)
+            or any(not isinstance(key, str) or not key or not isinstance(digest, str)
+                   or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                   for key, digest in value[field].items())
+        ):
+            raise ValueError(f"identity.{field}: expected named SHA-256 digests")
+    if "parity_input_snapshot" in value and value["parity_input_snapshot"] not in (None, ""):
+        if not isinstance(value["parity_input_snapshot"], str) or not re.fullmatch(
+            r"[0-9a-f]{64}", value["parity_input_snapshot"]
+        ):
+            raise ValueError("identity.parity_input_snapshot: expected SHA-256")
     string(value["run_id"], "identity.run_id")
     string(value["started_at"], "identity.started_at")
     string(value["finished_at"], "identity.finished_at")
@@ -1473,12 +1489,14 @@ def benchmark(result: dict[str, Any]) -> None:
         raise ValueError("benchmark.schema: unsupported schema")
     if result["status"] not in {"completed", "infrastructure_failed", "cancelled", "invalid"}:
         raise ValueError("benchmark.status: invalid artifact status")
-    identity(result["identity"])
+    identity(result["identity"], benchmark=True)
     environment_fields = {"machine_id", "os", "architecture", "cpu", "memory_bytes", "power_mode", "toolchain"}
     optional_environment_fields = {
         "runner_id",
         "gpu_adapter_index",
         "gpu_adapters",
+        "rustc_version",
+        "rustflags",
     }
     environment = result["environment"]
     if (
@@ -1496,6 +1514,9 @@ def benchmark(result: dict[str, Any]) -> None:
     validate_gpu_adapter_environment(environment)
     for field in ("machine_id", "os", "architecture", "cpu", "power_mode", "toolchain"):
         string(result["environment"][field], f"benchmark.environment.{field}")
+    for field in ("rustc_version", "rustflags"):
+        if field in environment:
+            string(environment[field], f"benchmark.environment.{field}", allow_empty=field == "rustflags")
     non_negative_int(result["environment"]["memory_bytes"], "benchmark.environment.memory_bytes")
     exact(result["summary"], {"workloads_selected", "workloads_measured", "workloads_not_run", "budgets_passed", "budgets_failed", "budgets_not_proven"}, "benchmark.summary")
     for field in result["summary"]:

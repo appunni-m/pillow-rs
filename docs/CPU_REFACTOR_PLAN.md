@@ -5086,16 +5086,27 @@ revalidation is justified and its reason must be recorded.
 
 ## Stage 8: CPU performance checkpoint and handoff
 
-2027-01-01 evidence checkpoint. The tracked benchmark index contains 109,829
+2027-01-01 evidence checkpoint. The active benchmark index contains 107,474
 unique CPU workload IDs across 30 documents. The SHA-256 of the sorted IDs
-joined by newlines is `85c6eee8c251afaf14345e0b3bd59da83747f8134db5bad35d256bff1877af1c`.
-This inventory uses committed inputs and excludes the unrelated dirty local
-benchmark files. It does not establish performance. The available historical
+joined by newlines is `1102aa04760c816409ddad2d0061798e2583d8fb53b8296b15b28a3aa4d60991`.
+This inventory uses the manifest's indexed, committed inputs and excludes
+unindexed documents and unrelated dirty local benchmark files. It does not
+establish performance. The available historical
 local benchmark reports use Pillow 12.2 and cover focused selections, so they
 cannot establish a comparable full Pillow 13.0 baseline. After the CPU parity
 gate, measure the preserved baseline with the same frozen workloads, oracle,
 build settings, materialization boundaries, and native runner as the candidate.
 Keep any baseline incompatibilities explicit before evaluating the budget.
+
+The CPU refactor comparison mode of `scripts/check_pipeline_benchmark_budgets.py`
+requires the frozen ID digest, matching per-workload input digests, context,
+measurement policy, host, compiler, target features and architecture, and
+passing correctness and execution receipts. Host-boundary workloads remain
+separately labeled. Missing or incompatible evidence fails `--check`. Use
+`--cpu-refactor --expected-ids-sha256` with the digest above and the current
+and baseline report paths. Historical reports without the required identities
+cannot pass this gate. Compare individual workload medians against the
+five-percent maximum and retain the reason for any single confirmation repeat.
 
 The latest native strategy probes exercised AArch64/NEON and hosted x86-64,
 including AVX-512F F32 resize with nonzero vector-block evidence. Full CPU
