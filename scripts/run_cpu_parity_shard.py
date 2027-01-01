@@ -264,6 +264,76 @@ def crop_oracle_cases() -> list:
     return json.loads(result.stdout)
 
 
+# VERIFY: source=reviewed@2027-01-01/paste-i16-contract; parity=pending; benchmark=n/a
+def paste_i16_cases(image_type, core=None, selector="oracle"):
+    """Capture native I;16 paste across byte orders, masks and clipping."""
+    import hashlib
+
+    modes = ("I;16", "I;16L", "I;16B", "I;16N")
+    regions = (((19, 5), (1, 1)), ((19, 5), (-3, -1)), ((19, 5), (16, 3)),
+               ((2, 2), (0, 0)), ((7, 2), (2, 0)), ((8, 2), (2, 0)),
+               ((9, 2), (2, 0)), ((1, 1), (30, 9)))
+    results = []
+
+    def source_image(mode, size, seed):
+        data = bytes((i * 37 + seed) % 256 for i in range(size[0] * size[1] * 2))
+        return image_type.frombytes(mode, size, data)
+
+    def mask_image(mode, size):
+        if mode is None:
+            return None
+        if mode == "1":
+            return image_type.new(mode, size, 1)
+        bands = {"L": 1, "LA": 2, "RGBA": 4}[mode]
+        data = bytes((i * 47 + 13) % 256 for i in range(size[0] * size[1] * bands))
+        return image_type.frombytes(mode, size, data)
+
+    for destination in modes:
+        for source in modes:
+            for size, box in regions:
+                for mask_mode in (None, "1", "L", "LA", "RGBA"):
+                    target = source_image(destination, (23, 7), 5)
+                    image = source_image(source, size, 11)
+                    mask = mask_image(mask_mode, size)
+                    if core is not None:
+                        core.take_pipeline_telemetry()
+                    try:
+                        target.paste(image, box, mask)
+                        result = ["ok", target.mode, hashlib.sha256(target.tobytes()).hexdigest()]
+                    except (ValueError, TypeError) as error:
+                        result = [type(error).__name__, str(error)]
+                    if core is not None:
+                        receipt = core.take_pipeline_telemetry() or {}
+                        if result[0] == "ok" and box[0] < 23 and box[1] < 7:
+                            operations = [item for item in receipt.get("operation_telemetry", [])
+                                          if item.get("operation") == "Paste"]
+                            selections = operations[0].get("strategy_selections", []) if operations else []
+                            if len(selections) != 1 or selections[0].get("mode") != destination:
+                                raise RuntimeError(f"{selector} I;16 Paste {destination}<-{source} "
+                                                   f"{size} {box} {mask_mode} omitted its strategy")
+                    results.append([destination, source, list(size), list(box), mask_mode, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/paste-i16-probe; parity=pending; benchmark=n/a
+def probe_paste_i16(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare public I;16 paste output and errors with the pinned oracle."""
+    actual = paste_i16_cases(image_type, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        if observed != reference:
+            raise RuntimeError(f"{selector} I;16 Paste {observed[:-1]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/paste-i16-oracle; parity=pending; benchmark=n/a
+def paste_i16_oracle_cases() -> list:
+    """Generate the same I;16 paste inputs in an isolated Pillow process."""
+    program = (inspect.getsource(paste_i16_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(paste_i16_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
 # VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=n/a
 def probe_lab_contrast_selections(image_type: object, core: object, selector: str) -> None:
     """Check the Rust-only LAB Contrast composition and its executed children."""
@@ -436,6 +506,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     enhancement_cases = enhancement_oracle_cases()
     color3dlut_cases = color3dlut_oracle_cases()
     crop_expected = crop_oracle_cases()
+    paste_i16_expected = paste_i16_oracle_cases()
     previous = _core.set_pipeline_telemetry(True)
     try:
         for selector in selectors:
@@ -487,6 +558,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_color3dlut_modes(Image, ImageFilter, _core, selector, color3dlut_cases)
             probe_color3dlut_channels(Image, ImageFilter, selector)
             probe_crop_modes(Image, _core, selector, crop_expected)
+            probe_paste_i16(Image, _core, selector, paste_i16_expected)
             probe_blend_boundaries(Image, _core, selector)
             probe_resize_exponent_span(Image, _core, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "
