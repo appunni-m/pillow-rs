@@ -55,7 +55,7 @@ struct PaletteSamples<'a> {
 }
 
 impl RgbPixelSource for PaletteSamples<'_> {
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.indices.len()

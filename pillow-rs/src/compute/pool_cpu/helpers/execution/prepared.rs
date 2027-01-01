@@ -8,7 +8,7 @@ pub(crate) struct Prepared<S> {
 }
 
 impl<S> Prepared<S> {
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     pub(crate) fn new(implementation: S, selection: StrategySelection) -> Self {
         Self {
             implementation,
@@ -16,12 +16,12 @@ impl<S> Prepared<S> {
         }
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         &self.selection
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     pub(crate) fn composed_selections(&self) -> &[StrategySelection] {
         &[]
     }

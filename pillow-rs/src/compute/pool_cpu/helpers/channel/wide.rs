@@ -120,7 +120,7 @@ pub(crate) fn gather_into<const CHANNELS: usize, const CHANNEL: usize>(
     ))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn simd_pack_u16x16(value: u16x16) -> u8x16 {
     let [low, high]: [u16x8; 2] = bytemuck::cast(value);

@@ -13,7 +13,7 @@ pub(crate) const IMAGEOPS_COLORIZE_CHILDREN: &[OperationId] =
 pub(crate) const IMAGEOPS_COLORIZE_LUT_CHILDREN: &[OperationId] = &[OperationId::Eval];
 const IMAGEOPS_PALETTE_LUT_INPUTS: &[InputContract] = &[InputContract::PaletteMetadata];
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn scope_for_wrapper_mode(mode: Mode) -> SupportScope {
     if mode.is_pillow_mode() {
         SupportScope::Pillow

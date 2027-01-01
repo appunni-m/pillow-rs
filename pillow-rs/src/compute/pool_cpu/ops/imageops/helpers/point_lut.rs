@@ -54,7 +54,7 @@ pub(crate) fn compose_run(ops: &[PipelineOp], mode: Mode) -> Option<ComposedPoin
     })
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn is_identity(lut: &[u8], bands: usize) -> bool {
     lut.len() == bands.saturating_mul(256)
         && lut.chunks_exact(256).all(|table| {
@@ -106,7 +106,7 @@ fn build_lut(bands: usize, mut map: impl FnMut(u8) -> u8) -> Option<Vec<u8>> {
     Some(lut)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn compose_lut(composed: &mut [u8], next: &[u8], bands: usize) {
     for band in 0..bands {
         let offset = band * 256;

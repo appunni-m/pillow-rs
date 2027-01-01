@@ -78,7 +78,7 @@ trait NativeSample: Copy {
 impl NativeSample for u16 {
     const WIDTH: usize = 2;
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn from_ne_bytes(bytes: &[u8]) -> Self {
         Self::from_ne_bytes([bytes[0], bytes[1]])
     }
@@ -87,7 +87,7 @@ impl NativeSample for u16 {
 impl NativeSample for f32 {
     const WIDTH: usize = 4;
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn from_ne_bytes(bytes: &[u8]) -> Self {
         Self::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
     }

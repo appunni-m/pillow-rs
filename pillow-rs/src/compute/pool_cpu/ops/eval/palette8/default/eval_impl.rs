@@ -11,7 +11,7 @@ pub(crate) struct Kernel<'a> {
     lut: &'a [u8],
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(input: &'a Input, lut: &'a [u8]) -> Kernel<'a> {
     Kernel { input, lut }
 }

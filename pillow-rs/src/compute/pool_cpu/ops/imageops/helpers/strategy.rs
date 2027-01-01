@@ -69,7 +69,7 @@ macro_rules! declare_quantize_native_mode {
 
 macro_rules! declare_quantize_native_default {
     ($component:ty, $channels:literal) => {
-        // VERIFY: source=pending; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
         pub(crate) fn execute(
             samples: &[$component],
             width: u32,
@@ -86,7 +86,7 @@ macro_rules! declare_quantize_native_default {
         }
     };
     (rgba_interleaved, $component:ty, $channels:literal) => {
-        // VERIFY: source=pending; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
         pub(crate) fn execute(
             samples: &[$component],
             width: u32,
@@ -103,7 +103,7 @@ macro_rules! declare_quantize_native_default {
         }
     };
     (premultiplied_luma_alpha) => {
-        // VERIFY: source=pending; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
         pub(crate) fn execute(
             samples: &[u8],
             width: u32,
@@ -119,7 +119,7 @@ macro_rules! declare_quantize_native_default {
         }
     };
     (premultiplied_rgba) => {
-        // VERIFY: source=pending; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
         pub(crate) fn execute(
             samples: &[u8],
             width: u32,
@@ -135,7 +135,7 @@ macro_rules! declare_quantize_native_default {
         }
     };
     (palette_alpha) => {
-        // VERIFY: source=pending; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
         pub(crate) fn execute(
             samples: &[u8],
             palette: $crate::compute::registry::support::PaletteInput<'_>,
@@ -150,7 +150,7 @@ macro_rules! declare_quantize_native_default {
         }
     };
     (clipped_luma16) => {
-        // VERIFY: source=pending; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
         pub(crate) fn execute(
             samples: &[u16],
             width: u32,
@@ -166,7 +166,7 @@ macro_rules! declare_quantize_native_default {
         }
     };
     (i32_scalar) => {
-        // VERIFY: source=pending; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
         pub(crate) fn execute(
             samples: &[u8],
             width: u32,
@@ -182,7 +182,7 @@ macro_rules! declare_quantize_native_default {
         }
     };
     (f32_scalar) => {
-        // VERIFY: source=pending; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
         pub(crate) fn execute(
             samples: &[u8],
             width: u32,

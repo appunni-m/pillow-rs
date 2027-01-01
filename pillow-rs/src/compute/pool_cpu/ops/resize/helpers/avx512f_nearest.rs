@@ -108,7 +108,7 @@ pub(crate) fn execute(
         .ok_or_else(|| PilError::ValueError("AVX-512F nearest Resize output shape mismatch".into()))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn invalid_layout() -> PilError {
     PilError::InternalError("AVX-512F nearest Resize received invalid four-byte storage".into())
 }

@@ -45,13 +45,13 @@ pub(crate) fn execute_with_palette(
 struct LumaSamples<'a>(&'a [u8]);
 
 impl RgbPixelSource for LumaSamples<'_> {
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     #[inline(always)]
     fn pixel_count(&self) -> usize {
         self.0.len()
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     #[inline(always)]
     fn rgb_at(&self, index: usize) -> [u8; 3] {
         let sample = self.0[index];
