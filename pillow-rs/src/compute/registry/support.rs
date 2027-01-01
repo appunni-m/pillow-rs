@@ -719,7 +719,7 @@ impl OperationSupport {
 
     /// Returns the Pillow/CoreOnly scope for one exact request and mode pair.
     #[must_use]
-    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/output-rules; parity=pending; benchmark=pending
     pub fn scope_for_target_request(
         &self,
         source: Mode,
@@ -733,14 +733,7 @@ impl OperationSupport {
             };
         }
         self.mode_support_for_target(source, target)
-            .and_then(|support| match support {
-                ModeSupport::Supported {
-                    scope,
-                    output: OutputModeRule::Fixed(mode),
-                    ..
-                } if mode == target && self.classify_mode_target.is_some() => Some(scope),
-                _ => support.scope_for_target(target),
-            })
+            .and_then(|support| support.scope_for_target(target))
     }
 
     /// Enumerates all identities, including rejected and internal modes.

@@ -256,12 +256,13 @@ impl ModeSupport {
     }
 
     /// Returns the declared scope of an accepted source/target pair.
-    // VERIFY: source=reviewed@2027-01-01/setmode; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/output-rules; parity=pending; benchmark=pending
     #[must_use]
     pub fn scope_for_target(self, target: Mode) -> Option<SupportScope> {
         let Self::Supported {
             scope,
             default,
+            output,
             inputs,
             ..
         } = self
@@ -324,7 +325,11 @@ impl ModeSupport {
                 });
             }
         }
-        None
+        match output {
+            OutputModeRule::Fixed(mode) if mode == target => Some(scope),
+            OutputModeRule::Preserve if default.id.mode == target => Some(scope),
+            _ => None,
+        }
     }
 
     // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
