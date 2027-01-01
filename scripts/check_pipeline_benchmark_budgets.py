@@ -22,6 +22,7 @@ DEFAULT_CURRENT = ROOT / "build" / "migration-parity" / "benchmark-result.json"
 DEFAULT_BASELINE = ROOT / "build" / "migration-parity" / "benchmark-result-baseline.json"
 DEFAULT_OUTPUT = ROOT / "build" / "migration-parity" / "pipeline-budget-check.json"
 SUBJECTS = ("pillow", "python-cpu", "python-simd", "python-gpu")
+CPU_REFACTOR_BASELINE = "3f9dfd4036caa061eabcf2255c9f34a745df9c7e"
 
 
 def relative(path: Path) -> str:
@@ -140,10 +141,13 @@ def cpu_run_identity(result: dict[str, Any]) -> tuple[Any, ...] | None:
         return None
     target = targets[0]
     if (target.get("backend") != "cpu" or not target.get("architecture")
-            or not target.get("features") or target.get("dirty") is not False):
+            or not target.get("features") or target.get("dirty") is not False
+            or not re.fullmatch(r"[0-9a-f]{40}", str(target.get("revision", "")))):
         return None
     oracles = identity.get("oracles")
-    if not isinstance(oracles, list) or not oracles:
+    if (not isinstance(oracles, list) or len(oracles) != 1
+            or oracles[0].get("name") != "Pillow"
+            or oracles[0].get("version") != "13.0.0"):
         return None
     return (tuple(environment[field] for field in host_fields),
             environment.get("runner_id"), target.get("target_id"),
@@ -321,6 +325,16 @@ def compare_cpu_refactor(
     """Require complete, comparable CPU evidence for the frozen workload set."""
     if not expected_ids_sha256 or not re.fullmatch(r"[0-9a-f]{64}", expected_ids_sha256):
         raise ValueError("CPU refactor comparison requires the frozen workload IDs SHA-256")
+    for label, result in (("current", current), ("baseline", baseline)):
+        targets = [item for item in result.get("identity", {}).get("targets", [])
+                   if item.get("target_profile") == "python-cpu"]
+        if len(targets) != 1:
+            raise ValueError(f"{label} must identify exactly one CPU target")
+        revision = targets[0].get("revision")
+        if label == "baseline" and revision != CPU_REFACTOR_BASELINE:
+            raise ValueError("CPU refactor baseline must be the preserved 3f9dfd403 revision")
+        if label == "current" and revision == CPU_REFACTOR_BASELINE:
+            raise ValueError("CPU refactor current revision must differ from the baseline")
     current_ids, baseline_ids = cpu_workload_ids(current), cpu_workload_ids(baseline)
     identities_match = (cpu_run_identity(current) is not None
                         and cpu_run_identity(current) == cpu_run_identity(baseline))
