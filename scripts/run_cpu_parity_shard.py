@@ -465,6 +465,68 @@ def bbox_oracle_cases() -> list:
     return json.loads(result.stdout)
 
 
+# VERIFY: source=reviewed@2027-01-01/projection-contract; parity=pending; benchmark=n/a
+def projection_cases(image_type, core=None, selector="oracle"):
+    """Capture public projection axes across layouts and vector boundaries."""
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    results = []
+    for mode in modes:
+        for size in ((65, 4), (1, 1), (0, 3), (7, 2)):
+            if mode.startswith("I;16"):
+                data = bytes((i * 37 + 11) % 256 for i in range(size[0] * size[1] * 2))
+                image = image_type.frombytes(mode, size, data) if size[0] else image_type.new(mode, size)
+            else:
+                image = image_type.new(mode, size)
+                for y in range(size[1]):
+                    for x in range(size[0]):
+                        value = (x * 17 + y * 31) % 256 if (x + y) % 3 == 0 else 0
+                        if mode in ("LA", "La", "PA"):
+                            value = (value, 0)
+                        elif mode in ("RGB", "YCbCr", "LAB", "HSV"):
+                            value = (value, 0, 0)
+                        elif mode in ("RGBA", "RGBa", "RGBX", "CMYK"):
+                            value = (value, 0, 0, 0)
+                        image.putpixel((x, y), value)
+            if core is not None:
+                core.take_pipeline_telemetry()
+            try:
+                result = ["ok", image.getprojection()]
+            except (ValueError, TypeError) as error:
+                result = [type(error).__name__, str(error)]
+            if core is not None:
+                receipt = core.take_pipeline_telemetry() or {}
+                operations = [item for item in receipt.get("operation_telemetry", [])
+                              if item.get("operation") == "GetProjection"]
+                selections = operations[0].get("strategy_selections", []) if operations else []
+                if len(selections) != 1 or selections[0].get("mode") != mode:
+                    raise RuntimeError(f"{selector} GetProjection {mode} omitted its strategy")
+                if (selections[0].get("architecture") != "default"
+                        and operations[0].get("vector_block_count", 0) < 1):
+                    raise RuntimeError(f"{selector} GetProjection {mode} omitted vector blocks")
+            results.append([mode, size, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/projection-probe; parity=pending; benchmark=n/a
+def probe_projection(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare native GetProjection strategies with the pinned Pillow oracle."""
+    actual = projection_cases(image_type, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        if json.dumps(observed) != json.dumps(reference):
+            raise RuntimeError(f"{selector} GetProjection {observed[:2]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/projection-oracle; parity=pending; benchmark=n/a
+def projection_oracle_cases() -> list:
+    """Capture public GetProjection results from the isolated Pillow process."""
+    program = (inspect.getsource(projection_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(projection_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
 # VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=n/a
 def probe_lab_contrast_selections(image_type: object, core: object, selector: str) -> None:
     """Check the Rust-only LAB Contrast composition and its executed children."""
@@ -640,6 +702,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     paste_i16_expected = paste_i16_oracle_cases()
     imageops_crop_expected = imageops_crop_oracle_cases()
     bbox_expected = bbox_oracle_cases()
+    projection_expected = projection_oracle_cases()
     previous = _core.set_pipeline_telemetry(True)
     try:
         for selector in selectors:
@@ -694,6 +757,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_paste_i16(Image, _core, selector, paste_i16_expected)
             probe_imageops_crop(Image, ImageOps, _core, selector, imageops_crop_expected)
             probe_bbox(Image, _core, selector, bbox_expected)
+            probe_projection(Image, _core, selector, projection_expected)
             probe_blend_boundaries(Image, _core, selector)
             probe_resize_exponent_span(Image, _core, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "
