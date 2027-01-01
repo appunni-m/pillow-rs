@@ -94,7 +94,7 @@ pub(crate) fn execute_filter5x5_native_bytes(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/format1; parity=pending; benchmark=pending
 /// Prove and copy a bounded uniform image when Filter5x5 is an identity.
 pub(crate) fn execute_filter5x5_small_uniform_bytes(
     raw: &[u8],
