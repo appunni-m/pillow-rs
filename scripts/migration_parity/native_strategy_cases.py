@@ -154,6 +154,12 @@ def point_host_cases(image_type):
             except (TypeError, ValueError, ZeroDivisionError) as error:
                 result = [type(error).__name__, str(error)]
             results.append([source, name, result])
+    # I;16 affine Point narrows through a signed intermediate before u16.
+    image = image_type.frombytes("I;16", (8, 1),
+                                 bytes.fromhex("000001000200ff00ff7f0080feffffff"))
+    for scale, offset in ((1, -1), (2, 3), (-1, 0), (0.5, -0.5), (3.25, 100000)):
+        output = image.point(lambda _: image_type.ImagePointTransform(scale, offset))
+        results.append(["I;16", scale, offset, output.tobytes().hex()])
     return results
 
 
@@ -174,6 +180,16 @@ def probe_point_host(image_type, selector, expected):
     if actual != expected:
         raise RuntimeError(f"{selector} Point host protocol differs: "
                            f"{[(a[:2], b[:2]) for a, b in zip(actual, expected) if a != b]}")
+    # NO_PILLOW_SUPPORT: endian-specific affine Point is a Rust extension.
+    import struct
+    samples = (0, 1, 255, 32768, 65535)
+    expected_samples = tuple((2 * value - 3) & 65535 for value in samples)
+    for mode, endian in (("I;16L", "<"), ("I;16B", ">"), ("I;16N", "=")):
+        fmt = endian + "5H"
+        image = image_type.frombytes(mode, (5, 1), struct.pack(fmt, *samples))
+        output = image.point(lambda value: 2 * value - 3)
+        if output.mode != mode or output.tobytes() != struct.pack(fmt, *expected_samples):
+            raise RuntimeError(f"{selector} {mode} affine Point output differs")
 
 
 # VERIFY: source=reviewed@2027-01-01/point-l-rgb-oracle; parity=pending; benchmark=n/a
