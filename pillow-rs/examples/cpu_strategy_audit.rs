@@ -3,7 +3,7 @@
 
 use pillow_rs::{
     Architecture, Backend, ExecutionContext, Mode, ModeSupport, OperationId, OperationModeRoute,
-    PaletteKnowledge, RequestFacts, StrategyInputs, SupportAssessment,
+    PaletteKnowledge, RequestFacts, StrategyGuard, StrategyInputs, SupportAssessment,
 };
 
 // VERIFY: source=reviewed@2027-01-01/strategy-audit-route; parity=n/a; benchmark=n/a
@@ -73,7 +73,25 @@ fn audit_declaration(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2027-01-01/strategy-audit-selection; parity=n/a; benchmark=n/a
+// VERIFY: source=reviewed@2027-01-01/strategy-audit-availability; parity=n/a; benchmark=n/a
+fn has_unconditional_exact_strategy(mode: ModeSupport, context: ExecutionContext) -> bool {
+    let ModeSupport::Supported { architectures, .. } = mode else {
+        return false;
+    };
+    architectures.iter().any(|implementation| {
+        implementation.id.architecture == context.architecture()
+            && implementation.compiled
+            && implementation.guard == StrategyGuard::Always
+            && context.permits_architecture(context.architecture())
+            && context.supports_architecture(context.architecture())
+            && implementation
+                .requires
+                .iter()
+                .all(|&required| context.supports_architecture(required))
+    })
+}
+
+// VERIFY: source=reviewed@2027-01-01/strategy-audit-exact; parity=pending; benchmark=pending
 fn audit_selection(
     operation: OperationId,
     mode: Mode,
@@ -131,6 +149,15 @@ fn audit_selection(
             if !declared {
                 return Err(format!(
                     "{operation:?} {mode:?} selected an undeclared implementation"
+                ));
+            }
+            // An unconditional, available exact strategy must win over every
+            // baseline or narrower fallback, even when both are declared.
+            let exact_available =
+                has_unconditional_exact_strategy(operation.support().for_mode(mode), context);
+            if exact_available && id.architecture != architecture {
+                return Err(format!(
+                    "{operation:?} {mode:?} {architecture:?} skipped an available exact strategy"
                 ));
             }
             if id.architecture == architecture && selection.fallback.is_some() {
