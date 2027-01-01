@@ -1167,10 +1167,11 @@ class Image:
         transparency_info = self.info
         # Pillow routes identity conversions through the public copy method.
         # Keep palette-default resolution on the typed conversion path.
-        if (mode is None or type(mode) is str and not mode) and self.mode != "P":
+        builtin_mode = type(mode) in (str, bool, int, tuple, list) or mode is None
+        if builtin_mode and not mode and self.mode != "P":
             return self.copy()
-        if (type(mode) is str and mode and mode == self.mode
-                and (matrix is None or type(matrix) is tuple and not matrix)):
+        builtin_matrix = type(matrix) in (str, bool, int, tuple, list) or matrix is None
+        if (type(mode) is str and mode and mode == self.mode and builtin_matrix and not matrix):
             return self.copy()
         execution_context = self._current_execution_context()
         source_mutation_state = {"palette_alpha_mutated": False}

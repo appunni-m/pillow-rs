@@ -151,14 +151,14 @@ def convert_copy_override_cases(image_type):
         # implementations retain their own native image state.
         image = image_type.new(mode, (2, 2))
         image.__class__ = CopyImage
-        for target in (None, "", mode):
-            for matrix in (None, ()):
+        for target in (None, "", False, 0, [], (), mode):
+            for matrix in (None, (), [], False, 0):
                 try:
                     output = image.convert(target, matrix)
                     result = output if isinstance(output, str) else [output.mode, output.tobytes().hex()]
                 except (ValueError, TypeError, OSError) as error:
                     result = [type(error).__name__, str(error)]
-                results.append([mode, target, bool(matrix), result])
+                results.append([mode, repr(target), repr(matrix), result])
     return results
 
 
