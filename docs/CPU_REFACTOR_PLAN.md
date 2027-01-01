@@ -17720,3 +17720,12 @@ Clippy counting, compilation, native execution, parity, and latency remain
 to be verified by the ordered gates. Parity inputs and outcomes use PostgreSQL
 with at most 100 cases per data batch. Coverage and benchmarks retain their
 separate storage contracts.
+
+2027-01-01 Contrast byte-boundary correction. Focused native ARM Default and
+NEON comparisons found that separate float32 multiplication and addition
+diverged from the pinned Pillow build at integer boundaries during
+extrapolation. The shared enhancement blend now uses a single float32 rounding.
+The native CI probe compares direct Contrast in L, LA, RGB, RGBA, RGBX, CMYK,
+YCbCr, and HSV at factors 0.3, 1.2, and -0.1, and checks typed selections.
+LAB remains a separately checked Rust-only contract. Full parity and benchmark
+evidence remain pending on the native CI matrix.

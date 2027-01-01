@@ -11,15 +11,15 @@ use crate::raster::buffer::HiddenPixelLanes;
 /// Applies Pillow's byte blend expression with a black or mode-specific base.
 /// The factor has already crossed Pillow's C `float` boundary.
 /// This preserves the boundary case `10 * 0.09999999999999999 -> 1`.
-/// Pillow 13.0.0 `Blend.c` computes `base + alpha * (sample - base)` in
-/// separate float32 operations; it truncates interpolation results and clips
-/// extrapolations. The clamp below is redundant for finite interpolation.
+/// The pinned Pillow build evaluates the byte blend with a single float32
+/// rounding of `alpha * (sample - base) + base`. This matters at integer
+/// boundaries during extrapolation. Results are truncated and clipped.
 // TODO(pillow-rs#3ptb): compare Brightness, Contrast, and Sharpness at byte
 // boundaries and with non-finite factors against the pinned Pillow oracle.
 #[inline]
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn blend_u8(base: u8, sample: u8, alpha: f32) -> u8 {
-    let value = f32::from(base) + alpha * (f32::from(sample) - f32::from(base));
+    let value = alpha.mul_add(f32::from(sample) - f32::from(base), f32::from(base));
     value.clamp(0.0, 255.0) as u8
 }
 

@@ -100,6 +100,52 @@ def probe_lab_contrast_selections(image_type: object, core: object, selector: st
 
 
 # VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+def contrast_oracle_cases() -> list[tuple[str, int, float, bytes]]:
+    """Read live Pillow Contrast outputs for focused native mode guards."""
+    modes = [("L", 1), ("LA", 2), ("RGB", 3), ("RGBA", 4), ("RGBX", 4),
+             ("CMYK", 4), ("YCbCr", 3), ("HSV", 3)]
+    program = """
+import json, sys
+from PIL import Image, ImageEnhance
+results = []
+for mode, channels in json.load(sys.stdin):
+    data = bytes((i * 37 + 11) % 256 for i in range(187 * channels))
+    image = Image.frombytes(mode, (17, 11), data)
+    for factor in (0.3, 1.2, -0.1):
+        results.append([mode, channels, factor,
+                        ImageEnhance.Contrast(image).enhance(factor).tobytes().hex()])
+json.dump(results, sys.stdout)
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", program], input=json.dumps(modes).encode(),
+        capture_output=True, check=True,
+    )
+    return [(mode, channels, factor, bytes.fromhex(pixels))
+            for mode, channels, factor, pixels in json.loads(result.stdout)]
+
+
+# VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+def probe_contrast_modes(image_type: object, core: object, selector: str,
+                         cases: list[tuple[str, int, float, bytes]]) -> None:
+    """Compare direct native Contrast and its selected strategy to Pillow."""
+    for mode, channels, factor, expected in cases:
+        source = bytes((i * 37 + 11) % 256 for i in range(187 * channels))
+        image = image_type.frombytes(mode, (17, 11), source)
+        core.take_pipeline_telemetry()
+        output = image._new(image._rust_image._migration_direct_enhance("contrast", factor))
+        if output.tobytes() != expected:
+            raise RuntimeError(f"{selector} {mode} Contrast {factor} differs from Pillow")
+        receipt = core.take_pipeline_telemetry() or {}
+        operations = [item for item in receipt.get("operation_telemetry", [])
+                      if item.get("operation") == "Contrast"]
+        if len(operations) != 1 or not any(
+            item.get("operation") == "Contrast" and item.get("mode") == mode
+            for item in operations[0].get("strategy_selections", [])
+        ):
+            raise RuntimeError(f"{selector} {mode} Contrast omitted its typed selection")
+
+
+# VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
 def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     """Check a materialized F32 resize and report its actual selected strategy."""
     facade = Path(__file__).resolve().parents[1] / "pillow-rs-py" / "python"
@@ -133,6 +179,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
         native.add("avx_fma")
     if "avx512f" in flags:
         native.add("avx512f")
+    contrast_cases = contrast_oracle_cases()
     previous = _core.set_pipeline_telemetry(True)
     try:
         for selector in selectors:
@@ -180,6 +227,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
                     or any(child["mode"] != "F" for child in children)):
                 raise RuntimeError(f"{selector} thumbnail omitted its typed child selections")
             probe_lab_contrast_selections(Image, _core, selector)
+            probe_contrast_modes(Image, _core, selector, contrast_cases)
             print(f"host={host} selector={selector} resize_f32={selected} "
                   f"fallback={','.join(reasons) or 'none'}", flush=True)
     finally:
