@@ -7,7 +7,7 @@ use crate::raster::DynamicImage;
 pub(crate) type Input = crate::raster::RgbImage;
 pub(crate) type Kernel<'a> = DataInput<'a, crate::raster::Rgb<u8>>;
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn prepare<'a>(input: &'a Input, data: &'a [u8], payload: PayloadLayout) -> Kernel<'a> {
     DataInput {
@@ -41,7 +41,7 @@ pub(crate) fn execute(input: Kernel<'_>) -> Result<DynamicImage, PilError> {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn execute_value_at(
     image: &mut Input,
     pixel_index: usize,

@@ -22,7 +22,7 @@ macro_rules! declare_payloads {
         $(pub(crate) const $compatible: &[Mode] = &[$($(Mode::$mode,)+)+];)+
 
         impl PayloadLayout {
-            // VERIFY: source=pending; parity=pending; benchmark=pending
+            // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
             pub(crate) fn new(mode: Mode) -> Result<Self, PilError> {
                 match mode {
                     $($($(Mode::$mode)|+ => Ok(Self::$layout),)+)+
@@ -34,7 +34,7 @@ macro_rules! declare_payloads {
             }
         }
 
-        // VERIFY: source=pending; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
         pub(crate) const fn outputs(source: Mode, native_channels: u8) -> [PayloadOutput; 16] {
             [$($($(PayloadOutput {
                 payload: Mode::$mode,
@@ -79,7 +79,7 @@ pub(crate) struct HiddenLaneUpdate<'a> {
 }
 
 impl<'a> HiddenLaneUpdate<'a> {
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     pub(crate) fn new(
         source: &'a DynamicImage,
         payload_mode: Mode,

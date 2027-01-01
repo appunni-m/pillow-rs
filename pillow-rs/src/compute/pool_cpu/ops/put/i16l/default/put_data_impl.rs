@@ -7,7 +7,7 @@ use crate::raster::DynamicImage;
 pub(crate) type Input = crate::raster::ImageBuffer<crate::raster::Luma<u16>, Vec<u16>>;
 pub(crate) type Kernel<'a> = DataInput<'a, crate::raster::Luma<u16>>;
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn prepare<'a>(input: &'a Input, data: &'a [u8], payload: PayloadLayout) -> Kernel<'a> {
     DataInput {
@@ -73,7 +73,7 @@ pub(crate) fn execute_l16_bytes(
     Ok(())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn execute_value_at(
     image: &mut Input,
     pixel_index: usize,
