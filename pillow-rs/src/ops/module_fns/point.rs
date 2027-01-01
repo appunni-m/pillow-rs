@@ -512,7 +512,7 @@ pub fn eval_point_mode_replicated_for_image_with_execution_context(
     eval_point_mode_replicated_for_image_with_context(image, target, lut, Some(context))
 }
 
-// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; allocation=fallible; parity=pending; benchmark=pending
 fn eval_point_mode_replicated_for_image_with_context(
     image: &Image,
     target: Mode,
@@ -526,8 +526,10 @@ fn eval_point_mode_replicated_for_image_with_context(
     let expanded = if mode == Mode::ImageI32 {
         try_copy_slice(lut)?
     } else {
-        // Rust-only L-to-RGB supplies a LUT for each output channel.
-        let bands = if mode == Mode::ImageLuma8 && target == Mode::ImageRgb8 {
+        // Declared mode-changing routes use the output's table count. Preserve
+        // the source count for rejected routes until normal admission runs.
+        let support = crate::compute::OperationId::PointModeOutput.support();
+        let bands = if support.mode_support_for_target(mode, target).is_some() {
             target.pillow_band_count()
         } else {
             mode.pillow_band_count()
