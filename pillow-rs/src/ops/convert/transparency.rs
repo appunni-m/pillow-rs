@@ -513,7 +513,7 @@ fn rgb_key(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/convert-public; parity=pending; benchmark=pending
 fn convert_output(
     image: Image,
     transparency_info: ConvertTransparencyInfoDelta,
@@ -522,6 +522,7 @@ fn convert_output(
     ConvertInputOutput {
         image,
         transparency_info,
+        copy_source_info: true,
         warning,
     }
 }

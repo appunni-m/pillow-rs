@@ -93,11 +93,14 @@
 - During development, use focused builds, reproductions, or diagnostics when
   they resolve a specific uncertainty. Routine verification belongs at Git push,
   not after each edit or local commit.
-- Run full verification pipelines on GitHub Actions runners. Keep local
-  verification to specific affected cases and workloads for the native
-  architecture. Batch related changes and their verification where practical so
-  long-running jobs do not delay ongoing development. Track the GitHub run and
-  address failures before treating the batch as verified.
+- Run as much focused verification as practical locally on the native
+  architecture, selecting affected cases, workloads, and related regression
+  guards. Defer agent-initiated full pipeline runs and reruns to GitHub Actions,
+  using native runners and requiring strategy-selection evidence for other
+  architectures. Batch related changes and long-running verification at
+  checkpoints so they do not delay development. Continue independent work while
+  CI runs, track the results, and address failures before treating the batch as
+  verified.
 - Before parity or benchmark execution, freeze the affected case/workload IDs,
   backend profiles, and necessary guards. Reuse passing evidence for unchanged
   inputs, source/build, producer, oracle, and executed paths. Retry only failures
@@ -109,13 +112,6 @@
   regression guards. Reuse passing parity only for the same input contract and
   verified source/build variant. Do not repeat full campaigns during each
   optimization; broaden verification only when the push affects that scope.
-- Agents should run as much focused verification as practical locally on the
-  native architecture. Select affected cases and directly related regression
-  guards. Defer agent-initiated full-pipeline runs and reruns to GitHub Actions,
-  using native runners and requiring strategy-selection evidence for other
-  architectures. Batch long-running verification at checkpoints so it does not
-  delay development. Continue independent work while CI runs, and wait only when
-  a verification result is needed to proceed.
 - Fix implementation failures without weakening assertions, thresholds, or the
   selected contract. Do not special-case fixture identities in runtime code.
 - For Pillow comparisons, use `make build-parity` and isolated processes or

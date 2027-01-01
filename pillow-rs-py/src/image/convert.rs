@@ -32,6 +32,7 @@ type ConvertMetadataResult = (
     Option<Py<PyConvertMatrixTransparency>>,
     bool,
     bool,
+    bool,
 );
 
 // VERIFY: source=pending; parity=pending; benchmark=pending
@@ -134,7 +135,7 @@ fn pyimage_convert_with_metadata(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/convert-public; parity=pending; benchmark=pending
 fn convert_output_with_metadata(
     output: pillow_rs::ConvertInputOutput,
     clear_transparency: bool,
@@ -179,6 +180,7 @@ fn convert_output_with_metadata(
         matrix_transparency_plan,
         clear_transparency,
         palette_callback_adaptive,
+        output.copy_source_info,
     ))
 }
 

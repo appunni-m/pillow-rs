@@ -4,7 +4,10 @@ use crate::image::Image;
 use crate::pipeline::PipelineOp;
 use crate::raster::{DynamicImage, Mode};
 
-use super::input::parse_dither;
+use super::input::{
+    ConvertInputOutput, ConvertTransparencyPreflight, DitherInput, normalize_convert_dither,
+    parse_dither,
+};
 use super::mode::{is_convert_target_mode, is_luma16_mode, is_nonstandard_mode};
 
 impl Image {
@@ -489,4 +492,36 @@ fn execute_matrix_conversion_from_source(
         },
     )?;
     image.from_mode_changed_dynamic_with_mode(result, target_mode)
+}
+
+impl Image {
+    // VERIFY: source=reviewed@2027-01-01/convert-public; parity=pending; benchmark=pending
+    pub(super) fn execute_standard_convert(
+        &self,
+        target_mode: Mode,
+        transparency: Option<ConvertTransparencyPreflight>,
+        dither: DitherInput,
+        context: Option<crate::compute::ExecutionContext>,
+        route: Option<crate::compute::CpuExecutionRoute>,
+    ) -> Result<ConvertInputOutput, PilError> {
+        let source_mode = self.mode_identity()?;
+        let dither = normalize_convert_dither(dither)?;
+        let source = self.convert_source_with_palette_alpha(transparency.as_ref(), context)?;
+        let image = match route {
+            Some(route) => {
+                source.convert_with_execution_route(target_mode, None, dither.as_deref(), route)
+            }
+            None => source.convert(target_mode, None, dither.as_deref(), None, None),
+        }?;
+        let mut output =
+            self.finish_convert_transparency(image, target_mode, transparency, false)?;
+        // ImageCms constructs fresh info containing the output profile.
+        output.copy_source_info = !(target_mode == Mode::ImageLab8
+            || (source_mode == Mode::ImageLab8
+                && matches!(
+                    target_mode,
+                    Mode::ImageRgb8 | Mode::ImageRgba8 | Mode::ImageRgbx8
+                )));
+        Ok(output)
+    }
 }

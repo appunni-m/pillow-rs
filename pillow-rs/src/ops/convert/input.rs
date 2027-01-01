@@ -211,6 +211,8 @@ pub struct ConvertInputOutput {
     pub image: Image,
     /// Change to the Python-owned Image.info mapping.
     pub transparency_info: ConvertTransparencyInfoDelta,
+    /// Whether the public wrapper copies the source Image.info mapping.
+    pub copy_source_info: bool,
     /// Warning to deliver after the output palette is prepared.
     pub warning: Option<ConvertWarning>,
 }
@@ -383,7 +385,7 @@ impl Image {
     /// Selects Convert after its wrapper-visible transparency value is staged.
     // TODO(pillow-rs#3ptb): parity-check P-to-alpha, transparent-alpha, and
     // matrix-transparency outputs and fault ordering.
-    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/convert-public; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn prepare_convert_input_plan_with_transparency_preflight(
         &self,
@@ -394,7 +396,7 @@ impl Image {
         transparency: Option<ConvertTransparencyPreflight>,
     ) -> Result<ConvertInputPlan, PilError> {
         let source_mode = self.mode_identity()?;
-        if let Some(plan) = invalid_mode_preflight(&mode, matrix_truthiness)? {
+        if let Some(plan) = invalid_mode_preflight(&mode, source_mode, matrix_truthiness)? {
             return Ok(plan);
         }
         let Some(target_mode) =
@@ -535,7 +537,7 @@ impl Image {
     // quantize, and transparent-alpha routes; verify pin/context and selected
     // or fallback receipts when ordinary Convert remains lazy. Public Python
     // Convert loads its source first, so pinning must not reroute that load.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/convert-public; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn execute_convert_input_plan_with_route(
         &self,
@@ -555,6 +557,7 @@ impl Image {
             ConvertInputPlan::Copy => Ok(ConvertInputOutput {
                 image: copy_with_context(self, context),
                 transparency_info: ConvertTransparencyInfoDelta::Preserve,
+                copy_source_info: true,
                 warning: None,
             }),
             ConvertInputPlan::Matrix { target_mode, .. } => {
@@ -571,6 +574,7 @@ impl Image {
                 Ok(ConvertInputOutput {
                     image,
                     transparency_info: ConvertTransparencyInfoDelta::Preserve,
+                    copy_source_info: true,
                     warning: None,
                 })
             }
@@ -589,6 +593,7 @@ impl Image {
                         ConvertQuantizePath::RgbaToPalette,
                     )?,
                     transparency_info: ConvertTransparencyInfoDelta::Preserve,
+                    copy_source_info: true,
                     warning: None,
                 })
             }
@@ -616,21 +621,13 @@ impl Image {
             ConvertInputPlan::Convert {
                 target_mode,
                 transparency,
-            } => {
-                let dither = normalize_convert_dither(dither)?;
-                let source =
-                    self.convert_source_with_palette_alpha(transparency.as_ref(), context)?;
-                let image = match execution_route {
-                    Some(route) => source.convert_with_execution_route(
-                        target_mode,
-                        None,
-                        dither.as_deref(),
-                        route,
-                    ),
-                    None => source.convert(target_mode, None, dither.as_deref(), None, None),
-                }?;
-                self.finish_convert_transparency(image, target_mode, transparency, false)
-            }
+            } => self.execute_standard_convert(
+                target_mode,
+                transparency,
+                dither,
+                context,
+                execution_route,
+            ),
             ConvertInputPlan::TransparentAlpha { target_mode, key } => self
                 .execute_convert_transparent_alpha(
                     target_mode,
@@ -648,7 +645,7 @@ impl Image {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/convert-public; parity=pending; benchmark=pending
     fn execute_convert_transparent_alpha(
         &self,
         target_mode: Mode,
@@ -670,6 +667,7 @@ impl Image {
         Ok(ConvertInputOutput {
             image,
             transparency_info: ConvertTransparencyInfoDelta::Remove,
+            copy_source_info: true,
             warning: None,
         })
     }
@@ -818,9 +816,10 @@ fn first_matrix_truthiness(value: ConvertMatrixTruthiness) -> Option<bool> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/convert-public; parity=pending; benchmark=pending
 fn invalid_mode_preflight(
     mode: &ConvertModeInput,
+    source: Mode,
     matrix_truthiness: ConvertMatrixTruthiness,
 ) -> Result<Option<ConvertInputPlan>, PilError> {
     if !matches!(
@@ -834,6 +833,29 @@ fn invalid_mode_preflight(
     };
     if matrix_truthy {
         return Err(PilError::ValueError("illegal conversion".to_owned()));
+    }
+    if matches!(mode, ConvertModeInput::InvalidName(_)) {
+        // Pillow retries an invalid destination through the source's base
+        // mode. Palette modes normalize to RGB; La cannot convert to L.
+        match source {
+            Mode::ImagePalette8 | Mode::ImagePaletteAlpha8 => {
+                return Ok(Some(ConvertInputPlan::Convert {
+                    target_mode: Mode::ImageRgb8,
+                    transparency: None,
+                }));
+            }
+            Mode::ImageLaPremultiplied8 => {
+                return Err(PilError::ValueError(
+                    "conversion from La to L not supported".into(),
+                ));
+            }
+            Mode::ImageLab8 => {
+                return Err(PilError::ValueError(
+                    "conversion from LAB to RGB not supported".into(),
+                ));
+            }
+            _ => {}
+        }
     }
     Err(invalid_convert_mode_error(mode.clone()))
 }

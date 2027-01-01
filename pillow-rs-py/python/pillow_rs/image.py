@@ -1150,7 +1150,7 @@ class Image:
     # after success/failure, P-output palette callback exception scopes and
     # dirty commit/warning order, no-palette transparency, plus matrix and
     # transparent-alpha outputs and receipts.
-    # VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2027-01-01/convert-public; parity=pending; benchmark=pending
     def _convert_with_execution_context(
         self,
         mode: Optional[str],
@@ -1205,10 +1205,14 @@ class Image:
             matrix_transparency_plan,
             source_palette_mutated,
             palette_callback_adaptive,
+            copy_source_info,
         ) = converted
         if source_palette_mutated:
             self._rebaseline_info_after_convert_source_mutation()
         img = self._new(rust_image)
+        if not copy_source_info:
+            # ImageCms constructs a fresh mapping with the generated profile.
+            img.info = {"icc_profile": rust_image.compatibility_info()["icc_profile"]}
         if matrix_transparency_plan is not None:
             # Pillow applies matrix transparency to the copied Image.info only
             # after matrix pixels and _new have completed.
