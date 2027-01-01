@@ -31,17 +31,13 @@ fn window5(input: &[u16], row: usize, x: usize) -> [u16; 5] {
     ]
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/i16-filter-clip; parity=pending; benchmark=pending
 #[inline]
 fn result_to_sample(result: f32) -> u16 {
-    // Pillow rounds half away from zero, then clips the output bytes separately.
-    // Rust defines float-to-int cases where Pillow's C cast has undefined behavior.
-    // TODO(pillow-rs#3ptb): freeze non-finite and out-of-i32-range coefficient parity;
-    // Pillow's float-to-int cast is undefined for those convolution results.
-    let result = result.round() as i32;
-    let low = (result % 256).clamp(0, 255) as u16;
-    let high = (result >> 8).clamp(0, 255) as u16;
-    low | (high << 8)
+    // Pillow adds the 0.5 bias before accumulating and clips the entire
+    // sample before truncation. NaN has no defined C integer conversion.
+    // TODO(pillow-rs#3ptb): record the observed NaN filter contract separately.
+    result.clamp(0.0, 65535.0) as u16
 }
 
 /// Runs Pillow's bottom-to-top 3x3 I;16 convolution directly on u16 samples.
