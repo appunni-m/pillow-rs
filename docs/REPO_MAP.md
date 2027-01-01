@@ -8952,6 +8952,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- quantize_public_cases.py
     |   |-- reduce_cases.py
     |   |-- seed_assets.py
+    |   |-- stat_public_cases.py
     |   |-- streaming_json.py
     |   |-- target_output_contracts.py
     |   |-- transform_benchmark.py
@@ -8961,6 +8962,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |-- migration_producer_identity.py
     |-- parity_store/
     |   |-- __init__.py
+    |   |-- batch_budget.py
     |   |-- campaign.py
     |   |-- case_metadata.py
     |   |-- compact_postgres.py

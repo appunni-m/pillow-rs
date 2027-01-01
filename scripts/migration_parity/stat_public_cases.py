@@ -1,0 +1,66 @@
+"""Compare public image analysis and ImageStat results with pinned Pillow."""
+
+import inspect
+import json
+import subprocess
+import sys
+
+
+def stat_public_cases(image_type, image_stat):
+    """Capture analysis values, errors, and cached property behavior."""
+    modes = {"1": 1, "L": 1, "LA": 2, "La": 2, "P": 1, "PA": 2,
+             "RGB": 3, "RGBA": 4, "RGBa": 4, "RGBX": 4, "CMYK": 4,
+             "YCbCr": 3, "LAB": 3, "HSV": 3, "I": 4, "F": 4,
+             "I;16": 2, "I;16L": 2, "I;16B": 2, "I;16N": 2}
+    results = []
+
+    def observe(action):
+        try:
+            return ["ok", repr(action())]
+        except (ValueError, TypeError, OSError, OverflowError, ZeroDivisionError,
+                IndexError, NotImplementedError) as error:
+            return [type(error).__name__, str(error)]
+
+    for mode, channels in modes.items():
+        image = image_type.frombytes(mode, (9, 3), bytes(
+            (i * 37 + 11) % 256 for i in range(27 * channels)))
+        if mode in ("P", "PA"):
+            image.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
+        for limit in (0, 1, 8, 256):
+            results.append([mode, "getcolors", limit, observe(lambda: image.getcolors(limit))])
+        for method in ("getextrema", "entropy"):
+            results.append([mode, method, None, observe(lambda: getattr(image, method)())])
+        for mask_mode in (None, "L", "1", "RGB"):
+            mask = image_type.new(mask_mode, (9, 3), 127) if mask_mode else None
+            for method in ("histogram", "entropy"):
+                results.append([mode, method, mask_mode,
+                                observe(lambda: getattr(image, method)(mask))])
+            try:
+                stat = image_stat.Stat(image, mask)
+                for name in ("count", "sum", "sum2", "mean", "median", "rms", "var",
+                             "stddev", "extrema"):
+                    results.append([mode, "stat." + name, mask_mode,
+                                    observe(lambda: getattr(stat, name))])
+            except (ValueError, TypeError, OSError, OverflowError) as error:
+                results.append([mode, "stat.init", mask_mode, [type(error).__name__, str(error)]])
+    return results
+
+
+def stat_public_oracle_cases():
+    """Collect matching results from an isolated Pillow interpreter."""
+    program = (inspect.getsource(stat_public_cases)
+               + "\nimport json\nfrom PIL import Image, ImageStat\n"
+               + "print(json.dumps(stat_public_cases(Image, ImageStat)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_stat_public(image_type, image_stat, selector, expected):
+    """Compare public analysis outputs and exceptions with Pillow."""
+    actual = stat_public_cases(image_type, image_stat)
+    failures = [(observed[:3], observed[3], reference[3])
+                for observed, reference in zip(actual, expected, strict=True)
+                if observed != reference]
+    if failures:
+        raise RuntimeError(f"{selector} image statistics differ in {len(failures)} cases: {failures[:8]}")

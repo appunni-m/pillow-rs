@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 from pathlib import Path
 import sys
 
@@ -10,6 +11,16 @@ from scripts import run_migration_parity as parity
 from scripts.migration_parity.pillow_fixture_adapter import import_manifest
 from scripts.parity_store.connection import DEFAULT_ENV_FILE, database_dsn, load_env_file
 from scripts.parity_store.compact_postgres import CompactPostgresStore
+from scripts.parity_store.batch_budget import bounded_case_batches
+from scripts.parity_store.model import CaseRecord
+
+
+class ImportPostgresStore(CompactPostgresStore):
+    """Keep large input pages within PostgreSQL's wire-message limits."""
+
+    def insert_cases(self, cases: Sequence[CaseRecord]) -> int:
+        return sum(super(ImportPostgresStore, self).insert_cases(batch)
+                   for batch in bounded_case_batches(cases))
 
 
 # VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=n/a
@@ -19,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     load_env_file(args.env_file)
 
-    store = CompactPostgresStore.connect(database_dsn())
+    store = ImportPostgresStore.connect(database_dsn())
     try:
         store.migrate()
         manifest = parity.load_manifest(input_store="postgres")
