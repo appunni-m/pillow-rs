@@ -93,14 +93,14 @@
 - During development, use focused builds, reproductions, or diagnostics when
   they resolve a specific uncertainty. Routine verification belongs at Git push,
   not after each edit or local commit.
-- Run as much focused verification as practical locally on the native
-  architecture, selecting affected cases, workloads, and related regression
-  guards. Defer agent-initiated full pipeline runs and reruns to GitHub Actions,
+- Agents should run as much verification as practical locally, keeping local
+  runs to specific affected cases, workloads, and regression guards on the
+  native architecture. Defer full pipeline runs and reruns to GitHub Actions,
   using native runners and requiring strategy-selection evidence for other
   architectures. Batch related changes and long-running verification at
-  checkpoints so they do not delay development. Continue independent work while
-  CI runs, track the results, and address failures before treating the batch as
-  verified.
+  checkpoints so verification does not delay development. Continue independent
+  work while CI runs, track the results, and address failures before treating
+  the batch as verified.
 - Before parity or benchmark execution, freeze the affected case/workload IDs,
   backend profiles, and necessary guards. Reuse passing evidence for unchanged
   inputs, source/build, producer, oracle, and executed paths. Retry only failures
