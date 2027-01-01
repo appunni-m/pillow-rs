@@ -22,7 +22,7 @@ from scripts.migration_parity.native_strategy_cases import (
     probe_alpha_composite, probe_bbox, probe_crop_modes, probe_histogram,
     probe_imageops_crop, probe_paste_i16, probe_projection, projection_oracle_cases,
     probe_rotate, probe_transpose, rotate_oracle_cases, transpose_oracle_cases,
-    probe_resize_boxes, resize_box_oracle_cases,
+    probe_resize_boxes, resize_box_oracle_cases, probe_putalpha, putalpha_oracle_cases,
 )
 from scripts.parity_store.connection import DEFAULT_ENV_FILE, database_dsn, load_env_file
 from scripts.parity_store.compact_postgres import CompactPostgresStore
@@ -377,6 +377,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     rotate_expected = rotate_oracle_cases()
     transpose_expected = transpose_oracle_cases()
     resize_expected = resize_box_oracle_cases()
+    putalpha_expected = putalpha_oracle_cases()
     audited = AuditedCpuReceipts(_core, "")
     previous = _core.set_pipeline_telemetry(True)
     try:
@@ -448,6 +449,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             if geometry_failures:
                 raise RuntimeError("; ".join(geometry_failures))
             probe_transpose(Image, audited, selector, transpose_expected)
+            probe_putalpha(Image, audited, selector, putalpha_expected)
             probe_blend_boundaries(Image, audited, selector)
             probe_resize_exponent_span(Image, audited, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "

@@ -129,6 +129,7 @@ pub(crate) fn kernel_triangle(x: f64) -> f64 {
 }
 
 /// Catmull-Rom (bicubic) kernel.
+// VERIFY: source=reviewed@2027-01-01/cubic-coefficient-order; parity=pending; benchmark=pending
 fn kernel_catrom(x: f64) -> f64 {
     let a = x.abs();
     if a < 1.0 {
@@ -136,13 +137,27 @@ fn kernel_catrom(x: f64) -> f64 {
         // this polynomial with powi changes the last f64 bits for some
         // heterogeneous F samples, which becomes a visible f32 ULP after
         // ImagingResample stores the accumulated value.
-        let t = 1.5f64.mul_add(a, -2.5);
-        a.mul_add(t * a, 1.0)
+        let t = coefficient_multiply_add(1.5, a, -2.5);
+        coefficient_multiply_add(a, t * a, 1.0)
     } else if a < 2.0 {
-        let t = (a - 5.0).mul_add(a, 8.0);
-        a.mul_add(t, -4.0) * -0.5
+        let t = coefficient_multiply_add(a - 5.0, a, 8.0);
+        coefficient_multiply_add(a, t, -4.0) * -0.5
     } else {
         0.0
+    }
+}
+
+// The reference wheel contracts this polynomial on AArch64.
+// VERIFY: source=reviewed@2027-01-01/cubic-coefficient-order; parity=pending; benchmark=pending
+#[inline(always)]
+fn coefficient_multiply_add(a: f64, b: f64, c: f64) -> f64 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        a * b + c
+    }
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    {
+        a.mul_add(b, c)
     }
 }
 

@@ -705,3 +705,77 @@ def resize_box_oracle_cases() -> list:
     result = subprocess.run([sys.executable, "-I", "-c", program],
                             capture_output=True, text=True, check=True)
     return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/putalpha-contract; parity=pending; benchmark=n/a
+def putalpha_cases(image_type, core=None, selector="oracle"):
+    """Capture public alpha replacement, promotion, and fault outcomes."""
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    samples = {
+        "LA": (40, 100), "La": (40, 100), "PA": (20, 100),
+        "RGB": (20, 40, 60), "RGBA": (20, 40, 60, 100),
+        "RGBa": (20, 40, 60, 100), "RGBX": (20, 40, 60, 100),
+        "CMYK": (20, 40, 60, 100), "YCbCr": (50, 120, 140),
+        "LAB": (50, 120, 140), "HSV": (50, 120, 140),
+        "I": 1234, "F": 1.25, "I;16": 1234, "I;16L": 1234,
+        "I;16B": 1234, "I;16N": 1234,
+    }
+    results = []
+    for mode in modes:
+        for mask in ("zero", "one", "white", "luma", "wrong", "constant", "invalid", "size"):
+            image = image_type.new(mode, (3, 2))
+            if mode in ("1", "L", "P"):
+                for x, value in enumerate((0, 1, 255)):
+                    image.putpixel((x, 0), value)
+            else:
+                image.putpixel((0, 0), samples[mode])
+            if mode in ("P", "PA"):
+                image.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
+            if mask in ("zero", "one", "white", "luma", "wrong", "size"):
+                mask_image = image_type.new("1" if mask in ("zero", "one", "white") else
+                                            "RGB" if mask == "wrong" else "L",
+                                            (2, 2) if mask == "size" else (3, 2))
+                if mask in ("one", "white", "luma"):
+                    for y in range(2):
+                        for x, value in enumerate((0, 1, 255)):
+                            mask_image.putpixel((x, y), 255 if mask == "white" else value)
+                alpha = mask_image
+            else:
+                alpha = 37 if mask == "constant" else "invalid"
+            if core is not None:
+                core.take_pipeline_telemetry()
+            try:
+                image.putalpha(alpha)
+                outcome = ["ok"]
+            except (ValueError, TypeError, SystemError) as error:
+                outcome = [type(error).__name__, str(error)]
+            outcome.extend([image.mode, image.tobytes().hex()])
+            if core is not None:
+                receipt = core.take_pipeline_telemetry() or {}
+                operations = [item for item in receipt.get("operation_telemetry", [])
+                              if item.get("operation") in ("PutAlpha", "PutAlphaData")]
+                if outcome[0] == "ok" and not operations:
+                    raise RuntimeError(f"{selector} PutAlpha {mode}/{mask} omitted its strategy")
+            results.append([mode, mask, outcome])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/putalpha-probe; parity=pending; benchmark=n/a
+def probe_putalpha(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare public PutAlpha outputs and errors with the pinned oracle."""
+    failures = [(actual[:2], actual[2][:2], reference[2][:2])
+                for actual, reference in zip(putalpha_cases(image_type, core, selector),
+                                             expected, strict=True) if actual != reference]
+    if failures:
+        raise RuntimeError(f"{selector} PutAlpha differs in {len(failures)} cases: {failures[:12]}")
+
+
+# VERIFY: source=reviewed@2027-01-01/putalpha-oracle; parity=pending; benchmark=n/a
+def putalpha_oracle_cases() -> list:
+    """Capture alpha replacement cases in the isolated Pillow process."""
+    program = (inspect.getsource(putalpha_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(putalpha_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)

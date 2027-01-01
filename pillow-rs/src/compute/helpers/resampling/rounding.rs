@@ -9,3 +9,16 @@ pub(crate) fn round_up(value: f64) -> f64 {
         (value - 0.5).trunc()
     }
 }
+/// Evaluates a resampling tap using the reference platform's contraction.
+// VERIFY: source=reviewed@2027-01-01/resample-tap-order; parity=pending; benchmark=pending
+#[inline(always)]
+pub(crate) fn sample_multiply_add(weight: f64, sample: f64, sum: f64) -> f64 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        weight * sample + sum
+    }
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    {
+        weight.mul_add(sample, sum)
+    }
+}

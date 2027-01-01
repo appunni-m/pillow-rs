@@ -83,8 +83,31 @@ fn validate_putalpha_mode(operation: OperationId, mode: Mode) -> Result<(), PilE
 // getmodebase(mode) + "A" before it inspects or converts the alpha input. This
 // converts La/RGBa to straight-alpha LA/RGBA before the callback-visible mode
 // change; RGBX replaces its fourth lane during its separate setalpha route.
-// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
-fn promote_putalpha_destination(image: &mut Image, mode: Mode) -> Result<(), PilError> {
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+fn promote_putalpha_destination(
+    image: &mut Image,
+    mode: Mode,
+    route: Option<PutAlphaExecutionRoute>,
+) -> Result<(), PilError> {
+    let straight_mode = match mode {
+        Mode::ImageLaPremultiplied8 => Some(Mode::ImageLumaA8),
+        Mode::ImageRgbPremultiplied8 => Some(Mode::ImageRgba8),
+        _ => None,
+    };
+    if let Some(target) = straight_mode {
+        // Conversion preserves the original alpha if a later mask or scalar
+        // fails. Replacing it with opaque alpha here changes the visible state.
+        *image = match route {
+            Some((backend, context)) => image.convert_with_execution_route(
+                target,
+                None,
+                None,
+                crate::compute::CpuExecutionRoute::new(backend, context),
+            )?,
+            None => image.convert(target, None, None, None, None)?,
+        };
+        return Ok(());
+    }
     if !matches!(
         mode,
         Mode::ImageLumaA8 | Mode::ImagePaletteAlpha8 | Mode::ImageRgba8
@@ -334,6 +357,24 @@ fn eager_route_guards_pass(
 }
 
 impl Image {
+    /// Validates Pillow's public PutAlpha mode before the adapter inspects alpha.
+    ///
+    /// Native 16-bit strategies remain available to Rust callers.
+    #[doc(hidden)]
+    // VERIFY: source=reviewed@2027-01-01/putalpha-public; parity=pending; benchmark=n/a
+    pub fn validate_pillow_putalpha_destination(&self) -> Result<(), PilError> {
+        let mode = self.mode_identity()?;
+        if matches!(
+            mode,
+            Mode::ImageI16 | Mode::ImageI16L | Mode::ImageI16B | Mode::ImageI16N
+        ) {
+            return Err(PilError::ValueError(format!(
+                "conversion from {} to LA not supported",
+                mode.pillow_name().unwrap_or("unknown")
+            )));
+        }
+        Ok(())
+    }
     /// Extracts one channel while preserving single-band identity and native scalar width.
     ///
     /// # Errors
@@ -604,14 +645,14 @@ impl Image {
         self.prepare_putalpha_data_input_with_route(Some((pinned_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/putalpha-route; parity=pending; benchmark=pending
     fn prepare_putalpha_data_input_with_route(
         &mut self,
         route: Option<PutAlphaExecutionRoute>,
     ) -> Result<(), PilError> {
         let mode = self.mode_identity()?;
         validate_putalpha_mode(OperationId::PutAlphaData, mode)?;
-        promote_putalpha_destination(self, mode)?;
+        promote_putalpha_destination(self, mode, route)?;
         self.apply_putalpha_execution_route(route);
         Ok(())
     }
@@ -652,14 +693,14 @@ impl Image {
         self.prepare_putalpha_input_with_route(Some((pinned_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/putalpha-route; parity=pending; benchmark=pending
     fn prepare_putalpha_input_with_route(
         &mut self,
         route: Option<PutAlphaExecutionRoute>,
     ) -> Result<(), PilError> {
         let mode = self.mode_identity()?;
         validate_putalpha_mode(OperationId::PutAlpha, mode)?;
-        promote_putalpha_destination(self, mode)?;
+        promote_putalpha_destination(self, mode, route)?;
         self.apply_putalpha_execution_route(route);
         Ok(())
     }
@@ -692,7 +733,7 @@ impl Image {
         self.putalpha_with_input_and_route(input, Some((pinned_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/putalpha-route; parity=pending; benchmark=pending
     fn putalpha_with_input_and_route(
         &mut self,
         input: PutAlphaInput,
@@ -710,7 +751,7 @@ impl Image {
             PutAlphaInput::Invalid(type_name) => {
                 let mode = self.mode_identity()?;
                 validate_putalpha_mode(OperationId::PutAlpha, mode)?;
-                promote_putalpha_destination(self, mode)?;
+                promote_putalpha_destination(self, mode, route)?;
                 self.apply_putalpha_execution_route(route);
                 Err(PilError::TypeError(format!(
                     "'{type_name}' object cannot be interpreted as an integer"
@@ -740,7 +781,7 @@ impl Image {
 
     // TODO(pillow-rs#3ptb): retained mask Arc allocation is infallible before
     // the lazy PutAlphaData node is queued.
-    // VERIFY: source=reviewed@2026-12-15; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/putalpha-route; allocation=TODO; parity=pending; benchmark=pending
     fn putalpha_data_with_route(
         &mut self,
         mask: &Image,
@@ -763,7 +804,7 @@ impl Image {
         let mask_img = match validated_putalpha_mask(self, &routed_mask) {
             Ok(mask) => mask,
             Err(error) => {
-                promote_putalpha_destination(self, image_mode)?;
+                promote_putalpha_destination(self, image_mode, route)?;
                 self.apply_putalpha_execution_route(route);
                 return Err(error);
             }

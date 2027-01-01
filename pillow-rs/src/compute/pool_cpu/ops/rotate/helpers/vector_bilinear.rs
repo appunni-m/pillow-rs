@@ -95,7 +95,7 @@ struct BilinearSampler<'a> {
 }
 
 impl BilinearSampler<'_> {
-    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/rotate-bilinear-rounding; parity=pending; benchmark=pending
     #[inline(always)]
     fn vector_block(
         &self,
@@ -115,7 +115,7 @@ impl BilinearSampler<'_> {
                 samples,
                 None,
             );
-            alpha = vector_interpolation::bilinear_vector(neighbors, fx, fy)
+            alpha = vector_interpolation::rotate_bilinear_vector(neighbors, fx, fy)
                 .to_array()
                 .map(|value| value as u8);
             for (lane, &value) in alpha.iter().enumerate() {
@@ -135,7 +135,7 @@ impl BilinearSampler<'_> {
                 samples,
                 self.alpha_channel,
             );
-            let interpolated = vector_interpolation::bilinear_vector(neighbors, fx, fy);
+            let interpolated = vector_interpolation::rotate_bilinear_vector(neighbors, fx, fy);
             let values = if self.alpha_channel.is_some() {
                 vector_interpolation::unpremultiply_vector(interpolated, alpha)
             } else {

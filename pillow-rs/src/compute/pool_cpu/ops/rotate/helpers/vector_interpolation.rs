@@ -95,11 +95,33 @@ pub(crate) fn fused_mul_add(a: f64x8, b: f64x8, c: f64x8) -> f64x8 {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/rounding; parity=pending; benchmark=pending
 pub(crate) fn bilinear_vector(neighbors: [f64x8; 4], fx: f64x8, fy: f64x8) -> f64x8 {
     let top = fused_mul_add(neighbors[1] - neighbors[0], fx, neighbors[0]);
     let bottom = fused_mul_add(neighbors[3] - neighbors[2], fx, neighbors[2]);
     fused_mul_add(bottom - top, fy, top)
+}
+
+// VERIFY: source=reviewed@2027-01-01/rotate-bilinear-rounding; parity=pending; benchmark=pending
+pub(crate) fn rotate_bilinear_vector(neighbors: [f64x8; 4], fx: f64x8, fy: f64x8) -> f64x8 {
+    let top = bilinear_mul_add(neighbors[1] - neighbors[0], fx, neighbors[0]);
+    let bottom = bilinear_mul_add(neighbors[3] - neighbors[2], fx, neighbors[2]);
+    bilinear_mul_add(bottom - top, fy, top)
+}
+
+// The pinned x86 Pillow wheel evaluates BILINEAR with separate operations.
+// AArch64 contracts the expression, which can change the final byte.
+// VERIFY: source=reviewed@2027-01-01/rotate-bilinear-rounding; parity=pending; benchmark=pending
+#[inline(always)]
+fn bilinear_mul_add(a: f64x8, b: f64x8, c: f64x8) -> f64x8 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        a * b + c
+    }
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    {
+        fused_mul_add(a, b, c)
+    }
 }
 
 // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending

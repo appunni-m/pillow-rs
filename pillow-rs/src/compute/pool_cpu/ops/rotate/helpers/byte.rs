@@ -497,7 +497,7 @@ fn in_filter_support(x: f64, y: f64, width: u32, height: u32) -> bool {
     x >= -0.5 && x < f64::from(width) - 0.5 && y >= -0.5 && y < f64::from(height) - 0.5
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/rounding; parity=pending; benchmark=pending
 fn sample_bilinear<const CHANNELS: usize>(
     source: &[u8],
     size: (u32, u32),
@@ -519,9 +519,23 @@ fn sample_bilinear<const CHANNELS: usize>(
         let p10 = sample::<CHANNELS>(source, width, x1, y0, channel) as f64;
         let p01 = sample::<CHANNELS>(source, width, x0, y1, channel) as f64;
         let p11 = sample::<CHANNELS>(source, width, x1, y1, channel) as f64;
-        let top = (p10 - p00).mul_add(fx, p00);
-        let bottom = (p11 - p01).mul_add(fx, p01);
-        output[start + channel] = (bottom - top).mul_add(fy, top) as u8;
+        let top = bilinear_mul_add(p10 - p00, fx, p00);
+        let bottom = bilinear_mul_add(p11 - p01, fx, p01);
+        output[start + channel] = bilinear_mul_add(bottom - top, fy, top) as u8;
+    }
+}
+
+// Match the reference build's contraction behavior for BILINEAR.
+// VERIFY: source=reviewed@2027-01-01/rotate-bilinear-rounding; parity=pending; benchmark=pending
+#[inline(always)]
+fn bilinear_mul_add(a: f64, b: f64, c: f64) -> f64 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        a * b + c
+    }
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    {
+        a.mul_add(b, c)
     }
 }
 

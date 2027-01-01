@@ -105,8 +105,11 @@ impl PyImage {
     // Pillow 13.0 mutates the existing core for RGB/RGBX/LA/PA/RGBA and assigns
     // a converted core for other modes
     // (https://github.com/python-pillow/Pillow/blob/13.0.0/src/PIL/Image.py#L1892-L1906).
-    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/putalpha-public; parity=pending; benchmark=pending
     fn _putalpha_core_replacement_required(&self) -> PyResult<bool> {
+        self.inner
+            .validate_pillow_putalpha_destination()
+            .map_err(map_error)?;
         let mode = self.inner.mode_identity().map_err(map_error)?;
         Ok(!matches!(
             mode,

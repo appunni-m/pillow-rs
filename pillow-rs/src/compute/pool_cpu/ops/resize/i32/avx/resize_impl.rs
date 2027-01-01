@@ -4,11 +4,11 @@ use super::super::super::helpers::strategy::require_architecture;
 use crate::compute::ExecutionContext;
 use crate::compute::registry::support::StrategySelection;
 use crate::error::PilError;
-use crate::ops::pil_resize::X86FmaToken;
+use crate::ops::pil_resize::{PortableSeparateMulAdd, X86FmaToken};
 use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/i32-x86-rounding; parity=pending; benchmark=pending
 pub(crate) fn execute(
     context: &ExecutionContext,
     input: &RgbaImage,
@@ -19,12 +19,18 @@ pub(crate) fn execute(
     selection: &StrategySelection,
 ) -> Result<RgbaImage, PilError> {
     let architecture = require_architecture(context, selection)?;
-    let fma = X86FmaToken::from_context(context, architecture).ok_or_else(|| {
+    let _fma = X86FmaToken::from_context(context, architecture).ok_or_else(|| {
         PilError::InternalError(
             "ImageI32 AVX FMA strategy received an ineligible execution context".into(),
         )
     })?;
     super::super::default::resize_impl::execute_with_pass_fma(
-        input, width, height, filter, bounds, &fma, &fma,
+        input,
+        width,
+        height,
+        filter,
+        bounds,
+        &PortableSeparateMulAdd,
+        &PortableSeparateMulAdd,
     )
 }

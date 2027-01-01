@@ -213,7 +213,7 @@ fn filtered_output<const BIG_ENDIAN: bool>(
     Ok((output, horizontal_blocks.saturating_add(vertical_blocks)))
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/rounding; parity=pending; benchmark=pending
 fn horizontal_pass<const BIG_ENDIAN: bool>(
     source: &[u16],
     source_dimensions: (usize, usize),
@@ -268,7 +268,7 @@ fn horizontal_pass<const BIG_ENDIAN: bool>(
                         )?));
                     weights[lane] = weight;
                 }
-                sums = f64x8::new(weights).mul_add(f64x8::new(values), sums);
+                sums = sample_multiply_add(f64x8::new(weights), f64x8::new(values), sums);
             }
             let rounded = sums.to_array().map(write::<BIG_ENDIAN>);
             for lane in 0..count {
@@ -286,7 +286,7 @@ fn horizontal_pass<const BIG_ENDIAN: bool>(
     Ok((intermediate, vector_blocks))
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/rounding; parity=pending; benchmark=pending
 fn vertical_pass<const BIG_ENDIAN: bool>(
     intermediate: &[u16],
     output_dimensions: (usize, usize),
@@ -336,7 +336,7 @@ fn vertical_pass<const BIG_ENDIAN: bool>(
                         0.0
                     }
                 });
-                sums = f64x8::splat(weight).mul_add(f64x8::new(values), sums);
+                sums = sample_multiply_add(f64x8::splat(weight), f64x8::new(values), sums);
             }
             let rounded = sums.to_array().map(write::<BIG_ENDIAN>);
             output[output_row + output_x..output_row + output_x + count]
@@ -345,4 +345,17 @@ fn vertical_pass<const BIG_ENDIAN: bool>(
         }
     }
     Ok((output, vector_blocks))
+}
+
+// VERIFY: source=reviewed@2027-01-01/u16-vector-rounding; parity=pending; benchmark=pending
+#[inline(always)]
+fn sample_multiply_add(weight: f64x8, sample: f64x8, sum: f64x8) -> f64x8 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        weight * sample + sum
+    }
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    {
+        weight.mul_add(sample, sum)
+    }
 }

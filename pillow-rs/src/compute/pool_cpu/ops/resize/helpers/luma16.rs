@@ -1,6 +1,7 @@
 //! Pillow-compatible resampling arithmetic for native `I;16*` buffers.
 
 use crate::compute::helpers::resampling::luma16_samples::{read, write};
+use crate::compute::helpers::resampling::rounding::sample_multiply_add;
 use crate::error::PilError;
 use crate::ops::pil_resize::FilterCoeffsF64;
 use crate::pipeline::ResampleFilter;
@@ -133,7 +134,7 @@ fn resize_vertical_only<const BIG_ENDIAN: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/rounding; parity=pending; benchmark=pending
 fn resize_vertical_first<const BIG_ENDIAN: bool>(
     input: &ImageBuffer<Luma<u16>, Vec<u16>>,
     destination_width: u32,
@@ -156,7 +157,8 @@ fn resize_vertical_first<const BIG_ENDIAN: bool>(
             let mut accumulator = 0.0f64;
             for (tap, &weight) in vertical.weights[y].iter().enumerate() {
                 let source_y = (first + tap as i64) as usize;
-                accumulator = weight.mul_add(
+                accumulator = sample_multiply_add(
+                    weight,
                     f64::from(read::<BIG_ENDIAN>(
                         input.as_raw()[source_y * source_width + x],
                     )),
@@ -185,7 +187,7 @@ fn resize_vertical_first<const BIG_ENDIAN: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/rounding; parity=pending; benchmark=pending
 fn horizontal_pass<const BIG_ENDIAN: bool>(
     source_row: &[u16],
     coefficients: &FilterCoeffsF64,
@@ -205,7 +207,8 @@ fn horizontal_pass<const BIG_ENDIAN: bool>(
         let mut accumulator = 0.0f64;
         for (tap, &weight) in coefficients.weights[x].iter().enumerate() {
             let source_x = (first + tap as i64) as usize;
-            accumulator = weight.mul_add(
+            accumulator = sample_multiply_add(
+                weight,
                 f64::from(read::<BIG_ENDIAN>(source_row[source_x])),
                 accumulator,
             );
@@ -214,7 +217,7 @@ fn horizontal_pass<const BIG_ENDIAN: bool>(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/rounding; parity=pending; benchmark=pending
 fn vertical_sample<const BIG_ENDIAN: bool>(
     intermediate: &[u16],
     output_x: u32,
@@ -231,7 +234,8 @@ fn vertical_sample<const BIG_ENDIAN: bool>(
     for (tap, &weight) in coefficients.weights[output_y].iter().enumerate() {
         let source_y = (first + tap as i64) as usize;
         let sample = intermediate[source_y * output_width as usize + output_x as usize];
-        accumulator = weight.mul_add(f64::from(read::<BIG_ENDIAN>(sample)), accumulator);
+        accumulator =
+            sample_multiply_add(weight, f64::from(read::<BIG_ENDIAN>(sample)), accumulator);
     }
     write::<BIG_ENDIAN>(accumulator)
 }

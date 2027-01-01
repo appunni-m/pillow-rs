@@ -2,15 +2,15 @@
 
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
-use crate::ops::pil_resize::{
-    F64MulAdd, PortableFma, PortableSeparateMulAdd, try_i32_samples_from_le_bytes,
-};
+#[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+use crate::ops::pil_resize::PortableFma;
+use crate::ops::pil_resize::{F64MulAdd, PortableSeparateMulAdd, try_i32_samples_from_le_bytes};
 use crate::pipeline::ResampleFilter;
 use crate::raster::RgbaImage;
 
 use super::super::super::helpers::typed_nearest::BoxBounds;
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/i32-pass-rounding; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &RgbaImage,
     width: u32,
@@ -24,10 +24,22 @@ pub(crate) fn execute(
         height,
         filter,
         bounds,
-        // Pillow-compatible I32 rounding uses distinct arithmetic per pass.
+        // The reference's x86 build uses separate multiply/add in both passes.
         &PortableSeparateMulAdd,
-        &PortableFma,
+        vertical_multiply_add(),
     )
+}
+
+// VERIFY: source=reviewed@2027-01-01/i32-pass-rounding; parity=pending; benchmark=pending
+fn vertical_multiply_add() -> &'static impl F64MulAdd {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        &PortableSeparateMulAdd
+    }
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    {
+        &PortableFma
+    }
 }
 
 // VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
