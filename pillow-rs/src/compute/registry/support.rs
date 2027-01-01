@@ -551,6 +551,19 @@ impl OperationSupport {
         support.scope_for_target(target).map(|_| support)
     }
 
+    /// Enumerates direct target strategies for one exact source mode.
+    /// Wrapper-owned compositions are available through `target_compositions_for`.
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+    pub fn mode_supports_for_targets(
+        &self,
+        source: Mode,
+    ) -> impl Iterator<Item = (Mode, ModeSupport)> + '_ {
+        Mode::ALL.into_iter().filter_map(move |target| {
+            self.mode_support_for_target(source, target)
+                .map(|support| (target, support))
+        })
+    }
+
     /// Returns the declared wrapper paths for one exact source mode.
     #[must_use]
     pub fn route_paths_for_mode(&self, mode: Mode) -> &'static [OperationRoutePath] {
