@@ -6283,7 +6283,7 @@ def run_orchestrator_postgres_streamed(
                 _accumulate_compact_summary(total_counts, window_summary)
                 total_infrastructure_errors += window_summary["infrastructure_errors"]
         else:
-            after_case_id = None
+            after_case_id = args.after_case_id
             remaining = args.limit
             while remaining is None or remaining > 0:
                 window_limit = (
@@ -7329,6 +7329,10 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--limit", type=int)
     parser.add_argument("--case-id", action="append")
     parser.add_argument(
+        "--after-case-id",
+        help="start an ordered PostgreSQL selection after this exclusive cursor",
+    )
+    parser.add_argument(
         "--retry-failed-run",
         help="rerun failed case IDs from a compact PostgreSQL parity run",
     )
@@ -7360,6 +7364,11 @@ def build_argument_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = build_argument_parser().parse_args()
+    if args.after_case_id is not None and (
+        not args.after_case_id or args.case_id or args.case_ids_stdin
+        or args.retry_failed_run or args.side or args.identity
+    ):
+        raise ValueError("--after-case-id requires an ordered PostgreSQL run")
     if args.retry_failed_run and (args.side or args.identity):
         raise ValueError("--retry-failed-run applies only to parity orchestration")
     if args.case_ids_stdin:

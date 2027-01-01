@@ -31,7 +31,6 @@ SELECTORS = (
     "ssse3", "avx", "avx2", "avx_fma", "avx2_fma", "avx512f",
 )
 SHARD_SIZE = 10_000
-PAGE_SIZE = 100
 SELECTOR_GROUPS = {
     "all": SELECTORS,
     "baseline": ("default", "aarch64", "x86_64", "x86", "neon"),
@@ -460,35 +459,21 @@ def cpu_count(store: CompactPostgresStore, digest: bytes) -> int:
     ).fetchone()[0])
 
 
-def shard_ids(store: CompactPostgresStore, digest: bytes, shard: int) -> list[str]:
-    """Read a single ordered shard with at most 100 IDs per query."""
+def shard_cursor(store: CompactPostgresStore, digest: bytes, shard: int) -> str | None:
+    """Locate the exclusive cursor before a frozen CPU shard."""
     if shard < 0:
         raise ValueError("shard must be nonnegative")
-    offset = shard * SHARD_SIZE
-    cursor = ""
-    if offset:
-        row = store.connection.execute(
-            "SELECT case_id FROM parity_case_profile WHERE project_id = 'pillow-rs' "
-            "AND specification_digest = %s AND profile_id = 'python-cpu' "
-            "ORDER BY case_id OFFSET %s LIMIT 1",
-            (digest, offset - 1),
-        ).fetchone()
-        if row is None:
-            raise ValueError("shard begins beyond the CPU corpus")
-        cursor = row[0]
-    ids: list[str] = []
-    while len(ids) < SHARD_SIZE:
-        rows = store.connection.execute(
-            "SELECT case_id FROM parity_case_profile WHERE project_id = 'pillow-rs' "
-            "AND specification_digest = %s AND profile_id = 'python-cpu' "
-            "AND case_id > %s ORDER BY case_id LIMIT %s",
-            (digest, cursor, min(PAGE_SIZE, SHARD_SIZE - len(ids))),
-        ).fetchall()
-        if not rows:
-            break
-        ids.extend(row[0] for row in rows)
-        cursor = rows[-1][0]
-    return ids
+    if shard == 0:
+        return None
+    row = store.connection.execute(
+        "SELECT case_id FROM parity_case_profile WHERE project_id = 'pillow-rs' "
+        "AND specification_digest = %s AND profile_id = 'python-cpu' "
+        "ORDER BY case_id OFFSET %s LIMIT 1",
+        (digest, shard * SHARD_SIZE - 1),
+    ).fetchone()
+    if row is None:
+        raise ValueError("shard begins beyond the CPU corpus")
+    return row[0]
 
 
 # VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
@@ -523,11 +508,11 @@ def main() -> int:
         )
         if host != args.host:
             raise ValueError(f"expected native {args.host} runner, received {host}")
-        ids = shard_ids(store, digest, args.shard)
+        cursor = shard_cursor(store, digest, args.shard)
     finally:
         store.close()
     expected = min(SHARD_SIZE, count - args.shard * SHARD_SIZE)
-    if expected <= 0 or len(ids) != expected:
+    if expected <= 0:
         raise ValueError("CPU shard size does not match the frozen plan")
     probe_native_strategy(host, SELECTOR_GROUPS[args.group])
     failed = False
@@ -538,10 +523,11 @@ def main() -> int:
                    MIGRATION_PARITY_DIAGNOSTICS="1",
                    MIGRATION_PARITY_INPUT_STORE="postgres",
                    MIGRATION_PARITY_INPUT_SPECIFICATION_DIGEST=args.digest)
-        result = subprocess.run(
-            [sys.executable, "-u", "scripts/run_migration_parity.py", "--case-ids-stdin"],
-            input=json.dumps(ids), text=True, capture_output=True, env=env, check=False,
-        )
+        command = [sys.executable, "-u", "scripts/run_migration_parity.py",
+                   "--limit", str(expected)]
+        if cursor is not None:
+            command.extend(["--after-case-id", cursor])
+        result = subprocess.run(command, text=True, capture_output=True, env=env, check=False)
         try:
             summary = json.loads(result.stdout.splitlines()[-1])
             valid = (result.returncode == 0 and summary["selected"] == expected
