@@ -70,6 +70,12 @@ jobs:
             echo "::error::Configure the PARITY_STORE_DSN Actions secret with a reachable PostgreSQL database."
             exit 1
           fi
+      - name: fetch pinned parity seed baseline
+        run: |
+          baseline=3f9dfd4036caa061eabcf2255c9f34a745df9c7e
+          if ! git cat-file -e "$baseline^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$baseline"
+          fi
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12.10"

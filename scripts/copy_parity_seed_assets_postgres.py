@@ -1,9 +1,13 @@
-"""Copy required parity seed blobs between PostgreSQL stores in memory."""
+"""Bootstrap pinned parity seed blobs into PostgreSQL without filesystem copies."""
 
 from __future__ import annotations
 
 import argparse
+import ast
+import base64
+import hashlib
 from pathlib import Path
+import subprocess
 import sys
 
 from scripts.migration_parity.seed_assets import (
@@ -20,6 +24,61 @@ from scripts.parity_store.connection import (
 )
 from scripts.parity_store.ports import MAX_CASE_BATCH_SIZE
 from scripts.parity_store.postgres import PostgresStore
+
+SEED_BASELINE = "3f9dfd4036caa061eabcf2255c9f34a745df9c7e"
+ROOT = Path(__file__).resolve().parents[1]
+ASSET_ROOT = "pillow-rs/tests/fixtures/assets"
+
+
+# VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+def baseline_bytes(path: str) -> bytes:
+    """Read an immutable baseline object directly into memory."""
+    result = subprocess.run(
+        ["git", "show", f"{SEED_BASELINE}:{path}"], cwd=ROOT, capture_output=True,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            f"cannot read {path} at {SEED_BASELINE}; fetch the pinned baseline commit"
+        )
+    return result.stdout
+
+
+# VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+def baseline_encoded_inputs() -> dict[str, bytes]:
+    """Read only literal encoded stimuli from the baseline without executing it."""
+    tree = ast.parse(baseline_bytes("scripts/run_migration_parity.py"))
+    for node in tree.body:
+        if (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+                and node.target.id == "ENCODED_INPUTS" and isinstance(node.value, ast.Dict)):
+            result = {}
+            for key, value in zip(node.value.keys, node.value.values, strict=True):
+                if not (isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute)
+                        and isinstance(value.func.value, ast.Name)
+                        and value.func.value.id == "base64" and value.func.attr == "b64decode"
+                        and len(value.args) == 1 and not value.keywords):
+                    raise ValueError("unexpected baseline encoded stimulus")
+                result[ast.literal_eval(key)] = base64.b64decode(
+                    ast.literal_eval(value.args[0]), validate=True,
+                )
+            return result
+    raise ValueError("baseline encoded stimuli are missing")
+
+
+# VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+def baseline_seed_contents() -> dict[bytes, bytes]:
+    """Load and verify the pinned seed identities from the baseline commit."""
+    encoded = baseline_encoded_inputs()
+    contents = {}
+    for locator, expected in seed_asset_digests().items():
+        if expected not in contents:
+            contents[expected] = baseline_bytes(f"{ASSET_ROOT}/{locator}")
+    for name, digest in BUILTIN_ASSET_SHA256.items():
+        if name not in GENERATED_BUILTIN_ASSET_NAMES:
+            contents[bytes.fromhex(digest)] = encoded[name]
+    for digest, content in contents.items():
+        if hashlib.sha256(content).digest() != digest:
+            raise ValueError(f"baseline parity seed digest mismatch for {digest.hex()}")
+    return contents
 
 
 # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=n/a
@@ -72,6 +131,27 @@ def copy_missing_seed_blobs(
     return inserted, verified
 
 
+# VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+def bootstrap_missing_seed_blobs(target: PostgresStore, digests: tuple[bytes, ...]) -> tuple[int, int]:
+    """Populate missing pinned inputs from the baseline in bounded database batches."""
+    inserted = 0
+    baseline = None
+    for start in range(0, len(digests), MAX_CASE_BATCH_SIZE):
+        page = digests[start : start + MAX_CASE_BATCH_SIZE]
+        try:
+            target.load_blob_contents(page)
+            continue
+        except KeyError:
+            if baseline is None:
+                baseline = baseline_seed_contents()
+        contents = tuple(baseline[digest] for digest in page)
+        written = target.store_blob_contents(contents)
+        if set(written) != set(page):
+            raise ValueError("target PostgreSQL did not verify the complete seed batch")
+        inserted += sum(written.values())
+    return inserted, len(digests)
+
+
 # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=n/a
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -86,11 +166,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if source_dsn:
             source = PostgresStore.connect(source_dsn)
-        inserted, verified = copy_missing_seed_blobs(
-            source,
-            target,
-            required_source_digests(),
-        )
+        digests = required_source_digests()
+        if source is None:
+            inserted, verified = bootstrap_missing_seed_blobs(target, digests)
+        else:
+            inserted, verified = copy_missing_seed_blobs(source, target, digests)
     finally:
         if source is not None:
             source.close()

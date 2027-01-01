@@ -27,19 +27,19 @@ policy.
 Generated parity cases are created in memory and written directly to
 PostgreSQL. Runtime parity reads them from PostgreSQL in bounded pages. Pinned
 seed and built-in asset bytes are read from PostgreSQL by content digest; the
-checked-in source stores only their identities or deterministic generation
-rules. Generated built-ins are inserted as a bounded content-addressed blob
+checked-in source stores their identities or deterministic generation rules.
+Generated built-ins are inserted as a bounded content-addressed blob
 batch. The canonical parity path does not read or write case or asset payload
 files; the shared fixture files are retained for the separate coverage and
 benchmark policies.
 
-When the compact target database is empty, `make parity-store-seed-assets`
-copies only required pinned asset blobs from a configured source PostgreSQL
-database. It streams at most 100 digests and their bytes through process memory
-at a time, verifies the SHA-256 on both sides, and is safe to rerun after an
-interruption. Set `PARITY_STORE_SOURCE_DB` when source and target share a server
-and credentials, or `PARITY_STORE_SOURCE_DSN` for another PostgreSQL endpoint.
-No database dump or intermediate file is created.
+When the target database is empty, `make parity-store-seed-assets` reads the
+immutable seed objects from commit `3f9dfd403` in memory and verifies their
+SHA-256 identities before writing bounded batches to PostgreSQL. Fetch that
+commit if the local clone does not contain it. CI fetches it automatically.
+An optional `PARITY_STORE_SOURCE_DB` or `PARITY_STORE_SOURCE_DSN` instead copies
+the pinned blobs from another PostgreSQL store. Both routes can be resumed
+after interruption without creating intermediate files.
 
 ## Current design
 
@@ -64,9 +64,9 @@ digests. Coverage and benchmark input documents retain their file-backed
 policy. The repository retains the manifest, generator, and asset identities
 as versioned source material.
 Generated parity cases and run outcomes are not written to files; execution
-hydrates case and asset bytes from PostgreSQL. An empty database must be
-provisioned with pinned asset blobs from the canonical PostgreSQL store before
-case generation can run; the seed command performs this bounded copy. The
+hydrates case and asset bytes from PostgreSQL. The seed command provisions an
+empty database from the pinned baseline or an optional source store before
+case generation. The
 runner reads at most 100 cases per query, invokes
 Pillow and pillow-rs through their public adapters, and compares outputs in
 memory. For each completed 10,000-case window it stores the snapshot and
