@@ -1,6 +1,6 @@
 //! Exact bit-pattern uniformity shared by F-mode rank strategies.
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::f32) fn native_uniform_f_mode_image(
     raw: &[u8],
     width: usize,

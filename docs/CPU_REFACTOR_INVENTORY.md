@@ -35101,3 +35101,10 @@ against their exact-mode support and output bindings and native channel counts.
 RGBa filters all four stored channels, while the three-channel routes retain
 their physical padding through the shared hidden-lane adapter. Their runtime
 parity and latency evidence remains pending.
+
+2027-01-01 Filter source review checked the four I;16 mode support and
+Default-only dispatch adapters, preserving each exact output identity. The
+native u16 kernel's reversed row order, rounding, and separate byte clipping
+were reviewed. Non-finite/out-of-range cast parity remains explicitly open.
+F32's rejection and exact-bit uniformity helpers were reviewed. Runtime
+parity and performance remain pending.
