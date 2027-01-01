@@ -21,7 +21,9 @@ ARCHITECTURE_NAMES = frozenset(
     {
         "default",
         "aarch64",
+        "x86",
         "x86_64",
+        "wasm32",
         "neon",
         "sse2",
         "sse3",
@@ -350,10 +352,12 @@ def execution_receipt(
             has_strategy_fallbacks = (
                 isinstance(item, dict) and "strategy_fallbacks" in item
             )
+            has_selections = isinstance(item, dict) and "strategy_selections" in item
             optional_keys = (
                 ({"source"} if has_source else set())
                 | ({"selected_architecture"} if has_architecture else set())
                 | ({"strategy_fallbacks"} if has_strategy_fallbacks else set())
+                | ({"strategy_selections"} if has_selections else set())
             )
             if selected_step_ids is None:
                 exact(item, telemetry_keys | optional_keys, telemetry_label)
@@ -379,6 +383,21 @@ def execution_receipt(
                     string(item["source"][field], f"{source_label}.{field}")
             string(item["operation"], f"{telemetry_label}.operation")
             string(item["path"], f"{telemetry_label}.path")
+            if has_selections:
+                selections = item["strategy_selections"]
+                if not isinstance(selections, list):
+                    raise ValueError(f"{telemetry_label}.strategy_selections: expected array")
+                for selection in selections:
+                    selection_label = f"{telemetry_label}.strategy_selections"
+                    exact(selection, {"operation", "mode", "architecture", "fallback"},
+                          selection_label)
+                    for field in ("operation", "mode", "architecture"):
+                        string(selection[field], f"{selection_label}.{field}")
+                    if selection["architecture"] not in ARCHITECTURE_NAMES:
+                        raise ValueError(f"{selection_label}: unknown architecture")
+                    if (selection["fallback"] is not None
+                            and selection["fallback"] not in STRATEGY_FALLBACK_REASONS):
+                        raise ValueError(f"{selection_label}: unknown fallback reason")
             if has_architecture:
                 architecture = item["selected_architecture"]
                 if architecture is not None:

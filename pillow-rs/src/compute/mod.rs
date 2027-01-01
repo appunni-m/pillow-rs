@@ -49,7 +49,7 @@ pub use telemetry::PipelineTelemetryOrigin;
 pub(crate) use telemetry::record_pipeline_backend_fallback;
 pub use telemetry::{
     GpuShaderDispatchTelemetry, PipelineAllocationTelemetry, PipelineOperationTelemetry,
-    PipelineResourceTelemetry,
+    PipelineResourceTelemetry, PipelineStrategyTelemetry,
 };
 pub(crate) use telemetry::{
     PipelineOperationTelemetryCapture, RestorePipelineOperationOrigins,

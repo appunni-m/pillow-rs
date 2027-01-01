@@ -3652,19 +3652,23 @@ def validate_cpu_strategy_receipts(receipts: list[dict[str, Any]]) -> None:
         permitted.add(baseline)
     for receipt in receipts:
         for operation in receipt.get("operation_telemetry") or ():
-            selected = operation.get("selected_architecture")
-            if selected is None:
-                continue
-            if selected not in permitted:
-                raise RuntimeError(
-                    f"CPU strategy {selected!r} is outside requested "
-                    f"architecture {TARGET_ARCHITECTURE!r}"
-                )
-            if (selected != TARGET_ARCHITECTURE and TARGET_ARCHITECTURE != "default"
-                    and not operation.get("strategy_fallbacks")):
-                raise RuntimeError(
-                    f"CPU strategy {selected!r} omitted its fallback reason"
-                )
+            selections = operation.get("strategy_selections")
+            if selections is None:
+                raise RuntimeError("CPU operation omitted strategy selection evidence")
+            if operation.get("selected_architecture") and not selections:
+                raise RuntimeError("CPU operation omitted its selected strategy")
+            for selection in selections:
+                selected = selection["architecture"]
+                if selected not in permitted:
+                    raise RuntimeError(
+                        f"CPU strategy {selected!r} is outside requested "
+                        f"architecture {TARGET_ARCHITECTURE!r}"
+                    )
+                if (selected != TARGET_ARCHITECTURE and TARGET_ARCHITECTURE != "default"
+                        and not selection.get("fallback")):
+                    raise RuntimeError(
+                        f"CPU strategy {selected!r} omitted its fallback reason"
+                    )
 
 
 def strict_backend_fallback_error(

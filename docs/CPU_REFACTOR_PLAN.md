@@ -5116,6 +5116,13 @@ schedule the native parity shards. An empty server also needs the pinned seed
 blobs copied from the canonical store. Local Docker loopback is not reachable
 from hosted runners. No full local campaign or coverage run is required.
 
+The CPU receipt now retains individual operation, mode, architecture, and
+fallback selections when Thumbnail executes composed Reduce and Resize plans.
+The native F32 Thumbnail probe checks those child selections and compares
+materialized output with the pinned Pillow oracle. Focused AArch64 Default and
+NEON probes passed on 2027-01-01. This does not establish full matrix parity
+or performance.
+
 Preserve the earlier performance requirement after parity passes: compare the
 frozen CPU workload IDs with compatible pre-refactor evidence under quiet
 conditions. Keep scalar CPU and architecture-specific CPU results identifiable.

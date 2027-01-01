@@ -230,6 +230,7 @@ pub use crate::compute::PasteMaskRule;
 pub use crate::compute::PayloadOutput;
 pub use crate::compute::PipelineOperationTelemetry;
 pub use crate::compute::PipelineResourceTelemetry;
+pub use crate::compute::PipelineStrategyTelemetry;
 #[doc(hidden)]
 pub use crate::compute::PipelineTelemetryOrigin;
 pub use crate::compute::PipelineTelemetrySample;

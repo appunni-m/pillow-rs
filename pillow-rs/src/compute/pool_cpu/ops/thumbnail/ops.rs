@@ -544,7 +544,7 @@ fn select_child_mode(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; allocation=fallible; parity=pending; benchmark=pending
 fn execute_thumbnail(plan: PreparedThumbnail<'_>) -> Result<DynamicImage, PilError> {
     if plan.width == 0 || plan.height == 0 {
         return Err(PilError::ValueError("thumbnail size must be > 0".into()));
@@ -573,7 +573,10 @@ fn execute_thumbnail(plan: PreparedThumbnail<'_>) -> Result<DynamicImage, PilErr
         plan.factors
     };
     let work_image = match plan.reduce_plan {
-        Some(reduce_plan) => reduce_plan.execute()?,
+        Some(reduce_plan) => {
+            crate::compute::record_pipeline_operation_selection(reduce_plan.selection());
+            reduce_plan.execute()?
+        }
         None => image.try_clone_owned()?,
     };
     let resize_selection = plan.resize_selection.ok_or_else(|| {
@@ -595,7 +598,7 @@ fn execute_thumbnail(plan: PreparedThumbnail<'_>) -> Result<DynamicImage, PilErr
     )
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn resize_thumbnail_work_image(
     image: &DynamicImage,
     palette: crate::compute::registry::support::PaletteInput<'_>,
@@ -630,5 +633,6 @@ fn resize_thumbnail_work_image(
             )?
         }
     };
+    crate::compute::record_pipeline_operation_selection(resize.selection());
     resize.execute()
 }

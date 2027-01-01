@@ -95,6 +95,14 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             "sys.stdout.buffer.write(im.resize((64, 48), Image.Resampling.BILINEAR).tobytes())"
         )], input=source, capture_output=True, check=True,
     ).stdout
+    thumbnail_oracle = subprocess.run(
+        [sys.executable, "-I", "-c", (
+            "import sys; from PIL import Image; "
+            "im = Image.frombytes('F', (128, 96), sys.stdin.buffer.read()); "
+            "im.thumbnail((16, 12), Image.Resampling.BILINEAR); "
+            "sys.stdout.buffer.write(im.tobytes())"
+        )], input=source, capture_output=True, check=True,
+    ).stdout
     baseline = "aarch64" if host == "arm64" else "x86_64"
     flags = linux_cpu_flags() if host == "x86_64" else set()
     native = {"neon"} if host == "arm64" else set()
@@ -131,6 +139,23 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
                 raise RuntimeError("AVX-512F F32 resize did not execute vector blocks")
             if selector not in {"default", selected} and not reasons:
                 raise RuntimeError(f"{selector} omitted its fallback reason")
+            _core.take_pipeline_telemetry()
+            image = Image.frombytes("F", (128, 96), source)
+            image.thumbnail((16, 12), Image.Resampling.BILINEAR)
+            if image.tobytes() != thumbnail_oracle:
+                raise RuntimeError(f"{selector} F32 thumbnail differs from the Pillow oracle")
+            receipt = _core.take_pipeline_telemetry() or {}
+            thumbnails = [
+                item for item in receipt.get("operation_telemetry", [])
+                if item.get("operation") == "Thumbnail"
+            ]
+            if len(thumbnails) != 1:
+                raise RuntimeError(f"{selector} thumbnail omitted its operation receipt")
+            children = thumbnails[0].get("strategy_selections", [])
+            if ([child["operation"] for child in children]
+                    != ["Thumbnail", "Reduce", "ResizeBoxed"]
+                    or any(child["mode"] != "F" for child in children)):
+                raise RuntimeError(f"{selector} thumbnail omitted its typed child selections")
             print(f"host={host} selector={selector} resize_f32={selected} "
                   f"fallback={','.join(reasons) or 'none'}", flush=True)
     finally:

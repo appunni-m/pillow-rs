@@ -1,6 +1,6 @@
 //! Bounded execution telemetry and receipt collection for compute backends.
 
-use super::registry::support::{FallbackReason, StrategySelection};
+use super::registry::support::{FallbackReason, OperationId, StrategySelection};
 use super::{Architecture, Backend, PipelineTelemetrySample};
 
 #[path = "telemetry/eager_cpu.rs"]
@@ -13,7 +13,7 @@ pub(crate) use eager_cpu::{
     record_eager_cpu_operation_receipt_with_selection_and_receipts,
 };
 
-use crate::raster::DynamicImage;
+use crate::raster::{DynamicImage, Mode};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -95,6 +95,19 @@ pub struct PipelineResourceTelemetry {
     pub host_allocated_bytes: u64,
 }
 
+/// One concrete CPU strategy selected within a public operation.
+#[derive(Debug, Clone, Copy)]
+pub struct PipelineStrategyTelemetry {
+    /// Operation owning this strategy, including a composed child operation.
+    pub operation: OperationId,
+    /// Exact source mode of the selected strategy.
+    pub mode: Mode,
+    /// Architecture selected for this strategy.
+    pub architecture: Architecture,
+    /// Reason for selecting a fallback, if any.
+    pub fallback: Option<FallbackReason>,
+}
+
 /// Evidence for one public operation inside a backend execution.
 ///
 /// The path is a small controlled vocabulary. Vector means a vector kernel
@@ -121,6 +134,8 @@ pub struct PipelineOperationTelemetry {
     /// means this execution path did not provide a prepared selection; an empty
     /// list means a selection was recorded without a strategy fallback.
     pub strategy_fallbacks: Option<Vec<FallbackReason>>,
+    /// Individual selections, including children of composed operations.
+    pub strategy_selections: Vec<PipelineStrategyTelemetry>,
     /// Number of vector blocks processed by the operation.
     pub vector_block_count: u64,
     /// Number of scalar tail elements processed after vector blocks.
@@ -140,6 +155,7 @@ struct PipelineOperationSample {
     path: &'static str,
     selected_architecture: Option<Architecture>,
     strategy_fallbacks: Option<Vec<FallbackReason>>,
+    strategy_selections: Vec<PipelineStrategyTelemetry>,
     vector_block_count: u64,
     scalar_tail_count: u64,
     mode_conversion_count: u64,
@@ -449,7 +465,7 @@ impl Drop for PipelineOperationTelemetryCapture {
 }
 
 /// Takes operation-level execution evidence collected on this thread.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub fn take_pipeline_operation_telemetry() -> Vec<PipelineOperationTelemetry> {
     LAST_PIPELINE_OPERATION_TELEMETRY.with(|last| {
         last.borrow_mut()
@@ -459,6 +475,7 @@ pub fn take_pipeline_operation_telemetry() -> Vec<PipelineOperationTelemetry> {
                 path: sample.path,
                 selected_architecture: sample.selected_architecture,
                 strategy_fallbacks: sample.strategy_fallbacks,
+                strategy_selections: sample.strategy_selections,
                 vector_block_count: sample.vector_block_count,
                 scalar_tail_count: sample.scalar_tail_count,
                 mode_conversion_count: sample.mode_conversion_count,
@@ -487,7 +504,7 @@ pub(crate) fn restore_pipeline_operation_telemetry_order(count: usize) {
 }
 
 /// Begin evidence collection for one logical operation.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn begin_pipeline_operation_telemetry(operation: &'static str) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -500,6 +517,7 @@ pub(crate) fn begin_pipeline_operation_telemetry(operation: &'static str) {
             path: "scalar-control",
             selected_architecture: None,
             strategy_fallbacks: None,
+            strategy_selections: Vec::new(),
             vector_block_count: 0,
             scalar_tail_count: 0,
             mode_conversion_count: 0,
@@ -625,7 +643,7 @@ pub(crate) fn finish_pipeline_operation_telemetry() {
 }
 
 /// Record an operation rejected before backend execution.
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_unsupported(operation: &'static str) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -636,6 +654,7 @@ pub(crate) fn record_pipeline_operation_unsupported(operation: &'static str) {
             path: "unsupported",
             selected_architecture: None,
             strategy_fallbacks: None,
+            strategy_selections: Vec::new(),
             vector_block_count: 0,
             scalar_tail_count: 0,
             mode_conversion_count: 0,
@@ -646,7 +665,7 @@ pub(crate) fn record_pipeline_operation_unsupported(operation: &'static str) {
 }
 
 /// Record the concrete mode/architecture strategy selected for an operation.
-// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn record_pipeline_operation_selection(selection: &StrategySelection) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -654,6 +673,12 @@ pub(crate) fn record_pipeline_operation_selection(selection: &StrategySelection)
     ACTIVE_PIPELINE_OPERATION_TELEMETRY.with(|active| {
         if let Some(sample) = active.borrow_mut().last_mut() {
             sample.selected_architecture = Some(selection.implementation.architecture);
+            sample.strategy_selections.push(PipelineStrategyTelemetry {
+                operation: selection.implementation.operation,
+                mode: selection.implementation.mode,
+                architecture: selection.implementation.architecture,
+                fallback: selection.fallback,
+            });
             let fallbacks = sample.strategy_fallbacks.get_or_insert_with(Vec::new);
             if let Some(reason) = selection.fallback
                 && !fallbacks.contains(&reason)

@@ -170,6 +170,7 @@ fn set_pipeline_telemetry_origin(
 
 /// Take the most recent completed image-pipeline telemetry sample for this
 /// thread, or return ``None`` when no sample is available.
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn pipeline_operation_telemetry_to_py(
     py: Python<'_>,
     samples: Vec<pillow_rs::PipelineOperationTelemetry>,
@@ -194,6 +195,22 @@ fn pipeline_operation_telemetry_to_py(
         } else {
             value.set_item("strategy_fallbacks", py.None())?;
         }
+        let selections = PyList::empty(py);
+        for selection in sample.strategy_selections {
+            let entry = PyDict::new(py);
+            entry.set_item("operation", format!("{:?}", selection.operation))?;
+            entry.set_item(
+                "mode",
+                selection
+                    .mode
+                    .pillow_name()
+                    .or_else(|| selection.mode.rust_name()),
+            )?;
+            entry.set_item("architecture", selection.architecture.name())?;
+            entry.set_item("fallback", selection.fallback.map(|reason| reason.name()))?;
+            selections.append(entry)?;
+        }
+        value.set_item("strategy_selections", selections)?;
         value.set_item("vector_block_count", sample.vector_block_count)?;
         value.set_item("scalar_tail_count", sample.scalar_tail_count)?;
         value.set_item("mode_conversion_count", sample.mode_conversion_count)?;
