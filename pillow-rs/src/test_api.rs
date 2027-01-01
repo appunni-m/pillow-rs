@@ -4,6 +4,133 @@ use crate::error::PilError;
 use crate::pipeline::PipelineOp;
 use std::collections::BTreeMap;
 
+/// Check the unfiltered CPU declarations used by support reporting and admission.
+// VERIFY: source=reviewed@2027-01-02/declaration-audit; parity=pending; benchmark=n/a
+pub fn audit_cpu_strategy_declarations() -> Result<usize, PilError> {
+    use crate::compute::OperationId;
+    use crate::raster::Mode;
+
+    let mut count = 0;
+    let mut failures = Vec::new();
+    for &operation in OperationId::ALL {
+        let support = operation.support();
+        if support.operation != operation {
+            failures.push(format!(
+                "{operation:?} owns {:?} support",
+                support.operation
+            ));
+        }
+        for mode in Mode::ALL {
+            if let Err(error) = audit_operation_mode(operation, mode) {
+                failures.push(error.to_string());
+            }
+            count += 1;
+        }
+    }
+    if !failures.is_empty() {
+        return Err(PilError::InternalError(failures.join("\n")));
+    }
+    Ok(count)
+}
+
+// VERIFY: source=reviewed@2027-01-02/declaration-audit; parity=pending; benchmark=n/a
+fn audit_operation_mode(
+    operation: crate::compute::OperationId,
+    mode: crate::raster::Mode,
+) -> Result<(), PilError> {
+    use crate::compute::{ModeSupport, OperationModeRoute};
+    use crate::raster::Mode;
+
+    let support = operation.support();
+    let route = support.route_for_mode(mode);
+    let (owner, source) = match route {
+        OperationModeRoute::ComposedFallback {
+            mode, operations, ..
+        } => {
+            let child = match route.prepared_support() {
+                ModeSupport::Supported { default, .. } => default.id.operation,
+                ModeSupport::Rejected { .. } => operation,
+            };
+            if child != operation
+                && !operations.contains(&child)
+                && !support.composed_operations().contains(&child)
+            {
+                return Err(PilError::InternalError(format!(
+                    "{operation:?}/{mode:?} undeclared child {child:?}"
+                )));
+            }
+            (child, mode)
+        }
+        OperationModeRoute::WrapperOwned { mode, .. } => (operation, mode),
+        OperationModeRoute::Prepared { .. } => (operation, mode),
+    };
+    if source != mode {
+        return Err(PilError::InternalError(format!(
+            "{operation:?}/{mode:?} route names {source:?}"
+        )));
+    }
+    audit_mode_support(owner, mode, route.prepared_support())?;
+    for target in Mode::ALL {
+        if let Some(declaration) = support.mode_support_for_target(mode, target) {
+            audit_mode_support(owner, mode, declaration)?;
+        }
+    }
+    Ok(())
+}
+
+// VERIFY: source=reviewed@2027-01-02/declaration-audit; parity=pending; benchmark=n/a
+fn audit_mode_support(
+    operation: crate::compute::OperationId,
+    mode: crate::raster::Mode,
+    support: crate::compute::ModeSupport,
+) -> Result<(), PilError> {
+    use crate::compute::{Architecture, Backend, ModeSupport, StrategyGuard};
+    let (default, architectures) = match support {
+        ModeSupport::Rejected { mode: rejected, .. } if rejected != mode => {
+            return Err(PilError::InternalError(format!(
+                "{operation:?}/{mode:?} rejects {rejected:?}"
+            )));
+        }
+        ModeSupport::Rejected { .. } => return Ok(()),
+        ModeSupport::Supported {
+            default,
+            architectures,
+            ..
+        } => (default, architectures),
+    };
+    let id = default.id;
+    if id.operation != operation
+        || id.mode != mode
+        || id.backend != Backend::Cpu
+        || id.architecture != Architecture::Default
+        || !default.compiled
+        || !default.requires.is_empty()
+        || default.guard != StrategyGuard::Always
+    {
+        return Err(PilError::InternalError(format!(
+            "{operation:?}/{mode:?} invalid default {default:?}"
+        )));
+    }
+    for (index, implementation) in architectures.iter().enumerate() {
+        let id = implementation.id;
+        if id.operation != operation
+            || id.mode != mode
+            || id.backend != Backend::Cpu
+            || id.architecture == Architecture::Default
+            || architectures[..index].iter().any(|previous| {
+                previous.id.architecture == id.architecture
+                    && previous.guard == implementation.guard
+                    && previous.requires == implementation.requires
+            })
+        {
+            return Err(PilError::InternalError(format!(
+                "{operation:?}/{mode:?} invalid specialization {implementation:?}"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Select the CPU architecture injected into routed operations in this thread.
 ///
 /// This test-only hook lets the parity runner request declared strategies

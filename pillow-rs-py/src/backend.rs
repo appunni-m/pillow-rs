@@ -142,6 +142,14 @@ fn _migration_cpu_strategy_declarations(
         .collect())
 }
 
+// VERIFY: source=reviewed@2027-01-02/declaration-audit; parity=pending; benchmark=n/a
+#[cfg(feature = "test-api")]
+#[pyfunction]
+fn _migration_audit_cpu_strategy_declarations() -> PyResult<usize> {
+    pillow_rs::audit_cpu_strategy_declarations()
+        .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))
+}
+
 #[pyfunction]
 fn _migration_gpu_adapter_info() -> Option<MigrationGpuAdapterTuple> {
     pillow_rs::selected_gpu_adapter_info().map(gpu_adapter_tuple)
@@ -377,7 +385,7 @@ fn take_gpu_shader_coverage(py: Python<'_>) -> PyResult<Py<PyAny>> {
     Ok(result.into())
 }
 
-// VERIFY: source=reviewed@2027-01-01/receipt-registration; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/declaration-audit-registration; parity=pending; benchmark=pending
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(enable_backend, m)?)?;
     m.add_function(wrap_pyfunction!(disable_backend, m)?)?;
@@ -389,6 +397,11 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(_set_migration_target_architecture, m)?)?;
     #[cfg(feature = "test-api")]
     m.add_function(wrap_pyfunction!(_migration_cpu_strategy_declarations, m)?)?;
+    #[cfg(feature = "test-api")]
+    m.add_function(wrap_pyfunction!(
+        _migration_audit_cpu_strategy_declarations,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(_migration_gpu_adapter_info, m)?)?;
     m.add_function(wrap_pyfunction!(_migration_detected_architecture, m)?)?;
     m.add_function(wrap_pyfunction!(_migration_gpu_adapter_inventory, m)?)?;

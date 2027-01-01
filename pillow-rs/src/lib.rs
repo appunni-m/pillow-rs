@@ -145,6 +145,8 @@ pub use crate::test_api::BackendSupportEntry;
 #[cfg(feature = "test-api")]
 pub use crate::test_api::arm_fault;
 #[cfg(feature = "test-api")]
+pub use crate::test_api::audit_cpu_strategy_declarations;
+#[cfg(feature = "test-api")]
 pub use crate::test_api::backend_cpu_supports;
 #[cfg(feature = "test-api")]
 pub use crate::test_api::backend_gpu_supports;

@@ -8,7 +8,14 @@ use crate::raster::Mode;
 
 pub(crate) const IMAGEOPS_INVERT_CHILDREN: &[OperationId] = &[OperationId::Eval];
 pub(crate) const IMAGEOPS_LUT_CHILDREN: &[OperationId] = &[OperationId::Eval];
-pub(crate) const IMAGEOPS_COLORIZE_CHILDREN: &[OperationId] =
+// Colorize supplies the prepared L-mode contract; the public path uses Convert
+// and the separate LUT stage after validation.
+pub(crate) const IMAGEOPS_COLORIZE_CHILDREN: &[OperationId] = &[
+    OperationId::Convert,
+    OperationId::ImageOpsColorizeLut,
+    OperationId::Colorize,
+];
+const IMAGEOPS_COLORIZE_PATH: &[OperationId] =
     &[OperationId::Convert, OperationId::ImageOpsColorizeLut];
 pub(crate) const IMAGEOPS_COLORIZE_LUT_CHILDREN: &[OperationId] = &[OperationId::Eval];
 const IMAGEOPS_PALETTE_LUT_INPUTS: &[InputContract] = &[InputContract::PaletteMetadata];
@@ -280,7 +287,7 @@ pub(crate) fn classify_imageops_solarize_route(mode: Mode) -> OperationModeRoute
         .unwrap_or_else(|| classify_imageops_lut_route(mode))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/colorize-child-contract; parity=pending; benchmark=pending
 pub(crate) fn classify_imageops_colorize_route(mode: Mode) -> OperationModeRoute {
     let scope = scope_for_wrapper_mode(mode);
     match mode {
@@ -288,7 +295,7 @@ pub(crate) fn classify_imageops_colorize_route(mode: Mode) -> OperationModeRoute
             mode,
             intermediate_mode: Some(Mode::ImageRgb8),
             scope,
-            operations: IMAGEOPS_COLORIZE_CHILDREN,
+            operations: IMAGEOPS_COLORIZE_PATH,
             output: OutputModeRule::Fixed(Mode::ImageRgb8),
             outcome: OperationRouteOutcome::Produces,
             prepared_support: OperationId::Colorize.support().for_mode(mode),

@@ -413,6 +413,10 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, ImageStat
     from pillow_rs import _core
 
+    # Inspect the unfiltered declarations before receipt validation filters them.
+    if not _core._migration_audit_cpu_strategy_declarations():
+        raise RuntimeError("CPU strategy declaration inventory is empty")
+
     stat_expected = stat_public_oracle_cases()
     getcolors_expected = getcolors_scalar_oracle()
     # Run the pinned Pillow oracle in an isolated interpreter before using the
