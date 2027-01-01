@@ -8816,6 +8816,8 @@ It is a navigation aid, not an API-support or coverage claim.
 |       |   |   `-- schema.rs
 |       |   |-- chops.rs
 |       |   |-- constructors.rs
+|       |   |-- convert/
+|       |   |   `-- dither.rs
 |       |   |-- convert.rs
 |       |   |-- creation.rs
 |       |   |-- crop.rs

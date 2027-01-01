@@ -344,6 +344,60 @@ def probe_convert_dither_callbacks(image_type, selector, expected):
         raise RuntimeError(f"{selector} Convert dither callbacks differ in {len(failures)} cases: {failures[:8]}")
 
 
+def convert_dither_retry_cases(image_type):
+    """Capture repeated dither reads, faults and resulting pixel values."""
+    import hashlib
+
+    class Dither:
+        def __init__(self, fail):
+            self.calls = 0
+            self.fail = fail
+
+        def __index__(self):
+            self.calls += 1
+            if self.fail and self.calls == 2:
+                raise RuntimeError("second dither failed")
+            return int(self.calls > 1)
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    results = []
+    for source in modes:
+        image = image_type.new(source, (13, 7))
+        bands = len(image.getbands())
+        for y in range(7):
+            for x in range(13):
+                value = (x * 17 + y * 31) % 256
+                pixel = value if bands == 1 else tuple((value + i * 53) % 256 for i in range(bands))
+                image.putpixel((x, y), pixel)
+        for target in modes:
+            for fail in (False, True):
+                dither = Dither(fail)
+                try:
+                    output = image.convert(target, dither=dither)
+                    result = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest()]
+                except (ValueError, TypeError, OSError, OverflowError, RuntimeError) as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([source, target, fail, dither.calls, result])
+    return results
+
+
+def convert_dither_retry_oracle_cases():
+    """Collect stateful dither behavior from isolated Pillow."""
+    program = (inspect.getsource(convert_dither_retry_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(convert_dither_retry_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_dither_retries(image_type, selector, expected):
+    """Compare repeated dither consumption with Pillow."""
+    failures = [(a, b) for a, b in zip(convert_dither_retry_cases(image_type), expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} Convert dither retries differ in {len(failures)} cases: {failures[:8]}")
+
+
 def convert_transparency_cases(image_type, receipts=None):
     """Capture conversion and source mutations with transparency keys."""
     import hashlib

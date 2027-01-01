@@ -36,6 +36,7 @@ from scripts.migration_parity.convert_public_cases import (
     convert_palette_callback_oracle_cases, probe_convert_palette_callbacks,
     convert_matrix_callback_oracle_cases, probe_convert_matrix_callbacks,
     convert_dither_callback_oracle_cases, probe_convert_dither_callbacks,
+    convert_dither_retry_oracle_cases, probe_convert_dither_retries,
 )
 from scripts.migration_parity.enhancement_public_cases import (
     lab_convert_cases, probe_lab_convert, probe_public_enhancement, public_enhancement_cases,
@@ -429,6 +430,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     convert_palette_callback_expected = convert_palette_callback_oracle_cases()
     convert_matrix_callback_expected = convert_matrix_callback_oracle_cases()
     convert_dither_callback_expected = convert_dither_callback_oracle_cases()
+    convert_dither_retry_expected = convert_dither_retry_oracle_cases()
     imageops_public_expected = imageops_public_oracle_cases()
     paste_public_expected = paste_public_oracle_cases()
     composite_public_expected = composite_public_oracle_cases()
@@ -526,6 +528,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_convert_palette_callbacks(Image, selector, convert_palette_callback_expected)
             probe_convert_matrix_callbacks(Image, selector, convert_matrix_callback_expected)
             probe_convert_dither_callbacks(Image, selector, convert_dither_callback_expected)
+            probe_convert_dither_retries(Image, selector, convert_dither_retry_expected)
             probe_imageops_public(Image, ImageOps, selector, imageops_public_expected)
             probe_paste_public(Image, selector, paste_public_expected)
             probe_composite_public(Image, audited, selector, composite_public_expected)

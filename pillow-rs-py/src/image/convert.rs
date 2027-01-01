@@ -19,6 +19,8 @@ use pyo3::types::{
     PyStringMethods, PyTuple, PyTupleMethods, PyTypeMethods,
 };
 
+mod dither;
+
 #[pyclass(name = "_ConvertMatrixTransparency", frozen)]
 pub(super) struct PyConvertMatrixTransparency {
     target_mode: pillow_rs::Mode,
@@ -368,7 +370,7 @@ fn validate_pillow_conversion(
     }
 }
 
-// VERIFY: source=reviewed@2027-01-01/convert-dither-lab; parity=pending; benchmark=n/a
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn convert_dither_for_plan(
     image: &pillow_rs::Image,
     plan: &pillow_rs::ConvertInputPlan,
@@ -389,12 +391,18 @@ fn convert_dither_for_plan(
     {
         return Ok(DitherInput::None);
     }
-    let dither = convert_dither_input_from_python(dither)?;
+    let first = convert_dither_input_from_python(dither)?;
+    if dither::retries(source, *target_mode, &first) {
+        // The first native attempt consumes the argument before falling back
+        // through the source's base mode. The retry reads the same host value.
+        pillow_rs::normalize_convert_dither(first).map_err(map_error)?;
+        return convert_dither_input_from_python(dither);
+    }
     if source == Mode::ImageLab8 {
         // ImagingCore parses dither before rejecting a non-CMS LAB target.
-        pillow_rs::normalize_convert_dither(dither.clone()).map_err(map_error)?;
+        pillow_rs::normalize_convert_dither(first.clone()).map_err(map_error)?;
     }
-    Ok(dither)
+    Ok(first)
 }
 
 // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
