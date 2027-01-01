@@ -7,7 +7,7 @@ use wide::{i16x8, i32x8, u8x16, u16x16, u32x16};
 const BOX_BLUR_SCALE: u32 = 1 << 24;
 const BOX_BLUR_BIAS: u32 = 1 << 23;
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn load_radius_one_block(source: &[u8], start: usize, edge: u8) -> u8x16 {
     if start >= source.len() {
         return u8x16::splat(edge);
@@ -18,7 +18,7 @@ fn load_radius_one_block(source: &[u8], start: usize, edge: u8) -> u8x16 {
     u8x16::new(bytes)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn pack_blur_bytes(values: u32x16) -> [u8; 16] {
     // Rounded blur lanes are in 0..=255, so signed saturating packs are exact.
     let [low, high]: [i32x8; 2] = bytemuck::cast(values);
@@ -27,7 +27,7 @@ fn pack_blur_bytes(values: u32x16) -> [u8; 16] {
     bytemuck::cast(u8x16::narrow_i16x8(low, high))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Apply the exact rounded horizontal L BoxBlur radius-one pass.
 fn horizontal_radius_one_row(source: &[u8], destination: &mut [u8]) {
     let width = source.len();

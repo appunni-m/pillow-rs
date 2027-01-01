@@ -13,7 +13,7 @@ const MAX_SIZE: u32 = 15;
 // preserved Apple ARM64 9x9 rank-40 path measured slower than serial CPU;
 // revisit with an algorithm-focused benchmark after parity, keeping semantics.
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn sort_vectors(values: &mut [u8x16]) {
     for pass in 0..values.len() {
@@ -28,7 +28,7 @@ fn sort_vectors(values: &mut [u8x16]) {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn select_vector_order_statistic(values: &[u8x16], rank: u8) -> u8x16 {
     let mut lower = u8x16::splat(0);
@@ -49,7 +49,7 @@ fn select_vector_order_statistic(values: &[u8x16], rank: u8) -> u8x16 {
     lower
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn luma_window_vector(
     source_row: &[u8],
@@ -71,7 +71,7 @@ fn luma_window_vector(
     u8x16::new(lanes)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn filter_row(
     raw: &[u8],
     output_row: &mut [u8],

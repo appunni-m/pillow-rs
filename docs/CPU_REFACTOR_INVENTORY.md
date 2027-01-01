@@ -35108,3 +35108,12 @@ native u16 kernel's reversed row order, rounding, and separate byte clipping
 were reviewed. Non-finite/out-of-range cast parity remains explicitly open.
 F32's rejection and exact-bit uniformity helpers were reviewed. Runtime
 parity and performance remain pending.
+
+The L and LA Filter source review covered native 5×5 binomial and
+single-outlier row rings, edge preservation, integer bounds and rounding,
+radius-one Gaussian passes, and the L BoxBlur and rank kernels. The 3×3
+median compare/exchange network was checked on all 512 binary inputs.
+The larger L rank selector uses at most 225 samples per lane, within its
+byte counter range. The single-outlier reciprocal was checked against
+integer division across its possible rounded sums. Runtime parity and
+per-profile latency remain pending.
