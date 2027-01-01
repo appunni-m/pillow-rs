@@ -38,34 +38,42 @@ class Stat:
     def sum2(self):
         return _core.stat_histogram_property(self.h, self.bands, "sum2")
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.mean.standard
+    # VERIFY: source=reviewed@2027-01-02/stat-band-iteration; parity=pending; benchmark=pending
     @cached_property
     def mean(self):
+        if type(self.bands) is not list or not self.bands:
+            return _core.stat_dynamic_property(self, "mean")
         count = self.count
         sum_values = self.sum if any(count[band] for band in self.bands) else []
         return _core.stat_histogram_property(
-            self.h, self.bands, "mean", sum=sum_values, count=count
+            None, self.bands, "mean", sum=sum_values, count=count
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=fail@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.median.standard
+    # VERIFY: source=reviewed@2027-01-02/stat-band-iteration; parity=pending; benchmark=pending
     @cached_property
     def median(self):
+        if type(self.bands) is not list or not self.bands:
+            return _core.stat_dynamic_property(self, "median")
         return _core.stat_histogram_property(
             self.h, self.bands, "median", count=self.count
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.rms.standard
+    # VERIFY: source=reviewed@2027-01-02/stat-band-iteration; parity=pending; benchmark=pending
     @cached_property
     def rms(self):
+        if type(self.bands) is not list or not self.bands:
+            return _core.stat_dynamic_property(self, "rms")
         count = self.count
         sum2 = self.sum2 if any(count[band] for band in self.bands) else []
         return _core.stat_histogram_property(
-            self.h, self.bands, "rms", sum2=sum2, count=count
+            None, self.bands, "rms", sum2=sum2, count=count
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=fail@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.var.standard
+    # VERIFY: source=reviewed@2027-01-02/stat-band-iteration; parity=pending; benchmark=pending
     @cached_property
     def var(self):
+        if type(self.bands) is not list or not self.bands:
+            return _core.stat_dynamic_property(self, "var")
         count = self.count
         if any(count[band] for band in self.bands):
             sum2 = self.sum2
@@ -74,7 +82,7 @@ class Stat:
             sum2 = []
             sum_values = []
         return _core.stat_histogram_property(
-            self.h,
+            None,
             self.bands,
             "var",
             sum=sum_values,
@@ -82,11 +90,13 @@ class Stat:
             count=count,
         )
 
-    # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pass@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.stddev.standard
+    # VERIFY: source=reviewed@2027-01-02/stat-band-iteration; parity=pending; benchmark=pending
     @cached_property
     def stddev(self):
+        if type(self.bands) is not list or not self.bands:
+            return _core.stat_dynamic_property(self, "stddev")
         return _core.stat_histogram_property(
-            self.h, self.bands, "stddev", variance=self.var
+            None, self.bands, "stddev", variance=self.var
         )
 
     # VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=fail@migration-benchmark-3b1c4f94806e4e6e9f19eccfd49e338d/pil-imagestat-stat.extrema.standard

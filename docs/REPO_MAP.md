@@ -8844,6 +8844,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |       |   |-- put_alpha.rs
 |       |   |-- quantize.rs
 |       |   |-- sequence.rs
+|       |   |-- stat_host.rs
 |       |   `-- transform.rs
 |       |-- image_color.rs
 |       |-- image_filter.rs

@@ -56,17 +56,22 @@ impl ParsedStatSeries {
     }
 }
 
-// VERIFY: source=reviewed@2027-01-02/stat-histogram-fast-path; parity=pending; benchmark=pending
-fn stat_histogram_from_python(data: &Bound<'_, PyAny>) -> PyResult<ParsedStatHistogram> {
-    // TODO(pillow-rs#3ptb): ImageStat histograms containing int subclasses
-    // currently take the float fallback and lose integer result identities.
-    // Preserve their Python arithmetic callbacks before optimizing this path.
+// VERIFY: source=reviewed@2027-01-02/stat-host-protocol; parity=pending; benchmark=pending
+fn stat_histogram_from_python(data: &Bound<'_, PyAny>) -> PyResult<Option<ParsedStatHistogram>> {
     if let Ok(values) = data.cast_exact::<PyList>()
         && let Some(counts) = stat_nonnegative_list(values)
     {
-        return Ok(ParsedStatHistogram::Integer(counts));
+        return Ok(Some(ParsedStatHistogram::Integer(counts)));
     }
-    if let Ok(values) = data.cast::<PyList>() {
+    if let Ok(values) = data.cast_exact::<PyList>() {
+        if values
+            .iter()
+            .all(|value| value.is_exact_instance_of::<pyo3::types::PyFloat>())
+        {
+            return Ok(Some(ParsedStatHistogram::Float(
+                data.extract::<Vec<f64>>()?,
+            )));
+        }
         let mut integer_counts = Vec::with_capacity(values.len());
         let mut all_builtin_integers = true;
         let mut all_nonnegative_u64 = true;
@@ -82,16 +87,16 @@ fn stat_histogram_from_python(data: &Bound<'_, PyAny>) -> PyResult<ParsedStatHis
         }
         if all_builtin_integers {
             if all_nonnegative_u64 {
-                return Ok(ParsedStatHistogram::Integer(integer_counts));
+                return Ok(Some(ParsedStatHistogram::Integer(integer_counts)));
             }
             let integers = values
                 .iter()
                 .map(|value| stat_integer_from_python(&value))
                 .collect::<PyResult<_>>()?;
-            return Ok(ParsedStatHistogram::BigInteger(integers));
+            return Ok(Some(ParsedStatHistogram::BigInteger(integers)));
         }
     }
-    Ok(ParsedStatHistogram::Float(data.extract::<Vec<f64>>()?))
+    Ok(None)
 }
 
 /// Read ordinary nonnegative integer bins, retaining the general parser for
@@ -147,8 +152,8 @@ fn stat_series_from_python(data: &Bound<'_, PyAny>) -> PyResult<ParsedStatSeries
     Ok(ParsedStatSeries::Float(data.extract::<Vec<f64>>()?))
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
-fn is_builtin_stat_integer(value: &Bound<'_, PyAny>) -> bool {
+// VERIFY: source=reviewed@2027-01-02/stat-host-protocol; parity=pending; benchmark=pending
+pub(super) fn is_builtin_stat_integer(value: &Bound<'_, PyAny>) -> bool {
     value.is_exact_instance_of::<PyInt>() || value.is_exact_instance_of::<pyo3::types::PyBool>()
 }
 
@@ -559,9 +564,13 @@ impl PyImage {
 }
 
 #[pyfunction]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/stat-host-protocol; parity=pending; benchmark=pending
 fn stat_from_histogram(data: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
-    match stat_histogram_from_python(data)? {
+    let histogram = match stat_histogram_from_python(data)? {
+        Some(histogram) => histogram,
+        None => ParsedStatHistogram::Float(data.extract::<Vec<f64>>()?),
+    };
+    match histogram {
         ParsedStatHistogram::Integer(integer_counts) => {
             let result = pillow_rs::stat_from_integer_histogram(&integer_counts);
             stat_result_to_python(&result)
@@ -580,7 +589,7 @@ fn stat_from_histogram(data: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
 
 #[pyfunction]
 #[pyo3(signature = (data, bands, property, count=None, sum=None, sum2=None, variance=None))]
-// VERIFY: source=reviewed@2027-01-02/stat-lazy-dependencies; parity=pass@2027-01-02/native-arm64-stat-public; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/stat-host-protocol; parity=pending; benchmark=pending
 fn stat_histogram_property(
     data: &Bound<'_, PyAny>,
     bands: &Bound<'_, PyAny>,
@@ -599,11 +608,21 @@ fn stat_histogram_property(
     // Cached properties such as mean and variance only read their cached
     // dependencies. The public histogram may have changed since they were
     // calculated, so do not inspect it for these requests.
-    let histogram = if matches!(property, "count" | "sum" | "sum2" | "median" | "extrema") {
+    let uses_histogram = matches!(property, "count" | "sum" | "sum2" | "median" | "extrema");
+    let histogram = if uses_histogram {
         stat_histogram_from_python(data)?
     } else {
-        ParsedStatHistogram::Integer(Vec::new())
+        Some(ParsedStatHistogram::Integer(Vec::new()))
     };
+    // Python's sum() uses interpreter-specific compensated float accumulation.
+    // Keep user-supplied float counts on the host numeric-protocol path.
+    if histogram.is_none()
+        || (property == "count" && matches!(histogram, Some(ParsedStatHistogram::Float(_))))
+        || !super::stat_host::native_dependencies(property, bands, count, sum, sum2, variance)
+    {
+        return super::stat_host::property(data, bands, property, count, sum, sum2, variance, py);
+    }
+    let histogram = histogram.expect("native histogram checked above");
     let bands = if matches!(property, "mean" | "median" | "rms" | "var" | "stddev") {
         bands.extract::<Vec<usize>>()?
     } else {
@@ -692,8 +711,20 @@ fn try_stat_median(
     .map_err(map_error)
 }
 
+// VERIFY: source=reviewed@2027-01-02/stat-host-iteration; parity=pending; benchmark=n/a
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(stat_from_histogram, m)?)?;
     m.add_function(wrap_pyfunction!(stat_histogram_property, m)?)?;
+    m.add_function(wrap_pyfunction!(stat_dynamic_property, m)?)?;
     Ok(())
+}
+
+#[pyfunction]
+// VERIFY: source=reviewed@2027-01-02/stat-host-iteration; parity=pending; benchmark=n/a
+fn stat_dynamic_property(
+    owner: &Bound<'_, PyAny>,
+    property: &str,
+    py: Python<'_>,
+) -> PyResult<Py<PyAny>> {
+    super::stat_host::dynamic_property(owner, property, py)
 }

@@ -57,6 +57,45 @@ def stat_public_cases(image_type, image_stat):
         results.append(["cached-median", len(bins), repr(count),
                         observe(lambda: stat.median)])
 
+    class Integer(int):
+        pass
+
+    class ArithmeticInteger(int):
+        def __add__(self, other):
+            return 42
+
+        def __mul__(self, other):
+            return 17
+
+    for label, histogram in (
+        ("integer-subclass", [Integer(1)] + [0] * 255),
+        ("arithmetic-subclass", [0, ArithmeticInteger(2)] + [0] * 254),
+        ("mixed-numeric", [1, 0.5] + [0] * 254),
+        ("compensated-float", [1e16, 1.0, -1e16] + [0.0] * 253),
+        ("missing", None),
+        ("text", "x"),
+        ("short", [0, 1]),
+    ):
+        for name in ("count", "sum", "sum2", "mean", "median", "rms", "var",
+                     "stddev", "extrema"):
+            stat = image_stat.Stat([0] * 256)
+            stat.h = histogram
+            results.append(["reassigned-histogram", label, name,
+                            observe(lambda: getattr(stat, name))])
+
+    for bands in (None, [-1], ["0"], [3], [True], [0, 0], [0.0]):
+        for name in ("mean", "median", "rms", "var", "stddev"):
+            stat = image_stat.Stat([1] + [0] * 255)
+            stat.bands = bands
+            results.append(["reassigned-bands", repr(bands), name,
+                            observe(lambda: getattr(stat, name))])
+    for name in ("mean", "median", "rms", "var", "stddev"):
+        for values in ([], [0], [0, 0]):
+            stat = image_stat.Stat([1] + [0] * 255)
+            stat.bands = iter(values)
+            results.append(["iterated-bands", repr(values), name,
+                            observe(lambda: getattr(stat, name))])
+
     for mode, channels in modes.items():
         image = image_type.frombytes(mode, (9, 3), bytes(
             (i * 37 + 11) % 256 for i in range(27 * channels)))

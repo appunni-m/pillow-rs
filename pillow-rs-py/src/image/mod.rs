@@ -22,6 +22,7 @@ mod properties;
 mod put_alpha;
 mod quantize;
 mod sequence;
+mod stat_host;
 mod transform;
 pub(crate) use execution::{PyExecutionContext, route_from_active_wrapper, route_pending_image};
 pub(crate) use palette::palette_model_from_python;
