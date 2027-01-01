@@ -35095,3 +35095,9 @@ logical rows and remaps retained lanes; SampleCrop copies native subpixels
 and remaps lanes. The I;16 vector helper copies opaque u16 storage with
 checked byte spans and a scalar tail. Runtime parity and performance remain
 pending.
+The grayscale vector-result adapters were reviewed as direct success/error
+pass-throughs. The RGBa, YCbCr, and HSV Sharpness Default leaves were checked
+against their exact-mode support and output bindings and native channel counts.
+RGBa filters all four stored channels, while the three-channel routes retain
+their physical padding through the shared hidden-lane adapter. Their runtime
+parity and latency evidence remains pending.
