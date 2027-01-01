@@ -768,6 +768,36 @@ def projection_cases(image_type, core=None, selector="oracle"):
                 except (ValueError, TypeError, NotImplementedError) as error:
                     result = [type(error).__name__, str(error)]
                 results.append(["derived", origin, mode, route, result])
+    import random
+    import struct
+    random_values = random.Random(9021)
+    for mode in ("I", "F", "I;16", "I;16L", "I;16B", "I;16N"):
+        for width, height in ((1, 1), (2, 2), (3, 3), (5, 4), (15, 3),
+                              (16, 3), (17, 3), (31, 4), (32, 4), (33, 4), (65, 3)):
+            count = width * height
+            if mode == "I":
+                values = [random_values.choice((-2147483648, -1, 0, 0, 0, 1, 2147483647))
+                          for _ in range(count)]
+                data = struct.pack(f"={count}i", *values)
+            elif mode == "F":
+                values = [random_values.choice((-0.0, 0.0, 0.0, 1.0, -1.0, float("nan"), float("inf")))
+                          for _ in range(count)]
+                data = struct.pack(f"={count}f", *values)
+            else:
+                data = bytes(random_values.choice((0, 0, 0, 0, 1, 2, 128, 255))
+                             for _ in range(count * 2))
+            image = image_type.frombytes(mode, (width, height), data)
+            if core is not None:
+                core.take_pipeline_telemetry()
+            result = ["ok", image.getprojection()]
+            if core is not None:
+                receipt = core.take_pipeline_telemetry() or {}
+                operations = [item for item in receipt.get("operation_telemetry", [])
+                              if item.get("operation") == "GetProjection"]
+                selections = operations[0].get("strategy_selections", []) if operations else []
+                if len(selections) != 1 or selections[0].get("mode") != mode:
+                    raise RuntimeError(f"{selector} scalar projection omitted {mode} strategy")
+            results.append(["scalar", mode, [width, height], result])
     return results
 
 
