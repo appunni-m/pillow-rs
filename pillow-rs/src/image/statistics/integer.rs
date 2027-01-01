@@ -11,6 +11,37 @@ use super::result::{StatResult, StatValue};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatInteger(BigInt);
 
+/// Sum native nonnegative bins without allocating an intermediate histogram.
+/// Return `None` if the reader encounters a value requiring the general path.
+#[doc(hidden)]
+// VERIFY: source=reviewed@2027-01-02/stat-count-reader; parity=pending; benchmark=pending
+pub fn stat_count_nonnegative_by(
+    length: usize,
+    mut read: impl FnMut(usize) -> Option<u64>,
+) -> Option<StatValue> {
+    let mut small = Vec::new();
+    let mut big: Option<Vec<StatInteger>> = None;
+    for start in (0..length).step_by(256) {
+        let mut total = 0i128;
+        for index in start..length.min(start.saturating_add(256)) {
+            total += i128::from(read(index)?);
+        }
+        if let Some(values) = &mut big {
+            values.push(StatInteger::from_i128(total));
+        } else if let Ok(value) = i64::try_from(total) {
+            small.push(value);
+        } else {
+            let mut values = small
+                .drain(..)
+                .map(|value| StatInteger::from_i128(i128::from(value)))
+                .collect::<Vec<_>>();
+            values.push(StatInteger::from_i128(total));
+            big = Some(values);
+        }
+    }
+    Some(big.map_or(StatValue::IntList(small), StatValue::BigIntList))
+}
+
 impl StatInteger {
     /// Parses a signed hexadecimal integer for lossless Python integer input.
     // VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending

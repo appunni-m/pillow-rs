@@ -4,6 +4,7 @@ mod integer;
 mod result;
 
 pub use integer::StatInteger;
+pub use integer::stat_count_nonnegative_by;
 pub use result::{
     StatHistogram, StatNumber, StatPropertyRequest, StatResult, StatSeries, StatValue,
     stat_from_big_integer_histogram, stat_from_histogram, stat_from_integer_histogram,

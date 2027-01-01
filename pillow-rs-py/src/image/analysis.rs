@@ -589,7 +589,7 @@ fn stat_from_histogram(data: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
 
 #[pyfunction]
 #[pyo3(signature = (data, bands, property, count=None, sum=None, sum2=None, variance=None))]
-// VERIFY: source=reviewed@2027-01-02/stat-host-protocol; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/stat-count-reader; parity=pending; benchmark=pending
 fn stat_histogram_property(
     data: &Bound<'_, PyAny>,
     bands: &Bound<'_, PyAny>,
@@ -600,6 +600,11 @@ fn stat_histogram_property(
     variance: Option<&Bound<'_, PyAny>>,
     py: Python<'_>,
 ) -> PyResult<Py<PyAny>> {
+    if property == "count"
+        && let Some(result) = try_stat_count(data)
+    {
+        return stat_value_to_python(py, &result);
+    }
     if property == "median"
         && let Some(result) = try_stat_median(data, bands, count)?
     {
@@ -673,6 +678,26 @@ fn stat_histogram_property(
     };
     let result = pillow_rs::stat_histogram_property(request).map_err(map_error)?;
     stat_value_to_python(py, &result)
+}
+
+/// Count ordinary integer bins directly from a stable snapshot. Any other
+/// value returns to the general path, which preserves Python arithmetic.
+// VERIFY: source=reviewed@2027-01-02/stat-count-reader; parity=pending; benchmark=pending
+fn try_stat_count(data: &Bound<'_, PyAny>) -> Option<pillow_rs::StatValue> {
+    let values = data.cast_exact::<PyList>().ok()?.to_tuple();
+    let mut previous = std::ptr::null_mut();
+    let mut previous_count = 0;
+    pillow_rs::stat_count_nonnegative_by(values.len(), |index| {
+        let value = values.get_borrowed_item(index).ok()?;
+        if value.as_ptr() != previous {
+            if !is_builtin_stat_integer(value.as_any()) {
+                return None;
+            }
+            previous_count = value.extract::<u64>().ok()?;
+            previous = value.as_ptr();
+        }
+        Some(previous_count)
+    })
 }
 
 /// Read just the visited bins for ordinary integer histograms. Other input

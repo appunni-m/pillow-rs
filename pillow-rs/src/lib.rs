@@ -420,6 +420,8 @@ pub use crate::image::StatSeries;
 pub use crate::image::StatValue;
 pub use crate::image::imaging_core_to_bytes;
 pub use crate::image::prepare_exif_compat;
+#[doc(hidden)]
+pub use crate::image::stat_count_nonnegative_by;
 pub use crate::image::stat_from_big_integer_histogram;
 pub use crate::image::stat_from_histogram;
 pub use crate::image::stat_from_integer_histogram;
