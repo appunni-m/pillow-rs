@@ -79,6 +79,66 @@ def probe_convert_public(image_type, receipts, selector, expected):
         raise RuntimeError(f"{selector} Convert differs in {len(failures)} cases: {failures[:12]}")
 
 
+def convert_scalar_rgbx_cases(image_type, receipts=None):
+    """Capture scalar-to-RGBX output around clamp and vector boundaries."""
+    import struct
+
+    samples = {
+        "I": ("i", (-2147483648, -256, -1, 0, 1, 127, 128, 254, 255, 256, 2147483647)),
+        "F": ("f", (-1000., -1., -0.5, 0., 0.5, 1.9, 127.9, 128., 254.9, 255., 256., 1e20)),
+    }
+    results = []
+    for mode, (format_code, values) in samples.items():
+        for count in (1, 15, 16, 17, 31, 32, 33, 257):
+            data = struct.pack(f"={count}{format_code}", *(values[i % len(values)] for i in range(count)))
+            image = image_type.frombytes(mode, (count, 1), data)
+            image.info["comment"] = b"scalar RGBX"
+            if receipts is not None:
+                receipts.take_pipeline_telemetry()
+            output = image.convert("RGBX")
+            receipt = receipts.take_pipeline_telemetry() if receipts is not None else None
+            pixels = output.tobytes().hex()
+            rgba = output.convert("RGBA").tobytes().hex()
+            if receipts is not None:
+                # Drain the chained conversion under the same selector.
+                receipts.take_pipeline_telemetry()
+            selection = (mode, count, receipt or {}) if receipts is not None else None
+            results.append((mode, count, output.mode, list(output.size), pixels, rgba,
+                            repr(sorted(output.info.items())), selection))
+    return results
+
+
+def convert_scalar_rgbx_oracle_cases():
+    """Collect the scalar RGBX oracle in the isolated Pillow interpreter."""
+    program = (inspect.getsource(convert_scalar_rgbx_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(convert_scalar_rgbx_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_scalar_rgbx(image_type, receipts, selector, expected):
+    """Verify output identity and the executed CPU strategy or fallback."""
+    for actual, reference in zip(convert_scalar_rgbx_cases(image_type, receipts), expected, strict=True):
+        if list(actual[:-1]) != reference[:-1]:
+            raise RuntimeError(f"{selector} scalar RGBX {actual[:2]} differs from Pillow")
+        mode, count, receipt = actual[-1]
+        selections = [selection for operation in receipt.get("operation_telemetry", ())
+                      if operation.get("operation") == "Convert"
+                      for selection in operation.get("strategy_selections", ())]
+        if not selections or any(selection["mode"] != mode for selection in selections):
+            raise RuntimeError(f"{selector} scalar RGBX {mode}/{count} omitted its typed selection")
+        use_vector = (mode == "F" and count >= 16 and selector == "avx512f"
+                      and receipts.has_declared_architecture("Convert", mode))
+        selected = "avx512f" if use_vector else "default"
+        if any(selection["architecture"] != selected for selection in selections):
+            raise RuntimeError(f"{selector} scalar RGBX {mode}/{count} selected the wrong strategy")
+        if use_vector and not any(operation.get("vector_block_count", 0) > 0
+                                  for operation in receipt["operation_telemetry"]):
+            raise RuntimeError(f"{selector} scalar RGBX {mode}/{count} omitted vector execution")
+
+
 def convert_palette_options_cases(image_type, receipts=None):
     """Compare adaptive admission and RGBA palette conversions at several sizes."""
     import hashlib

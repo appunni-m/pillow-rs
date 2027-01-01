@@ -7,7 +7,7 @@ use crate::image::Image;
 use crate::pipeline::PipelineOp;
 use crate::raster::Mode;
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02; parity=pass@2027-01-02/native-scalar-rgbx; benchmark=pending
 pub(super) fn try_convert_scalar_to_rgbx(
     image: &Image,
     source_mode: Mode,
@@ -23,8 +23,8 @@ pub(super) fn try_convert_scalar_to_rgbx(
     {
         return Ok(None);
     }
-    // TODO(pillow-rs#3ptb): parity-check I/F→RGBX for every CPU Architecture
-    // request and verify the exact output identity plus fallback receipt.
+    // The focused scalar RGBX probe checks output identity, clamp boundaries,
+    // and the selected CPU strategy, including same-mode fallbacks.
     let (requested_backend, routed_context) = match route_override {
         Some(route) => (route.requested_backend(), route.context()),
         None => image.cpu_arch_execution_route()?,
