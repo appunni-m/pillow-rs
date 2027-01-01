@@ -24,7 +24,9 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Let the active verification batch finish. GitHub retains the newest
+  # pending run when several pushes arrive while it is running.
+  cancel-in-progress: false
 
 permissions:
   contents: read
