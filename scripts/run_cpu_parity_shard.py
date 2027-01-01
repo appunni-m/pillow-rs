@@ -100,8 +100,8 @@ def probe_lab_contrast_selections(image_type: object, core: object, selector: st
 
 
 # VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
-def contrast_oracle_cases() -> list[tuple[str, int, float, bytes]]:
-    """Read live Pillow Contrast outputs for focused native mode guards."""
+def enhancement_oracle_cases() -> list[tuple[str, int, str, str, bytes]]:
+    """Read live Pillow outputs for focused native enhancement guards."""
     modes = [("L", 1), ("LA", 2), ("RGB", 3), ("RGBA", 4), ("RGBX", 4),
              ("CMYK", 4), ("YCbCr", 3), ("HSV", 3)]
     program = """
@@ -111,38 +111,70 @@ results = []
 for mode, channels in json.load(sys.stdin):
     data = bytes((i * 37 + 11) % 256 for i in range(187 * channels))
     image = Image.frombytes(mode, (17, 11), data)
-    for factor in (0.3, 1.2, -0.1):
-        results.append([mode, channels, factor,
-                        ImageEnhance.Contrast(image).enhance(factor).tobytes().hex()])
+    for operation, factors in (("contrast", ("0.3", "1.2", "-0.1", "nan", "inf", "-inf")),
+                               ("sharpness", ("1.2", "nan", "inf", "-inf")),
+                               ("color", ("1.2",))):
+        for factor in factors:
+            result = getattr(ImageEnhance, operation.title())(image).enhance(float(factor))
+            results.append([mode, channels, operation, factor, result.tobytes().hex()])
 json.dump(results, sys.stdout)
 """
     result = subprocess.run(
         [sys.executable, "-I", "-c", program], input=json.dumps(modes).encode(),
         capture_output=True, check=True,
     )
-    return [(mode, channels, factor, bytes.fromhex(pixels))
-            for mode, channels, factor, pixels in json.loads(result.stdout)]
+    return [(mode, channels, operation, factor, bytes.fromhex(pixels))
+            for mode, channels, operation, factor, pixels in json.loads(result.stdout)]
 
 
 # VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
-def probe_contrast_modes(image_type: object, core: object, selector: str,
-                         cases: list[tuple[str, int, float, bytes]]) -> None:
-    """Compare direct native Contrast and its selected strategy to Pillow."""
-    for mode, channels, factor, expected in cases:
+def probe_enhancement_modes(image_type: object, core: object, selector: str,
+                            cases: list[tuple[str, int, str, str, bytes]]) -> None:
+    """Compare direct native enhancements and their selected strategies to Pillow."""
+    for mode, channels, operation, factor, expected in cases:
         source = bytes((i * 37 + 11) % 256 for i in range(187 * channels))
         image = image_type.frombytes(mode, (17, 11), source)
         core.take_pipeline_telemetry()
-        output = image._new(image._rust_image._migration_direct_enhance("contrast", factor))
+        output = image._new(image._rust_image._migration_direct_enhance(operation, float(factor)))
         if output.tobytes() != expected:
-            raise RuntimeError(f"{selector} {mode} Contrast {factor} differs from Pillow")
+            raise RuntimeError(f"{selector} {mode} {operation} {factor} differs from Pillow")
         receipt = core.take_pipeline_telemetry() or {}
+        operation_id = (
+            "BlendModule" if operation == "color" and mode in {"YCbCr", "HSV"}
+            else "ColorSaturation" if operation == "color" else operation.title()
+        )
         operations = [item for item in receipt.get("operation_telemetry", [])
-                      if item.get("operation") == "Contrast"]
+                      if item.get("operation") == operation_id]
         if len(operations) != 1 or not any(
-            item.get("operation") == "Contrast" and item.get("mode") == mode
+            item.get("operation") == operation_id and item.get("mode") == mode
             for item in operations[0].get("strategy_selections", [])
         ):
-            raise RuntimeError(f"{selector} {mode} Contrast omitted its typed selection")
+            raise RuntimeError(f"{selector} {mode} {operation} omitted its typed selection")
+
+
+# VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+def probe_blend_boundaries(image_type: object, core: object, selector: str) -> None:
+    """Check byte Blend rounding over complete sample pairs and native routes."""
+    program = """
+import sys
+from PIL import Image
+left = bytes(i // 256 for i in range(65536))
+right = bytes(i % 256 for i in range(65536))
+images = [Image.frombytes("L", (256, 256), data) for data in (left, right)]
+sys.stdout.buffer.write(Image.blend(*images, 1.2).tobytes())
+"""
+    expected = subprocess.run(
+        [sys.executable, "-I", "-c", program], capture_output=True, check=True,
+    ).stdout
+    left = image_type.frombytes("L", (256, 256), bytes(i // 256 for i in range(65536)))
+    right = image_type.frombytes("L", (256, 256), bytes(i % 256 for i in range(65536)))
+    core.take_pipeline_telemetry()
+    if image_type.blend(left, right, 1.2).tobytes() != expected:
+        raise RuntimeError(f"{selector} byte Blend rounding differs from Pillow")
+    receipt = core.take_pipeline_telemetry() or {}
+    if not any(item.get("operation") == "BlendModule" and item.get("strategy_selections")
+               for item in receipt.get("operation_telemetry", [])):
+        raise RuntimeError(f"{selector} byte Blend omitted its typed selection")
 
 
 # VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
@@ -179,7 +211,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
         native.add("avx_fma")
     if "avx512f" in flags:
         native.add("avx512f")
-    contrast_cases = contrast_oracle_cases()
+    enhancement_cases = enhancement_oracle_cases()
     previous = _core.set_pipeline_telemetry(True)
     try:
         for selector in selectors:
@@ -227,7 +259,8 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
                     or any(child["mode"] != "F" for child in children)):
                 raise RuntimeError(f"{selector} thumbnail omitted its typed child selections")
             probe_lab_contrast_selections(Image, _core, selector)
-            probe_contrast_modes(Image, _core, selector, contrast_cases)
+            probe_enhancement_modes(Image, _core, selector, enhancement_cases)
+            probe_blend_boundaries(Image, _core, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "
                   f"fallback={','.join(reasons) or 'none'}", flush=True)
     finally:

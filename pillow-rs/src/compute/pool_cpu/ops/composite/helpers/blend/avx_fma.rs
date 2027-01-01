@@ -35,7 +35,7 @@ pub(crate) fn execute(
 #[allow(unsafe_code)]
 #[inline]
 #[target_feature(enable = "avx,fma")]
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 unsafe fn blend_block(left: [u8; 16], right: [u8; 16], alpha: f32) -> [u8; 16] {
     // SAFETY: the target-feature boundary establishes AVX/FMA. The local
     // arrays contain exactly sixteen initialized bytes and are loaded/stored
@@ -54,7 +54,8 @@ unsafe fn blend_block(left: [u8; 16], right: [u8; 16], alpha: f32) -> [u8; 16] {
                 let right = arch::_mm_and_si128(arch::_mm_srli_epi32(right, $shift), mask);
                 let left = arch::_mm_cvtepi32_ps(left);
                 let right = arch::_mm_cvtepi32_ps(right);
-                let value = arch::_mm_fmadd_ps(alpha, arch::_mm_sub_ps(right, left), left);
+                let value =
+                    arch::_mm_add_ps(left, arch::_mm_mul_ps(alpha, arch::_mm_sub_ps(right, left)));
                 let value = arch::_mm_min_ps(maximum, arch::_mm_max_ps(zero, value));
                 arch::_mm_slli_epi32(arch::_mm_cvttps_epi32(value), $shift)
             }};

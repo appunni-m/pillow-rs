@@ -219,12 +219,16 @@ fn blend_bytes(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 #[inline]
 pub(super) fn blend_raw_sample(left: u8, right: u8, alpha: f32) -> u8 {
-    alpha
-        .mul_add(f32::from(right) - f32::from(left), f32::from(left))
-        .clamp(0.0, 255.0) as u8
+    let left = f32::from(left);
+    crate::compute::pool_cpu::helpers::bytes::blend::blend_float(
+        left,
+        f32::from(right) - left,
+        alpha,
+    )
+    .clamp(0.0, 255.0) as u8
 }
 
 /// Executes the archived sixteen-byte FMA loop with the selected arch kernel.

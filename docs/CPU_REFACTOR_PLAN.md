@@ -17729,3 +17729,11 @@ The native CI probe compares direct Contrast in L, LA, RGB, RGBA, RGBX, CMYK,
 YCbCr, and HSV at factors 0.3, 1.2, and -0.1, and checks typed selections.
 LAB remains a separately checked Rust-only contract. Full parity and benchmark
 evidence remain pending on the native CI matrix.
+
+2027-01-01 follow-up. The Linux x86-64 CI oracle differs from the ARM wheel
+in float32 contraction. Inspection of the pinned x86 wheel's ImagingBlend
+instructions confirmed separate multiply and add. CPU byte Blend, Contrast,
+Sharpness and ColorSaturation now follow the platform's arithmetic in both
+scalar and vector paths. Non-finite Contrast and Sharpness factors also
+blend alpha samples. Native CI probes cover these edge cases. Other
+architectures and full parity and latency still require verification.

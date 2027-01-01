@@ -11,15 +11,20 @@ use crate::raster::buffer::HiddenPixelLanes;
 /// Applies Pillow's byte blend expression with a black or mode-specific base.
 /// The factor has already crossed Pillow's C `float` boundary.
 /// This preserves the boundary case `10 * 0.09999999999999999 -> 1`.
-/// The pinned Pillow build evaluates the byte blend with a single float32
-/// rounding of `alpha * (sample - base) + base`. This matters at integer
-/// boundaries during extrapolation. Results are truncated and clipped.
+/// The pinned ARM Pillow build contracts the blend into one float32 rounding.
+/// Its x86-64 build uses separate multiplication and addition. The difference
+/// matters at integer boundaries during extrapolation.
 // TODO(pillow-rs#3ptb): compare Brightness, Contrast, and Sharpness at byte
 // boundaries and with non-finite factors against the pinned Pillow oracle.
 #[inline]
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 pub(crate) fn blend_u8(base: u8, sample: u8, alpha: f32) -> u8 {
-    let value = alpha.mul_add(f32::from(sample) - f32::from(base), f32::from(base));
+    let base = f32::from(base);
+    let value = crate::compute::pool_cpu::helpers::bytes::blend::blend_float(
+        base,
+        f32::from(sample) - base,
+        alpha,
+    );
     value.clamp(0.0, 255.0) as u8
 }
 
@@ -201,11 +206,9 @@ fn validate_color_saturation_lanes(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 fn blend_byte(base: u8, sample: u8, factor: f32) -> u8 {
-    factor
-        .mul_add(f32::from(sample) - f32::from(base), f32::from(base))
-        .clamp(0.0, 255.0) as u8
+    blend_u8(base, sample, factor)
 }
 
 // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending

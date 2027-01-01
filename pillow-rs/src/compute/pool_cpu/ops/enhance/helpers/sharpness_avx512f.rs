@@ -189,7 +189,7 @@ unsafe fn load_bytes(input: &[u8], offset: usize) -> arch::__m512i {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn blend_and_store(
     output: &mut [u8],
@@ -202,10 +202,12 @@ unsafe fn blend_and_store(
     unsafe {
         let original = arch::_mm512_cvtepi32_ps(original);
         let smooth = arch::_mm512_cvtepi32_ps(smooth);
-        let value = arch::_mm512_fmadd_ps(
-            arch::_mm512_set1_ps(alpha),
-            arch::_mm512_sub_ps(original, smooth),
+        let value = arch::_mm512_add_ps(
             smooth,
+            arch::_mm512_mul_ps(
+                arch::_mm512_set1_ps(alpha),
+                arch::_mm512_sub_ps(original, smooth),
+            ),
         );
         let value = arch::_mm512_min_ps(
             arch::_mm512_set1_ps(255.0),

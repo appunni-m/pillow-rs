@@ -525,36 +525,23 @@ fn load_byte_block(raw: &[u8], start: usize, active_bytes: usize) -> f32x8 {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 pub(crate) fn blend_value(original: u8, smooth: u8, alpha: f32) -> u8 {
-    blend_result(alpha.mul_add(f32::from(original) - f32::from(smooth), f32::from(smooth)))
+    super::native::blend_u8(smooth, original, alpha)
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 fn blend_lanes(original: f32x8, smooth: f32x8, alpha: f32) -> f32x8 {
-    // Keep this vector path aligned with Rust's current scalar Blend FMA path;
-    // the pinned Pillow build's contraction behavior still needs parity proof.
     let delta = original - smooth;
     let alpha = f32x8::splat(alpha);
-    #[cfg(any(
-        target_feature = "fma",
-        all(target_arch = "aarch64", target_feature = "neon")
-    ))]
+    #[cfg(target_arch = "aarch64")]
     {
         alpha.mul_add(delta, smooth)
     }
-    #[cfg(not(any(
-        target_feature = "fma",
-        all(target_arch = "aarch64", target_feature = "neon")
-    )))]
+    #[cfg(not(target_arch = "aarch64"))]
     {
-        let alpha = alpha.to_array();
-        let delta = delta.to_array();
-        let smooth = smooth.to_array();
-        f32x8::new(std::array::from_fn(|lane| {
-            alpha[lane].mul_add(delta[lane], smooth[lane])
-        }))
+        smooth + alpha * delta
     }
 }
 

@@ -39,7 +39,7 @@ pub(crate) fn execute(
 #[allow(unsafe_code)]
 #[inline]
 #[target_feature(enable = "avx512f")]
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 unsafe fn blend_block(left: [u8; 64], right: [u8; 64], alpha: f32) -> [u8; 64] {
     // SAFETY: the prepared AVX-512F strategy guarantees the target feature;
     // these arrays provide exactly 64 initialized input and output bytes.
@@ -57,7 +57,10 @@ unsafe fn blend_block(left: [u8; 64], right: [u8; 64], alpha: f32) -> [u8; 64] {
                 let right = arch::_mm512_and_epi32(arch::_mm512_srli_epi32::<$shift>(right), mask);
                 let left = arch::_mm512_cvtepi32_ps(left);
                 let right = arch::_mm512_cvtepi32_ps(right);
-                let value = arch::_mm512_fmadd_ps(alpha, arch::_mm512_sub_ps(right, left), left);
+                let value = arch::_mm512_add_ps(
+                    left,
+                    arch::_mm512_mul_ps(alpha, arch::_mm512_sub_ps(right, left)),
+                );
                 let value = arch::_mm512_min_ps(maximum, arch::_mm512_max_ps(zero, value));
                 arch::_mm512_slli_epi32::<$shift>(arch::_mm512_cvttps_epi32(value))
             }};

@@ -21,7 +21,7 @@ pub(crate) const BASE_CMYK: u8 = 3;
 // infinite, and finite f64 factors that narrow to non-finite f32.
 // TODO(pillow-rs#3ptb): compare fused and unfused Blend results at byte
 // boundaries against the pinned Pillow build and all architecture fallbacks.
-// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 pub(crate) fn execute<P, const CHANNELS: u8, const BASE: u8>(
     source: &ImageBuffer<P, Vec<u8>>,
     factor: f64,
@@ -60,9 +60,12 @@ where
             let base = pixel_base::<BASE>(input);
             for (channel, destination) in result.iter_mut().enumerate() {
                 let base = f32::from(base[channel]);
-                *destination = factor
-                    .mul_add(f32::from(input[channel]) - base, base)
-                    .clamp(0.0, 255.0) as u8;
+                *destination = crate::compute::pool_cpu::helpers::bytes::blend::blend_float(
+                    base,
+                    f32::from(input[channel]) - base,
+                    factor,
+                )
+                .clamp(0.0, 255.0) as u8;
             }
         }
     }
@@ -73,7 +76,7 @@ where
 }
 
 /// Execute the archived eight-byte f32 blend for an exact native mode layout.
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 pub(crate) fn execute_vector<P, const CHANNELS: u8, const BASE: u8>(
     source: &ImageBuffer<P, Vec<u8>>,
     factor: f64,
@@ -101,7 +104,6 @@ where
     let factor = factor_f32;
     let vector_bytes = source_bytes.len() / 8 * 8;
     let mut output = dimensions.try_alloc_buffer()?;
-    let scale = wide::f32x8::splat(factor);
     for (block, result) in output[..vector_bytes].chunks_exact_mut(8).enumerate() {
         let offset = block * 8;
         let input = wide::f32x8::new(std::array::from_fn(|lane| {
@@ -115,7 +117,12 @@ where
                     [index % usize::from(CHANNELS)],
             )
         }));
-        let values = scale.mul_add(input - base, base).to_array();
+        #[cfg(target_arch = "aarch64")]
+        let values = wide::f32x8::splat(factor)
+            .mul_add(input - base, base)
+            .to_array();
+        #[cfg(not(target_arch = "aarch64"))]
+        let values = (base + wide::f32x8::splat(factor) * (input - base)).to_array();
         for (destination, value) in result.iter_mut().zip(values) {
             *destination = value.clamp(0.0, 255.0) as u8;
         }
@@ -128,9 +135,12 @@ where
             pixel_base::<BASE>(&source_bytes[pixel_start..pixel_start + usize::from(CHANNELS)])
                 [index % usize::from(CHANNELS)],
         );
-        *destination = factor
-            .mul_add(f32::from(source_bytes[index]) - base, base)
-            .clamp(0.0, 255.0) as u8;
+        *destination = crate::compute::pool_cpu::helpers::bytes::blend::blend_float(
+            base,
+            f32::from(source_bytes[index]) - base,
+            factor,
+        )
+        .clamp(0.0, 255.0) as u8;
     }
 
     crate::compute::record_pipeline_operation_vector_blocks((vector_bytes / 8) as u64);

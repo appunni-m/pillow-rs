@@ -11,6 +11,28 @@ use crate::raster::{DynamicImage, ImageBuffer, Mode, Pixel, RgbaImage};
 
 const BUFFER_ERROR: &str = "enhance_sharpness: buffer error";
 
+/// Pillow restores alpha in the filtered base, then blends every channel.
+/// For non-finite float32 factors even equal alpha samples produce zero.
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+pub(crate) fn nonfinite_alpha(output: &mut DynamicImage, factor: f64) {
+    if (factor as f32).is_finite() {
+        return;
+    }
+    match output {
+        DynamicImage::ImageLumaA8(image) => {
+            for pixel in image.as_mut().chunks_exact_mut(2) {
+                pixel[1] = super::native::blend_u8(pixel[1], pixel[1], factor as f32);
+            }
+        }
+        DynamicImage::ImageRgba8(image) => {
+            for pixel in image.as_mut().chunks_exact_mut(4) {
+                pixel[3] = super::native::blend_u8(pixel[3], pixel[3], factor as f32);
+            }
+        }
+        _ => {}
+    }
+}
+
 // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 fn checked_shape(width: u32, height: u32, channels: usize) -> Result<(usize, usize), PilError> {
     let width = width as usize;
@@ -192,7 +214,7 @@ fn replace_sharpness_lanes(
 }
 
 /// Apply the archived byte filter and blend without converting the raster mode.
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 pub(crate) fn execute_u8<const CHANNELS: usize, const ACTIVE: usize>(
     source: &[u8],
     width: u32,
@@ -230,12 +252,7 @@ pub(crate) fn execute_u8<const CHANNELS: usize, const ACTIVE: usize>(
                 } else {
                     source[sample]
                 };
-                output[sample] = alpha
-                    .mul_add(
-                        f32::from(source[sample]) - f32::from(smooth),
-                        f32::from(smooth),
-                    )
-                    .clamp(0.0, 255.0) as u8;
+                output[sample] = super::native::blend_u8(smooth, source[sample], alpha);
             }
         }
     }

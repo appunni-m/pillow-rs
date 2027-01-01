@@ -288,13 +288,13 @@ pub(crate) fn prepare_sharpness<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 pub(crate) fn execute_sharpness(
     strategy: SharpnessStrategy<'_>,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
     let architecture = strategy.selection().implementation.architecture;
     let (source, factor) = strategy.implementation;
-    match architecture {
+    let mut output = match architecture {
         crate::compute::Architecture::Default => {
             super::default::sharpness_impl::execute(source, factor)
                 .map(crate::raster::DynamicImage::ImageRgba8)
@@ -323,5 +323,10 @@ pub(crate) fn execute_sharpness(
                 .pillow_name()
                 .unwrap_or("internal"),
         ))),
-    }
+    }?;
+    crate::compute::pool_cpu::ops::enhance::helpers::sharpness::nonfinite_alpha(
+        &mut output,
+        factor,
+    );
+    Ok(output)
 }

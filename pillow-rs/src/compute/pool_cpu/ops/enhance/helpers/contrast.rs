@@ -10,7 +10,7 @@ use crate::raster::{DynamicImage, ImageBuffer, Mode, Pixel};
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub(crate) mod avx512f;
 
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 pub(crate) fn execute(
     source: &[u8],
     base: &ContrastBase,
@@ -44,8 +44,11 @@ pub(crate) fn execute(
     let factor = factor as f32;
     for pixel in source.chunks_exact(channels) {
         for (channel, &sample) in pixel.iter().enumerate() {
-            if base.alpha == Some(channel) {
+            if base.alpha == Some(channel) && factor.is_finite() {
                 output.push(sample);
+            } else if base.alpha == Some(channel) {
+                // Pillow blends even equal alpha samples for non-finite factors.
+                output.push(super::native::blend_u8(sample, sample, factor));
             } else {
                 output.push(super::native::blend_u8(
                     base.values[channel],

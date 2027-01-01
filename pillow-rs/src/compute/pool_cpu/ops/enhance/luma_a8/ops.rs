@@ -271,7 +271,7 @@ pub(crate) fn prepare_sharpness<'a>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 pub(crate) fn execute_sharpness(
     strategy: SharpnessStrategy<'_>,
 ) -> Result<crate::raster::DynamicImage, crate::error::PilError> {
@@ -313,5 +313,9 @@ pub(crate) fn execute_sharpness(
         crate::raster::Mode::ImageLumaA8,
         factor,
     )?;
+    crate::compute::pool_cpu::ops::enhance::helpers::sharpness::nonfinite_alpha(
+        &mut output,
+        factor,
+    );
     Ok(output)
 }

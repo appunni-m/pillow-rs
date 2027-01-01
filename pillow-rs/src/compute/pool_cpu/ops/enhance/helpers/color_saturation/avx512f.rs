@@ -11,7 +11,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 pub(crate) fn execute<P, const CHANNELS: u8, const BASE: u8>(
     source: &ImageBuffer<P, Vec<u8>>,
     factor: f64,
@@ -71,9 +71,12 @@ where
             super::pixel_base::<BASE>(&source_bytes[pixel_start..pixel_start + channels])
                 [index % channels],
         );
-        *destination = factor_f32
-            .mul_add(f32::from(source_bytes[index]) - base, base)
-            .clamp(0.0, 255.0) as u8;
+        *destination = crate::compute::pool_cpu::helpers::bytes::blend::blend_float(
+            base,
+            f32::from(source_bytes[index]) - base,
+            factor_f32,
+        )
+        .clamp(0.0, 255.0) as u8;
     }
     crate::compute::record_pipeline_operation_vector_blocks((vector_bytes / 16) as u64);
     crate::compute::record_pipeline_operation_scalar_tail(
@@ -85,7 +88,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-12-16; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn apply_block(input: *const u8, bases: *const i32, output: *mut u8, factor: f32) {
     // SAFETY: the selected strategy validates all three sixteen-lane memory ranges.
@@ -96,7 +99,10 @@ unsafe fn apply_block(input: *const u8, bases: *const i32, output: *mut u8, fact
         let base = arch::_mm512_cvtepi32_ps(base_i32);
         let samples = arch::_mm512_cvtepi32_ps(input);
         let factor = arch::_mm512_set1_ps(factor);
-        let value = arch::_mm512_fmadd_ps(factor, arch::_mm512_sub_ps(samples, base), base);
+        let value = arch::_mm512_add_ps(
+            base,
+            arch::_mm512_mul_ps(factor, arch::_mm512_sub_ps(samples, base)),
+        );
         let value = arch::_mm512_min_ps(
             arch::_mm512_set1_ps(255.0),
             arch::_mm512_max_ps(arch::_mm512_setzero_ps(), value),
