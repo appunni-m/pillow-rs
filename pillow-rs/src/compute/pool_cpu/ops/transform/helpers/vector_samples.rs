@@ -1,6 +1,6 @@
 //! Shared native-byte sample movement for nearest architecture kernels.
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline(always)]
 pub(crate) fn copy_nearest<const CHANNELS: usize>(
     source: &[u8],

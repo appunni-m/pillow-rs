@@ -108,7 +108,7 @@ pub(crate) fn execute_into_with_validity(
     )
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn execute_nearest_into_with_validity(
     source: &[u16],
     source_dimensions: (u32, u32),
@@ -151,7 +151,7 @@ fn execute_nearest_into_with_validity(
     )
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn execute_filtered_into_with_validity(
     source: &[u16],
     source_dimensions: (u32, u32),
@@ -231,7 +231,7 @@ fn execute_filtered_into_with_validity(
     Ok(())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn apply_mesh_record(
     source: &[u16],
     destination: &mut [u16],
@@ -294,7 +294,7 @@ pub(crate) fn apply_mesh_record(
     Ok(())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn filtered_mesh_source_plane(
     source: &[u16],
     dimensions: (u32, u32),
@@ -328,7 +328,7 @@ fn filtered_mesh_source_plane(
     Ok(())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn finish_mesh_records(
     destination: &mut [u16],
     order: ByteOrder,
@@ -340,7 +340,7 @@ pub(crate) fn finish_mesh_records(
     finish_mesh(destination, plane, order)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn prepare_output_plane(
     destination: &[u16],
     order: ByteOrder,
@@ -357,7 +357,7 @@ fn prepare_output_plane(
     Ok(())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn finish_mesh(
     destination: &mut [u16],
     output_plane: &[u8],
@@ -374,7 +374,7 @@ fn finish_mesh(
     Ok(())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn set_filtered_mesh_high_byte(
     destination: &mut [u16],
     request: TransformRequest<'_>,
@@ -412,7 +412,7 @@ fn set_filtered_mesh_high_byte(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn clipped_box(coordinates: (i64, i64, i64, i64), dimensions: (u32, u32)) -> (i64, i64, i64, i64) {
     let (left, top, right, bottom) = coordinates;
     let (width, height) = dimensions;
@@ -424,12 +424,12 @@ fn clipped_box(coordinates: (i64, i64, i64, i64), dimensions: (u32, u32)) -> (i6
     )
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn invalid_mesh_shape() -> PilError {
     PilError::InternalError("Transform I;16 MESH buffer shape mismatch".into())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn mesh_validity_error() -> PilError {
     PilError::InternalError("I;16 MESH validity is reported by its record accumulator".into())
 }
@@ -757,7 +757,7 @@ fn affine_projective_data(data: &[f64]) -> Result<[f64; 8], PilError> {
 }
 
 impl ByteOrder {
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     pub(crate) fn encode(self, value: u16) -> [u8; 2] {
         match self {
             Self::Native => value.to_ne_bytes(),
@@ -766,7 +766,7 @@ impl ByteOrder {
         }
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     pub(crate) fn decode(self, bytes: [u8; 2]) -> u16 {
         match self {
             Self::Native => u16::from_ne_bytes(bytes),

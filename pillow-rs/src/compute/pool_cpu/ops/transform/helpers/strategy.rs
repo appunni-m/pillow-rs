@@ -36,7 +36,7 @@ pub(crate) fn prepare<'a>(
     Ok(Prepared::new(TransformPlan { image, request }, selection))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn facts(image: &DynamicImage, request: TransformRequest<'_>) -> StrategyInputs {
     StrategyInputs {
         width: image.width(),
@@ -47,7 +47,7 @@ fn facts(image: &DynamicImage, request: TransformRequest<'_>) -> StrategyInputs 
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn selection<'a>(plan: &'a Strategy<'_>) -> &'a StrategySelection {
     plan.selection()
 }
