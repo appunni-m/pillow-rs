@@ -35,6 +35,21 @@ type ConvertMetadataResult = (
     bool,
 );
 
+/// Retains an explicit Python value, including None, until Convert consumes it.
+enum ConvertColors {
+    Default,
+    Value(Py<PyAny>),
+}
+
+impl<'a, 'py> pyo3::FromPyObject<'a, 'py> for ConvertColors {
+    type Error = std::convert::Infallible;
+
+    // VERIFY: source=reviewed@2027-01-01/convert-colors; parity=pending; benchmark=n/a
+    fn extract(value: pyo3::Borrowed<'a, 'py, PyAny>) -> Result<Self, Self::Error> {
+        Ok(Self::Value(value.to_owned().unbind()))
+    }
+}
+
 // VERIFY: source=pending; parity=pending; benchmark=pending
 fn pyimage_convert_with_metadata(
     slf: Py<PyImage>,
@@ -42,7 +57,7 @@ fn pyimage_convert_with_metadata(
     matrix: Option<&Bound<'_, PyAny>>,
     dither: Option<&Bound<'_, PyAny>>,
     palette: Option<&Bound<'_, PyAny>>,
-    colors: Option<&Bound<'_, PyAny>>,
+    colors: ConvertColors,
     execution_context: Option<pyo3::PyRef<'_, PyExecutionContext>>,
     transparency_info: Option<&Bound<'_, PyDict>>,
     transparency_owner: Option<&Bound<'_, PyAny>>,
@@ -63,10 +78,12 @@ fn pyimage_convert_with_metadata(
         py,
     )?;
     let colors = if plan.consumes_colors() {
-        colors
-            .map(crate::inputs::c_int_from_python)
-            .transpose()?
-            .map(i64::from)
+        match colors {
+            ConvertColors::Default => None,
+            ConvertColors::Value(value) => {
+                Some(i64::from(crate::inputs::c_int_from_python(value.bind(py))?))
+            }
+        }
     } else {
         None
     };
@@ -734,15 +751,15 @@ pub(super) fn warn_convert_output(
 
 #[pymethods]
 impl PyImage {
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-    #[pyo3(signature = (mode=None, matrix=None, dither=None, palette=None, colors=None, execution_context=None))]
+    // VERIFY: source=pending; parity=pending; benchmark=pending
+    #[pyo3(signature = (mode=None, matrix=None, dither=None, palette=None, colors=ConvertColors::Default, execution_context=None))]
     fn convert(
         slf: Py<Self>,
         mode: Option<&Bound<'_, PyAny>>,
         matrix: Option<&Bound<'_, PyAny>>,
         dither: Option<&Bound<'_, PyAny>>,
         palette: Option<&Bound<'_, PyAny>>,
-        colors: Option<&Bound<'_, PyAny>>,
+        colors: ConvertColors,
         execution_context: Option<pyo3::PyRef<'_, PyExecutionContext>>,
         py: Python<'_>,
     ) -> PyResult<PyImage> {
@@ -764,15 +781,15 @@ impl PyImage {
 
     // TODO(pillow-rs#3ptb): parity-check custom mode/matrix/dither callbacks,
     // P-to-alpha mutation across dither faults, and Image.info replacement.
-    // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-    #[pyo3(signature = (mode=None, matrix=None, dither=None, palette=None, colors=None, execution_context=None, transparency_info=None, transparency_owner=None, source_mutation_state=None))]
+    // VERIFY: source=pending; parity=pending; benchmark=pending
+    #[pyo3(signature = (mode=None, matrix=None, dither=None, palette=None, colors=ConvertColors::Default, execution_context=None, transparency_info=None, transparency_owner=None, source_mutation_state=None))]
     fn _convert_with_metadata(
         slf: Py<Self>,
         mode: Option<&Bound<'_, PyAny>>,
         matrix: Option<&Bound<'_, PyAny>>,
         dither: Option<&Bound<'_, PyAny>>,
         palette: Option<&Bound<'_, PyAny>>,
-        colors: Option<&Bound<'_, PyAny>>,
+        colors: ConvertColors,
         execution_context: Option<pyo3::PyRef<'_, PyExecutionContext>>,
         transparency_info: Option<&Bound<'_, PyDict>>,
         transparency_owner: Option<&Bound<'_, PyAny>>,

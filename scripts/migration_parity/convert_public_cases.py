@@ -146,7 +146,8 @@ def convert_argument_boundary_cases(image_type):
         for target in ("P", "PA", "L", "RGB", "RGBA", "1"):
             for options in ({"dither": "bad"}, {"dither": []}, {"dither": -1},
                             {"dither": 2**31}, {"dither": -(2**31)-1}, {"dither": 2**100},
-                            {"palette": 1, "colors": "bad"}, {"palette": 1, "colors": 2**40},
+                            {"palette": 1, "colors": "bad"}, {"palette": 1, "colors": None},
+                            {"palette": 1, "colors": 1.5}, {"palette": 1, "colors": 2**40},
                             {"palette": 1, "colors": -(2**40)}, {"palette": "ADAPTIVE", "colors": 3}):
                 with warnings.catch_warnings(record=True) as caught:
                     warnings.simplefilter("always")
