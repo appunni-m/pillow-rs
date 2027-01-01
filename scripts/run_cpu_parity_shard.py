@@ -153,6 +153,39 @@ def probe_color3dlut_modes(image_type: object, filters: object, core: object, se
                 raise RuntimeError(f"{selector} Color3DLUT omitted its vector blocks")
 
 
+# VERIFY: source=reviewed@2027-01-01/color3dlut-faults; parity=pending; benchmark=n/a
+def probe_color3dlut_channels(image_type: object, filters: object, selector: str) -> None:
+    """Check public filter behavior after changing the channel count."""
+    program = """
+import json
+from PIL import Image, ImageFilter
+results = []
+for channels in (-2, 0, 1, 2, 3, 4, 5, 6):
+    try:
+        f = ImageFilter.Color3DLUT(2, [0.25] * 24)
+        f.channels = channels
+        f.table = [0.25] * (8 * max(channels, 0))
+        out = Image.new("RGB", (3, 3)).filter(f)
+        results.append(["ok:" + out.mode, out.tobytes().hex()])
+    except (ValueError, TypeError) as error:
+        results.append([type(error).__name__, str(error)])
+print(json.dumps(results))
+"""
+    oracle = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    for channels, expected in zip((-2, 0, 1, 2, 3, 4, 5, 6), json.loads(oracle.stdout), strict=True):
+        try:
+            f = filters.Color3DLUT(2, [0.25] * 24)
+            f.channels = channels
+            f.table = [0.25] * (8 * max(channels, 0))
+            out = image_type.new("RGB", (3, 3)).filter(f)
+            actual = ["ok:" + out.mode, out.tobytes().hex()]
+        except (ValueError, TypeError) as error:
+            actual = [type(error).__name__, str(error)]
+        if actual != expected:
+            raise RuntimeError(f"{selector} Color3DLUT channels={channels}: {actual[0]} differs from oracle")
+
+
 # VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=n/a
 def probe_lab_contrast_selections(image_type: object, core: object, selector: str) -> None:
     """Check the Rust-only LAB Contrast composition and its executed children."""
@@ -373,6 +406,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_lab_contrast_selections(Image, _core, selector)
             probe_enhancement_modes(Image, _core, selector, enhancement_cases)
             probe_color3dlut_modes(Image, ImageFilter, _core, selector, color3dlut_cases)
+            probe_color3dlut_channels(Image, ImageFilter, selector)
             probe_blend_boundaries(Image, _core, selector)
             probe_resize_exponent_span(Image, _core, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "

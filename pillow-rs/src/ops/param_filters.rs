@@ -298,7 +298,7 @@ pub fn prepare_color3dlut(
 /// channel counts in the native filter with a distinct error. Keep that
 /// observable order at this boundary while returning an executable prepared
 /// value only for the supported three/four-channel cases.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/color3dlut-channels; parity=pending; benchmark=pending
 pub fn prepare_color3dlut_imaging_core(
     table: Vec<f64>,
     size: (u32, u32, u32),
@@ -322,7 +322,7 @@ pub fn prepare_color3dlut_imaging_core(
     }
     if channels < 3 {
         return Err(PilError::ValueError(
-            "table_channels could be 3 or 4".into(),
+            "table_channels should be 3 or 4".into(),
         ));
     }
     Ok(PreparedColor3DLut {
