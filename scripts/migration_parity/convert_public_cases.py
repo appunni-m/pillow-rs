@@ -279,6 +279,54 @@ def probe_convert_integer_float(image_type, receipts, selector, expected):
 
 
 
+
+def convert_integer_luma_cases(image_type, receipts=None, core=None):
+    """Capture I-to-L saturation and vector boundaries."""
+    import struct
+
+    values = (-2147483648, -256, -1, 0, 1, 127, 128, 254, 255, 256, 65536, 2147483647)
+    results = []
+    for count in (1, 15, 16, 17, 31, 32, 33, 257):
+        data = struct.pack(f"={count}i", *(values[i % len(values)] for i in range(count)))
+        image = image_type.frombytes("I", (count, 1), data)
+        if receipts is not None:
+            receipts.take_pipeline_telemetry()
+        output = (image.convert("L") if core is None
+                  else image._new(core.ops_grayscale(image._rust_image)))
+        pixels = output.tobytes()
+        receipt = receipts.take_pipeline_telemetry() if receipts is not None else None
+        results.append([count, output.mode, list(output.size), pixels.hex(), receipt])
+    return results
+
+
+def convert_integer_luma_oracle_cases():
+    """Collect I-to-L output from the isolated Pillow interpreter."""
+    program = (inspect.getsource(convert_integer_luma_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(convert_integer_luma_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_integer_luma(image_type, receipts, selector, expected):
+    """Check I-to-L output and selection for Convert and native Grayscale."""
+    from pillow_rs import _core
+
+    for core in (None, _core):
+        operation = "Convert" if core is None else "Grayscale"
+        for actual, reference in zip(convert_integer_luma_cases(image_type, receipts, core), expected, strict=True):
+            count, receipt = actual[0], actual[-1] or {}
+            if actual[:-1] != reference[:-1]:
+                raise RuntimeError(f"{selector} I-to-L {operation} {count} differs from Pillow")
+            operations = [op for op in receipt.get("operation_telemetry", ())
+                          if op.get("operation") == operation]
+            selections = [selection for op in operations for selection in op.get("strategy_selections", ())]
+            architecture = "default"
+            if not selections or any(s["mode"] != "I" or s["architecture"] != architecture for s in selections):
+                raise RuntimeError(f"{selector} I-to-L {operation} {count} selected the wrong strategy")
+
+
 def convert_float_luma_cases(image_type, receipts=None, core=None, values=None):
     """Capture F-to-L casts at clamp, truncation, and vector boundaries."""
     import struct
@@ -446,7 +494,8 @@ def probe_convert_captured_routes(image_type, receipts, selector, expected):
                 raise RuntimeError(f"{selector} captured Convert {case[:2]} omitted {name}")
             # These two routes have eligible NEON kernels on ARM. The global
             # selector was reset after capture, so selecting NEON proves handoff.
-            if selector == "neon" and case_index in (0, 1):
+            if (selector == "neon" and case_index in (0, 1)
+                    and receipts.has_declared_architecture(name, case[0])):
                 selections = [selection for operation in operations if operation.get("operation") == name
                               for selection in operation.get("strategy_selections", ())]
                 if not any(selection["architecture"] == "neon" for selection in selections):
