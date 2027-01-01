@@ -527,6 +527,82 @@ def projection_oracle_cases() -> list:
     return json.loads(result.stdout)
 
 
+# VERIFY: source=reviewed@2027-01-01/histogram-contract; parity=pending; benchmark=n/a
+def histogram_cases(image_type, core=None, selector="oracle"):
+    """Capture public histogram bins, mask validation and extrema handling."""
+    import hashlib
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    results = []
+    for mode in modes:
+        if mode.startswith("I;16"):
+            data = bytes((i * 37 + 11) % 256 for i in range(17 * 5 * 2))
+            image = image_type.frombytes(mode, (17, 5), data)
+        else:
+            image = image_type.new(mode, (17, 5))
+            for y in range(5):
+                for x in range(17):
+                    value = (x * 17 + y * 31) % 256
+                    if mode in ("LA", "La", "PA"):
+                        value = (value, 255 - value)
+                    elif mode in ("RGB", "YCbCr", "LAB", "HSV"):
+                        value = (value, (value + 31) % 256, (value + 63) % 256)
+                    elif mode in ("RGBA", "RGBa", "RGBX", "CMYK"):
+                        value = (value, (value + 31) % 256, (value + 63) % 256, 255 - value)
+                    image.putpixel((x, y), value)
+        for mask_kind in (None, "1", "L", "LA", "RGBA", "badsize"):
+            mask = None
+            if mask_kind == "badsize":
+                mask = image_type.new("L", (16, 5))
+            elif mask_kind is not None:
+                mask = image_type.new(mask_kind, (17, 5))
+                for y in range(5):
+                    for x in range(17):
+                        value = (x * 29 + y * 13) % 256
+                        if mask_kind == "LA":
+                            value = (value, 255 - value)
+                        elif mask_kind == "RGBA":
+                            value = (value, value, value, 255 - value)
+                        mask.putpixel((x, y), value)
+            for extrema in (None, (0, 255), (-10, 300)):
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                try:
+                    bins = image.histogram(mask=mask, extrema=extrema)
+                    result = ["ok", len(bins), hashlib.sha256(repr(bins).encode()).hexdigest()]
+                except (ValueError, TypeError) as error:
+                    result = [type(error).__name__, str(error)]
+                if core is not None:
+                    receipt = core.take_pipeline_telemetry() or {}
+                    operations = [item for item in receipt.get("operation_telemetry", [])
+                                  if item.get("operation") == "Histogram"]
+                    selections = operations[0].get("strategy_selections", []) if operations else []
+                    if result[0] == "ok" and (len(selections) != 1 or selections[0].get("mode") != mode):
+                        raise RuntimeError(f"{selector} Histogram {mode} omitted its strategy")
+                results.append([mode, mask_kind, extrema, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/histogram-probe; parity=pending; benchmark=n/a
+def probe_histogram(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare native Histogram strategies with the pinned Pillow oracle."""
+    actual = histogram_cases(image_type, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        if json.dumps(observed) != json.dumps(reference):
+            raise RuntimeError(f"{selector} Histogram {observed[:3]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/histogram-oracle; parity=pending; benchmark=n/a
+def histogram_oracle_cases() -> list:
+    """Capture public Histogram results from the isolated Pillow process."""
+    program = (inspect.getsource(histogram_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(histogram_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
 # VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=n/a
 def probe_lab_contrast_selections(image_type: object, core: object, selector: str) -> None:
     """Check the Rust-only LAB Contrast composition and its executed children."""
@@ -703,6 +779,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     imageops_crop_expected = imageops_crop_oracle_cases()
     bbox_expected = bbox_oracle_cases()
     projection_expected = projection_oracle_cases()
+    histogram_expected = histogram_oracle_cases()
     previous = _core.set_pipeline_telemetry(True)
     try:
         for selector in selectors:
@@ -758,6 +835,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_imageops_crop(Image, ImageOps, _core, selector, imageops_crop_expected)
             probe_bbox(Image, _core, selector, bbox_expected)
             probe_projection(Image, _core, selector, projection_expected)
+            probe_histogram(Image, _core, selector, histogram_expected)
             probe_blend_boundaries(Image, _core, selector)
             probe_resize_exponent_span(Image, _core, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "
