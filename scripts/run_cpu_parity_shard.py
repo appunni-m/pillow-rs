@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from array import array
+import inspect
 import json
 import os
 import platform
@@ -186,6 +187,83 @@ print(json.dumps(results))
             raise RuntimeError(f"{selector} Color3DLUT channels={channels}: {actual[0]} differs from oracle")
 
 
+# VERIFY: source=reviewed@2027-01-01/crop-contract; parity=pending; benchmark=n/a
+def crop_cases(image_type, core=None, selector="oracle"):
+    """Capture public crop results, metadata and exact-mode execution receipts."""
+    import hashlib
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    boxes = ((1, 1, 66, 4), (2, 0, 10, 2), (1, 0, 8, 2), (1, 0, 9, 2),
+             (1, 0, 10, 2), (0, 0, 1, 1), (-2, -1, 12, 3), (70, 3, 76, 7),
+             (80, 8, 83, 11), (2, 1, 2, 3), (3, 2, 1, 3))
+    results = []
+    for mode in modes:
+        if mode.startswith("I;16"):
+            data = bytes((i * 37 + 11) % 256 for i in range(72 * 5 * 2))
+            image = image_type.frombytes(mode, (72, 5), data)
+        else:
+            image = image_type.new(mode, (72, 5))
+            if mode in ("P", "PA"):
+                image.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
+            for y in range(5):
+                for x in range(72):
+                    value = (x * 17 + y * 31 + 19) % 256
+                    if mode in ("RGB", "YCbCr", "LAB", "HSV"):
+                        value = (value, (value + 23) % 256, (value + 47) % 256)
+                    elif mode in ("RGBA", "RGBa", "RGBX", "CMYK"):
+                        value = (value, (value + 23) % 256, (value + 47) % 256, 255)
+                    elif mode in ("LA", "La", "PA"):
+                        value = (value, 255)
+                    image.putpixel((x, y), value)
+        image.info["crop_guard"] = "preserved"
+        for box in boxes:
+            if core is not None:
+                core.take_pipeline_telemetry()
+            try:
+                output = image.crop(box)
+                pixels = hashlib.sha256(output.tobytes()).hexdigest()
+                palette = output.getpalette()
+                palette = hashlib.sha256(bytes(palette)).hexdigest() if palette else None
+                result = ["ok", output.mode, list(output.size), pixels, palette,
+                          output.info.get("crop_guard")]
+            except (ValueError, TypeError) as error:
+                result = [type(error).__name__, str(error)]
+            if core is not None:
+                receipt = core.take_pipeline_telemetry() or {}
+                if result[0] == "ok" and box in boxes[:6]:
+                    operations = [item for item in receipt.get("operation_telemetry", [])
+                                  if item.get("operation") == "Crop"]
+                    selections = operations[0].get("strategy_selections", []) if operations else []
+                    if len(selections) != 1 or selections[0].get("mode") != mode:
+                        raise RuntimeError(f"{selector} Crop {mode} {box} omitted its strategy")
+                    if (mode.startswith("I;16") and selections[0].get("architecture")
+                            in ("sse2", "neon", "wasm_simd128")
+                            and operations[0].get("vector_block_count", 0) < 1):
+                        raise RuntimeError(f"{selector} Crop {mode} {box} omitted vector blocks")
+            results.append([mode, list(box), result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/crop-probe; parity=pending; benchmark=n/a
+def probe_crop_modes(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare crop boundaries, native samples, palettes and metadata."""
+    actual = crop_cases(image_type, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        if observed != reference:
+            raise RuntimeError(f"{selector} Crop {observed[0]} {observed[1]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/crop-oracle; parity=pending; benchmark=n/a
+def crop_oracle_cases() -> list:
+    """Run the same input construction in the isolated Pillow environment."""
+    program = (inspect.getsource(crop_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(crop_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
 # VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=n/a
 def probe_lab_contrast_selections(image_type: object, core: object, selector: str) -> None:
     """Check the Rust-only LAB Contrast composition and its executed children."""
@@ -357,6 +435,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
         native.add("avx512f")
     enhancement_cases = enhancement_oracle_cases()
     color3dlut_cases = color3dlut_oracle_cases()
+    crop_expected = crop_oracle_cases()
     previous = _core.set_pipeline_telemetry(True)
     try:
         for selector in selectors:
@@ -407,6 +486,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_enhancement_modes(Image, _core, selector, enhancement_cases)
             probe_color3dlut_modes(Image, ImageFilter, _core, selector, color3dlut_cases)
             probe_color3dlut_channels(Image, ImageFilter, selector)
+            probe_crop_modes(Image, _core, selector, crop_expected)
             probe_blend_boundaries(Image, _core, selector)
             probe_resize_exponent_span(Image, _core, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "
