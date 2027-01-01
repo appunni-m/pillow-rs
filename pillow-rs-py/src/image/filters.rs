@@ -8,6 +8,16 @@ use pyo3::prelude::{Bound, Py, PyAny, PyResult, Python};
 use pyo3::pymethods;
 use pyo3::types::{PyAnyMethods, PyInt};
 
+// VERIFY: source=reviewed@2027-01-01/rank-palette-order; parity=pending; benchmark=n/a
+fn rank_size_from_python(image: &pillow_rs::Image, size: i32, py: Python<'_>) -> PyResult<u32> {
+    // Public RankFilter rejects P before expanding a negative window.
+    if size < 0 && image.mode_identity().map_err(map_error)? == pillow_rs::Mode::ImagePalette8 {
+        image.validate_filter("RankFilter").map_err(map_error)?;
+    }
+    let size = PyInt::new(py, size);
+    filter_size_from_python(size.as_any(), false)
+}
+
 #[pymethods]
 impl PyImage {
     // VERIFY: source=reviewed@2027-01-01/gaussian-radius-parser; parity=pending; benchmark=pending
@@ -59,36 +69,33 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/max-palette-order; parity=pending; benchmark=n/a
     #[pyo3(signature = (size=3))]
     fn max_filter(slf: Py<Self>, size: i32, py: Python<'_>) -> PyResult<PyImage> {
-        let size = PyInt::new(py, size);
-        let size = filter_size_from_python(size.as_any(), false)?;
         let inner = slf.bind(py).borrow().inner.clone();
+        let size = rank_size_from_python(&inner, size, py)?;
         let rs = py
             .detach(move || inner.max_filter(size))
             .map_err(map_error)?;
         Ok(pyimage_from_active_route(rs, py))
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/min-palette-order; parity=pending; benchmark=n/a
     #[pyo3(signature = (size=3))]
     fn min_filter(slf: Py<Self>, size: i32, py: Python<'_>) -> PyResult<PyImage> {
-        let size = PyInt::new(py, size);
-        let size = filter_size_from_python(size.as_any(), false)?;
         let inner = slf.bind(py).borrow().inner.clone();
+        let size = rank_size_from_python(&inner, size, py)?;
         let rs = py
             .detach(move || inner.min_filter(size))
             .map_err(map_error)?;
         Ok(pyimage_from_active_route(rs, py))
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/median-palette-order; parity=pending; benchmark=n/a
     #[pyo3(signature = (size=3))]
     fn median_filter(slf: Py<Self>, size: i32, py: Python<'_>) -> PyResult<PyImage> {
-        let size = PyInt::new(py, size);
-        let size = filter_size_from_python(size.as_any(), false)?;
         let inner = slf.bind(py).borrow().inner.clone();
+        let size = rank_size_from_python(&inner, size, py)?;
         let rs = py
             .detach(move || inner.median_filter(size))
             .map_err(map_error)?;
@@ -136,14 +143,13 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/rank-palette-order; parity=pending; benchmark=n/a
     #[pyo3(signature = (size=3, rank=0))]
     fn rank_filter(slf: Py<Self>, size: i32, rank: i32, py: Python<'_>) -> PyResult<PyImage> {
-        let size = PyInt::new(py, size);
-        let size = filter_size_from_python(size.as_any(), false)?;
+        let inner = slf.bind(py).borrow().inner.clone();
+        let size = rank_size_from_python(&inner, size, py)?;
         let rank = PyInt::new(py, rank);
         let rank = filter_rank_from_python(rank.as_any())?;
-        let inner = slf.bind(py).borrow().inner.clone();
         let rs = py
             .detach(move || inner.rank_filter(size, rank))
             .map_err(map_error)?;
