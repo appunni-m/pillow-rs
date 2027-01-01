@@ -3,6 +3,7 @@ use super::execution::{PyExecutionContext, route_from_context, route_pending_ima
 use crate::*;
 use pyo3::basic::CompareOp;
 use pyo3::pymethods;
+use pyo3::types::PyTupleMethods;
 use pyo3::{pyfunction, wrap_pyfunction};
 
 fn imaging_core_mask(mask: Option<&Bound<'_, PyAny>>) -> PyResult<Option<pillow_rs::Image>> {
@@ -55,8 +56,16 @@ impl ParsedStatSeries {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/stat-histogram-fast-path; parity=pending; benchmark=pending
 fn stat_histogram_from_python(data: &Bound<'_, PyAny>) -> PyResult<ParsedStatHistogram> {
+    // TODO(pillow-rs#3ptb): ImageStat histograms containing int subclasses
+    // currently take the float fallback and lose integer result identities.
+    // Preserve their Python arithmetic callbacks before optimizing this path.
+    if let Ok(values) = data.cast_exact::<PyList>()
+        && let Some(counts) = stat_nonnegative_list(values)
+    {
+        return Ok(ParsedStatHistogram::Integer(counts));
+    }
     if let Ok(values) = data.cast::<PyList>() {
         let mut integer_counts = Vec::with_capacity(values.len());
         let mut all_builtin_integers = true;
@@ -83,6 +92,29 @@ fn stat_histogram_from_python(data: &Bound<'_, PyAny>) -> PyResult<ParsedStatHis
         }
     }
     Ok(ParsedStatHistogram::Float(data.extract::<Vec<f64>>()?))
+}
+
+/// Read ordinary nonnegative integer bins, retaining the general parser for
+/// subclasses, signed values and integers outside the native range.
+// VERIFY: source=reviewed@2027-01-02/stat-histogram-fast-path; parity=pending; benchmark=pending
+fn stat_nonnegative_list(values: &Bound<'_, PyList>) -> Option<Vec<u64>> {
+    // An immutable snapshot permits borrowed iteration without retaining each
+    // item or holding a list lock while extracting Python values.
+    let snapshot = values.to_tuple();
+    let mut counts = Vec::with_capacity(snapshot.len());
+    let mut previous = std::ptr::null_mut();
+    let mut previous_count = 0;
+    for value in snapshot.iter_borrowed() {
+        if value.as_ptr() != previous {
+            if !is_builtin_stat_integer(&value) {
+                return None;
+            }
+            previous_count = value.extract::<u64>().ok()?;
+            previous = value.as_ptr();
+        }
+        counts.push(previous_count);
+    }
+    Some(counts)
 }
 
 // VERIFY: source=reviewed@2026-12-02; parity=pass@migration-parity-7e0d4f6f7ae64828917c6b19e754496b; benchmark=pending

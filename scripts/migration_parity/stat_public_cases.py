@@ -21,6 +21,21 @@ def stat_public_cases(image_type, image_stat):
                 IndexError, NotImplementedError) as error:
             return [type(error).__name__, str(error)]
 
+    class List(list):
+        pass
+
+    histograms = (
+        [], [0] * 256, [1] * 768, [0, 3, 0] + [0] * 253,
+        [0] * 255 + [2**70], [-3, 2] + [0] * 254,
+        [0.5] + [0.0] * 255,
+        List([0, 1] + [0] * 254), [0] * 257,
+    )
+    for index, histogram in enumerate(histograms):
+        stat = image_stat.Stat(histogram)
+        for name in ("count", "sum", "sum2", "mean", "median", "rms", "var",
+                     "stddev", "extrema"):
+            results.append(["histogram", index, name, observe(lambda: getattr(stat, name))])
+
     for mode, channels in modes.items():
         image = image_type.frombytes(mode, (9, 3), bytes(
             (i * 37 + 11) % 256 for i in range(27 * channels)))

@@ -322,12 +322,11 @@ pub(crate) fn f32_scalar(
 }
 
 /// Scans native F samples using Pillow's float32 scale, truncation, and range.
-// NO_PILLOW_SUPPORT: Pillow 12.2 Histo.c casts the scaled FLOAT32 directly to
-// C int. Rust omits non-finite/out-of-i32-range scaled results before casting,
-// defining the NaN and infinity cases that C leaves undefined.
-// TODO(pillow-rs#3ptb): freeze explicit-extrema NaN/infinity and finite range
-// boundaries against the pinned Pillow build after source migration.
-// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
+// Pillow 13's native float-to-int conversion differs for NaN across builds.
+// NOTE: Native AArch64 maps NaN to zero, while native x86 rejects it as an
+// out-of-range bin. Keep the observed platform results explicit.
+// TODO(pillow-rs#3ptb): verify nonfinite samples and ranges on native x86 and ARM.
+// VERIFY: source=reviewed@2027-01-02/float-histogram-nan; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn f32_scalar_with_extrema(
     image: &crate::raster::RgbaImage,
     mask_raw: Option<&[u8]>,
@@ -346,9 +345,10 @@ pub(crate) fn f32_scalar_with_extrema(
         let value = read_f32_sample(pixel.channels());
         let scaled = ((value - minimum) * scale).trunc();
         if scaled.is_nan() {
-            // The pinned Pillow build's float-to-int conversion bins NaN as
-            // zero for F histograms, including all-NaN degenerate images.
-            histogram[0] += 1;
+            #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+            {
+                histogram[0] += 1;
+            }
         } else if scaled.is_finite() && (0.0..256.0).contains(&scaled) {
             histogram[scaled as usize] += 1;
         }

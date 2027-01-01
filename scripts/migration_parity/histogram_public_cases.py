@@ -28,7 +28,8 @@ def histogram_public_cases(image_type, core=None):
 
     ranges = (None, (), (0,), (0, 1, 2), [0, 1], "ab", 3, (0, 1),
               (0.0, 1.0), (1.5, 3.5), (2**40, 0), (-2**40, 0),
-              (float("nan"), 1), (0, float("inf")), ("0", "1"), (None, 1),
+              (float("nan"), 1), (0, float("inf")), (0, float("nan")),
+              (-float("inf"), 1), (-float("inf"), float("inf")), ("0", "1"), (None, 1),
               (Index(), 10), (Float(), 10), (Failing(), 10))
     results = []
     for mode in ("L", "I", "F", "I;16", "RGB"):
@@ -54,6 +55,26 @@ def histogram_public_cases(image_type, core=None):
                     if core is not None:
                         core.take_pipeline_telemetry()
                     results.append([mode, mask_index, range_index, method, result])
+    # Nonfinite samples exercise native float-to-bin behavior as well as
+    # nonfinite explicit bounds. The isolated oracle runs on the same host.
+    import struct
+    values = (-float("inf"), -2.0, -0.0, 0.0, 1.0, 2.0, float("inf"), float("nan"))
+    image = image_type.frombytes("F", (len(values), 1), struct.pack("=8f", *values))
+    for extrema in ranges[7:16]:
+        for method in ("histogram", "entropy"):
+            try:
+                value = getattr(image, method)(extrema=extrema)
+                if method == "histogram":
+                    value = hashlib.sha256(repr(value).encode()).hexdigest()
+                else:
+                    value = repr(value)
+                result = ["ok", value]
+            except (ValueError, TypeError, OverflowError, RuntimeError) as error:
+                result = [type(error).__name__, str(error)]
+            results.append(["F-nonfinite", repr(extrema), method, "unmasked", result])
+            if core is not None:
+                core.take_pipeline_telemetry()
+
     class RangeImage(image_type.Image):
         def getextrema(self):
             calls.append("getextrema")
