@@ -1,0 +1,621 @@
+"""Focused public parity and selection guards for native CPU strategies."""
+
+from __future__ import annotations
+
+import inspect
+import json
+import subprocess
+import sys
+
+
+# VERIFY: source=reviewed@2027-01-01/rotate-contract; parity=pending; benchmark=n/a
+def rotate_cases(image_type, core=None, selector="oracle"):
+    """Capture public rotation output across modes, filters and geometry."""
+    import hashlib
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    results = []
+    for mode in modes:
+        if mode.startswith("I;16"):
+            data = bytes((i * 37 + 11) % 256 for i in range(9 * 7 * 2))
+            image = image_type.frombytes(mode, (9, 7), data)
+        else:
+            image = image_type.new(mode, (9, 7))
+            for y in range(7):
+                for x in range(9):
+                    value = (x * 17 + y * 31 + 11) % 256
+                    if mode in ("LA", "La", "PA"):
+                        value = (value, 255 - value)
+                    elif mode in ("RGB", "YCbCr", "LAB", "HSV"):
+                        value = (value, (value + 23) % 256, (value + 47) % 256)
+                    elif mode in ("RGBA", "RGBa", "RGBX", "CMYK"):
+                        value = (value, (value + 23) % 256, (value + 47) % 256, 255 - value)
+                    image.putpixel((x, y), value)
+        for angle in (0, 90, 180, 270, 360, 17, -33, 89.5):
+            for resample in (0, 2, 3):
+                for expand in (False, True):
+                    if core is not None:
+                        core.take_pipeline_telemetry()
+                    try:
+                        output = image.rotate(angle, resample, expand)
+                        result = ["ok", output.mode, list(output.size),
+                                  hashlib.sha256(output.tobytes()).hexdigest()]
+                    except (ValueError, TypeError) as error:
+                        result = [type(error).__name__, str(error)]
+                    if core is not None:
+                        receipt = core.take_pipeline_telemetry() or {}
+                        if result[0] == "ok" and angle in (17, -33, 89.5):
+                            operations = [item for item in receipt.get("operation_telemetry", [])
+                                          if item.get("operation") == "Rotate"]
+                            selections = operations[0].get("strategy_selections", []) if operations else []
+                            if len(selections) != 1 or selections[0].get("mode") != mode:
+                                raise RuntimeError(f"{selector} Rotate {mode} omitted its strategy")
+                    results.append([mode, angle, resample, expand, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/rotate-probe; parity=pending; benchmark=n/a
+def probe_rotate(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare native Rotate output and faults with the pinned Pillow oracle."""
+    actual = rotate_cases(image_type, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        if observed != reference:
+            raise RuntimeError(f"{selector} Rotate {observed[:4]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/rotate-oracle; parity=pending; benchmark=n/a
+def rotate_oracle_cases() -> list:
+    """Capture public Rotate results in the isolated Pillow process."""
+    program = (inspect.getsource(rotate_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(rotate_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/transpose-contract; parity=pending; benchmark=n/a
+def transpose_cases(image_type, core=None, selector="oracle"):
+    """Capture every public transpose method on native layouts and thin images."""
+    import hashlib
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    results = []
+    for mode in modes:
+        for size in ((19, 3), (1, 7), (0, 3)):
+            if mode.startswith("I;16"):
+                data = bytes((i * 37 + 11) % 256 for i in range(size[0] * size[1] * 2))
+                image = image_type.frombytes(mode, size, data) if data else image_type.new(mode, size)
+            else:
+                image = image_type.new(mode, size)
+                for y in range(size[1]):
+                    for x in range(size[0]):
+                        value = (x * 17 + y * 31 + 11) % 256
+                        if mode in ("LA", "La", "PA"):
+                            value = (value, 255 - value)
+                        elif mode in ("RGB", "YCbCr", "LAB", "HSV"):
+                            value = (value, (value + 23) % 256, (value + 47) % 256)
+                        elif mode in ("RGBA", "RGBa", "RGBX", "CMYK"):
+                            value = (value, (value + 23) % 256, (value + 47) % 256, 255 - value)
+                        image.putpixel((x, y), value)
+            for method in range(7):
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                try:
+                    output = image.transpose(method)
+                    result = ["ok", output.mode, list(output.size),
+                              hashlib.sha256(output.tobytes()).hexdigest()]
+                except (ValueError, TypeError) as error:
+                    result = [type(error).__name__, str(error)]
+                if core is not None:
+                    receipt = core.take_pipeline_telemetry() or {}
+                    operations = [item for item in receipt.get("operation_telemetry", [])
+                                  if item.get("operation") == "Transpose"]
+                    selections = operations[0].get("strategy_selections", []) if operations else []
+                    if result[0] == "ok" and (len(selections) != 1 or selections[0].get("mode") != mode):
+                        raise RuntimeError(f"{selector} Transpose {mode} omitted its strategy")
+                results.append([mode, size, method, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/transpose-probe; parity=pending; benchmark=n/a
+def probe_transpose(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare public Transpose output and errors with the pinned Pillow oracle."""
+    for observed, reference in zip(transpose_cases(image_type, core, selector), expected, strict=True):
+        if json.dumps(observed) != json.dumps(reference):
+            raise RuntimeError(f"{selector} Transpose {observed[:3]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/transpose-oracle; parity=pending; benchmark=n/a
+def transpose_oracle_cases() -> list:
+    """Capture public Transpose results in the isolated Pillow process."""
+    program = (inspect.getsource(transpose_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(transpose_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/crop-contract; parity=pending; benchmark=n/a
+def crop_cases(image_type, core=None, selector="oracle"):
+    """Capture public crop results, metadata and exact-mode execution receipts."""
+    import hashlib
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    boxes = ((1, 1, 66, 4), (2, 0, 10, 2), (1, 0, 8, 2), (1, 0, 9, 2),
+             (1, 0, 10, 2), (0, 0, 1, 1), (-2, -1, 12, 3), (70, 3, 76, 7),
+             (80, 8, 83, 11), (2, 1, 2, 3), (3, 2, 1, 3))
+    results = []
+    for mode in modes:
+        if mode.startswith("I;16"):
+            data = bytes((i * 37 + 11) % 256 for i in range(72 * 5 * 2))
+            image = image_type.frombytes(mode, (72, 5), data)
+        else:
+            image = image_type.new(mode, (72, 5))
+            if mode in ("P", "PA"):
+                image.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
+            for y in range(5):
+                for x in range(72):
+                    value = (x * 17 + y * 31 + 19) % 256
+                    if mode in ("RGB", "YCbCr", "LAB", "HSV"):
+                        value = (value, (value + 23) % 256, (value + 47) % 256)
+                    elif mode in ("RGBA", "RGBa", "RGBX", "CMYK"):
+                        value = (value, (value + 23) % 256, (value + 47) % 256, 255)
+                    elif mode in ("LA", "La", "PA"):
+                        value = (value, 255)
+                    image.putpixel((x, y), value)
+        image.info["crop_guard"] = "preserved"
+        for box in boxes:
+            if core is not None:
+                core.take_pipeline_telemetry()
+            try:
+                output = image.crop(box)
+                pixels = hashlib.sha256(output.tobytes()).hexdigest()
+                palette = output.getpalette()
+                palette = hashlib.sha256(bytes(palette)).hexdigest() if palette else None
+                result = ["ok", output.mode, list(output.size), pixels, palette,
+                          output.info.get("crop_guard")]
+            except (ValueError, TypeError) as error:
+                result = [type(error).__name__, str(error)]
+            if core is not None:
+                receipt = core.take_pipeline_telemetry() or {}
+                if result[0] == "ok" and box in boxes[:6]:
+                    operations = [item for item in receipt.get("operation_telemetry", [])
+                                  if item.get("operation") == "Crop"]
+                    selections = operations[0].get("strategy_selections", []) if operations else []
+                    if len(selections) != 1 or selections[0].get("mode") != mode:
+                        raise RuntimeError(f"{selector} Crop {mode} {box} omitted its strategy")
+                    if (mode.startswith("I;16") and selections[0].get("architecture")
+                            in ("sse2", "neon", "wasm_simd128")
+                            and operations[0].get("vector_block_count", 0) < 1):
+                        raise RuntimeError(f"{selector} Crop {mode} {box} omitted vector blocks")
+            results.append([mode, list(box), result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/crop-probe; parity=pending; benchmark=n/a
+def probe_crop_modes(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare crop boundaries, native samples, palettes and metadata."""
+    actual = crop_cases(image_type, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        if observed != reference:
+            raise RuntimeError(f"{selector} Crop {observed[0]} {observed[1]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/crop-oracle; parity=pending; benchmark=n/a
+def crop_oracle_cases() -> list:
+    """Run the same input construction in the isolated Pillow environment."""
+    program = (inspect.getsource(crop_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(crop_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/paste-i16-contract; parity=pending; benchmark=n/a
+def paste_i16_cases(image_type, core=None, selector="oracle"):
+    """Capture native I;16 paste across byte orders, masks and clipping."""
+    import hashlib
+
+    modes = ("I;16", "I;16L", "I;16B", "I;16N")
+    regions = (((19, 5), (1, 1)), ((19, 5), (-3, -1)), ((19, 5), (16, 3)),
+               ((2, 2), (0, 0)), ((7, 2), (2, 0)), ((8, 2), (2, 0)),
+               ((9, 2), (2, 0)), ((1, 1), (30, 9)))
+    results = []
+
+    def source_image(mode, size, seed):
+        data = bytes((i * 37 + seed) % 256 for i in range(size[0] * size[1] * 2))
+        return image_type.frombytes(mode, size, data)
+
+    def mask_image(mode, size):
+        if mode is None:
+            return None
+        if mode == "1":
+            return image_type.new(mode, size, 1)
+        bands = {"L": 1, "LA": 2, "RGBA": 4}[mode]
+        data = bytes((i * 47 + 13) % 256 for i in range(size[0] * size[1] * bands))
+        return image_type.frombytes(mode, size, data)
+
+    for destination in modes:
+        for source in modes:
+            for size, box in regions:
+                for mask_mode in (None, "1", "L", "LA", "RGBA"):
+                    target = source_image(destination, (23, 7), 5)
+                    image = source_image(source, size, 11)
+                    mask = mask_image(mask_mode, size)
+                    if core is not None:
+                        core.take_pipeline_telemetry()
+                    try:
+                        target.paste(image, box, mask)
+                        result = ["ok", target.mode, hashlib.sha256(target.tobytes()).hexdigest()]
+                    except (ValueError, TypeError) as error:
+                        result = [type(error).__name__, str(error)]
+                    if core is not None:
+                        receipt = core.take_pipeline_telemetry() or {}
+                        if result[0] == "ok" and box[0] < 23 and box[1] < 7:
+                            operations = [item for item in receipt.get("operation_telemetry", [])
+                                          if item.get("operation") == "Paste"]
+                            selections = operations[0].get("strategy_selections", []) if operations else []
+                            if len(selections) != 1 or selections[0].get("mode") != destination:
+                                raise RuntimeError(f"{selector} I;16 Paste {destination}<-{source} "
+                                                   f"{size} {box} {mask_mode} omitted its strategy")
+                    results.append([destination, source, list(size), list(box), mask_mode, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/paste-i16-probe; parity=pending; benchmark=n/a
+def probe_paste_i16(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare public I;16 paste output and errors with the pinned oracle."""
+    actual = paste_i16_cases(image_type, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        if observed != reference:
+            raise RuntimeError(f"{selector} I;16 Paste {observed[:-1]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/paste-i16-oracle; parity=pending; benchmark=n/a
+def paste_i16_oracle_cases() -> list:
+    """Generate the same I;16 paste inputs in an isolated Pillow process."""
+    program = (inspect.getsource(paste_i16_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(paste_i16_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/imageops-crop; parity=pending; benchmark=n/a
+def imageops_crop_cases(image_type, imageops, core=None, selector="oracle"):
+    """Capture public ImageOps crop geometry, faults and metadata."""
+    import hashlib
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    borders = (0, 1, 2, 3, 4, 5, -1, (1, 2), (1, 2, 3, 4), (1,), (), (1, 2, 3))
+    results = []
+    for mode in modes:
+        image = image_type.new(mode, (8, 6))
+        image.info["crop_guard"] = "preserved"
+        if mode in ("P", "PA"):
+            image.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
+        for border in borders:
+            if core is not None:
+                core.take_pipeline_telemetry()
+            try:
+                output = imageops.crop(image, border)
+                palette = output.getpalette()
+                result = ["ok", output.mode, list(output.size),
+                          hashlib.sha256(output.tobytes()).hexdigest(),
+                          hashlib.sha256(bytes(palette)).hexdigest() if palette else None,
+                          output.info.get("crop_guard")]
+            except (ValueError, TypeError) as error:
+                result = [type(error).__name__, str(error)]
+            if core is not None:
+                receipt = core.take_pipeline_telemetry() or {}
+                if result[0] == "ok" and border == 1:
+                    operations = [item for item in receipt.get("operation_telemetry", [])
+                                  if item.get("operation") == "Crop"]
+                    selections = operations[0].get("strategy_selections", []) if operations else []
+                    if len(selections) != 1 or selections[0].get("mode") != mode:
+                        raise RuntimeError(f"{selector} ImageOps Crop {mode} omitted its strategy")
+            results.append([mode, border, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/imageops-crop-probe; parity=pending; benchmark=n/a
+def probe_imageops_crop(image_type: object, imageops: object, core: object,
+                        selector: str, expected: list) -> None:
+    """Compare ImageOps crop public results and error order with Pillow."""
+    actual = imageops_crop_cases(image_type, imageops, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        # JSON converts tuple borders into lists.
+        if json.dumps(observed) != json.dumps(reference):
+            raise RuntimeError(f"{selector} ImageOps Crop {observed[:2]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/imageops-crop-oracle; parity=pending; benchmark=n/a
+def imageops_crop_oracle_cases() -> list:
+    """Capture ImageOps crop results from the isolated Pillow oracle."""
+    program = (inspect.getsource(imageops_crop_cases)
+               + "\nimport json\nfrom PIL import Image, ImageOps"
+               + "\nprint(json.dumps(imageops_crop_cases(Image, ImageOps)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/bbox-contract; parity=pending; benchmark=n/a
+def bbox_cases(image_type, core=None, selector="oracle"):
+    """Capture public bounding boxes for sparse pixels and alpha boundaries."""
+    import struct
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    results = []
+    for mode in modes:
+        for position in ((0, 0), (64, 3), (7, 2), None):
+            if mode.startswith("I;16"):
+                data = bytearray(65 * 4 * 2)
+                if position:
+                    data[(position[1] * 65 + position[0]) * 2] = 23
+                image = image_type.frombytes(mode, (65, 4), bytes(data))
+            else:
+                image = image_type.new(mode, (65, 4))
+                if position:
+                    value = 17
+                    if mode in ("LA", "La", "PA"):
+                        value = (17, 0)
+                    elif mode in ("RGB", "YCbCr", "LAB", "HSV"):
+                        value = (17, 0, 0)
+                    elif mode in ("RGBA", "RGBa", "RGBX", "CMYK"):
+                        value = (17, 0, 0, 0)
+                    image.putpixel(position, value)
+            for alpha in (True, False):
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                try:
+                    result = ["ok", image.getbbox(alpha_only=alpha)]
+                except (ValueError, TypeError) as error:
+                    result = [type(error).__name__, str(error)]
+                if core is not None:
+                    receipt = core.take_pipeline_telemetry() or {}
+                    operations = [item for item in receipt.get("operation_telemetry", [])
+                                  if item.get("operation") == "GetBBox"]
+                    selections = operations[0].get("strategy_selections", []) if operations else []
+                    if len(selections) != 1 or selections[0].get("mode") != mode:
+                        raise RuntimeError(f"{selector} GetBBox {mode} omitted its strategy")
+                results.append([mode, position, alpha, result])
+    for bits in (0x80000000, 0x7FC00001, 0x7F800000, 0xFF800000, 1):
+        image = image_type.frombytes("F", (3, 2), struct.pack("<6I", 0, 0, 0, 0, bits, 0))
+        for alpha in (True, False):
+            try:
+                result = ["ok", image.getbbox(alpha_only=alpha)]
+            except (ValueError, TypeError) as error:
+                result = [type(error).__name__, str(error)]
+            results.append(["Fbits", bits, alpha, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/bbox-probe; parity=pending; benchmark=n/a
+def probe_bbox(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare native GetBBox strategies with the pinned Pillow oracle."""
+    actual = bbox_cases(image_type, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        if json.dumps(observed) != json.dumps(reference):
+            raise RuntimeError(f"{selector} GetBBox {observed[:3]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/bbox-oracle; parity=pending; benchmark=n/a
+def bbox_oracle_cases() -> list:
+    """Capture public GetBBox results from the isolated Pillow process."""
+    program = (inspect.getsource(bbox_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(bbox_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/projection-contract; parity=pending; benchmark=n/a
+def projection_cases(image_type, core=None, selector="oracle"):
+    """Capture public projection axes across layouts and vector boundaries."""
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    results = []
+    for mode in modes:
+        for size in ((65, 4), (1, 1), (0, 3), (7, 2)):
+            if mode.startswith("I;16"):
+                data = bytes((i * 37 + 11) % 256 for i in range(size[0] * size[1] * 2))
+                image = image_type.frombytes(mode, size, data) if size[0] else image_type.new(mode, size)
+            else:
+                image = image_type.new(mode, size)
+                for y in range(size[1]):
+                    for x in range(size[0]):
+                        value = (x * 17 + y * 31) % 256 if (x + y) % 3 == 0 else 0
+                        if mode in ("LA", "La", "PA"):
+                            value = (value, 0)
+                        elif mode in ("RGB", "YCbCr", "LAB", "HSV"):
+                            value = (value, 0, 0)
+                        elif mode in ("RGBA", "RGBa", "RGBX", "CMYK"):
+                            value = (value, 0, 0, 0)
+                        image.putpixel((x, y), value)
+            if core is not None:
+                core.take_pipeline_telemetry()
+            try:
+                result = ["ok", image.getprojection()]
+            except (ValueError, TypeError) as error:
+                result = [type(error).__name__, str(error)]
+            if core is not None:
+                receipt = core.take_pipeline_telemetry() or {}
+                operations = [item for item in receipt.get("operation_telemetry", [])
+                              if item.get("operation") == "GetProjection"]
+                selections = operations[0].get("strategy_selections", []) if operations else []
+                if len(selections) != 1 or selections[0].get("mode") != mode:
+                    raise RuntimeError(f"{selector} GetProjection {mode} omitted its strategy")
+                if (selections[0].get("architecture") != "default"
+                        and operations[0].get("vector_block_count", 0) < 1):
+                    raise RuntimeError(f"{selector} GetProjection {mode} omitted vector blocks")
+            results.append([mode, size, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/projection-probe; parity=pending; benchmark=n/a
+def probe_projection(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare native GetProjection strategies with the pinned Pillow oracle."""
+    actual = projection_cases(image_type, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        if json.dumps(observed) != json.dumps(reference):
+            raise RuntimeError(f"{selector} GetProjection {observed[:2]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/projection-oracle; parity=pending; benchmark=n/a
+def projection_oracle_cases() -> list:
+    """Capture public GetProjection results from the isolated Pillow process."""
+    program = (inspect.getsource(projection_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(projection_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/histogram-contract; parity=pending; benchmark=n/a
+def histogram_cases(image_type, core=None, selector="oracle"):
+    """Capture public histogram bins, mask validation and extrema handling."""
+    import hashlib
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    results = []
+    for mode in modes:
+        if mode.startswith("I;16"):
+            data = bytes((i * 37 + 11) % 256 for i in range(17 * 5 * 2))
+            image = image_type.frombytes(mode, (17, 5), data)
+        else:
+            image = image_type.new(mode, (17, 5))
+            for y in range(5):
+                for x in range(17):
+                    value = (x * 17 + y * 31) % 256
+                    if mode in ("LA", "La", "PA"):
+                        value = (value, 255 - value)
+                    elif mode in ("RGB", "YCbCr", "LAB", "HSV"):
+                        value = (value, (value + 31) % 256, (value + 63) % 256)
+                    elif mode in ("RGBA", "RGBa", "RGBX", "CMYK"):
+                        value = (value, (value + 31) % 256, (value + 63) % 256, 255 - value)
+                    image.putpixel((x, y), value)
+        for mask_kind in (None, "1", "L", "LA", "RGBA", "badsize"):
+            mask = None
+            if mask_kind == "badsize":
+                mask = image_type.new("L", (16, 5))
+            elif mask_kind is not None:
+                mask = image_type.new(mask_kind, (17, 5))
+                for y in range(5):
+                    for x in range(17):
+                        value = (x * 29 + y * 13) % 256
+                        if mask_kind == "LA":
+                            value = (value, 255 - value)
+                        elif mask_kind == "RGBA":
+                            value = (value, value, value, 255 - value)
+                        mask.putpixel((x, y), value)
+            for extrema in (None, (0, 255), (-10, 300)):
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                try:
+                    bins = image.histogram(mask=mask, extrema=extrema)
+                    result = ["ok", len(bins), hashlib.sha256(repr(bins).encode()).hexdigest()]
+                except (ValueError, TypeError) as error:
+                    result = [type(error).__name__, str(error)]
+                if core is not None:
+                    receipt = core.take_pipeline_telemetry() or {}
+                    operations = [item for item in receipt.get("operation_telemetry", [])
+                                  if item.get("operation") == "Histogram"]
+                    selections = operations[0].get("strategy_selections", []) if operations else []
+                    if result[0] == "ok" and (len(selections) != 1 or selections[0].get("mode") != mode):
+                        raise RuntimeError(f"{selector} Histogram {mode} omitted its strategy")
+                results.append([mode, mask_kind, extrema, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/histogram-probe; parity=pending; benchmark=n/a
+def probe_histogram(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare native Histogram strategies with the pinned Pillow oracle."""
+    actual = histogram_cases(image_type, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        if json.dumps(observed) != json.dumps(reference):
+            raise RuntimeError(f"{selector} Histogram {observed[:3]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/histogram-oracle; parity=pending; benchmark=n/a
+def histogram_oracle_cases() -> list:
+    """Capture public Histogram results from the isolated Pillow process."""
+    program = (inspect.getsource(histogram_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(histogram_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/alpha-composite-contract; parity=pending; benchmark=n/a
+def alpha_composite_cases(image_type, core=None, selector="oracle"):
+    """Capture public alpha compositing outputs and unsupported-mode errors."""
+    import hashlib
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+
+    def source(mode, size, seed):
+        if mode.startswith("I;16"):
+            data = bytes((i * 37 + seed) % 256 for i in range(size[0] * size[1] * 2))
+            return image_type.frombytes(mode, size, data) if data else image_type.new(mode, size)
+        image = image_type.new(mode, size)
+        for y in range(size[1]):
+            for x in range(size[0]):
+                value = (x * 17 + y * 31 + seed) % 256
+                if mode in ("LA", "La", "PA"):
+                    value = (value, 255 - value)
+                elif mode in ("RGB", "YCbCr", "LAB", "HSV"):
+                    value = (value, (value + 23) % 256, (value + 47) % 256)
+                elif mode in ("RGBA", "RGBa", "RGBX", "CMYK"):
+                    value = (value, (value + 23) % 256, (value + 47) % 256, 255 - value)
+                image.putpixel((x, y), value)
+        return image
+
+    results = []
+    for first in modes:
+        for second in (first, "LA", "RGBA"):
+            for size in ((19, 3), (1, 1), (0, 3)):
+                a, b = source(first, size, 11), source(second, size, 37)
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                try:
+                    output = image_type.alpha_composite(a, b)
+                    result = ["ok", output.mode, list(output.size),
+                              hashlib.sha256(output.tobytes()).hexdigest()]
+                except (ValueError, TypeError) as error:
+                    result = [type(error).__name__, str(error)]
+                if core is not None:
+                    receipt = core.take_pipeline_telemetry() or {}
+                    operations = [item for item in receipt.get("operation_telemetry", [])
+                                  if item.get("operation") == "AlphaComposite"]
+                    selections = operations[0].get("strategy_selections", []) if operations else []
+                    if result[0] == "ok" and (len(selections) != 1 or selections[0].get("mode") != first):
+                        raise RuntimeError(f"{selector} AlphaComposite {first} omitted its strategy")
+                results.append([first, second, size, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/alpha-composite-probe; parity=pending; benchmark=n/a
+def probe_alpha_composite(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare native AlphaComposite results and failures with Pillow."""
+    actual = alpha_composite_cases(image_type, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        if json.dumps(observed) != json.dumps(reference):
+            raise RuntimeError(f"{selector} AlphaComposite {observed[:3]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/alpha-composite-oracle; parity=pending; benchmark=n/a
+def alpha_composite_oracle_cases() -> list:
+    """Capture AlphaComposite results from the isolated Pillow process."""
+    program = (inspect.getsource(alpha_composite_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(alpha_composite_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)

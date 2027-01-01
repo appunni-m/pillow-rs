@@ -8930,6 +8930,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- gpu_batch_inputs.py
     |   |-- grayscale_inputs.py
     |   |-- mode_size_matrix.py
+    |   |-- native_strategy_cases.py
     |   |-- pillow_campaign.py
     |   |-- pillow_fixture_adapter.py
     |   |-- pipeline_contract.py
