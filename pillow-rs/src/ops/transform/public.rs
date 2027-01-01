@@ -284,10 +284,14 @@ pub struct PreparedTransformOutput {
 
 impl PreparedTransformOutput {
     /// Clears the constructor palette after Python copied a source palette object.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/transform-palette; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn clear_palette_for_wrapper_copy(&mut self) -> Result<(), PilError> {
-        self.output.clear_indexed_output_palette()
+        self.output.set_indexed_output_palette(
+            Vec::new(),
+            None,
+            Some(crate::image::PaletteData::Rgb),
+        )
     }
 }
 
@@ -451,7 +455,7 @@ impl Image {
     }
 
     /// Applies one QUAD-shaped MESH record to the reusable destination.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/transform-palette; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn apply_transform_mesh_record_public(
         &self,
@@ -514,7 +518,13 @@ impl Image {
             )
         })();
         crate::compute::finish_pipeline_operation_telemetry();
-        result
+        result?;
+        if matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8)
+            && self.has_attached_palette()
+        {
+            accumulator.output.replace_palette_state_from(self)?;
+        }
+        Ok(())
     }
 
     /// Executes the built-in Transform method with a previously resolved fill.
@@ -578,7 +588,7 @@ impl Image {
     /// Executes normalized non-MESH host Transform data into a destination
     /// prepared before Python method-data callbacks ran. QUAD data arrives as
     /// coefficients after Pillow's observable Python arithmetic.
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/transform-palette; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn transform_prepared_output_public(
         &self,
@@ -643,6 +653,11 @@ impl Image {
         })();
         crate::compute::finish_pipeline_operation_telemetry();
         result?;
+        if matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8)
+            && self.has_attached_palette()
+        {
+            destination.output.replace_palette_state_from(self)?;
+        }
         Ok(destination.output)
     }
 

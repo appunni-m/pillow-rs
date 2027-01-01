@@ -409,7 +409,8 @@ def probe_bbox(image_type: object, core: object, selector: str, expected: list) 
     actual = bbox_cases(image_type, core, selector)
     for observed, reference in zip(actual, expected, strict=True):
         if json.dumps(observed) != json.dumps(reference):
-            raise RuntimeError(f"{selector} GetBBox {observed[:3]} differs from Pillow")
+            raise RuntimeError(f"{selector} GetBBox {observed[:3]} differs from Pillow: "
+                               f"{observed[3]} != {reference[3]}")
 
 
 # VERIFY: source=reviewed@2027-01-01/bbox-oracle; parity=pending; benchmark=n/a

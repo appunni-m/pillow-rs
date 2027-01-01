@@ -51,47 +51,6 @@ fn transition_optional_palette_to_rgba(
 }
 
 impl Image {
-    /// Removes attached palette state from a newly prepared indexed output.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-    pub(crate) fn clear_indexed_output_palette(&mut self) -> Result<(), PilError> {
-        let mode = self.mode_identity()?;
-        if !matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) {
-            return Err(PilError::InternalError(
-                "indexed output palette was cleared from a non-indexed image".into(),
-            ));
-        }
-
-        match self {
-            Image::Paletted(image) if mode == Mode::ImagePalette8 => {
-                image.palette = Vec::new();
-                image.palette_alpha = Vec::new();
-                image.palette_data = PaletteData::Rgb;
-                image.palette_attached = false;
-            }
-            Image::Loaded(image) => {
-                image.palette = None;
-                image.palette_alpha = None;
-                image.palette_data = None;
-            }
-            Image::Pipeline {
-                palette,
-                palette_alpha,
-                palette_data,
-                ..
-            } => {
-                *palette = None;
-                *palette_alpha = None;
-                *palette_data = None;
-            }
-            Image::Paletted(_) | Image::Bytes { .. } => {
-                return Err(PilError::InternalError(
-                    "indexed output palette storage did not match its mode".into(),
-                ));
-            }
-        }
-        Ok(())
-    }
-
     /// Stages Pillow's L/LA-to-P/PA identity change before palette decoding.
     ///
     /// The pixel carrier stays unchanged. Encoded sources remain lazy until
