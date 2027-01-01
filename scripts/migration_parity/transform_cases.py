@@ -210,3 +210,69 @@ def probe_transform_fill(image_type, core, selector, expected):
                 if json.dumps(actual) != json.dumps(reference)]
     if failures:
         raise RuntimeError(f"{selector} Transform fills differ in {len(failures)} cases: {failures[:8]}")
+
+
+# VERIFY: source=reviewed@2027-01-01/transform-vector-width; parity=pending; benchmark=n/a
+def transform_wide_cases(image_type, core=None, selector="oracle"):
+    """Capture typed Transform results across vector and scalar tail widths."""
+    import hashlib
+    import struct
+
+    results = []
+    methods = (
+        ("AFFINE", (0.875, 0.0625, -1.25, -0.03125, 0.9375, 0.75)),
+        ("PERSPECTIVE", (0.875, 0.0625, -1.25, -0.03125, 0.9375, 0.75, 0.001, -0.002)),
+        ("QUAD", (0, 0, 1, 11, 71, 12, 70, 0)),
+        ("MESH", [((0, 0, 65, 9), (0, 0, 1, 11, 71, 12, 70, 0))]),
+    )
+    for mode in ("I", "F"):
+        values = [((i * 7919) % 200003) - 100001 for i in range(71 * 12)]
+        samples = (struct.pack("<" + "i" * len(values), *values) if mode == "I" else
+                   struct.pack("<" + "f" * len(values), *(v / 8192 for v in values)))
+        image = image_type.frombytes(mode, (71, 12), samples)
+        for method, data in methods:
+            for width in (15, 16, 17, 31, 32, 33, 65):
+                for resample in (0, 2, 3):
+                    if core is not None:
+                        core.take_pipeline_telemetry()
+                    # Mesh record extent controls its vector admission.
+                    method_data = ([((0, 0, width, 9), data[0][1])]
+                                   if method == "MESH" else data)
+                    output = image.transform((width, 9), getattr(image_type.Transform, method),
+                                             method_data, resample)
+                    digest = hashlib.sha256(output.tobytes()).hexdigest()
+                    if core is not None:
+                        receipt = core.take_pipeline_telemetry() or {}
+                        operations = [item for item in receipt.get("operation_telemetry", [])
+                                      if item.get("operation") == "Transform"]
+                        if len(operations) != 1 or not operations[0].get("strategy_selections"):
+                            raise RuntimeError(f"{selector} wide {mode}/{method} omitted its strategy")
+                        selection = operations[0]["strategy_selections"][0]
+                        eligible = (resample == 2 and width >= 16 and
+                                    (method != "MESH" or width >= 16))
+                        eligible |= mode == "I" and resample == 0 and width >= 32
+                        if selector == "avx512f" and eligible and selection["architecture"] != selector:
+                            raise RuntimeError(f"{selector} wide {mode}/{method}/{width} skipped its strategy")
+                    results.append([mode, method, width, resample, digest])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/transform-wide-oracle; parity=pending; benchmark=n/a
+def transform_wide_oracle_cases():
+    """Capture wide typed Transform results from isolated Pillow."""
+    program = (inspect.getsource(transform_wide_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(transform_wide_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-01/transform-wide-probe; parity=pending; benchmark=n/a
+def probe_transform_wide(image_type, core, selector, expected):
+    """Compare typed Transform vector boundaries and scalar tails."""
+    failures = [(actual[:4], actual[4], reference[4])
+                for actual, reference in zip(transform_wide_cases(image_type, core, selector),
+                                             expected, strict=True)
+                if actual != reference]
+    if failures:
+        raise RuntimeError(f"{selector} wide Transform differs in {len(failures)} cases: {failures[:5]}")
