@@ -33,16 +33,37 @@ pub fn audit_cpu_strategy_declarations() -> Result<usize, PilError> {
     Ok(count)
 }
 
-// VERIFY: source=reviewed@2027-01-02/convert-composition-audit; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/wrapper-path-audit; parity=pending; benchmark=pending
 fn audit_operation_mode(
     operation: crate::compute::OperationId,
     mode: crate::raster::Mode,
 ) -> Result<(), PilError> {
-    use crate::compute::{ModeSupport, OperationModeRoute};
+    use crate::compute::{ModeSupport, OperationModeRoute, OperationRoutePath};
     use crate::raster::Mode;
 
     let support = operation.support();
     let route = support.route_for_mode(mode);
+    for path in route.paths() {
+        let (child, override_support) = match *path {
+            OperationRoutePath::EagerCpuChild { operation, .. }
+            | OperationRoutePath::PipelineChild(operation)
+            | OperationRoutePath::PipelineChildrenPerBand(operation) => (operation, None),
+            OperationRoutePath::ConditionalPipelineChild {
+                operation, support, ..
+            } => (operation, support),
+            OperationRoutePath::IdentityCopy
+            | OperationRoutePath::PalettePreservingCopy
+            | OperationRoutePath::SharedBufferIdentity { .. } => continue,
+        };
+        if child != operation && !support.composed_operations().contains(&child) {
+            return Err(PilError::InternalError(format!(
+                "{operation:?}/{mode:?} undeclared path child {child:?}"
+            )));
+        }
+        if let Some(declaration) = override_support {
+            audit_mode_support(child, mode, declaration)?;
+        }
+    }
     let (owner, source) = match route {
         OperationModeRoute::ComposedFallback {
             mode, operations, ..
