@@ -334,6 +334,66 @@ def paste_i16_oracle_cases() -> list:
     return json.loads(result.stdout)
 
 
+# VERIFY: source=reviewed@2027-01-01/imageops-crop; parity=pending; benchmark=n/a
+def imageops_crop_cases(image_type, imageops, core=None, selector="oracle"):
+    """Capture public ImageOps crop geometry, faults and metadata."""
+    import hashlib
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+    borders = (0, 1, 2, 3, 4, 5, -1, (1, 2), (1, 2, 3, 4), (1,), (), (1, 2, 3))
+    results = []
+    for mode in modes:
+        image = image_type.new(mode, (8, 6))
+        image.info["crop_guard"] = "preserved"
+        if mode in ("P", "PA"):
+            image.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
+        for border in borders:
+            if core is not None:
+                core.take_pipeline_telemetry()
+            try:
+                output = imageops.crop(image, border)
+                palette = output.getpalette()
+                result = ["ok", output.mode, list(output.size),
+                          hashlib.sha256(output.tobytes()).hexdigest(),
+                          hashlib.sha256(bytes(palette)).hexdigest() if palette else None,
+                          output.info.get("crop_guard")]
+            except (ValueError, TypeError) as error:
+                result = [type(error).__name__, str(error)]
+            if core is not None:
+                receipt = core.take_pipeline_telemetry() or {}
+                if result[0] == "ok" and border == 1:
+                    operations = [item for item in receipt.get("operation_telemetry", [])
+                                  if item.get("operation") == "Crop"]
+                    selections = operations[0].get("strategy_selections", []) if operations else []
+                    if len(selections) != 1 or selections[0].get("mode") != mode:
+                        raise RuntimeError(f"{selector} ImageOps Crop {mode} omitted its strategy")
+            results.append([mode, border, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/imageops-crop-probe; parity=pending; benchmark=n/a
+def probe_imageops_crop(image_type: object, imageops: object, core: object,
+                        selector: str, expected: list) -> None:
+    """Compare ImageOps crop public results and error order with Pillow."""
+    actual = imageops_crop_cases(image_type, imageops, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        # JSON converts tuple borders into lists.
+        if json.dumps(observed) != json.dumps(reference):
+            raise RuntimeError(f"{selector} ImageOps Crop {observed[:2]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/imageops-crop-oracle; parity=pending; benchmark=n/a
+def imageops_crop_oracle_cases() -> list:
+    """Capture ImageOps crop results from the isolated Pillow oracle."""
+    program = (inspect.getsource(imageops_crop_cases)
+               + "\nimport json\nfrom PIL import Image, ImageOps"
+               + "\nprint(json.dumps(imageops_crop_cases(Image, ImageOps)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
 # VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=n/a
 def probe_lab_contrast_selections(image_type: object, core: object, selector: str) -> None:
     """Check the Rust-only LAB Contrast composition and its executed children."""
@@ -474,7 +534,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     """Check a materialized F32 resize and report its actual selected strategy."""
     facade = Path(__file__).resolve().parents[1] / "pillow-rs-py" / "python"
     sys.path.insert(0, str(facade))
-    from PIL import Image, ImageFilter
+    from PIL import Image, ImageFilter, ImageOps
     from pillow_rs import _core
 
     # Run the pinned Pillow oracle in an isolated interpreter before using the
@@ -507,6 +567,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     color3dlut_cases = color3dlut_oracle_cases()
     crop_expected = crop_oracle_cases()
     paste_i16_expected = paste_i16_oracle_cases()
+    imageops_crop_expected = imageops_crop_oracle_cases()
     previous = _core.set_pipeline_telemetry(True)
     try:
         for selector in selectors:
@@ -559,6 +620,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_color3dlut_channels(Image, ImageFilter, selector)
             probe_crop_modes(Image, _core, selector, crop_expected)
             probe_paste_i16(Image, _core, selector, paste_i16_expected)
+            probe_imageops_crop(Image, ImageOps, _core, selector, imageops_crop_expected)
             probe_blend_boundaries(Image, _core, selector)
             probe_resize_exponent_span(Image, _core, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "
