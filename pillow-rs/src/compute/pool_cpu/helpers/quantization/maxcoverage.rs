@@ -7,7 +7,7 @@ use super::RgbPixelSource;
 
 // ── MAXCOVERAGE (Pillow Quant.c quantize2) ────────────────────────────────
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Pillow's unshifted_pixel_hash: XOR-mix of channels (Quant.c PIXEL_HASH).
 #[inline]
 fn maxcoverage_pixel_hash(r: u8, g: u8, b: u8) -> u32 {
@@ -19,7 +19,7 @@ fn maxcoverage_pixel_hash(r: u8, g: u8, b: u8) -> u32 {
         ^ (u32::from(b) << 16).wrapping_mul(64997)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Pillow's unshifted_pixel_cmp: lexicographic RGB ordering.
 #[inline]
 fn maxcoverage_pixel_cmp(a: [u8; 3], b: [u8; 3]) -> i32 {
@@ -32,7 +32,7 @@ fn maxcoverage_pixel_cmp(a: [u8; 3], b: [u8; 3]) -> i32 {
     i32::from(a[2]) - i32::from(b[2])
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn maxcoverage_dist_sqr(a: [u8; 3], b: [u8; 3]) -> u32 {
     let dr = i32::from(a[0]) - i32::from(b[0]);
@@ -41,7 +41,7 @@ fn maxcoverage_dist_sqr(a: [u8; 3], b: [u8; 3]) -> u32 {
     (dr * dr + dg * dg + db * db) as u32
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Pillow's prime-finding helper for hashtable resizing (QuantHash.c).
 fn maxcoverage_find_prime(start: u32, dir: i32) -> u32 {
     let unit = [0u8, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0];
@@ -86,13 +86,13 @@ impl<'a, S: RgbPixelSource + ?Sized> MaxCoverageHash<'a, S> {
         })
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn hash_of(&self, v: u32) -> u32 {
         let p = self.pixels.rgb_at(v as usize);
         maxcoverage_pixel_hash(p[0], p[1], p[2]) % self.length
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn lookup(&self, v: u32) -> Option<u32> {
         let hash = self.hash_of(v);
         let p = self.pixels.rgb_at(v as usize);
@@ -148,7 +148,7 @@ impl<'a, S: RgbPixelSource + ?Sized> MaxCoverageHash<'a, S> {
         Ok(false)
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn for_each_update(&mut self, mut f: impl FnMut(u32, &mut u32)) {
         for chain in &mut self.table {
             for (k, val) in chain.iter_mut() {
@@ -480,7 +480,7 @@ fn build_distance_tables(
     Ok(())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn resort_distance_tables(
     palette: &[[u8; 3]],
     avg_dist: &mut [u32],

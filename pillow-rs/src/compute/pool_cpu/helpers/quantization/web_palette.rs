@@ -135,7 +135,7 @@ fn web_palette_dither(pixels: &[u8], out: &mut [u8], w: u32, h: u32) -> Result<(
         .map_err(|error| PilError::MemoryError(error.to_string()))?;
     errors.resize(error_count, 0i32);
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     #[inline]
     fn clip8(v: i32) -> u8 {
         if v < 0 {

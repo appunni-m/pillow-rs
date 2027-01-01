@@ -35144,3 +35144,7 @@ composition declarations, I;16 architecture guards, alpha arithmetic and
 native LAB lookup interpolation. Public LAB composition and direct typed
 Convert-to-LAB remain distinct contracts in the current implementation.
 Runtime output, architecture selection and latency remain pending.
+Quantization source review covered native RGB/RGBA sample access, median-cut
+histogram rebuilding and heap/split ordering, MAXCOVERAGE hash and k-means
+remapping, FASTOCTREE cube reduction and tie ordering, and WEB palette error
+diffusion and lookup caching. Runtime parity and latency remain pending.

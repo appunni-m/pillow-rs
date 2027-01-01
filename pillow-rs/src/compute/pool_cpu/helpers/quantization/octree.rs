@@ -44,7 +44,7 @@ struct OctreeBucket {
 }
 
 impl OctreeBucket {
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn add_color(&mut self, color: [u8; 4]) {
         self.count = self.count.saturating_add(1);
         for (sum, channel) in self.sums.iter_mut().zip(color) {
@@ -52,7 +52,7 @@ impl OctreeBucket {
         }
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn add_bucket(&mut self, other: &Self) {
         self.count = self.count.saturating_add(other.count);
         for (sum, other_sum) in self.sums.iter_mut().zip(other.sums) {
@@ -60,7 +60,7 @@ impl OctreeBucket {
         }
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn average(&self) -> [u8; 4] {
         if self.count == 0 {
             return [0; 4];
@@ -109,7 +109,7 @@ impl OctreeCube {
         })
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn offset_position(&self, values: [usize; 4]) -> usize {
         values
             .into_iter()
@@ -117,7 +117,7 @@ impl OctreeCube {
             .fold(0usize, |offset, (value, shift)| offset | (value << shift))
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn offset(&self, color: [u8; 4]) -> usize {
         let values = std::array::from_fn(|channel| {
             (usize::from(color[channel]) >> 8u32.saturating_sub(self.bits[channel]))
@@ -126,7 +126,7 @@ impl OctreeCube {
         self.offset_position(values)
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     #[inline]
     fn offset_rgb(&self, color: [u8; 3]) -> usize {
         let values = [
@@ -141,13 +141,13 @@ impl OctreeCube {
         self.offset_position(values)
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn add_color(&mut self, color: [u8; 4]) {
         let offset = self.offset(color);
         self.buckets[offset].add_color(color);
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     #[inline]
     fn add_rgb_color(&mut self, color: [u8; 3]) {
         let offset = self.offset_rgb(color);
@@ -158,7 +158,7 @@ impl OctreeCube {
         bucket.sums[2] = bucket.sums[2].saturating_add(u64::from(color[2]));
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn used(&self) -> usize {
         self.buckets
             .iter()
@@ -200,12 +200,12 @@ fn copy_octree_cube(cube: &OctreeCube, bits: [u32; 4]) -> Result<OctreeCube, Pil
     Ok(result)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn octree_bucket_order(left: &OctreeBucket, right: &OctreeBucket) -> std::cmp::Ordering {
     right.count.cmp(&left.count)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn median_octree_bucket(values: &[OctreeBucket], a: usize, b: usize, c: usize) -> usize {
     if octree_bucket_order(&values[a], &values[b]).is_lt() {
         if octree_bucket_order(&values[b], &values[c]).is_lt() {
@@ -224,7 +224,7 @@ fn median_octree_bucket(values: &[OctreeBucket], a: usize, b: usize, c: usize) -
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn insertion_sort_octree_buckets(values: &mut [OctreeBucket], swap_limit: Option<usize>) -> bool {
     let mut swaps = 0usize;
     for right in 1..values.len() {
@@ -243,7 +243,7 @@ fn insertion_sort_octree_buckets(values: &mut [OctreeBucket], swap_limit: Option
     true
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn swap_octree_bucket_ranges(
     values: &mut [OctreeBucket],
     left: usize,
@@ -262,7 +262,7 @@ struct OctreePartition {
     swapped: bool,
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn apple_qsort_octree_buckets(values: &mut [OctreeBucket]) {
     let mut start = 0usize;
     let mut length = values.len();
@@ -307,7 +307,7 @@ fn apple_qsort_octree_buckets(values: &mut [OctreeBucket]) {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn partition_octree_buckets(
     values: &mut [OctreeBucket],
     start: usize,
@@ -383,7 +383,7 @@ fn partition_octree_buckets(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn scan_partition(
     values: &mut [OctreeBucket],
     pivot: usize,
@@ -406,7 +406,7 @@ fn scan_partition(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn scan_equal_left(
     values: &mut [OctreeBucket],
     pivot: usize,
@@ -429,7 +429,7 @@ fn scan_equal_left(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn scan_equal_right(
     values: &mut [OctreeBucket],
     pivot: usize,
@@ -460,7 +460,7 @@ fn sorted_octree_buckets(cube: &OctreeCube) -> Result<Vec<OctreeBucket>, PilErro
     Ok(buckets)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn subtract_octree_buckets(cube: &mut OctreeCube, buckets: &[OctreeBucket]) {
     for bucket in buckets.iter().filter(|bucket| bucket.count > 0) {
         let offset = cube.offset(bucket.average());
@@ -472,7 +472,7 @@ fn subtract_octree_buckets(cube: &mut OctreeCube, buckets: &[OctreeBucket]) {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn add_octree_lookup(cube: &mut OctreeCube, palette: &[OctreeBucket], offset: usize) {
     for index in (offset..palette.len()).rev() {
         let bucket = &palette[index];

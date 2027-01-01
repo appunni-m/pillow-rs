@@ -58,7 +58,7 @@ impl BoxHeap {
         Ok(Self { heap, counts })
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn cmp(&self, a: usize, b: usize) -> i64 {
         i64::from(self.counts[a]) - i64::from(self.counts[b])
     }
@@ -85,7 +85,7 @@ impl BoxHeap {
         self.heap[k] = val;
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn remove(&mut self) -> Option<usize> {
         if self.heap.len() <= 1 {
             return None;
@@ -114,7 +114,7 @@ impl BoxHeap {
 }
 
 impl VBox {
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn new(r_min: u8, r_max: u8, g_min: u8, g_max: u8, b_min: u8, b_max: u8) -> Self {
         // Cast to u32 before adding 1 to avoid u8 overflow when the range
         // is the full 0..255 (e.g., at hash table scale=0).
@@ -138,7 +138,7 @@ impl VBox {
 // ── PIL's PIXEL_HASH ──
 // #define PIXEL_HASH(r, g, b) (r * 463 ^ (g << 8) * 10069 ^ (b << 16) * 64997)
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn pixel_hash(r: u8, g: u8, b: u8) -> u32 {
     (r as u32).wrapping_mul(463)
         ^ ((g as u32) << 8).wrapping_mul(10069)
@@ -253,7 +253,7 @@ impl QuantHash {
         Ok(())
     }
 
-    // VERIFY: source=pending; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     fn reinsert(&mut self, entry: HistEntry) {
         let new_r = entry.r >> 1;
         let new_g = entry.g >> 1;
@@ -390,7 +390,7 @@ where
     Ok((histogram.collect_entries()?, histogram.scale))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn initial_vbox(entries: &[HistEntry]) -> Option<VBox> {
     let (r_min, r_max, g_min, g_max, b_min, b_max) = find_initial_bounds(entries)?;
     let mut vbox = VBox::new(r_min, r_max, g_min, g_max, b_min, b_max);
@@ -435,7 +435,7 @@ fn build_median_cut_tree(
     Ok(tree)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn next_splittable_leaf(heap: &mut BoxHeap, tree: &[MedianCutNode]) -> Option<usize> {
     loop {
         let idx = heap.remove()?;
@@ -470,7 +470,7 @@ fn add_split_nodes(
     heap.add(right_idx);
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn new_leaf(vbox: VBox) -> MedianCutNode {
     MedianCutNode {
         vbox,
@@ -498,7 +498,7 @@ fn collect_tree_leaves(tree: &[MedianCutNode], idx: usize, leaves: &mut Vec<usiz
 
 // ── Helper: check if HistEntry falls inside VBox ──
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn vbox_contains(e: &HistEntry, v: &VBox) -> bool {
     e.r >= v.r_min
@@ -511,7 +511,7 @@ fn vbox_contains(e: &HistEntry, v: &VBox) -> bool {
 
 // ── Find initial bounding box from histogram entries ──
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn find_initial_bounds(entries: &[HistEntry]) -> Option<(u8, u8, u8, u8, u8, u8)> {
     let mut bounds: Option<(u8, u8, u8, u8, u8, u8)> = None;
     for e in entries {
@@ -534,7 +534,7 @@ fn find_initial_bounds(entries: &[HistEntry]) -> Option<(u8, u8, u8, u8, u8, u8)
 
 type ColorBounds = (u8, u8, u8, u8, u8, u8);
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn try_split(vbox: &VBox, entries: &[HistEntry]) -> Option<(VBox, VBox, usize, u8)> {
     if vbox.pixel_count <= 1 || vbox.volume <= 1 {
         return None;
@@ -545,7 +545,7 @@ fn try_split(vbox: &VBox, entries: &[HistEntry]) -> Option<(VBox, VBox, usize, u
     Some((left, right, axis, high_min))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn choose_split_axis(vbox: &VBox) -> usize {
     let r_weighted = (vbox.r_max - vbox.r_min) as u32 * 77;
     let g_weighted = (vbox.g_max - vbox.g_min) as u32 * 150;
@@ -559,7 +559,7 @@ fn choose_split_axis(vbox: &VBox) -> usize {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn axis_value(entry: &HistEntry, axis: usize) -> u8 {
     match axis {
         0 => entry.r,
@@ -569,7 +569,7 @@ fn axis_value(entry: &HistEntry, axis: usize) -> u8 {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn axis_split_point(vbox: &VBox, entries: &[HistEntry], axis: usize) -> Option<u8> {
     let mut counts = [0u32; 256];
     for entry in entries.iter().filter(|entry| vbox_contains(entry, vbox)) {
@@ -611,7 +611,7 @@ fn axis_split_point(vbox: &VBox, entries: &[HistEntry], axis: usize) -> Option<u
     Some(high_min)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn axis_bounds(vbox: &VBox, axis: usize) -> (u8, u8) {
     match axis {
         0 => (vbox.r_min, vbox.r_max),
@@ -621,7 +621,7 @@ fn axis_bounds(vbox: &VBox, axis: usize) -> (u8, u8) {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn split_vbox_entries(
     vbox: &VBox,
     entries: &[HistEntry],
@@ -652,7 +652,7 @@ fn split_vbox_entries(
     ))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn include_entry(bounds: &mut Option<ColorBounds>, entry: &HistEntry) {
     *bounds = Some(match *bounds {
         None => (entry.r, entry.r, entry.g, entry.g, entry.b, entry.b),
@@ -667,7 +667,7 @@ fn include_entry(bounds: &mut Option<ColorBounds>, entry: &HistEntry) {
     });
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn vbox_from_bounds(bounds: ColorBounds, pixel_count: u32) -> VBox {
     let (r_min, r_max, g_min, g_max, b_min, b_max) = bounds;
     let mut vbox = VBox::new(r_min, r_max, g_min, g_max, b_min, b_max);
