@@ -361,9 +361,14 @@ impl Image {
     ///
     /// Native 16-bit strategies remain available to Rust callers.
     #[doc(hidden)]
-    // VERIFY: source=reviewed@2027-01-01/putalpha-public; parity=pending; benchmark=n/a
+    // VERIFY: source=pending; parity=pending; benchmark=pending
     pub fn validate_pillow_putalpha_destination(&self) -> Result<(), PilError> {
         let mode = self.mode_identity()?;
+        if mode == Mode::ImageLab8 {
+            return Err(PilError::ValueError(
+                "conversion from LAB to RGBA not supported".into(),
+            ));
+        }
         if matches!(
             mode,
             Mode::ImageI16 | Mode::ImageI16L | Mode::ImageI16B | Mode::ImageI16N

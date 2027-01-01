@@ -34,7 +34,7 @@ type ConvertMetadataResult = (
     bool,
 );
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=pending; parity=pending; benchmark=pending
 fn pyimage_convert_with_metadata(
     slf: Py<PyImage>,
     mode: Option<&Bound<'_, PyAny>>,
@@ -86,6 +86,17 @@ fn pyimage_convert_with_metadata(
     } else {
         None
     };
+    if matrix_values.is_some()
+        && !matches!(
+            inner.mode_identity().map_err(map_error)?,
+            pillow_rs::Mode::ImageRgb8
+                | pillow_rs::Mode::ImageYCbCr8
+                | pillow_rs::Mode::ImageLab8
+                | pillow_rs::Mode::ImageHsv8
+        )
+    {
+        return Err(PyValueError::new_err("image has wrong mode"));
+    }
     let dither = if matches!(&plan, pillow_rs::ConvertInputPlan::Convert { .. }) {
         convert_dither_input_from_python(dither)?
     } else {
@@ -171,7 +182,7 @@ fn convert_output_with_metadata(
     ))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=pending; parity=pending; benchmark=pending
 pub(super) fn convert_input_plan_from_python(
     image: &pillow_rs::Image,
     mode: pillow_rs::ConvertModeInput,
@@ -205,7 +216,21 @@ pub(super) fn convert_input_plan_from_python(
                 has_transparency,
                 transparency.clone(),
             )
-            .map_err(map_error)?;
+            .map_err(|error| {
+                if matches!(mode, pillow_rs::ConvertModeInput::InvalidName(_))
+                    && matches!(
+                        matrix_truthiness,
+                        pillow_rs::ConvertMatrixTruthiness::First(false)
+                    )
+                    && image.mode_identity().ok() == Some(pillow_rs::Mode::ImageLab8)
+                {
+                    pyo3::exceptions::PyValueError::new_err(
+                        "conversion from LAB to RGB not supported",
+                    )
+                } else {
+                    map_error(error)
+                }
+            })?;
         match plan {
             pillow_rs::ConvertInputPlan::NeedsMatrixTruthiness => {
                 let truthy = matrix
@@ -242,8 +267,46 @@ pub(super) fn convert_input_plan_from_python(
             pillow_rs::ConvertInputPlan::NeedsPaletteComparison { .. } => {
                 palette_adaptive = Some(convert_palette_is_adaptive_from_python(py, palette)?);
             }
-            ready => return Ok(ready),
+            ready => {
+                validate_pillow_lab_conversion(image, &ready)?;
+                return Ok(ready);
+            }
         }
+    }
+}
+
+// Pillow's public LAB conversion uses ImageCms for RGB-family destinations.
+// Other destinations reach ImagingCore's LAB-to-RGB rejection. Keep the
+// additional native Rust conversion strategies available to direct Rust callers.
+// VERIFY: source=reviewed@2027-01-01/lab-public-convert; parity=pending; benchmark=n/a
+fn validate_pillow_lab_conversion(
+    image: &pillow_rs::Image,
+    plan: &pillow_rs::ConvertInputPlan,
+) -> PyResult<()> {
+    use pillow_rs::{ConvertInputPlan, Mode};
+
+    match plan {
+        ConvertInputPlan::Matrix {
+            target_mode: Mode::ImageLab8,
+            ..
+        } => Err(PyValueError::new_err("illegal conversion")),
+        ConvertInputPlan::AdaptiveQuantize { .. }
+            if image.mode_identity().map_err(map_error)? == Mode::ImageLab8 =>
+        {
+            Err(PyValueError::new_err("image has wrong mode"))
+        }
+        ConvertInputPlan::Convert { target_mode, .. }
+            if image.mode_identity().map_err(map_error)? == Mode::ImageLab8
+                && !matches!(
+                    target_mode,
+                    Mode::ImageRgb8 | Mode::ImageRgba8 | Mode::ImageRgbx8
+                ) =>
+        {
+            Err(PyValueError::new_err(
+                "conversion from LAB to RGB not supported",
+            ))
+        }
+        _ => Ok(()),
     }
 }
 

@@ -93,6 +93,11 @@
 - During development, use focused builds, reproductions, or diagnostics when
   they resolve a specific uncertainty. Routine verification belongs at Git push,
   not after each edit or local commit.
+- Run full verification pipelines on GitHub Actions runners. Keep local
+  verification to specific affected cases and workloads for the native
+  architecture. Batch related changes and their verification where practical so
+  long-running jobs do not delay ongoing development. Track the GitHub run and
+  address failures before treating the batch as verified.
 - Before parity or benchmark execution, freeze the affected case/workload IDs,
   backend profiles, and necessary guards. Reuse passing evidence for unchanged
   inputs, source/build, producer, oracle, and executed paths. Retry only failures

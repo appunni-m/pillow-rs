@@ -2,11 +2,6 @@
 from .image import Image, _BASE_IMAGE_COLOR_METHODS, _execution_context_scope
 
 
-# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
-def _uses_core_only_strategy(image: Image, operation: str) -> bool:
-    return type(image) is Image and image._rust_image._has_core_only_enhancement_strategy(operation)
-
-
 # VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 def _uses_base_color_method(image: Image, name: str, method=None) -> bool:
     if type(image) is not Image:
@@ -25,11 +20,13 @@ def _uses_base_color_method(image: Image, name: str, method=None) -> bool:
 # VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
 def _can_use_native_color_degenerate(image: Image) -> bool:
     return (
+        # LAB's A band triggers Pillow's LA conversion route.
         all(
             _uses_base_color_method(image, name)
             for name, _ in _BASE_IMAGE_COLOR_METHODS
         )
         and not image._transpose_loads_info
+        and image.mode != "LAB"
     )
 
 
@@ -53,25 +50,12 @@ class Brightness(_Enhance):
     def __init__(self, image: Image):
         super().__init__(image)
         with _execution_context_scope(image):
-            if _uses_core_only_strategy(image, "brightness"):
-                # Direct native strategies do not consume Pillow's blend base.
-                # Keep the source wrapper as the result owner; constructing an
-                # Image.new base would reject internal Rust modes, and Pillow's
-                # LAB A color component is not an alpha band.
-                self.degenerate = image
-                return
             self.degenerate = Image.new(image.mode, image.size, 0)
             if "A" in image.getbands():
                 self.degenerate.putalpha(image.getchannel("A"))
 
     # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def _apply(self, factor):
-        if _uses_core_only_strategy(self.image, "brightness"):
-            execution_context = self.image._current_execution_context()
-            self.image.load()
-            rust_result = self.image._rust_image.enhance_brightness(factor, execution_context)
-            rust_result.load(execution_context)
-            return rust_result
         from .operations import _image_blend_with_context
 
         return _image_blend_with_context(
@@ -187,28 +171,14 @@ class Sharpness(_Enhance):
     def __init__(self, image: Image):
         super().__init__(image)
         with _execution_context_scope(image):
-            if _uses_core_only_strategy(image, "sharpness"):
-                execution_context = image._current_execution_context()
-                image.load()
-                rust_degenerate = image._rust_image.enhance_sharpness(0.0, execution_context)
-                self.degenerate = image._new(rust_degenerate)
-                self.degenerate.load()
-            else:
-                from . import imagefilter
+            from . import imagefilter
 
-                self.degenerate = image.filter(imagefilter.SMOOTH)
-            # LAB's ``A`` is a color component, not an alpha channel.
-            if image.mode != "LAB" and "A" in image.getbands():
+            self.degenerate = image.filter(imagefilter.SMOOTH)
+            if "A" in image.getbands():
                 self.degenerate.putalpha(image.getchannel("A"))
 
     # VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
     def _apply(self, factor):
-        if _uses_core_only_strategy(self.image, "sharpness"):
-            execution_context = self.image._current_execution_context()
-            self.image.load()
-            rust_result = self.image._rust_image.enhance_sharpness(factor, execution_context)
-            rust_result.load(execution_context)
-            return rust_result
         from .operations import _image_blend_with_context
 
         return _image_blend_with_context(

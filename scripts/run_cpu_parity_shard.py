@@ -26,6 +26,9 @@ from scripts.migration_parity.native_strategy_cases import (
     probe_resize_boxes, resize_box_oracle_cases, probe_putalpha, putalpha_oracle_cases,
 )
 from scripts.migration_parity.point_host_cases import point_host_oracle_cases, probe_point_host
+from scripts.migration_parity.enhancement_public_cases import (
+    lab_convert_cases, probe_lab_convert, probe_public_enhancement, public_enhancement_cases,
+)
 from scripts.migration_parity.filter_i16_cases import (
     blur_boundary_oracle_cases, blur_mode_oracle_cases, filter_i16_oracle_cases,
     probe_blur_boundaries, probe_blur_modes, probe_filter_i16, probe_rank_boundaries,
@@ -379,6 +382,8 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     if "avx512f" in flags:
         native.add("avx512f")
     enhancement_cases = enhancement_oracle_cases()
+    public_enhancement_expected = public_enhancement_cases()
+    lab_convert_expected = lab_convert_cases()
     color3dlut_cases = color3dlut_oracle_cases()
     crop_expected = crop_oracle_cases()
     paste_i16_expected = paste_i16_oracle_cases()
@@ -455,6 +460,8 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
                 raise RuntimeError(f"{selector} thumbnail omitted its typed child selections")
             probe_lab_contrast_selections(Image, audited, selector)
             probe_enhancement_modes(Image, audited, selector, enhancement_cases)
+            probe_public_enhancement(Image, selector, public_enhancement_expected)
+            probe_lab_convert(Image, selector, lab_convert_expected)
             probe_color3dlut_modes(Image, ImageFilter, audited, selector, color3dlut_cases)
             probe_color3dlut_channels(Image, ImageFilter, selector)
             probe_crop_modes(Image, audited, selector, crop_expected)

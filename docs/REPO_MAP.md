@@ -8928,6 +8928,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- cpu_strategy_receipts.py
     |   |-- display.py
     |   |-- display_inputs.py
+    |   |-- enhancement_public_cases.py
     |   |-- fault_contracts.py
     |   |-- filter_i16_cases.py
     |   |-- fixture_io.py
