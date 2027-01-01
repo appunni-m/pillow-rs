@@ -9,6 +9,7 @@ import json
 import os
 import platform
 from pathlib import Path
+import struct
 import subprocess
 import sys
 
@@ -178,6 +179,40 @@ sys.stdout.buffer.write(Image.blend(*images, 1.2).tobytes())
 
 
 # VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+def probe_resize_exponent_span(image_type: object, core: object, selector: str) -> None:
+    """Check the corpus's finite F32 exponent-span resize cases on this host."""
+    words = (0x00000000, 0x80000000, 0x00000001, 0x3F800001,
+             0xBF000001, 0x7F7FFFFF, 0xFF7FFFFF, 0x00800000)
+    cases = []
+    for size, output in (((67, 3), (9, 2)), ((3, 67), (2, 9)),
+                         ((3, 3), (19, 17)), ((257, 2), (3, 3))):
+        source = b"".join(struct.pack("<I", words[i % len(words)])
+                          for i in range(size[0] * size[1]))
+        for resample in (1, 2, 3, 4, 5):
+            cases.append((size, output, resample, source.hex()))
+    program = """
+import json, sys
+from PIL import Image
+results = []
+for size, output, resample, data in json.load(sys.stdin):
+    image = Image.frombytes("F", tuple(size), bytes.fromhex(data))
+    results.append(image.resize(tuple(output), resample).tobytes().hex())
+json.dump(results, sys.stdout)
+"""
+    oracle = subprocess.run([sys.executable, "-I", "-c", program],
+                            input=json.dumps(cases).encode(), capture_output=True, check=True)
+    for (size, output, resample, data), expected in zip(cases, json.loads(oracle.stdout), strict=True):
+        core.take_pipeline_telemetry()
+        image = image_type.frombytes("F", size, bytes.fromhex(data))
+        if image.resize(output, resample).tobytes() != bytes.fromhex(expected):
+            raise RuntimeError(f"{selector} F32 resize {size} -> {output}, filter {resample} differs")
+        receipt = core.take_pipeline_telemetry() or {}
+        if not any(item.get("operation") == "Resize" and item.get("strategy_selections")
+                   for item in receipt.get("operation_telemetry", [])):
+            raise RuntimeError(f"{selector} F32 resize omitted its typed selection")
+
+
+# VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
 def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     """Check a materialized F32 resize and report its actual selected strategy."""
     facade = Path(__file__).resolve().parents[1] / "pillow-rs-py" / "python"
@@ -261,6 +296,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_lab_contrast_selections(Image, _core, selector)
             probe_enhancement_modes(Image, _core, selector, enhancement_cases)
             probe_blend_boundaries(Image, _core, selector)
+            probe_resize_exponent_span(Image, _core, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "
                   f"fallback={','.join(reasons) or 'none'}", flush=True)
     finally:
