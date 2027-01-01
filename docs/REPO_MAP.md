@@ -1353,6 +1353,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- convert_impl.rs
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- mod.rs
+|   |   |   |       |   |   |-- neon/
+|   |   |   |       |   |   |   |-- convert_impl.rs
+|   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- helpers/
 |   |   |   |       |   |   |-- convert/

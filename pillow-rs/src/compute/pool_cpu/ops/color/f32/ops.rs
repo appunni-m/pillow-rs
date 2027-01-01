@@ -49,7 +49,19 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
 );
 
 // VERIFY: source=reviewed@2026-12-15; matrix=source-reconciled; parity=pending; benchmark=pending
-static ARCHITECTURES: [ImplementationSupport; 17] = [
+static ARCHITECTURES: [ImplementationSupport; 18] = [
+    ImplementationSupport::cpu(
+        OperationId::Convert,
+        Mode::ImageF32,
+        Architecture::Neon,
+        cfg!(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        )),
+        &[Architecture::Neon],
+        StrategyGuard::ConvertTargetModeNonEmpty(Mode::ImageI32),
+    ),
     ImplementationSupport::cpu(
         OperationId::Convert,
         Mode::ImageF32,
@@ -129,7 +141,7 @@ const fn avx512f_packed16_target(target_mode: Mode) -> ImplementationSupport {
     )
 }
 
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/neon-f-i; parity=pass@2027-01-02/native-f-i; benchmark=pass@2027-01-02/arm64-f-i-focused
 pub(crate) fn execute(
     source: &RgbaImage,
     target: Mode,
@@ -137,6 +149,12 @@ pub(crate) fn execute(
 ) -> Result<DynamicImage, PilError> {
     match selection.implementation.architecture {
         Architecture::Default => super::default::convert_impl::execute(source, target),
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
+        Architecture::Neon if target == Mode::ImageI32 => super::neon::convert_impl::to_i32(source),
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         Architecture::Avx512F
             if selection.guard

@@ -198,12 +198,16 @@ def check_float_integer_selection(receipt, count, receipts, selector):
     if not selections or any(selection["mode"] != "F" for selection in selections):
         raise RuntimeError(f"{selector} F-to-I {count} omitted its typed selection")
     vector = selector == "avx512f" and count >= 16 and receipts.has_declared_architecture("Convert", "F")
-    architecture = "avx512f" if vector else "default"
+    neon = selector == "neon" and count > 0 and receipts.has_declared_architecture("Convert", "F")
+    architecture = "avx512f" if vector else "neon" if neon else "default"
     if any(selection["architecture"] != architecture for selection in selections):
         raise RuntimeError(f"{selector} F-to-I {count} selected the wrong strategy")
     if vector and not any(op.get("vector_block_count", 0) == count // 16
                           and op.get("scalar_tail_count", 0) == count % 16 for op in operations):
         raise RuntimeError(f"{selector} F-to-I {count} omitted vector/tail execution")
+    if neon and not any(op.get("vector_block_count", 0) == count // 4
+                        and op.get("scalar_tail_count", 0) == count % 4 for op in operations):
+        raise RuntimeError(f"{selector} F-to-I {count} omitted NEON block/tail execution")
 
 
 def probe_convert_float_integer_defined(image_type, receipts, selector):
