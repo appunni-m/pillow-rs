@@ -333,7 +333,7 @@ impl PyImage {
         })
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/histogram-range-preflight; parity=pass@2027-01-02/native-arm64-histogram-ranges; benchmark=pending
     #[pyo3(signature = (mask=None, extrema=None, execution_context=None))]
     fn histogram_with_input(
         slf: Py<Self>,
@@ -357,6 +357,14 @@ impl PyImage {
                 .mode_identity()
                 .map_err(map_error)?
         };
+        // The public wrapper has already requested getextrema for unmasked
+        // I/F images. A None result is the native missing-range error.
+        if !masked
+            && extrema.is_none()
+            && matches!(mode, pillow_rs::Mode::ImageI32 | pillow_rs::Mode::ImageF32)
+        {
+            return Err(crate::inputs::missing_extrema());
+        }
         let extrema = histogram_extrema_from_python(extrema, mode, masked)?;
         let route = route_from_context(execution_context, py);
         let execution_context = route.map(|route| route.context);
@@ -447,7 +455,7 @@ impl PyImage {
     }
 
     #[pyo3(signature = (mask=None, extrema=None, execution_context=None))]
-    // VERIFY: source=reviewed@2026-12-01; parity=pass@migration-parity-01f89abc97c64b24af4ad5d53490a1e0; benchmark=fail@migration-benchmark-ae99b624bac141799f6e47db876c3ed3/pil-image-image.entropy.standard
+    // VERIFY: source=reviewed@2027-01-02/entropy-range-preflight; parity=pass@2027-01-02/native-arm64-histogram-ranges; benchmark=pending
     fn entropy_with_input(
         slf: Py<Self>,
         mask: Option<&Bound<'_, PyAny>>,
@@ -463,6 +471,17 @@ impl PyImage {
                 .map_err(map_error);
         }
         let masked = matches!(&mask, pillow_rs::ImageAnalysisMask::Image(_));
+        if !masked && extrema.is_none() {
+            let mode = slf
+                .bind(py)
+                .borrow()
+                .inner
+                .mode_identity()
+                .map_err(map_error)?;
+            if matches!(mode, pillow_rs::Mode::ImageI32 | pillow_rs::Mode::ImageF32) {
+                return Err(crate::inputs::missing_extrema());
+            }
+        }
         // Pillow's public Image.entropy only forwards extrema for I/F images
         // without a mask. Other modes and the masked route ignore the value.
         let extrema = if masked || extrema.is_none() {

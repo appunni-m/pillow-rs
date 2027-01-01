@@ -1,11 +1,9 @@
 use super::{Bound, PyAny, PyResult, PyTuple};
-use pyo3::exceptions::PyTypeError;
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::types::{PyAnyMethods, PyTupleMethods, PyTypeMethods};
 
 /// Parses ImagingCore's optional histogram range according to its storage type.
-// TODO(pillow-rs#3ptb): parity-check tuple shape, __index__/float coercion,
-// overflow text, mask precedence, and omitted/explicit extrema cases.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/histogram-range-errors; parity=pass@2027-01-02/native-arm64-histogram-ranges; benchmark=n/a
 pub(crate) fn histogram_extrema_from_python(
     extrema: Option<&Bound<'_, PyAny>>,
     mode: pillow_rs::Mode,
@@ -16,11 +14,13 @@ pub(crate) fn histogram_extrema_from_python(
     };
     let parsed = match mode {
         pillow_rs::Mode::ImageI32 => {
-            let (minimum, maximum) = integer_extrema(extrema)?;
+            // ImagingCore clears range-parsing errors for I/F and reports the
+            // same missing-range error for malformed or unrepresentable values.
+            let (minimum, maximum) = integer_extrema(extrema).map_err(|_| missing_extrema())?;
             Some(pillow_rs::HistogramExtrema::ImageI32 { minimum, maximum })
         }
         pillow_rs::Mode::ImageF32 => {
-            let (minimum, maximum) = float_extrema(extrema)?;
+            let (minimum, maximum) = float_extrema(extrema).map_err(|_| missing_extrema())?;
             Some(pillow_rs::HistogramExtrema::ImageF32 {
                 minimum: minimum as f32,
                 maximum: maximum as f32,
@@ -55,8 +55,13 @@ pub(crate) fn histogram_extrema_from_python(
     };
     if masked { Ok(None) } else { Ok(parsed) }
 }
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 
+// VERIFY: source=reviewed@2027-01-02/histogram-range-errors; parity=pass@2027-01-02/native-arm64-histogram-ranges; benchmark=n/a
+pub(crate) fn missing_extrema() -> pyo3::PyErr {
+    PyValueError::new_err("min/max not given")
+}
+
+// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 fn extrema_tuple<'py>(
     value: &Bound<'py, PyAny>,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {

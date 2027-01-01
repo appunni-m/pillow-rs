@@ -17,12 +17,21 @@ pub(crate) fn imageops_mask_from_python(
     ))
 }
 
+// VERIFY: source=reviewed@2027-01-02/native-empty-mask; parity=pass@2027-01-02/native-arm64-histogram-ranges; benchmark=n/a
 pub(crate) fn image_analysis_mask_from_python(
     value: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<pillow_rs::ImageAnalysisMask> {
     let Some(value) = value else {
         return Ok(pillow_rs::ImageAnalysisMask::None);
     };
+    // A supplied native ImagingCore represents a present mask even when it
+    // contains zero pixels. Public Image methods already evaluated the Image's
+    // truthiness before passing its core here.
+    if value.cast::<crate::PyImage>().is_ok()
+        && let Some(mask) = image_from_python(value)
+    {
+        return Ok(pillow_rs::ImageAnalysisMask::Image(Box::new(mask)));
+    }
     if !value.is_truthy()? {
         return Ok(pillow_rs::ImageAnalysisMask::None);
     };

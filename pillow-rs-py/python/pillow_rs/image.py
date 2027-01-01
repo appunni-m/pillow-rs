@@ -2159,6 +2159,7 @@ class Image:
     # VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
     def entropy(self, mask=None, extrema=None):
         """Calculate image entropy, optionally ranging native I/F samples."""
+        # VERIFY: source=reviewed@2027-01-02/entropy-range-preflight; parity=pass@2027-01-02/native-arm64-histogram-ranges; benchmark=pending
         # NO_PILLOW_SUPPORT: Pillow's Image.entropy accepts only a mask.
         # Pillow loads the source before checking mask truthiness, then loads
         # a truthy mask before handing both cores to the entropy operation.
@@ -2166,8 +2167,13 @@ class Image:
             self.load()
             if mask:
                 mask.load()
+                extrema = None
             else:
                 mask = None
+                if self.mode in ("I", "F") and extrema is None:
+                    extrema = self.getextrema()
+                elif self.mode not in ("I", "F"):
+                    extrema = None
             return self._rust_image.entropy_with_input(
                 mask, extrema, self._current_execution_context()
             )

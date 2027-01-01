@@ -8951,6 +8951,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- fixture_io.py
     |   |-- gpu_batch_inputs.py
     |   |-- grayscale_inputs.py
+    |   |-- histogram_public_cases.py
     |   |-- imageops_public_cases.py
     |   |-- mode_size_matrix.py
     |   |-- native_strategy_cases.py
