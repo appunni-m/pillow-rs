@@ -724,6 +724,8 @@ pub use crate::ops::module_fns::eval_float as image_eval_float;
 #[doc(hidden)]
 pub use crate::ops::module_fns::eval_float_with_execution_context as image_eval_float_with_execution_context;
 pub use crate::ops::module_fns::eval_point_callable as image_eval_point_callable;
+#[doc(hidden)]
+pub use crate::ops::module_fns::eval_point_i32 as image_eval_point_i32;
 pub use crate::ops::module_fns::eval_point_mode as image_eval_point_mode;
 pub use crate::ops::module_fns::eval_point_mode_replicated_for_image as image_eval_point_mode_replicated_for_image;
 #[doc(hidden)]

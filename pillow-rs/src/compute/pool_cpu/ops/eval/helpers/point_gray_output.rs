@@ -15,7 +15,7 @@ const NATIVE_INPUT: InputContract = InputContract::ExactNativeBytes {
 };
 const INPUTS: &[InputContract] = &[InputContract::PointModeOutputLutEntries, NATIVE_INPUT];
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/point-i32; parity=pending; benchmark=pending
 pub(crate) const fn support(source: Mode, target: Mode) -> Option<ModeSupport> {
     match (source, target) {
         (Mode::One | Mode::ImageLuma8 | Mode::ImagePalette8, target)
@@ -35,6 +35,7 @@ pub(crate) const fn support(source: Mode, target: Mode) -> Option<ModeSupport> {
                     | Mode::ImageRgbPremultiplied8
                     | Mode::ImageRgbx8
                     | Mode::ImageCmyk8
+                    | Mode::ImageI32
             ) =>
         {
             ()
@@ -50,7 +51,41 @@ pub(crate) const fn support(source: Mode, target: Mode) -> Option<ModeSupport> {
     ))
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+pub(crate) fn execute_i32(
+    input: &GrayImage,
+    lut: &[i32],
+    source: Mode,
+    ctx: &ExecutionContext,
+) -> Result<(DynamicImage, StrategySelection), PilError> {
+    let support = support(source, Mode::ImageI32).ok_or_else(|| {
+        PilError::ValueError("point operation not supported for this mode".into())
+    })?;
+    if lut.len() != 256 {
+        return Err(PilError::ValueError("wrong number of lut entries".into()));
+    }
+    let facts =
+        strategy::point_float_facts(input.width(), input.height(), input.as_raw().len(), 256)
+            .with_point_mode_output_lut(source, Mode::ImageI32, 256);
+    let selection = strategy::select(support, facts, ctx)?;
+    let length = input
+        .as_raw()
+        .len()
+        .checked_mul(4)
+        .ok_or_else(|| PilError::InternalError("Point I output size overflowed".into()))?;
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(length)
+        .map_err(|error| PilError::MemoryError(error.to_string()))?;
+    for &sample in input.as_raw() {
+        bytes.extend_from_slice(&lut[usize::from(sample)].to_le_bytes());
+    }
+    let output = RgbaImage::from_raw(input.width(), input.height(), bytes)
+        .ok_or_else(|| PilError::InternalError("invalid Point I dimensions".into()))?;
+    Ok((DynamicImage::ImageI32(output), selection))
+}
+
+// VERIFY: source=reviewed@2027-01-01/point-i32; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &GrayImage,
     support: ModeSupport,
@@ -95,6 +130,11 @@ pub(crate) fn execute(
                     PilError::InternalError("invalid Point gray dimensions".into())
                 })?,
             )
+        }
+        Mode::ImageI32 => {
+            return Err(PilError::ValueError(
+                "signed Point requires an i32 LUT".into(),
+            ));
         }
         _ => execute_multiband(input, target, lut)?,
     };

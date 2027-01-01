@@ -144,13 +144,39 @@ fn execute_float_point(
     }
 }
 
-// VERIFY: source=reviewed@2027-01-01/point-review; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/point-i32; parity=pending; benchmark=pending
 fn execute_mode_point(
     image: &Image,
     target: Mode,
     lut: &[u8],
     injected: Option<ExecutionContext>,
 ) -> Result<Image, PilError> {
+    execute_mode_point_with(image, target, injected, |input, context| {
+        crate::compute::pool_cpu::ops::eval::ops::execute_point_mode_output(
+            input, target, lut, context,
+        )
+    })
+}
+
+// VERIFY: source=reviewed@2027-01-01/point-i32; parity=pending; benchmark=pending
+fn execute_mode_point_with<F>(
+    image: &Image,
+    target: Mode,
+    injected: Option<ExecutionContext>,
+    execute_strategy: F,
+) -> Result<Image, PilError>
+where
+    F: FnOnce(
+        &crate::raster::DynamicImage,
+        &ExecutionContext,
+    ) -> Result<
+        (
+            crate::raster::DynamicImage,
+            crate::compute::registry::support::StrategySelection,
+        ),
+        PilError,
+    >,
+{
     let mut operation_receipts = PipelineOperationTelemetryCapture::begin();
     let declared_mode = image.known_mode_identity();
     let input = image.materialized_shared()?;
@@ -164,13 +190,7 @@ fn execute_mode_point(
     let (requested_backend, context) = cpu_point_context(image, injected)?;
     operation_receipts.capture();
     let execute = || {
-        crate::compute::pool_cpu::ops::eval::ops::execute_point_mode_output(
-            input.as_ref(),
-            target,
-            lut,
-            &context,
-        )
-        .and_then(|(output, selection)| {
+        execute_strategy(input.as_ref(), &context).and_then(|(output, selection)| {
             if output.mode() != target {
                 return Err(PilError::InternalError(
                     "PointModeOutput strategy returned a raster with the wrong mode".into(),
@@ -204,6 +224,18 @@ fn execute_mode_point(
             Err(error)
         }
     }
+}
+
+/// Applies a signed Point table to a single-band byte image, producing I mode.
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+pub fn eval_point_i32(
+    image: &Image,
+    lut: &[i32],
+    context: Option<ExecutionContext>,
+) -> Result<Image, PilError> {
+    execute_mode_point_with(image, Mode::ImageI32, context, |input, context| {
+        crate::compute::pool_cpu::ops::eval::ops::execute_point_i32_output(input, lut, context)
+    })
 }
 
 /// Host-neutral input classification for the callable form of `Image.eval`.

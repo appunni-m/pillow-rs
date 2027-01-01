@@ -108,6 +108,22 @@ fn classify_point_mode_output(mode: Mode) -> ModeSupport {
 
 const POINT_MODE_OUTPUT_INPUTS: &[InputContract] = &[InputContract::PointModeOutputLutEntries];
 
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+pub(crate) fn execute_point_i32_output(
+    image: &DynamicImage,
+    lut: &[i32],
+    ctx: &ExecutionContext,
+) -> Result<(DynamicImage, StrategySelection), PilError> {
+    match image {
+        DynamicImage::One(input)
+        | DynamicImage::ImageLuma8(input)
+        | DynamicImage::ImagePalette8(input) => {
+            super::helpers::point_gray_output::execute_i32(input, lut, image.mode(), ctx)
+        }
+        _ => Err(PilError::ValueError(POINT_MODE_OUTPUT_ERROR.into())),
+    }
+}
+
 // VERIFY: source=reviewed@2027-01-01/point-review; parity=pending; benchmark=pending
 fn point_mode_target(source: Mode, target: Mode) -> Option<ModeSupport> {
     match (source, target) {

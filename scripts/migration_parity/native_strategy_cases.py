@@ -39,23 +39,31 @@ def point_cases(image_type, core=None, selector="oracle"):
         image = image_type.frombytes(mode, (19, 3), raw)
         if mode == "P":
             image.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
-        for target in dict.fromkeys((None, "1", "L", "RGB", "F", mode)):
-            for kind in ("byte-lut", "three-lut", "short-lut", "callable"):
+        targets = (None, "1", "L", "RGB", "F", mode)
+        if mode in ("1", "L", "P"):
+            targets += ("P", "LA", "La", "PA", "RGBA", "RGBa", "RGBX",
+                        "CMYK", "YCbCr", "LAB", "HSV", "I")
+        for target in dict.fromkeys(targets):
+            kinds = ("byte-lut", "three-lut", "short-lut", "callable")
+            if target == "I" and mode in ("1", "L", "P"):
+                kinds += ("signed-lut",)
+            for kind in kinds:
                 calls = []
                 def callback(value):
                     calls.append(value)
                     return value * 0.5 + 3
                 lut = {"byte-lut": [(i * 73 + 19) % 256 for i in range(256)],
                        "three-lut": [(i * 73 + 19) % 256 for i in range(768)],
-                       "short-lut": [1, 2, 3], "callable": callback}[kind]
+                       "short-lut": [1, 2, 3], "callable": callback,
+                       "signed-lut": [i * 65537 - 8388608 for i in range(256)]}[kind]
                 if core is not None:
                     core.take_pipeline_telemetry()
                 try:
                     output = image.point(lut, target)
                     palette = output.getpalette()
                     pixels = output.tobytes()
-                    if mode == target == "LA":
-                        # The explicit LA path leaves the alpha lookup undefined.
+                    if target in ("LA", "La", "PA"):
+                        # The explicit two-band path leaves alpha undefined.
                         pixels = pixels[::2]
                     result = ["ok", output.mode, hashlib.sha256(pixels).hexdigest(),
                               hashlib.sha256(bytes(palette)).hexdigest() if palette is not None else None]

@@ -175,6 +175,7 @@ enum PointExecution {
         offset: f64,
     },
     FloatLut(Vec<f64>),
+    IntegerLut(Vec<i32>),
     ModeLut {
         target: pillow_rs::Mode,
         lut: Vec<u8>,
@@ -191,7 +192,7 @@ enum PointExecution {
     },
 }
 
-// VERIFY: source=reviewed@2027-01-01/point-contract; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/point-i32; parity=pending; benchmark=pending
 fn execute_point(
     image: &pillow_rs::Image,
     operation: PointExecution,
@@ -210,6 +211,7 @@ fn execute_point(
             }
             None => pillow_rs::image_eval_float(image, &lut),
         },
+        PointExecution::IntegerLut(lut) => pillow_rs::image_eval_point_i32(image, &lut, context),
         PointExecution::ModeLut { target, lut } => match context {
             Some(context) => pillow_rs::image_eval_point_mode_with_execution_context(
                 image, target, &lut, context,
@@ -314,6 +316,19 @@ fn point_lut_to_bytes(values: &[Py<PyAny>], py: Python<'_>) -> PyResult<Vec<u8>>
         .collect()
 }
 
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
+fn point_lut_to_i32(values: &[Py<PyAny>], py: Python<'_>) -> PyResult<Vec<i32>> {
+    values
+        .iter()
+        .map(|value| {
+            value
+                .bind(py)
+                .extract::<std::os::raw::c_long>()
+                .map(|value| value as i32)
+        })
+        .collect()
+}
+
 // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
 fn point_lut_to_floats(values: &[Py<PyAny>], py: Python<'_>) -> PyResult<Vec<f64>> {
     values
@@ -365,7 +380,7 @@ impl PyImage {
     // u16 transforms for I;16L/B/N.
     // Byte LUTs compare with "F" after callable evaluation and extract the
     // typed mode after optional round.
-    // VERIFY: source=reviewed@2027-01-01/point-review; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/point-i32; parity=pending; benchmark=pending
     #[pyo3(signature = (input, mode=None, execution_context=None))]
     fn point(
         slf: Py<Self>,
@@ -425,6 +440,15 @@ impl PyImage {
                     return Err(PyValueError::new_err("wrong number of lut entries"));
                 }
                 PointExecution::FloatLut(point_lut_to_floats(&values, py)?)
+            } else if target_mode == Some(pillow_rs::Mode::ImageI32)
+                && matches!(
+                    source_mode,
+                    pillow_rs::Mode::One
+                        | pillow_rs::Mode::ImageLuma8
+                        | pillow_rs::Mode::ImagePalette8
+                )
+            {
+                PointExecution::IntegerLut(point_lut_to_i32(&values, py)?)
             } else {
                 let lut = point_lut_to_bytes(&values, py)?;
                 match (callable, target_mode) {
