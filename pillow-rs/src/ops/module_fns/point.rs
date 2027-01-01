@@ -8,6 +8,32 @@ use crate::image::Image;
 use crate::pipeline::PipelineOp;
 use crate::raster::Mode;
 
+/// Validates the table shape before a host converts its numeric entries.
+/// Callable tables are expanded across the source bands by Pillow.
+///
+/// # Errors
+/// Returns a value error when the expanded table has an invalid length.
+// VERIFY: source=reviewed@2027-01-01/point-lut-preflight; parity=pending; benchmark=n/a
+pub fn validate_point_lut_length(
+    source: Mode,
+    target: Option<Mode>,
+    entries: usize,
+    callable: bool,
+) -> Result<(), PilError> {
+    let entries = if callable {
+        entries
+            .checked_mul(source.pillow_band_count())
+            .ok_or_else(|| PilError::ValueError("wrong number of lut entries".into()))?
+    } else {
+        entries
+    };
+    crate::compute::pool_cpu::ops::eval::ops::validate_point_mode_lut(
+        source,
+        target.unwrap_or(source),
+        entries,
+    )
+}
+
 // VERIFY: source=reviewed@2026-11-21; parity=pending; benchmark=pending
 fn exact_mode(image: &Image) -> Result<Mode, PilError> {
     image.mode_identity()

@@ -144,14 +144,12 @@ pub(crate) static POINT_MODE_OUTPUT_SUPPORT: OperationSupport = OperationSupport
 )
 .with_mode_targets(point_mode_target);
 
-// VERIFY: source=reviewed@2027-01-01/point-review; parity=pending; benchmark=pending
-pub(crate) fn execute_point_mode_output(
-    image: &DynamicImage,
+// VERIFY: source=reviewed@2027-01-01/point-lut-preflight; parity=pending; benchmark=n/a
+pub(crate) fn validate_point_mode_lut(
+    source: Mode,
     target: Mode,
-    lut: &[u8],
-    ctx: &ExecutionContext,
-) -> Result<(DynamicImage, StrategySelection), PilError> {
-    let source = image.mode();
+    entries: usize,
+) -> Result<(), PilError> {
     let input = StrategyInputs {
         width: 0,
         height: 0,
@@ -159,8 +157,19 @@ pub(crate) fn execute_point_mode_output(
         palette: PaletteKnowledge::Unknown,
         request: RequestFacts::Unspecified,
     }
-    .with_point_mode_output_lut(source, target, lut.len());
-    POINT_MODE_OUTPUT_SUPPORT.validate_inputs(input)?;
+    .with_point_mode_output_lut(source, target, entries);
+    POINT_MODE_OUTPUT_SUPPORT.validate_inputs(input)
+}
+
+// VERIFY: source=reviewed@2027-01-01/point-lut-preflight; parity=pending; benchmark=pending
+pub(crate) fn execute_point_mode_output(
+    image: &DynamicImage,
+    target: Mode,
+    lut: &[u8],
+    ctx: &ExecutionContext,
+) -> Result<(DynamicImage, StrategySelection), PilError> {
+    let source = image.mode();
+    validate_point_mode_lut(source, target, lut.len())?;
     let support = POINT_MODE_OUTPUT_SUPPORT
         .mode_support_for_target(source, target)
         .unwrap_or_else(|| POINT_MODE_OUTPUT_SUPPORT.for_mode(source));

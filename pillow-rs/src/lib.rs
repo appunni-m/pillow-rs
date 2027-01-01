@@ -755,6 +755,8 @@ pub use crate::ops::module_fns::merge_callback_contract as image_merge_callback_
 pub use crate::ops::module_fns::merge_inputs as image_merge_inputs;
 pub use crate::ops::module_fns::radial_gradient as image_radial_gradient;
 pub use crate::ops::module_fns::validate_eval_input;
+#[doc(hidden)]
+pub use crate::ops::module_fns::validate_point_lut_length;
 pub use crate::ops::param_filters::Color3DLutTable;
 pub use crate::ops::param_filters::PreparedColor3DLut;
 pub use crate::ops::param_filters::color3dlut_check_size;

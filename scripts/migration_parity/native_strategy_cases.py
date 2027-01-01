@@ -126,6 +126,21 @@ def point_host_cases(image_type):
         except (TypeError, ValueError) as error:
             result = [type(error).__name__, str(error)]
         results.append([type(mode).__name__, result, list(events)])
+    # Length is checked before converting rounded Python integers to C long.
+    for source, mode, length in (
+        ("L", None, 1), ("L", None, 256), ("L", "RGB", 256),
+        ("L", "RGB", 768), ("RGB", None, 256), ("RGB", None, 768),
+        ("RGB", "L", 256), ("RGBA", "RGB", 768),
+        ("I", "L", 256), ("I", None, 256), ("I;16", "L", 256),
+        ("LA", None, 512), ("L", "I", 256),
+    ):
+        try:
+            output = image_type.new(source, (1, 1), 0).point([10**100] * length, mode)
+            output.load()
+            result = ["ok", output.mode]
+        except (TypeError, ValueError, OverflowError) as error:
+            result = [type(error).__name__, str(error)]
+        results.append([source, mode, length, result])
     return results
 
 

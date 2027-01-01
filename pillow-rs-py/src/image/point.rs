@@ -394,7 +394,7 @@ impl PyImage {
     // u16 transforms for I;16L/B/N.
     // Byte LUTs compare with "F" after callable evaluation and extract the
     // typed mode after optional round.
-    // VERIFY: source=reviewed@2027-01-01/point-i32; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/point-lut-preflight; parity=pending; benchmark=pending
     #[pyo3(signature = (input, mode=None, execution_context=None))]
     fn point(
         slf: Py<Self>,
@@ -449,6 +449,15 @@ impl PyImage {
                 Some(target_mode) => target_mode,
                 None => point_target_mode(mode)?,
             };
+            if round_lut {
+                pillow_rs::validate_point_lut_length(
+                    source_mode,
+                    target_mode,
+                    values.len(),
+                    callable,
+                )
+                .map_err(map_error)?;
+            }
             if !round_lut {
                 if callable && source_mode.pillow_band_count() != 1 {
                     return Err(PyValueError::new_err("wrong number of lut entries"));

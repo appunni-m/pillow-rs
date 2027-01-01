@@ -25,6 +25,7 @@ pub use point::{
     eval_point_transform_with_execution_context, eval_replicated, eval_replicated_for_image,
     eval_replicated_for_image_with_execution_context, eval_validated,
     eval_validated_with_execution_context, make_float_lut, make_lut, validate_eval_input,
+    validate_point_lut_length,
 };
 
 /// Creates an image from raw bytes using Pillow's supported raw decoder.

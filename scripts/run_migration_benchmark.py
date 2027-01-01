@@ -542,7 +542,13 @@ def load_benchmarks(manifest: dict[str, Any]) -> tuple[dict[str, dict[str, Any]]
     ):
         workload_id = workload["workload_id"]
         if workload_id in workloads:
-            raise ValueError(f"duplicate benchmark workload: {workload_id}")
+            # Older generated fixtures can contain the source-owned contract.
+            # Accept only an identical workload with a subset of its subjects.
+            fixture = workloads[workload_id]
+            if ({key: value for key, value in fixture.items() if key != "subjects"}
+                    != {key: value for key, value in workload.items() if key != "subjects"}
+                    or any(subject not in workload["subjects"] for subject in fixture["subjects"])):
+                raise ValueError(f"conflicting benchmark workload: {workload_id}")
         workloads[workload_id] = workload
         inputs[workload_id] = f"source:scripts/migration_parity/{source}"
     return workloads, suites, inputs
