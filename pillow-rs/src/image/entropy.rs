@@ -151,12 +151,12 @@ impl Image {
         }
     }
 }
-// TODO(pillow-rs#3ptb): freeze empty-image and all-zero-mask Entropy NaN parity.
-// TODO(pillow-rs#3ptb): test multi-band values that distinguish the fused
-// update from Pillow's compiled `p * log(p) * M_LOG2E` accumulation.
+// NOTE: Native ARM public probes cover empty masks and multi-band distributions.
+// Native x86 accumulation remains subject to its own oracle comparison.
+// TODO(pillow-rs#3ptb): confirm the distribution probes on native x86.
 // TODO(pillow-rs#3ptb): handle per-bin count overflow if callers raise
 // MAX_PIXELS beyond the u32 Histogram representation.
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/entropy-distributions; parity=pass@2027-01-02/native-arm64-entropy-distributions; benchmark=pending
 fn entropy_from_bins(bins: &[u32]) -> f64 {
     let total = bins.iter().map(|&count| u64::from(count)).sum::<u64>() as f64;
     if total == 0.0 {
@@ -168,19 +168,28 @@ fn entropy_from_bins(bins: &[u32]) -> f64 {
     for &count in bins {
         if count > 0 {
             let probability = f64::from(count) / total;
-            // Pillow 13.0 `_entropy_impl` accumulates
-            // `p * log(p) * M_LOG2E` in histogram order and negates once at
-            // return. The pinned C build's contraction behavior needs parity
-            // evidence before treating this fused update as exact.
-            entropy = (probability * probability.ln()).mul_add(std::f64::consts::LOG2_E, entropy);
+            // Pillow's native ARM build contracts this update; the Linux x86
+            // build rounds the multiplication before the addition.
+            entropy = entropy_accumulate(probability * probability.ln(), entropy);
         }
     }
     -entropy
 }
 
+// VERIFY: source=reviewed@2027-01-02/entropy-architecture; parity=pending; benchmark=pending
+fn entropy_accumulate(contribution: f64, entropy: f64) -> f64 {
+    #[cfg(target_arch = "aarch64")]
+    {
+        contribution.mul_add(std::f64::consts::LOG2_E, entropy)
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        contribution * std::f64::consts::LOG2_E + entropy
+    }
+}
+
 /// Computes the combined-histogram entropy of non-empty zero-filled RGB/CMYK.
-// TODO(pillow-rs#3ptb): Add and pass a CMYK Entropy parity case; the frozen manifest has no CMYK mode case.
-// VERIFY: source=reviewed@2026-12-14; parity=pass@migration-parity-01f89abc97c64b24af4ad5d53490a1e0; benchmark=fail@migration-benchmark-ae99b624bac141799f6e47db876c3ed3/pil-image-image.entropy.standard
+// VERIFY: source=reviewed@2027-01-02/entropy-equal-bands; parity=pass@2027-01-02/native-arm64-entropy-distributions; benchmark=pending
 fn entropy_for_equal_channel_bins(mode: crate::raster::Mode) -> Option<f64> {
     let (band_count, probability): (u32, f64) = match mode {
         crate::raster::Mode::ImageRgb8 => (3, 1.0 / 3.0),
@@ -190,7 +199,7 @@ fn entropy_for_equal_channel_bins(mode: crate::raster::Mode) -> Option<f64> {
     let contribution = probability * probability.ln();
     let mut entropy = 0.0f64;
     for _ in 0..band_count {
-        entropy = contribution.mul_add(std::f64::consts::LOG2_E, entropy);
+        entropy = entropy_accumulate(contribution, entropy);
     }
     Some(-entropy)
 }

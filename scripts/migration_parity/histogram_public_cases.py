@@ -84,7 +84,14 @@ def histogram_public_cases(image_type, core=None):
         for mode in ("LA", "La", "PA"):
             for route in ("convert", "copy", "transpose", "resize", "paste"):
                 try:
-                    image = source.convert(origin).convert(mode)
+                    if origin in ("P", "PA"):
+                        base = image_type.frombytes(origin, (17, 5), bytes(
+                            (i * 37 + 17) % 256
+                            for i in range(85 * (2 if origin == "PA" else 1))))
+                        base.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
+                    else:
+                        base = source.convert(origin)
+                    image = base.convert(mode)
                     if route == "copy":
                         image = image.copy()
                     elif route == "transpose":
@@ -107,6 +114,34 @@ def histogram_public_cases(image_type, core=None):
                 except (ValueError, TypeError, RuntimeError, NotImplementedError) as error:
                     results.append(["two-band", origin, mode, route,
                                     type(error).__name__, str(error)])
+
+    # Exercise entropy accumulation with multiple occupied bins and bands.
+    import random
+    import struct
+    random_values = random.Random(71834)
+    for mode, channels in (("L", 1), ("RGB", 3), ("RGBA", 4), ("CMYK", 4),
+                           ("LA", 2), ("I", 4), ("F", 4)):
+        for size in ((1, 1), (3, 7), (16, 16), (31, 17), (64, 33), (257, 4)):
+            for palette in (2, 3, 7, 32, 256):
+                pixels = size[0] * size[1]
+                if mode in ("I", "F"):
+                    fmt = "=i" if mode == "I" else "=f"
+                    data = b"".join(struct.pack(fmt, random_values.randrange(palette))
+                                    for _ in range(pixels))
+                else:
+                    data = bytes(random_values.randrange(palette)
+                                 for _ in range(pixels * channels))
+                image = image_type.frombytes(mode, size, data)
+                mask = image_type.frombytes("L", size, bytes(
+                    random_values.randrange(2) * 255 for _ in range(pixels)))
+                for masked in (False, True):
+                    try:
+                        result = repr(image.entropy(mask if masked else None))
+                    except (ValueError, TypeError, RuntimeError) as error:
+                        result = type(error).__name__ + str(error)
+                    results.append(["entropy-distribution", mode, list(size), palette, masked, result])
+                    if core is not None:
+                        core.take_pipeline_telemetry()
 
     class RangeImage(image_type.Image):
         def getextrema(self):
