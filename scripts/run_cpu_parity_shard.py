@@ -603,6 +603,74 @@ def histogram_oracle_cases() -> list:
     return json.loads(result.stdout)
 
 
+# VERIFY: source=reviewed@2027-01-01/alpha-composite-contract; parity=pending; benchmark=n/a
+def alpha_composite_cases(image_type, core=None, selector="oracle"):
+    """Capture public alpha compositing outputs and unsupported-mode errors."""
+    import hashlib
+
+    modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+             "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16", "I;16L", "I;16B", "I;16N")
+
+    def source(mode, size, seed):
+        if mode.startswith("I;16"):
+            data = bytes((i * 37 + seed) % 256 for i in range(size[0] * size[1] * 2))
+            return image_type.frombytes(mode, size, data) if data else image_type.new(mode, size)
+        image = image_type.new(mode, size)
+        for y in range(size[1]):
+            for x in range(size[0]):
+                value = (x * 17 + y * 31 + seed) % 256
+                if mode in ("LA", "La", "PA"):
+                    value = (value, 255 - value)
+                elif mode in ("RGB", "YCbCr", "LAB", "HSV"):
+                    value = (value, (value + 23) % 256, (value + 47) % 256)
+                elif mode in ("RGBA", "RGBa", "RGBX", "CMYK"):
+                    value = (value, (value + 23) % 256, (value + 47) % 256, 255 - value)
+                image.putpixel((x, y), value)
+        return image
+
+    results = []
+    for first in modes:
+        for second in (first, "LA", "RGBA"):
+            for size in ((19, 3), (1, 1), (0, 3)):
+                a, b = source(first, size, 11), source(second, size, 37)
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                try:
+                    output = image_type.alpha_composite(a, b)
+                    result = ["ok", output.mode, list(output.size),
+                              hashlib.sha256(output.tobytes()).hexdigest()]
+                except (ValueError, TypeError) as error:
+                    result = [type(error).__name__, str(error)]
+                if core is not None:
+                    receipt = core.take_pipeline_telemetry() or {}
+                    operations = [item for item in receipt.get("operation_telemetry", [])
+                                  if item.get("operation") == "AlphaComposite"]
+                    selections = operations[0].get("strategy_selections", []) if operations else []
+                    if result[0] == "ok" and (len(selections) != 1 or selections[0].get("mode") != first):
+                        raise RuntimeError(f"{selector} AlphaComposite {first} omitted its strategy")
+                results.append([first, second, size, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-01/alpha-composite-probe; parity=pending; benchmark=n/a
+def probe_alpha_composite(image_type: object, core: object, selector: str, expected: list) -> None:
+    """Compare native AlphaComposite results and failures with Pillow."""
+    actual = alpha_composite_cases(image_type, core, selector)
+    for observed, reference in zip(actual, expected, strict=True):
+        if json.dumps(observed) != json.dumps(reference):
+            raise RuntimeError(f"{selector} AlphaComposite {observed[:3]} differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-01/alpha-composite-oracle; parity=pending; benchmark=n/a
+def alpha_composite_oracle_cases() -> list:
+    """Capture AlphaComposite results from the isolated Pillow process."""
+    program = (inspect.getsource(alpha_composite_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(alpha_composite_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
 # VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=n/a
 def probe_lab_contrast_selections(image_type: object, core: object, selector: str) -> None:
     """Check the Rust-only LAB Contrast composition and its executed children."""
@@ -780,6 +848,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     bbox_expected = bbox_oracle_cases()
     projection_expected = projection_oracle_cases()
     histogram_expected = histogram_oracle_cases()
+    alpha_composite_expected = alpha_composite_oracle_cases()
     previous = _core.set_pipeline_telemetry(True)
     try:
         for selector in selectors:
@@ -836,6 +905,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_bbox(Image, _core, selector, bbox_expected)
             probe_projection(Image, _core, selector, projection_expected)
             probe_histogram(Image, _core, selector, histogram_expected)
+            probe_alpha_composite(Image, _core, selector, alpha_composite_expected)
             probe_blend_boundaries(Image, _core, selector)
             probe_resize_exponent_span(Image, _core, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "
