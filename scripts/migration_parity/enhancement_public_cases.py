@@ -53,11 +53,16 @@ from PIL import Image
 results = []
 for source in ('LAB', 'L', 'RGB', 'RGBA', 'YCbCr', 'HSV'):
     for target in ('L', 'RGB', 'RGBA', 'RGBX', 'LAB', 'P', 'XYZ'):
-        for matrix in (False, True):
+        for matrix in (None, (1., 0., 0., 0.), (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.)):
             try:
                 image = Image.new(source, (2, 2), 1)
-                output = image.convert(target, (1., 0., 0., 0.) if matrix else None)
-                result = ['ok', output.mode, output.tobytes().hex()]
+                output = image.convert(target, matrix)
+                pixels = output.tobytes()
+                # NOTE: Pillow's four-coefficient RGB matrix leaves rows 2
+                # and 3 uninitialized. Only the first output channel is defined.
+                if matrix is not None and len(matrix) == 4 and target == 'RGB':
+                    pixels = pixels[::3]
+                result = ['ok', output.mode, pixels.hex()]
             except (ValueError, TypeError, OSError) as error:
                 result = [type(error).__name__, str(error)]
             results.append([source, target, matrix, result])
@@ -73,8 +78,12 @@ def probe_lab_convert(image_type: object, selector: str, cases: list) -> None:
     for source, target, matrix, expected in cases:
         try:
             image = image_type.new(source, (2, 2), 1)
-            output = image.convert(target, (1., 0., 0., 0.) if matrix else None)
-            result = ["ok", output.mode, output.tobytes().hex()]
+            output = image.convert(target, tuple(matrix) if matrix is not None else None)
+            pixels = output.tobytes()
+            # NOTE: The remaining RGB rows are undefined for four coefficients.
+            if matrix is not None and len(matrix) == 4 and target == "RGB":
+                pixels = pixels[::3]
+            result = ["ok", output.mode, pixels.hex()]
         except (ValueError, TypeError, OSError) as error:
             result = [type(error).__name__, str(error)]
         if result != expected:
