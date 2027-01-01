@@ -52,6 +52,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import yaml
+from scripts.migration_parity.cpu_strategy_receipts import validate_cpu_strategy_receipts
 from scripts.migration_parity.seed_assets import BUILTIN_ASSET_SHA256, builtin_asset_sha256
 
 try:
@@ -3626,49 +3627,6 @@ def direct_cpu_execution_receipt(
         "dispatch_count": 0,
         "fallback_reason": fallback_reason,
     }
-
-
-def validate_cpu_strategy_receipts(receipts: list[dict[str, Any]]) -> None:
-    """Check observed CPU selections against the injected architecture policy."""
-    baseline = {
-        "arm64": "aarch64", "aarch64": "aarch64",
-        "x86_64": "x86_64", "AMD64": "x86_64", "i386": "x86",
-    }.get(platform.machine())
-    allowed = {
-        "default": set(), "aarch64": {"aarch64"}, "neon": {"neon", "aarch64"},
-        "x86": {"x86"}, "x86_64": {"x86_64"},
-        "sse2": {"x86", "x86_64", "sse2"},
-        "sse3": {"x86", "x86_64", "sse2", "sse3"},
-        "ssse3": {"x86", "x86_64", "sse2", "sse3", "ssse3"},
-        "avx": {"x86", "x86_64", "sse2", "sse3", "ssse3", "avx"},
-        "avx_fma": {"x86", "x86_64", "sse2", "sse3", "ssse3", "avx", "avx_fma"},
-        "avx2": {"x86", "x86_64", "sse2", "sse3", "ssse3", "avx", "avx2"},
-        "avx2_fma": {"x86", "x86_64", "sse2", "sse3", "ssse3", "avx", "avx_fma", "avx2", "avx2_fma"},
-        "avx512f": {"x86", "x86_64", "sse2", "sse3", "ssse3", "avx", "avx_fma", "avx2", "avx2_fma", "avx512f"},
-        "wasm_simd128": {"wasm32", "wasm_simd128"},
-    }
-    permitted = allowed[TARGET_ARCHITECTURE] | {"default"}
-    if baseline:
-        permitted.add(baseline)
-    for receipt in receipts:
-        for operation in receipt.get("operation_telemetry") or ():
-            selections = operation.get("strategy_selections")
-            if selections is None:
-                raise RuntimeError("CPU operation omitted strategy selection evidence")
-            if operation.get("selected_architecture") and not selections:
-                raise RuntimeError("CPU operation omitted its selected strategy")
-            for selection in selections:
-                selected = selection["architecture"]
-                if selected not in permitted:
-                    raise RuntimeError(
-                        f"CPU strategy {selected!r} is outside requested "
-                        f"architecture {TARGET_ARCHITECTURE!r}"
-                    )
-                if (selected != TARGET_ARCHITECTURE and TARGET_ARCHITECTURE != "default"
-                        and not selection.get("fallback")):
-                    raise RuntimeError(
-                        f"CPU strategy {selected!r} omitted its fallback reason"
-                    )
 
 
 def strict_backend_fallback_error(
@@ -7275,7 +7233,7 @@ def run_side(args: argparse.Namespace) -> int:
                             )
                 assert result is not None
                 if cpu_strategy_audit:
-                    validate_cpu_strategy_receipts(execution_sink)
+                    validate_cpu_strategy_receipts(execution_sink, telemetry_api, TARGET_ARCHITECTURE)
                 if (proof_error := strict_backend_pipeline_proof_error(
                     args.side, case, execution_sink, result
                 )) is not None:

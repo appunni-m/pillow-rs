@@ -13,6 +13,9 @@ import struct
 import subprocess
 import sys
 
+from scripts.migration_parity.cpu_strategy_receipts import (
+    AuditedCpuReceipts, validate_cpu_strategy_receipts,
+)
 from scripts.migration_parity.native_strategy_cases import (
     alpha_composite_oracle_cases, bbox_oracle_cases, crop_oracle_cases,
     histogram_oracle_cases, imageops_crop_oracle_cases, paste_i16_oracle_cases,
@@ -373,16 +376,19 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     alpha_composite_expected = alpha_composite_oracle_cases()
     rotate_expected = rotate_oracle_cases()
     transpose_expected = transpose_oracle_cases()
+    audited = AuditedCpuReceipts(_core, "")
     previous = _core.set_pipeline_telemetry(True)
     try:
         for selector in selectors:
             _core._set_migration_target_architecture(selector)
+            audited.requested = selector
             _core.take_pipeline_telemetry()
             image = Image.frombytes("F", (128, 96), source)
             output = image.resize((64, 48), Image.Resampling.BILINEAR).tobytes()
             if output != oracle:
                 raise RuntimeError(f"{selector} F32 resize differs from the Pillow oracle")
             receipt = _core.take_pipeline_telemetry() or {}
+            validate_cpu_strategy_receipts([receipt], _core, selector)
             operations = [
                 item for item in receipt.get("operation_telemetry", [])
                 if item.get("operation") == "Resize"
@@ -408,6 +414,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             if image.tobytes() != thumbnail_oracle:
                 raise RuntimeError(f"{selector} F32 thumbnail differs from the Pillow oracle")
             receipt = _core.take_pipeline_telemetry() or {}
+            validate_cpu_strategy_receipts([receipt], _core, selector)
             thumbnails = [
                 item for item in receipt.get("operation_telemetry", [])
                 if item.get("operation") == "Thumbnail"
@@ -419,21 +426,21 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
                     != ["Thumbnail", "Reduce", "ResizeBoxed"]
                     or any(child["mode"] != "F" for child in children)):
                 raise RuntimeError(f"{selector} thumbnail omitted its typed child selections")
-            probe_lab_contrast_selections(Image, _core, selector)
-            probe_enhancement_modes(Image, _core, selector, enhancement_cases)
-            probe_color3dlut_modes(Image, ImageFilter, _core, selector, color3dlut_cases)
+            probe_lab_contrast_selections(Image, audited, selector)
+            probe_enhancement_modes(Image, audited, selector, enhancement_cases)
+            probe_color3dlut_modes(Image, ImageFilter, audited, selector, color3dlut_cases)
             probe_color3dlut_channels(Image, ImageFilter, selector)
-            probe_crop_modes(Image, _core, selector, crop_expected)
-            probe_paste_i16(Image, _core, selector, paste_i16_expected)
-            probe_imageops_crop(Image, ImageOps, _core, selector, imageops_crop_expected)
-            probe_bbox(Image, _core, selector, bbox_expected)
-            probe_projection(Image, _core, selector, projection_expected)
-            probe_histogram(Image, _core, selector, histogram_expected)
-            probe_alpha_composite(Image, _core, selector, alpha_composite_expected)
-            probe_rotate(Image, _core, selector, rotate_expected)
-            probe_transpose(Image, _core, selector, transpose_expected)
-            probe_blend_boundaries(Image, _core, selector)
-            probe_resize_exponent_span(Image, _core, selector)
+            probe_crop_modes(Image, audited, selector, crop_expected)
+            probe_paste_i16(Image, audited, selector, paste_i16_expected)
+            probe_imageops_crop(Image, ImageOps, audited, selector, imageops_crop_expected)
+            probe_bbox(Image, audited, selector, bbox_expected)
+            probe_projection(Image, audited, selector, projection_expected)
+            probe_histogram(Image, audited, selector, histogram_expected)
+            probe_alpha_composite(Image, audited, selector, alpha_composite_expected)
+            probe_rotate(Image, audited, selector, rotate_expected)
+            probe_transpose(Image, audited, selector, transpose_expected)
+            probe_blend_boundaries(Image, audited, selector)
+            probe_resize_exponent_span(Image, audited, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "
                   f"fallback={','.join(reasons) or 'none'}", flush=True)
     finally:

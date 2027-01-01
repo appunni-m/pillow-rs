@@ -1,0 +1,60 @@
+"""Validate observed CPU selections against the Rust-owned strategy declarations."""
+
+from functools import lru_cache
+
+
+# VERIFY: source=reviewed@2027-01-01/receipt-declarations; parity=pending; benchmark=n/a
+@lru_cache(maxsize=None)
+def declared_strategies(core, operation: str, mode: str, requested: str) -> tuple:
+    """Cache the available declarations for one native build and selector."""
+    return tuple(core._migration_cpu_strategy_declarations(operation, mode, requested))
+
+
+# VERIFY: source=reviewed@2027-01-01/receipt-selection; parity=pending; benchmark=n/a
+def validate_cpu_strategy_receipts(receipts: list[dict], core, requested: str) -> None:
+    """Reject undeclared, unavailable, or incorrectly reported CPU selections."""
+    reasons = {"missing_specialization", "unavailable_build", "unavailable_hardware",
+               "ineligible_request"}
+    for receipt in receipts:
+        for operation in receipt.get("operation_telemetry") or ():
+            selections = operation.get("strategy_selections")
+            if selections is None:
+                raise RuntimeError("CPU operation omitted strategy selection evidence")
+            if operation.get("selected_architecture") and not selections:
+                raise RuntimeError("CPU operation omitted its selected strategy")
+            if (selections and operation.get("selected_architecture") is not None
+                    and operation["selected_architecture"] != selections[-1]["architecture"]):
+                raise RuntimeError("CPU operation reported an inconsistent final selection")
+            for selection in selections:
+                name, mode, selected = (selection["operation"], selection["mode"],
+                                        selection["architecture"])
+                declarations = declared_strategies(core, name, mode, requested)
+                available = {arch for arch, _ in declarations}
+                exact_unconditional = requested != "default" and any(
+                    arch == requested and unconditional for arch, unconditional in declarations
+                )
+                fallback = selection.get("fallback")
+                if selected not in available:
+                    raise RuntimeError(f"{name}/{mode} selected undeclared or unavailable {selected}")
+                if exact_unconditional and selected != requested:
+                    raise RuntimeError(f"{name}/{mode} skipped available {requested}")
+                if fallback is not None and fallback not in reasons:
+                    raise RuntimeError(f"{name}/{mode} reported unknown fallback {fallback}")
+                if selected == requested and fallback is not None:
+                    raise RuntimeError(f"{name}/{mode} selected {selected} with a fallback")
+                if requested != "default" and selected != requested and fallback is None:
+                    raise RuntimeError(f"{name}/{mode} omitted its fallback reason")
+
+
+class AuditedCpuReceipts:
+    """Validate each focused probe's telemetry as it is drained."""
+
+    def __init__(self, core, requested: str):
+        self.core = core
+        self.requested = requested
+
+    def take_pipeline_telemetry(self):
+        receipt = self.core.take_pipeline_telemetry()
+        if receipt:
+            validate_cpu_strategy_receipts([receipt], self.core, self.requested)
+        return receipt

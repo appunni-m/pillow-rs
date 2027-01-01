@@ -72,33 +72,74 @@ fn backend_enabled(name: &str) -> PyResult<bool> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/receipt-contract; parity=pending; benchmark=n/a
 #[cfg(feature = "test-api")]
 #[pyfunction]
 fn _set_migration_target_architecture(name: &str) -> PyResult<()> {
-    let architecture = match name {
-        "default" => pillow_rs::Architecture::Default,
-        "aarch64" => pillow_rs::Architecture::Aarch64,
-        "x86" => pillow_rs::Architecture::X86,
-        "x86_64" => pillow_rs::Architecture::X86_64,
-        "neon" => pillow_rs::Architecture::Neon,
-        "sse2" => pillow_rs::Architecture::Sse2,
-        "sse3" => pillow_rs::Architecture::Sse3,
-        "ssse3" => pillow_rs::Architecture::Ssse3,
-        "avx" => pillow_rs::Architecture::Avx,
-        "avx2" => pillow_rs::Architecture::Avx2,
-        "avx_fma" => pillow_rs::Architecture::AvxFma,
-        "avx2_fma" => pillow_rs::Architecture::Avx2Fma,
-        "avx512f" => pillow_rs::Architecture::Avx512F,
-        "wasm_simd128" => pillow_rs::Architecture::WasmSimd128,
-        _ => {
-            return Err(pyo3::exceptions::PyValueError::new_err(format!(
-                "unknown CPU architecture: {name}"
-            )));
-        }
-    };
+    let architecture = migration_architecture(name)?;
     pillow_rs::set_migration_test_cpu_architecture(architecture);
     Ok(())
+}
+
+// VERIFY: source=reviewed@2027-01-01/receipt-architecture; parity=pending; benchmark=n/a
+#[cfg(feature = "test-api")]
+fn migration_architecture(name: &str) -> PyResult<pillow_rs::Architecture> {
+    pillow_rs::Architecture::ALL
+        .into_iter()
+        .find(|architecture| architecture.name() == name)
+        .ok_or_else(|| {
+            pyo3::exceptions::PyValueError::new_err(format!("unknown CPU architecture: {name}"))
+        })
+}
+
+// VERIFY: source=reviewed@2027-01-01/receipt-declarations; parity=pending; benchmark=n/a
+#[cfg(feature = "test-api")]
+#[pyfunction]
+fn _migration_cpu_strategy_declarations(
+    operation: &str,
+    mode: &str,
+    requested: &str,
+) -> PyResult<Vec<(&'static str, bool)>> {
+    let operation = pillow_rs::OperationId::ALL
+        .iter()
+        .copied()
+        .find(|id| format!("{id:?}") == operation)
+        .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("unknown CPU operation"))?;
+    let mode = pillow_rs::Mode::from_pillow_name(mode)
+        .or_else(|| pillow_rs::Mode::from_rust_name(mode))
+        .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("unknown CPU mode"))?;
+    let context = pillow_rs::ExecutionContext::new(
+        pillow_rs::Backend::Cpu,
+        migration_architecture(requested)?,
+    );
+    let pillow_rs::ModeSupport::Supported {
+        default,
+        architectures,
+        ..
+    } = operation.support().for_mode(mode)
+    else {
+        return Ok(Vec::new());
+    };
+    Ok(std::iter::once(&default)
+        .chain(architectures)
+        .filter(|implementation| {
+            implementation.id.operation == operation
+                && implementation.id.mode == mode
+                && implementation.compiled
+                && context.permits_architecture(implementation.id.architecture)
+                && context.supports_architecture(implementation.id.architecture)
+                && implementation
+                    .requires
+                    .iter()
+                    .all(|&arch| context.supports_architecture(arch))
+        })
+        .map(|implementation| {
+            (
+                implementation.id.architecture.name(),
+                implementation.guard == pillow_rs::StrategyGuard::Always,
+            )
+        })
+        .collect())
 }
 
 #[pyfunction]
@@ -336,6 +377,7 @@ fn take_gpu_shader_coverage(py: Python<'_>) -> PyResult<Py<PyAny>> {
     Ok(result.into())
 }
 
+// VERIFY: source=reviewed@2027-01-01/receipt-registration; parity=pending; benchmark=pending
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(enable_backend, m)?)?;
     m.add_function(wrap_pyfunction!(disable_backend, m)?)?;
@@ -345,6 +387,8 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(backend_enabled, m)?)?;
     #[cfg(feature = "test-api")]
     m.add_function(wrap_pyfunction!(_set_migration_target_architecture, m)?)?;
+    #[cfg(feature = "test-api")]
+    m.add_function(wrap_pyfunction!(_migration_cpu_strategy_declarations, m)?)?;
     m.add_function(wrap_pyfunction!(_migration_gpu_adapter_info, m)?)?;
     m.add_function(wrap_pyfunction!(_migration_detected_architecture, m)?)?;
     m.add_function(wrap_pyfunction!(_migration_gpu_adapter_inventory, m)?)?;
