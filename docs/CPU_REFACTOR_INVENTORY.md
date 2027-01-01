@@ -35087,3 +35087,11 @@ selected scalar/vector entry points and typed flags. The AVX-512F I/F
 adapters retain the selection argument and exact mode. The L AVX/FMA module
 re-exports the AVX2 adapter under its own build profile. Runtime receipts and
 per-route latency remain pending.
+
+2027-01-01 Crop adapter source review checked all 25 exact-mode output
+variants, serial preparation and execution, byte versus typed sample
+constructors, and the four I;16 architecture adapters. ByteCrop preserves
+logical rows and remaps retained lanes; SampleCrop copies native subpixels
+and remaps lanes. The I;16 vector helper copies opaque u16 storage with
+checked byte spans and a scalar tail. Runtime parity and performance remain
+pending.

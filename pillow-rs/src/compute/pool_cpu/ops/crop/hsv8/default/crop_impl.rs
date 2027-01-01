@@ -15,7 +15,7 @@ pub(crate) const INPUTS: &[InputContract] = &[InputContract::CheckedByteDimensio
 pub(crate) type Input = RgbImage;
 pub(crate) type Crop<'a> = ByteCrop<'a, Rgb<u8>>;
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(image: &'a Input, region: CropRegion) -> Result<Crop<'a>, PilError> {
     ByteCrop::new(
         image,
@@ -24,7 +24,7 @@ pub(crate) fn prepare<'a>(image: &'a Input, region: CropRegion) -> Result<Crop<'
     )
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn execute(crop: Crop<'_>) -> Result<DynamicImage, PilError> {
     crop.execute().map(DynamicImage::ImageHsv8)
 }
