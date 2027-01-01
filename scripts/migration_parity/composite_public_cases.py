@@ -17,8 +17,19 @@ def composite_public_cases(image_type, core=None, selector="oracle"):
              "I;16": 2, "I;16L": 2, "I;16B": 2, "I;16N": 2}
 
     def source(mode, size, seed):
-        image = image_type.frombytes(mode, size, bytes(
-            (i * 37 + seed) % 256 for i in range(size[0] * size[1] * modes[mode])))
+        if mode == "F":
+            import struct
+
+            # Keep cross-mode conversions in the defined float-to-int range.
+            # Pillow's C cast has platform-dependent results outside it;
+            # Rust's explicit saturation contract is tested separately.
+            count = size[0] * size[1]
+            data = struct.pack("<" + "f" * count,
+                               *((i * 37 + seed - 200) / 7 for i in range(count)))
+        else:
+            data = bytes((i * 37 + seed) % 256
+                         for i in range(size[0] * size[1] * modes[mode]))
+        image = image_type.frombytes(mode, size, data)
         if mode in ("P", "PA"):
             image.putpalette(bytes((i * 13 + seed) % 256 for i in range(768)))
         image.info["comment"] = bytes([seed])

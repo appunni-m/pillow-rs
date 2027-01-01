@@ -64,14 +64,14 @@ where
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
-pub(crate) fn execute_luma16_buffer<const DECLARED_BIG_ENDIAN: bool>(
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+pub(crate) fn execute_luma16_buffer(
     image: &ImageBuffer<Luma<u16>, Vec<u16>>,
     ops: &[PipelineOp],
 ) -> Result<ImageBuffer<Luma<u16>, Vec<u16>>, PilError> {
     let mut output = image.try_clone_owned()?;
     {
-        let mut canvas = Luma16Canvas::<DECLARED_BIG_ENDIAN>::new(&mut output);
+        let mut canvas = Luma16Canvas::new(&mut output);
         for op in ops {
             draw_op_on_canvas(&mut canvas, op)?;
         }

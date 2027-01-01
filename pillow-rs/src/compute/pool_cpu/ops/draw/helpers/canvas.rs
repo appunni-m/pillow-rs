@@ -122,55 +122,40 @@ impl<P: Pixel<Subpixel = u8>, const CHANNELS: usize> DrawCanvas
     }
 }
 
-/// Writer for the four Pillow I;16 identities. The exact Mode selects its
-/// endian rule before rasterization; the pixel loop only applies that rule.
-pub(crate) struct Luma16Canvas<'a, const DECLARED_BIG_ENDIAN: bool> {
+/// Writer for native u16 samples. Byte order is applied at serialization.
+pub(crate) struct Luma16Canvas<'a> {
     width: u32,
     height: u32,
     pixels: &'a mut [u16],
-    big_endian_ink: bool,
 }
 
-impl<'a, const DECLARED_BIG_ENDIAN: bool> Luma16Canvas<'a, DECLARED_BIG_ENDIAN> {
-    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+impl<'a> Luma16Canvas<'a> {
+    // VERIFY: source=reviewed@2027-01-01/native-u16-draw; parity=pending; benchmark=pending
     pub(crate) fn new(pixels: &'a mut ImageBuffer<Luma<u16>, Vec<u16>>) -> Self {
         Self {
             width: pixels.width(),
             height: pixels.height(),
             pixels: pixels.as_mut(),
-            big_endian_ink: DECLARED_BIG_ENDIAN,
         }
-    }
-
-    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-    fn set_operation_ink_order(&mut self, op: &PipelineOp) {
-        let packed_ink = matches!(
-            op,
-            PipelineOp::DrawLine { .. } | PipelineOp::DrawPoint { .. }
-        );
-        self.big_endian_ink = DECLARED_BIG_ENDIAN && packed_ink;
     }
 }
 
-impl<const DECLARED_BIG_ENDIAN: bool> DrawCanvas for Luma16Canvas<'_, DECLARED_BIG_ENDIAN> {
-    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+impl DrawCanvas for Luma16Canvas<'_> {
+    // VERIFY: source=reviewed@2027-01-01/native-u16-draw; parity=pending; benchmark=pending
     fn width(&self) -> u32 {
         self.width
     }
 
-    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/native-u16-draw; parity=pending; benchmark=pending
     fn height(&self) -> u32 {
         self.height
     }
 
-    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/native-u16-draw; parity=pending; benchmark=pending
     fn put_rgba(&mut self, x: u32, y: u32, color: [u8; 4]) {
-        let raw = u16::from_le_bytes([color[0], color[1]]);
-        let sample = if self.big_endian_ink {
-            raw.swap_bytes()
-        } else {
-            raw
-        };
+        // Ink is a numeric sample. The image exporter applies the mode's
+        // byte order, including for point and line operations.
+        let sample = u16::from_le_bytes([color[0], color[1]]);
         self.pixels[y as usize * self.width as usize + x as usize] = sample;
     }
 }
@@ -189,11 +174,7 @@ impl<P: Pixel<Subpixel = u8>, const CHANNELS: usize> ConfigureDrawCanvas
     }
 }
 
-impl<const DECLARED_BIG_ENDIAN: bool> ConfigureDrawCanvas
-    for Luma16Canvas<'_, DECLARED_BIG_ENDIAN>
-{
-    // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-    fn configure(&mut self, op: &PipelineOp) {
-        self.set_operation_ink_order(op);
-    }
+impl ConfigureDrawCanvas for Luma16Canvas<'_> {
+    // VERIFY: source=reviewed@2027-01-01/native-u16-draw; parity=pending; benchmark=pending
+    fn configure(&mut self, _op: &PipelineOp) {}
 }
