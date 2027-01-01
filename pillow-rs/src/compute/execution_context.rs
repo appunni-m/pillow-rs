@@ -44,6 +44,25 @@ pub enum Architecture {
 }
 
 impl Architecture {
+    /// Every CPU architecture policy and concrete implementation identity.
+    pub const ALL: [Self; 15] = [
+        Self::Default,
+        Self::Aarch64,
+        Self::X86_64,
+        Self::X86,
+        Self::Wasm32,
+        Self::Neon,
+        Self::Sse2,
+        Self::Sse3,
+        Self::Ssse3,
+        Self::Avx,
+        Self::Avx2,
+        Self::AvxFma,
+        Self::Avx2Fma,
+        Self::Avx512F,
+        Self::WasmSimd128,
+    ];
+
     /// Returns the architecture policy selected once for this process.
     ///
     /// Host capabilities are captured once and reused by strategy admission.

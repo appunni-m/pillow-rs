@@ -123,9 +123,23 @@ macro_rules! operation_support_match {
     };
 }
 
-/// Identity of an operation with its own strategy and parameter contract.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum OperationId {
+macro_rules! declare_operations {
+    ($( $(#[$attribute:meta])* $operation:ident, )+) => {
+        /// Identity of an operation with its own strategy and parameter contract.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum OperationId {
+            $( $(#[$attribute])* $operation, )+
+        }
+
+        impl OperationId {
+            /// Every operation with a declared support contract.
+            pub const ALL: &'static [Self] = &[$(Self::$operation,)+];
+        }
+    };
+}
+
+// VERIFY: source=reviewed@2027-01-01/operation-inventory; parity=pending; benchmark=n/a
+declare_operations! {
     /// Draw one Pillow primitive directly into the mode-bearing raster.
     Draw,
     /// Fill a four-connected region through Pillow's pixel-access contract.

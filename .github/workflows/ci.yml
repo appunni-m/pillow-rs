@@ -290,6 +290,10 @@ jobs:
         if: matrix.task == 'fmt-clippy'
         run: make quality
 
+      - name: audit CPU operation and architecture declarations
+        if: matrix.task == 'fmt-clippy'
+        run: cargo run --locked -p pillow-rs --no-default-features --example cpu_strategy_audit
+
       - name: check verification markers against the change base
         if: matrix.task == 'fmt-clippy'
         env:

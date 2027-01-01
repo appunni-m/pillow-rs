@@ -1928,6 +1928,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   `-- wasm_simd128/
 |   |   |   |       |   |       |-- color3dlut_impl.rs
 |   |   |   |       |   |       `-- mod.rs
+|   |   |   |       |   |-- rgb_premultiplied8/
+|   |   |   |       |   |   |-- mod.rs
+|   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgba8/
 |   |   |   |       |   |   |-- avx2/
 |   |   |   |       |   |   |   |-- color3dlut_impl.rs
@@ -1946,6 +1949,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   `-- wasm_simd128/
 |   |   |   |       |   |       |-- color3dlut_impl.rs
 |   |   |   |       |   |       `-- mod.rs
+|   |   |   |       |   |-- rgbx8/
+|   |   |   |       |   |   |-- mod.rs
+|   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   `-- ycbcr8/
 |   |   |   |       |       |-- avx2/
 |   |   |   |       |       |   |-- color3dlut_impl.rs
