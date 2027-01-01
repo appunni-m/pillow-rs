@@ -726,7 +726,7 @@ impl PyImage {
 
     // TODO(pillow-rs#3ptb): verify selected/fallback load receipts and errors
     // at the wrapper load boundary.
-    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/loaded-image-load; parity=pass@2027-01-02/native-arm64-load-lifecycle; benchmark=pending
     #[pyo3(signature = (execution_context=None))]
     fn load(
         &mut self,
@@ -734,6 +734,14 @@ impl PyImage {
         py: Python<'_>,
     ) -> PyResult<()> {
         let execution_route = route_from_context(execution_context, py);
+        // These variants already own decoded pixels. Applying a route cannot
+        // change them, and Image::load returns immediately for both.
+        if matches!(
+            self.inner,
+            pillow_rs::Image::Loaded(_) | pillow_rs::Image::Paletted(_)
+        ) {
+            return Ok(());
+        }
         let mut inner = self.inner.clone();
         inner = py
             .detach(move || {

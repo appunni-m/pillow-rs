@@ -1,7 +1,6 @@
 """Internal Python Image class that wraps the Rust implementation."""
 import math as _math
 import warnings as _warnings
-from contextlib import contextmanager as _contextmanager
 from contextvars import ContextVar as _ContextVar
 from abc import ABC, abstractmethod
 from copy import deepcopy
@@ -109,30 +108,38 @@ def _crop_core_max_pixels(max_image_pixels):
     return None
 
 
-# VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
-@_contextmanager
-def _execution_context_scope(image, execution_context=None, *, override=False):
+# VERIFY: source=reviewed@2027-01-02/execution-scope; parity=pass@2027-01-02/native-arm64-captured-routes; benchmark=pending
+class _execution_context_scope:
     """Share a supplied or lazily captured Rust route across public calls.
 
     Retained execution owners may request their supplied route over an active
     scope so nested host callbacks stay aligned with that owner's Rust context.
     """
-    if not isinstance(image, Image):
-        yield
-        return
-    active_scope = _IMAGE_EXECUTION_CONTEXT.get()
-    if active_scope is not None:
-        if not override or (
-            execution_context is not None and active_scope[1] is execution_context
-        ):
-            yield
+    __slots__ = ("image", "execution_context", "override", "token")
+
+    def __init__(self, image, execution_context=None, *, override=False):
+        self.image = image
+        self.execution_context = execution_context
+        self.override = override
+        self.token = None
+
+    def __enter__(self):
+        if not isinstance(self.image, Image):
             return
-    scope = [image, execution_context]
-    token = _IMAGE_EXECUTION_CONTEXT.set(scope)
-    try:
-        yield
-    finally:
-        _IMAGE_EXECUTION_CONTEXT.reset(token)
+        active_scope = _IMAGE_EXECUTION_CONTEXT.get()
+        if active_scope is not None and (
+            not self.override or (
+                self.execution_context is not None
+                and active_scope[1] is self.execution_context
+            )
+        ):
+            return
+        self.token = _IMAGE_EXECUTION_CONTEXT.set([self.image, self.execution_context])
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        if self.token is not None:
+            _IMAGE_EXECUTION_CONTEXT.reset(self.token)
+            self.token = None
 
 
 # VERIFY: source=reviewed@2026-11-13; parity=pending; benchmark=n/a
@@ -2017,21 +2024,25 @@ class Image:
                 return self._load_with_execution_context()
         return self._load_with_execution_context()
 
-    # VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2027-01-02/load-observed-state; parity=pass@2027-01-02/native-arm64-load-lifecycle; benchmark=pending
     def _load_with_execution_context(self):
         """Load the image and retain its selected route for PixelAccess."""
         self._native_info_known_empty = False
-        self._sync_observed_info()
+        if self._native_info is not None:
+            self._sync_observed_info()
         # TODO(pillow-rs#3ptb): parity-check P/PA encoded-source fault order,
         # allocation/mmap failures, and wrapper mode overrides at load_prepare.
         # ImageFile.load_prepare commits dirty P palettes before decoding, but
         # PA reaches its final base load after decoding. Deferred Rust pipelines
         # already have an established mode, so commit before resolving their ops.
-        unopened_encoded_at_entry = self._rust_image._is_unloaded_encoded_source()
+        has_palette = self.__dict__.get("_palette_object") is not None
+        unopened_encoded_at_entry = (
+            has_palette and self._rust_image._is_unloaded_encoded_source()
+        )
         palette_before_decode = (
             unopened_encoded_at_entry and self._rust_image.mode == "P"
         )
-        if not unopened_encoded_at_entry or palette_before_decode:
+        if has_palette and (not unopened_encoded_at_entry or palette_before_decode):
             self._realize_dirty_palette()
         execution_context = self._current_execution_context()
         self._rust_image.load(execution_context)
@@ -2041,7 +2052,8 @@ class Image:
             self.readonly = 0
         if unopened_encoded_at_entry and not palette_before_decode:
             self._realize_dirty_palette()
-        self._sync_observed_info()
+        if self._native_info is not None:
+            self._sync_observed_info()
         return PixelAccess(self._rust_image, execution_context)
 
     # VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
@@ -2159,7 +2171,7 @@ class Image:
     # VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
     def entropy(self, mask=None, extrema=None):
         """Calculate image entropy, optionally ranging native I/F samples."""
-        # VERIFY: source=reviewed@2027-01-02/entropy-range-preflight; parity=pass@2027-01-02/native-arm64-histogram-ranges; benchmark=pending
+        # VERIFY: source=reviewed@2027-01-02/entropy-single-mode-read; parity=pass@2027-01-02/native-arm64-histogram-ranges; benchmark=pending
         # NO_PILLOW_SUPPORT: Pillow's Image.entropy accepts only a mask.
         # Pillow loads the source before checking mask truthiness, then loads
         # a truthy mask before handing both cores to the entropy operation.
@@ -2170,9 +2182,10 @@ class Image:
                 extrema = None
             else:
                 mask = None
-                if self.mode in ("I", "F") and extrema is None:
-                    extrema = self.getextrema()
-                elif self.mode not in ("I", "F"):
+                if self.mode in ("I", "F"):
+                    if extrema is None:
+                        extrema = self.getextrema()
+                else:
                     extrema = None
             return self._rust_image.entropy_with_input(
                 mask, extrema, self._current_execution_context()

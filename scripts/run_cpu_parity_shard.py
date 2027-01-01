@@ -19,6 +19,9 @@ from scripts.migration_parity.cpu_strategy_receipts import (
 from scripts.migration_parity.histogram_public_cases import (
     histogram_public_oracle_cases, probe_histogram_public,
 )
+from scripts.migration_parity.load_public_cases import (
+    load_public_oracle_cases, probe_load_public,
+)
 from scripts.migration_parity.native_strategy_cases import (
     alpha_composite_oracle_cases, bbox_oracle_cases, crop_oracle_cases,
     point_integer_luma_oracle_cases, probe_point_integer_luma,
@@ -473,6 +476,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     histogram_i16_expected = histogram_i16_row_oracle_cases()
     histogram_scalar_expected = histogram_scalar_oracle_cases()
     histogram_public_expected = histogram_public_oracle_cases()
+    load_public_expected = load_public_oracle_cases()
     alpha_composite_expected = alpha_composite_oracle_cases()
     rotate_expected = rotate_oracle_cases()
     transpose_expected = transpose_oracle_cases()
@@ -588,6 +592,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_histogram_scalar(Image, audited, selector, histogram_scalar_expected)
             probe_histogram_coreonly_masks(Image, audited, selector)
             probe_histogram_public(Image, audited, selector, histogram_public_expected)
+            probe_load_public(Image, selector, load_public_expected)
             probe_alpha_composite(Image, audited, selector, alpha_composite_expected)
             geometry_failures = []
             for probe, expected in ((probe_rotate, rotate_expected),

@@ -8953,6 +8953,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- grayscale_inputs.py
     |   |-- histogram_public_cases.py
     |   |-- imageops_public_cases.py
+    |   |-- load_public_cases.py
     |   |-- mode_size_matrix.py
     |   |-- native_strategy_cases.py
     |   |-- paste_public_cases.py
