@@ -50,7 +50,7 @@ impl Image {
     }
 
     /// Computes entropy with a route captured by the Pillow wrapper.
-    // VERIFY: source=reviewed@2026-12-14; parity=pass@migration-parity-01f89abc97c64b24af4ad5d53490a1e0; benchmark=fail@migration-benchmark-ae99b624bac141799f6e47db876c3ed3/pil-image-image.entropy.standard
+    // VERIFY: source=reviewed@2027-01-02/entropy-child-receipt; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn entropy_with_mask_and_extrema_with_context(
         &self,
@@ -126,7 +126,10 @@ impl Image {
                     .flatten();
             let entropy = match zero_fill_entropy {
                 Some(entropy) => entropy,
-                None => entropy_from_bins(&prepared.execute()?),
+                None => {
+                    crate::compute::record_pipeline_operation_selection(prepared.selection());
+                    entropy_from_bins(&prepared.execute()?)
+                }
             };
             Ok((entropy, selection))
         })();

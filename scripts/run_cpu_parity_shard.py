@@ -17,7 +17,7 @@ from scripts.migration_parity.cpu_strategy_receipts import (
     AuditedCpuReceipts, validate_cpu_strategy_receipts,
 )
 from scripts.migration_parity.histogram_public_cases import (
-    histogram_public_oracle_cases, probe_histogram_public,
+    histogram_public_oracle_cases, probe_entropy_children, probe_histogram_public,
 )
 from scripts.migration_parity.getcolors_coreonly_cases import probe_getcolors_coreonly
 from scripts.migration_parity.getcolors_public_cases import (
@@ -515,6 +515,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             _core.take_pipeline_telemetry()
             probe_stat_public(Image, ImageStat, selector, stat_expected)
             probe_direct_stat(Image, ImageStat, audited, selector)
+            probe_entropy_children(Image, audited, selector)
             probe_getcolors_coreonly(Image, audited, selector)
             probe_getcolors_scalar(Image, audited, selector, getcolors_expected)
             image = Image.frombytes("F", (128, 96), source)

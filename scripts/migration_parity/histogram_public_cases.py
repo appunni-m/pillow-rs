@@ -6,6 +6,38 @@ import subprocess
 import sys
 
 
+# VERIFY: source=reviewed@2027-01-02/entropy-child-receipt; parity=pending; benchmark=n/a
+def probe_entropy_children(image_type, core, selector):
+    """Check executed Histogram children and the zero-fill Entropy shortcut."""
+    from scripts.migration_parity.target_output_contracts import DIRECT_STAT_MODES, _direct_stat_input
+
+    def check(image, mask, mode, expected):
+        core.take_pipeline_telemetry()
+        image.entropy(mask)
+        receipt = core.take_pipeline_telemetry() or {}
+        operations = [op for op in receipt.get("operation_telemetry", ())
+                      if op.get("operation") == "Entropy"]
+        selections = [selection for op in operations
+                      for selection in op.get("strategy_selections", ())]
+        if ([s["operation"] for s in selections] != expected
+                or any(s["mode"] != mode for s in selections)):
+            raise RuntimeError(f"{selector} {mode} Entropy omitted its executed child")
+
+    for mode, _mode_id in DIRECT_STAT_MODES:
+        size, raw = _direct_stat_input(mode)
+        image = image_type.frombytes(mode, size, raw)
+        masks = (None,) if mode in ("I", "F") else (
+            None, image_type.new("L", size, 1), image_type.new("L", size, 0))
+        for mask in masks:
+            check(image, mask, mode, ["Histogram", "Entropy"])
+    for mode in ("RGB", "CMYK"):
+        image = image_type.new(mode, (17, 3), 0)
+        check(image, None, mode, ["Entropy"])
+        check(image, image_type.new("L", image.size, 1), mode, ["Histogram", "Entropy"])
+        image.putpixel((0, 0), (1, 2, 3) if mode == "RGB" else (1, 2, 3, 4))
+        check(image, None, mode, ["Histogram", "Entropy"])
+
+
 # VERIFY: source=reviewed@2027-01-02/histogram-public-ranges; parity=pass@2027-01-02/native-arm64-histogram-ranges; benchmark=n/a
 def histogram_public_cases(image_type, core=None):
     """Capture public range errors, coercion and mask precedence."""
