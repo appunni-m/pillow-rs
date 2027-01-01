@@ -704,7 +704,7 @@ fn pipeline_output_mode(
 
 // TODO(pillow-rs#3ptb): parity-check P/PA PutAlpha palette and wrapper
 // metadata retention, including errors after Python promotion.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/reduce-pa-palette; parity=pending; benchmark=pending
 fn pipeline_output_palette(
     source: &Image,
     op: &PipelineOp,
@@ -759,10 +759,13 @@ fn pipeline_output_palette(
                 !matches!(filter, crate::pipeline::ResampleFilter::Nearest)
             }
             PipelineOp::Filter3x3 { .. } | PipelineOp::Filter5x5 { .. } => true,
+            // Pillow allocates a fresh PA core without a palette for a
+            // non-identity reduction. Identity reductions retain the source.
+            PipelineOp::Reduce { x_factor, y_factor } => *x_factor != 1 || *y_factor != 1,
             _ => false,
         };
     if palette_dropped_by_pa_operation {
-        // Pillow creates an indexed result with an empty palette for filtered PA.
+        // Pillow creates an indexed result with an empty palette for this PA operation.
         return (
             Some(Vec::new()),
             Some(Vec::new()),

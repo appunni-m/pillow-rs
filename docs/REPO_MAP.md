@@ -8938,6 +8938,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- projection_inputs.py
     |   |-- putdata_inputs.py
     |   |-- quantize_inputs.py
+    |   |-- reduce_cases.py
     |   |-- seed_assets.py
     |   |-- streaming_json.py
     |   |-- target_output_contracts.py
