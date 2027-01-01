@@ -251,8 +251,9 @@ def transform_wide_cases(image_type, core=None, selector="oracle"):
                         # Match the declared AVX-512F admission guards. Nearest
                         # gathers require two 16-lane blocks for either I or F
                         # MESH; F has no AVX-512F affine/projective nearest route.
-                        eligible = resample == 2 and width >= 16
-                        eligible |= resample == 0 and width >= 32 and (mode == "I" or method == "MESH")
+                        available = core.has_declared_architecture("Transform", mode) if selector == "avx512f" else False
+                        eligible = available and resample == 2 and width >= 16
+                        eligible |= available and resample == 0 and width >= 32 and (mode == "I" or method == "MESH")
                         if selector == "avx512f" and (selection["architecture"] == selector) != eligible:
                             raise RuntimeError(
                                 f"{selector} wide {mode}/{method}/{width}/{resample} "

@@ -249,7 +249,7 @@ fn transform_affine_f32_into_impl<const TRACK_VALIDITY: bool, A: Arithmetic>(
 /// each source pixel is one f32 word, horizontal rows use f32 coefficient
 /// arithmetic promoted to f64, and the final value is stored as f32.
 #[inline]
-// VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/x86-cubic-coefficients; parity=pending; benchmark=pending
 pub(super) fn sample_transform_f32<A: Arithmetic>(
     arithmetic: &A,
     source: &[u8],
@@ -341,15 +341,14 @@ pub(super) fn sample_transform_f32<A: Arithmetic>(
             }
             let [v1, v2, v3, v4] = rows;
             let p1 = v2;
-            // LLVM lowers `-v1 + v3` as `v3 - v1`; retaining that operand
-            // order matters when both rows contain distinct NaN payloads.
+            // The selected target determines the operand order for NaNs.
             let p2 = arithmetic.f64_sub(v3, v1);
             let p3 = arithmetic.f64_sub(
                 arithmetic.f64_mul_add(arithmetic.f64_sub(v1, v2), 2.0, v3),
                 v4,
             );
             let p4 = arithmetic.f64_add(
-                arithmetic.f64_sub(arithmetic.f64_add(arithmetic.f64_neg(v1), v2), v3),
+                arithmetic.f64_sub(arithmetic.cubic_vertical_leading(v1, v2), v3),
                 v4,
             );
             let inner = arithmetic.f64_mul_add(dy, p4, p3);

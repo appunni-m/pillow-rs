@@ -58,3 +58,9 @@ class AuditedCpuReceipts:
         if receipt:
             validate_cpu_strategy_receipts([receipt], self.core, self.requested)
         return receipt
+
+    # VERIFY: source=reviewed@2027-01-01/receipt-availability; parity=pending; benchmark=n/a
+    def has_declared_architecture(self, operation: str, mode: str) -> bool:
+        """Return whether the requested strategy is available on this build and host."""
+        return any(architecture == self.requested for architecture, _ in
+                   declared_strategies(self.core, operation, mode, self.requested))

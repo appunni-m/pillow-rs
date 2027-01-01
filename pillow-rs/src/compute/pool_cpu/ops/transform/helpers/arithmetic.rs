@@ -37,6 +37,12 @@ pub(crate) trait Arithmetic: Copy {
     fn f64_neg(&self, value: f64) -> f64 {
         -value
     }
+
+    // VERIFY: source=reviewed@2027-01-01/x86-cubic-coefficients; parity=pending; benchmark=pending
+    #[inline(always)]
+    fn cubic_vertical_leading(&self, first: f64, second: f64) -> f64 {
+        self.f64_add(self.f64_neg(first), second)
+    }
     // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 
     #[inline(always)]
@@ -76,6 +82,13 @@ pub(crate) struct X86Arithmetic;
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 impl Arithmetic for X86Arithmetic {
+    // Geometry.c's x86 build starts the fourth coefficient with second - first.
+    // VERIFY: source=reviewed@2027-01-01/x86-cubic-coefficients; parity=pending; benchmark=pending
+    #[inline(always)]
+    fn cubic_vertical_leading(&self, first: f64, second: f64) -> f64 {
+        self.f64_sub(second, first)
+    }
+
     // VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
     #[inline(always)]
     fn f32_add(&self, left: f32, right: f32) -> f32 {
