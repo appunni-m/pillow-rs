@@ -256,7 +256,7 @@ impl ModeSupport {
     }
 
     /// Returns the declared scope of an accepted source/target pair.
-    // VERIFY: source=reviewed@2027-01-01/output-rules; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/color3dlut-mode-scope; parity=pending; benchmark=pending
     #[must_use]
     pub fn scope_for_target(self, target: Mode) -> Option<SupportScope> {
         let Self::Supported {
@@ -273,7 +273,7 @@ impl ModeSupport {
             if let InputContract::CallerValidatedSetModeTargets { targets } = input {
                 return (target == default.id.mode || targets.contains(&target)).then_some(scope);
             }
-            if let InputContract::Color3DLutTarget { targets } = input {
+            if let InputContract::Color3DLutTarget { targets, .. } = input {
                 return targets
                     .iter()
                     .any(|rule| rule.mode == target)

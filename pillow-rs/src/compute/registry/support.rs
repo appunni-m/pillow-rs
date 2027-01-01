@@ -719,7 +719,7 @@ impl OperationSupport {
 
     /// Returns the Pillow/CoreOnly scope for one exact request and mode pair.
     #[must_use]
-    // VERIFY: source=reviewed@2027-01-01/output-rules; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/color3dlut-scope; parity=pending; benchmark=pending
     pub fn scope_for_target_request(
         &self,
         source: Mode,
@@ -732,8 +732,27 @@ impl OperationSupport {
                 OperationRouteOutcome::Rejects { .. } => None,
             };
         }
-        self.mode_support_for_target(source, target)
-            .and_then(|support| support.scope_for_target(target))
+        let support = self.mode_support_for_target(source, target)?;
+        if let RequestFacts::Color3DLut {
+            target_mode,
+            channels,
+            ..
+        } = request
+        {
+            if target_mode != target {
+                return None;
+            }
+            let ModeSupport::Supported { inputs, .. } = support else {
+                return None;
+            };
+            if !inputs
+                .iter()
+                .any(|input| input.accepts_color3dlut_target(target, channels))
+            {
+                return None;
+            }
+        }
+        support.scope_for_target(target)
     }
 
     /// Enumerates all identities, including rejected and internal modes.

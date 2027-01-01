@@ -10,7 +10,7 @@ use crate::raster::Mode;
 
 mod request;
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/color3dlut-assessment; parity=pending; benchmark=pending
 pub(super) fn assess(
     contract: InputContract,
     input: StrategyInputs,
@@ -66,7 +66,9 @@ pub(super) fn assess(
             PaletteKnowledge::Absent => Err(PilError::ValueError("no palette".into())),
             PaletteKnowledge::Present => Ok(None),
         },
-        InputContract::Color3DLutTarget { targets } => assess_color3dlut_target(input, targets),
+        contract @ InputContract::Color3DLutTarget { .. } => {
+            assess_color3dlut_target(input, contract)
+        }
         contract @ (InputContract::ConvertTarget { .. }
         | InputContract::ConvertMatrixTarget { .. }) => assess_conversion_targets(input, contract),
         contract @ InputContract::ChopsBinaryModes { .. } => {
@@ -690,24 +692,27 @@ fn expanded_dimensions(
     Ok((width, height))
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/color3dlut-target; parity=pending; benchmark=pending
 fn assess_color3dlut_target(
     input: StrategyInputs,
-    targets: &'static [super::ModeChannelCapacity],
+    contract: InputContract,
 ) -> Result<Option<UnresolvedGuard>, PilError> {
+    let InputContract::Color3DLutTarget { targets, .. } = contract else {
+        return Err(PilError::InternalError(
+            "Color3DLut assessment received another input contract".into(),
+        ));
+    };
     match input.request {
-        RequestFacts::Unspecified => Ok(Some(UnresolvedGuard::InputContract(Box::new(
-            InputContract::Color3DLutTarget { targets },
-        )))),
+        RequestFacts::Unspecified => Ok(Some(UnresolvedGuard::InputContract(Box::new(contract)))),
         RequestFacts::Color3DLut {
             target_mode,
             channels,
             ..
         } => {
             let Some(target) = targets.iter().find(|target| target.mode == target_mode) else {
-                return Err(PilError::ValueError("unrecognized image mode".into()));
+                return Err(PilError::ValueError("image has wrong mode".into()));
             };
-            if channels > u32::from(target.channels) {
+            if !contract.accepts_color3dlut_target(target.mode, channels) {
                 return Err(PilError::ValueError("image has wrong mode".into()));
             }
             Ok(None)

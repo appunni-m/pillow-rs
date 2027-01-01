@@ -20,8 +20,6 @@ use crate::compute::{
 use crate::error::PilError;
 use crate::raster::{DynamicImage, Mode};
 
-// NO_PILLOW_SUPPORT: Color3DLut applies the table to native YCbCr channel values;
-// Pillow defines source-mode behavior only for RGB, RGBA, and CMYK.
 const SOURCE_MODE: Mode = Mode::ImageYCbCr8;
 #[cfg(all(
     any(target_arch = "x86", target_arch = "x86_64"),
@@ -100,14 +98,12 @@ const ARCHITECTURES: &[ImplementationSupport] = &[WASM_SIMD128_SUPPORT];
 )))]
 const ARCHITECTURES: &[ImplementationSupport] = &[];
 
-// NO_PILLOW_SUPPORT: Color3DLut applies its table directly to native YCbCr samples.
-pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu_core_only(
+pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Color3DLut,
     SOURCE_MODE,
     OutputModeRule::ByTargetMode,
-    &super::super::ops::TARGET_INPUTS,
+    &super::super::ops::THREE_CHANNEL_SOURCE_INPUTS,
     ARCHITECTURES,
-    "the core applies the lookup table to native YCbCr channel values without a mode conversion",
 );
 
 // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending

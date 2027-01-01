@@ -100,7 +100,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Color3DLut,
     SOURCE_MODE,
     OutputModeRule::ByTargetMode,
-    &super::super::ops::TARGET_INPUTS,
+    &super::super::ops::THREE_CHANNEL_SOURCE_INPUTS,
     ARCHITECTURES,
 );
 

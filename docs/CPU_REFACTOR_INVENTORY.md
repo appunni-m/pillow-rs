@@ -35148,3 +35148,10 @@ Quantization source review covered native RGB/RGBA sample access, median-cut
 histogram rebuilding and heap/split ordering, MAXCOVERAGE hash and k-means
 remapping, FASTOCTREE cube reduction and tie ordering, and WEB palette error
 diffusion and lookup caching. Runtime parity and latency remain pending.
+
+Color3DLUT source review now includes all eight Pillow source and target color
+modes. The source-specific contract distinguishes three- and four-channel
+tables and preserves the fourth physical lane on compact outputs. A focused
+Pillow 13.0 comparison covers 256 source/target/channel/size combinations on
+native Default and NEON and the AVX-512F fallback. Full architecture parity
+and complete-call latency remain pending.

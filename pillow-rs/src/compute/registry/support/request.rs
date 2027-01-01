@@ -314,6 +314,8 @@ pub enum InputContract {
     Color3DLutTarget {
         /// Exact target identities and their accepted channel capacities.
         targets: &'static [ModeChannelCapacity],
+        /// Targets accepted with a three-channel table for this source mode.
+        three_channel_targets: &'static [Mode],
     },
     /// Exact target identities supported by one source mode's Convert strategy.
     ConvertTarget {
@@ -487,6 +489,22 @@ pub enum UnresolvedGuard {
 }
 
 impl InputContract {
+    /// Checks a Color3DLut target against the source-specific channel contract.
+    // VERIFY: source=reviewed@2027-01-01/color3dlut-target; parity=pending; benchmark=pending
+    pub(crate) fn accepts_color3dlut_target(self, mode: Mode, channels: u32) -> bool {
+        let Self::Color3DLutTarget {
+            targets,
+            three_channel_targets,
+        } = self
+        else {
+            return false;
+        };
+        targets
+            .iter()
+            .any(|target| target.mode == mode && channels <= u32::from(target.channels))
+            && (channels != 3 || three_channel_targets.contains(&mode))
+    }
+
     pub(crate) fn validate_materialized(self, input: StrategyInputs) -> Result<(), PilError> {
         if self.assess(input)?.is_some() {
             return Err(PilError::InternalError(

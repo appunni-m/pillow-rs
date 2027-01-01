@@ -418,7 +418,7 @@ fn native_transpose_storage_guard(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/color3dlut-guard; parity=pending; benchmark=pending
 pub(crate) fn color3dlut_guard(input: StrategyInputs, source_channels: u8) -> GuardAssessment {
     let (target_mode, channels, size, table_len) = match input.request {
         RequestFacts::Unspecified => return GuardAssessment::Deferred,
@@ -430,16 +430,17 @@ pub(crate) fn color3dlut_guard(input: StrategyInputs, source_channels: u8) -> Gu
         } => (target_mode, channels, size, table_len),
         _ => return GuardAssessment::Ineligible,
     };
-    let target_channels = match target_mode {
-        Mode::ImageRgb8 => 3,
-        Mode::ImageRgba8 | Mode::ImageCmyk8 => 4,
-        _ => return GuardAssessment::Ineligible,
+    let Some(target) = crate::compute::pool_cpu::ops::color3dlut::ops::TARGET_MODES
+        .iter()
+        .find(|target| target.mode == target_mode)
+    else {
+        return GuardAssessment::Ineligible;
     };
     if !(2..=65).contains(&size.0)
         || !(2..=65).contains(&size.1)
         || !(2..=65).contains(&size.2)
         || !matches!(channels, 3 | 4)
-        || target_channels < channels as usize
+        || u32::from(target.channels) < channels
     {
         return GuardAssessment::Ineligible;
     }

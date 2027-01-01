@@ -89,12 +89,14 @@ impl<'a> Strategy<'a> {
         )
     }
 
-    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-01/color3dlut-dispatch; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         let mode = self.image.mode();
         match mode {
             Mode::ImageRgb8 => super::super::rgb8::ops::execute(self),
             Mode::ImageRgba8 => super::super::rgba8::ops::execute(self),
+            Mode::ImageRgbPremultiplied8 => super::super::rgb_premultiplied8::ops::execute(self),
+            Mode::ImageRgbx8 => super::super::rgbx8::ops::execute(self),
             Mode::ImageCmyk8 => super::super::cmyk8::ops::execute(self),
             Mode::ImageYCbCr8 => super::super::ycbcr8::ops::execute(self),
             Mode::ImageLab8 => super::super::lab8::ops::execute(self),

@@ -77,6 +77,71 @@ def require_native_avx512f() -> None:
         raise RuntimeError("native AVX-512F verification requires Linux x86-64 with avx512f")
 
 
+# VERIFY: source=reviewed@2027-01-01/color3dlut-oracle; parity=pending; benchmark=n/a
+def color3dlut_oracle_cases() -> list[tuple[str, str, int, tuple[int, int], str, str]]:
+    """Capture public Pillow results and errors for the source/target LUT matrix."""
+    program = """
+import json
+from PIL import Image, ImageFilter
+modes = ("RGB", "RGBA", "RGBa", "RGBX", "CMYK", "YCbCr", "LAB", "HSV")
+four = {"RGBA", "RGBa", "RGBX", "CMYK"}
+results = []
+for size in ((2, 2), (4, 3)):
+    for source in modes:
+        bands = 4 if source in four else 3
+        data = bytes((i * 37 + 11) % 256 for i in range(size[0] * size[1] * bands))
+        image = Image.frombytes(source, size, data)
+        for target in modes:
+            for channels in (3, 4):
+                table = [((i * 17 + 3) % 101) / 100 for i in range(8 * channels)]
+                try:
+                    output = image.filter(ImageFilter.Color3DLUT(
+                        2, table, channels=channels, target_mode=target))
+                    result = ["ok:" + output.mode, output.tobytes().hex()]
+                except (ValueError, TypeError) as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([source, target, channels, size, *result])
+print(json.dumps(results))
+"""
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return [tuple([source, target, channels, tuple(size), kind, value])
+            for source, target, channels, size, kind, value in json.loads(result.stdout)]
+
+
+# VERIFY: source=reviewed@2027-01-01/color3dlut-probe; parity=pending; benchmark=n/a
+def probe_color3dlut_modes(image_type: object, filters: object, core: object, selector: str,
+                           cases: list[tuple[str, str, int, tuple[int, int], str, str]]) -> None:
+    """Compare public LUT output and rejection across native mode strategies."""
+    four = {"RGBA", "RGBa", "RGBX", "CMYK"}
+    for source, target, channels, size, kind, value in cases:
+        bands = 4 if source in four else 3
+        data = bytes((i * 37 + 11) % 256 for i in range(size[0] * size[1] * bands))
+        image = image_type.frombytes(source, size, data)
+        table = [((i * 17 + 3) % 101) / 100 for i in range(8 * channels)]
+        core.take_pipeline_telemetry()
+        try:
+            output = image.filter(filters.Color3DLUT(2, table, channels=channels, target_mode=target))
+            actual = ("ok:" + output.mode, output.tobytes().hex())
+        except (ValueError, TypeError) as error:
+            actual = (type(error).__name__, str(error))
+        if actual != (kind, value):
+            raise RuntimeError(f"{selector} Color3DLUT {source}->{target}/{channels} "
+                               f"{size}: {actual[0]} differs from {kind} or its pixels")
+        receipt = core.take_pipeline_telemetry() or {}
+        if kind == "ok:" + target:
+            operations = [item for item in receipt.get("operation_telemetry", [])
+                          if item.get("operation") == "Color3DLut"]
+            if len(operations) != 1:
+                raise RuntimeError(f"{selector} Color3DLUT omitted its execution receipt")
+            operation = operations[0]
+            selections = operation.get("strategy_selections", [])
+            if not selections or selections[0].get("mode") != source:
+                raise RuntimeError(f"{selector} Color3DLUT omitted its source strategy")
+            if operation.get("path") == "vector" and operation.get("vector_block_count", 0) < 1:
+                raise RuntimeError(f"{selector} Color3DLUT omitted its vector blocks")
+
+
 # VERIFY: source=reviewed@2027-01-01; parity=n/a; benchmark=n/a
 def probe_lab_contrast_selections(image_type: object, core: object, selector: str) -> None:
     """Check the Rust-only LAB Contrast composition and its executed children."""
@@ -217,7 +282,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     """Check a materialized F32 resize and report its actual selected strategy."""
     facade = Path(__file__).resolve().parents[1] / "pillow-rs-py" / "python"
     sys.path.insert(0, str(facade))
-    from PIL import Image
+    from PIL import Image, ImageFilter
     from pillow_rs import _core
 
     # Run the pinned Pillow oracle in an isolated interpreter before using the
@@ -247,6 +312,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     if "avx512f" in flags:
         native.add("avx512f")
     enhancement_cases = enhancement_oracle_cases()
+    color3dlut_cases = color3dlut_oracle_cases()
     previous = _core.set_pipeline_telemetry(True)
     try:
         for selector in selectors:
@@ -295,6 +361,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
                 raise RuntimeError(f"{selector} thumbnail omitted its typed child selections")
             probe_lab_contrast_selections(Image, _core, selector)
             probe_enhancement_modes(Image, _core, selector, enhancement_cases)
+            probe_color3dlut_modes(Image, ImageFilter, _core, selector, color3dlut_cases)
             probe_blend_boundaries(Image, _core, selector)
             probe_resize_exponent_span(Image, _core, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "

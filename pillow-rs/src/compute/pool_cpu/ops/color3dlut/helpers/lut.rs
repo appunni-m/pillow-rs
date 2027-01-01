@@ -148,10 +148,8 @@ pub(super) fn write_pixel(
 
 /// Applies the same LUT arithmetic directly to a native three-byte raster.
 ///
-/// This path is used by core-only color-space strategies that intentionally
-/// interpret their stored channels as table coordinates without converting
-/// the source mode to RGB.
-// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
+/// Each source mode supplies its native samples as table coordinates.
+// VERIFY: source=reviewed@2027-01-01/color3dlut-rgb; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_native_rgb_samples(
     image: &RgbImage,
     size: (u32, u32, u32),
@@ -173,15 +171,7 @@ pub(crate) fn apply_native_rgb_samples(
         .as_raw()
         .get(..source_len)
         .ok_or_else(|| PilError::InternalError("native Color3DLut source shape mismatch".into()))?;
-    let target_channels = match target_mode {
-        Mode::ImageRgb8 => 3,
-        Mode::ImageRgba8 | Mode::ImageCmyk8 => 4,
-        _ => {
-            return Err(PilError::InternalError(
-                "validated color3dlut target mode was not RGB, RGBA, or CMYK".into(),
-            ));
-        }
-    };
+    let target_channels = target_storage_channels(target_mode)?;
     let output_dimensions =
         crate::checked_dims::CheckedDims::new_allow_empty(width, height, target_channels as u8)?;
     let size = (size.0 as usize, size.1 as usize, size.2 as usize);
@@ -205,17 +195,15 @@ pub(crate) fn apply_native_rgb_samples(
         );
     }
     let mut output = image_from_native_bytes(width, height, output, target_mode)?;
-    if target_mode == Mode::ImageRgb8 && channels == 3 {
-        let lanes = image
-            .hidden_pixel_lanes()
-            .map(HiddenPixelLanes::try_clone)
-            .transpose()?;
-        if !output.replace_hidden_pixel_lanes(lanes) {
-            return Err(PilError::InternalError(
-                "Color3DLut RGB output padding did not match its source extent".into(),
-            ));
-        }
-    }
+    preserve_target_padding(
+        source,
+        image.hidden_pixel_lanes(),
+        3,
+        width,
+        height,
+        &mut output,
+        channels as u32,
+    )?;
     Ok(output)
 }
 
@@ -225,7 +213,7 @@ pub(crate) fn apply_native_rgb_samples(
 /// the source's fourth sample when a three-channel table expands to four
 /// output channels. This is alpha for RGBA and K for CMYK; the byte kernel
 /// does not reinterpret or convert either source mode.
-// VERIFY: source=reviewed@2026-12-15; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/color3dlut-rgba; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_native_rgba_samples(
     image: &RgbaImage,
     size: (u32, u32, u32),
@@ -247,15 +235,7 @@ pub(crate) fn apply_native_rgba_samples(
         .as_raw()
         .get(..source_len)
         .ok_or_else(|| PilError::InternalError("native Color3DLut source shape mismatch".into()))?;
-    let target_channels = match target_mode {
-        Mode::ImageRgb8 => 3,
-        Mode::ImageRgba8 | Mode::ImageCmyk8 => 4,
-        _ => {
-            return Err(PilError::InternalError(
-                "validated color3dlut target mode was not RGB, RGBA, or CMYK".into(),
-            ));
-        }
-    };
+    let target_channels = target_storage_channels(target_mode)?;
     let output_dimensions =
         crate::checked_dims::CheckedDims::new_allow_empty(width, height, target_channels as u8)?;
     let size = (size.0 as usize, size.1 as usize, size.2 as usize);
@@ -284,24 +264,13 @@ pub(crate) fn apply_native_rgba_samples(
         );
     }
     let mut output = image_from_native_bytes(width, height, output, target_mode)?;
-    if target_mode == Mode::ImageRgb8 && channels == 3 {
-        let pixel_count = source.len() / 4;
-        let padding = try_alpha_padding(source, pixel_count)?;
-        let lanes = HiddenPixelLanes::per_pixel(1, pixel_count, padding).ok_or_else(|| {
-            PilError::InternalError("Color3DLut RGB output padding shape mismatch".into())
-        })?;
-        if !output.replace_hidden_pixel_lanes(Some(lanes)) {
-            return Err(PilError::InternalError(
-                "Color3DLut RGB output padding did not match its source extent".into(),
-            ));
-        }
-    }
+    preserve_target_padding(source, None, 4, width, height, &mut output, channels as u32)?;
     Ok(output)
 }
 
 /// Retain the fourth physical byte copied by the three-channel LUT path when
-/// the destination uses the compact RGB carrier.
-// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
+/// the destination uses a compact three-channel carrier.
+// VERIFY: source=reviewed@2027-01-01/color3dlut-padding; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn preserve_target_padding(
     source: &[u8],
     source_hidden_lanes: Option<&HiddenPixelLanes>,
@@ -311,7 +280,7 @@ pub(crate) fn preserve_target_padding(
     output: &mut DynamicImage,
     table_channels: u32,
 ) -> Result<(), PilError> {
-    if output.mode() != Mode::ImageRgb8 || table_channels != 3 {
+    if output.mode().band_count() != 3 || table_channels != 3 {
         return Ok(());
     }
     let pixel_count = usize::try_from(width)
@@ -332,7 +301,7 @@ pub(crate) fn preserve_target_padding(
                     "Color3DLut source padding did not match its image".into(),
                 ));
             }
-            None => None,
+            None => HiddenPixelLanes::constant(1, pixel_count, [u8::MAX, 0]),
         },
         4 => {
             let expected = pixel_count.checked_mul(4).ok_or_else(|| {
@@ -365,7 +334,7 @@ pub(crate) fn preserve_target_padding(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/color3dlut-output; parity=pending; benchmark=pending
 pub(super) fn image_from_native_bytes(
     width: u32,
     height: u32,
@@ -373,17 +342,43 @@ pub(super) fn image_from_native_bytes(
     target_mode: Mode,
 ) -> Result<DynamicImage, PilError> {
     match target_mode {
-        Mode::ImageRgb8 => RgbImage::from_raw(width, height, bytes)
-            .map(DynamicImage::ImageRgb8)
-            .ok_or_else(|| PilError::InternalError("color3dlut output size mismatch".into())),
-        Mode::ImageRgba8 => RgbaImage::from_raw(width, height, bytes)
-            .map(DynamicImage::ImageRgba8)
-            .ok_or_else(|| PilError::InternalError("color3dlut output size mismatch".into())),
-        Mode::ImageCmyk8 => RgbaImage::from_raw(width, height, bytes)
-            .map(DynamicImage::ImageCmyk8)
-            .ok_or_else(|| PilError::InternalError("color3dlut output size mismatch".into())),
+        Mode::ImageRgb8 | Mode::ImageYCbCr8 | Mode::ImageLab8 | Mode::ImageHsv8 => {
+            let image = RgbImage::from_raw(width, height, bytes)
+                .ok_or_else(|| PilError::InternalError("color3dlut output size mismatch".into()))?;
+            Ok(match target_mode {
+                Mode::ImageRgb8 => DynamicImage::ImageRgb8(image),
+                Mode::ImageYCbCr8 => DynamicImage::ImageYCbCr8(image),
+                Mode::ImageLab8 => DynamicImage::ImageLab8(image),
+                Mode::ImageHsv8 => DynamicImage::ImageHsv8(image),
+                _ => unreachable!("validated three-channel Color3DLut target"),
+            })
+        }
+        Mode::ImageRgba8 | Mode::ImageCmyk8 | Mode::ImageRgbPremultiplied8 | Mode::ImageRgbx8 => {
+            let image = RgbaImage::from_raw(width, height, bytes)
+                .ok_or_else(|| PilError::InternalError("color3dlut output size mismatch".into()))?;
+            Ok(match target_mode {
+                Mode::ImageRgba8 => DynamicImage::ImageRgba8(image),
+                Mode::ImageCmyk8 => DynamicImage::ImageCmyk8(image),
+                Mode::ImageRgbPremultiplied8 => DynamicImage::ImageRgbPremultiplied8(image),
+                Mode::ImageRgbx8 => DynamicImage::ImageRgbx8(image),
+                _ => unreachable!("validated four-channel Color3DLut target"),
+            })
+        }
         _ => Err(PilError::InternalError(
             "validated color3dlut target mode was not RGB, RGBA, or CMYK".into(),
+        )),
+    }
+}
+
+// VERIFY: source=reviewed@2027-01-01/color3dlut-storage; parity=pending; benchmark=pending
+pub(super) fn target_storage_channels(mode: Mode) -> Result<usize, PilError> {
+    match mode {
+        Mode::ImageRgb8 | Mode::ImageYCbCr8 | Mode::ImageLab8 | Mode::ImageHsv8 => Ok(3),
+        Mode::ImageRgba8 | Mode::ImageCmyk8 | Mode::ImageRgbPremultiplied8 | Mode::ImageRgbx8 => {
+            Ok(4)
+        }
+        _ => Err(PilError::InternalError(
+            "validated Color3DLut target has no native storage".into(),
         )),
     }
 }

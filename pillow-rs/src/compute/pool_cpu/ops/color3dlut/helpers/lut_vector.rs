@@ -196,17 +196,6 @@ impl Color3DLutKernel<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
-fn target_channels(mode: Mode) -> Result<usize, PilError> {
-    match mode {
-        Mode::ImageRgb8 => Ok(3),
-        Mode::ImageRgba8 | Mode::ImageCmyk8 => Ok(4),
-        _ => Err(PilError::InternalError(
-            "validated Color3DLut target mode was not RGB, RGBA, or CMYK".into(),
-        )),
-    }
-}
-
 /// Applies the vector LUT path to a three-byte carrier selected by its mode owner.
 // VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn apply_rgb_samples(
@@ -253,7 +242,7 @@ pub(crate) fn apply_rgba_samples(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-13; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01/color3dlut-vector; allocation=fallible; parity=pending; benchmark=pending
 fn apply_source(
     source: &[u8],
     source_hidden_lanes: Option<&crate::raster::buffer::HiddenPixelLanes>,
@@ -265,7 +254,7 @@ fn apply_source(
     channels: u32,
     target_mode: Mode,
 ) -> Result<DynamicImage, PilError> {
-    let target_channels = target_channels(target_mode)?;
+    let target_channels = super::lut::target_storage_channels(target_mode)?;
     let pixels = (width as usize)
         .checked_mul(height as usize)
         .ok_or_else(|| PilError::ValueError("SIMD Color3DLut pixel count overflow".into()))?;
