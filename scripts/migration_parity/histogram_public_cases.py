@@ -75,6 +75,39 @@ def histogram_public_cases(image_type, core=None):
             if core is not None:
                 core.take_pipeline_telemetry()
 
+    # Converted and copied two-band images can retain physical pixel lanes
+    # that ordinary putpixel-created images do not exercise.
+    source = image_type.frombytes("RGBA", (17, 5), bytes(
+        (i * 37 + 17) % 256 for i in range(17 * 5 * 4)))
+    for origin in ("L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+                   "CMYK", "YCbCr", "LAB", "HSV"):
+        for mode in ("LA", "La", "PA"):
+            for route in ("convert", "copy", "transpose", "resize", "paste"):
+                try:
+                    image = source.convert(origin).convert(mode)
+                    if route == "copy":
+                        image = image.copy()
+                    elif route == "transpose":
+                        image = image.transpose(image_type.Transpose.FLIP_LEFT_RIGHT)
+                    elif route == "resize":
+                        image = image.resize((17, 5), image_type.Resampling.BILINEAR)
+                    elif route == "paste":
+                        destination = image_type.new(mode, (17, 5))
+                        destination.paste(image)
+                        image = destination
+                    for kind in ("all", "sparse", "none"):
+                        mask = image_type.frombytes("L", (17, 5), bytes(
+                            255 if kind == "all" or (kind == "sparse" and i % 3 == 0) else 0
+                            for i in range(85)))
+                        bins = image.histogram(mask)
+                        results.append(["two-band", origin, mode, route, kind,
+                                        hashlib.sha256(repr(bins).encode()).hexdigest()])
+                        if core is not None:
+                            core.take_pipeline_telemetry()
+                except (ValueError, TypeError, RuntimeError, NotImplementedError) as error:
+                    results.append(["two-band", origin, mode, route,
+                                    type(error).__name__, str(error)])
+
     class RangeImage(image_type.Image):
         def getextrema(self):
             calls.append("getextrema")

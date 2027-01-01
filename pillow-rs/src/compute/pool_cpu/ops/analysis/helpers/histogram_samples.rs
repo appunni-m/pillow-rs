@@ -18,9 +18,7 @@ use super::l16_samples::prefix_byte as l16_prefix_byte;
 /// Counts byte channels directly, without constructing another raster.
 // Pillow 13.0 reads the second band of masked two-band images from physical
 // lane 3, which is the native alpha sample in each compact carrier.
-// TODO(pillow-rs#3ptb): verify masked LA/La/PA alpha bins with varied masks and
-// retained hidden-lane values against the pinned Pillow 13.0 output.
-// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/two-band-histograms; allocation=fallible-propagated; parity=pass@2027-01-02/native-arm64-two-band-histograms; benchmark=pending
 pub(crate) fn byte_bands<P>(
     image: &ImageBuffer<P, Vec<u8>>,
     mask_raw: Option<&[u8]>,
