@@ -690,7 +690,7 @@ def bbox_oracle_cases() -> list:
     return json.loads(result.stdout)
 
 
-# VERIFY: source=reviewed@2027-01-01/projection-contract; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/projection-derived; parity=pass@2027-01-02/native-arm64-projection-derived; benchmark=n/a
 def projection_cases(image_type, core=None, selector="oracle"):
     """Capture public projection axes across layouts and vector boundaries."""
     modes = ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
@@ -730,6 +730,44 @@ def projection_cases(image_type, core=None, selector="oracle"):
                         and operations[0].get("vector_block_count", 0) < 1):
                     raise RuntimeError(f"{selector} GetProjection {mode} omitted vector blocks")
             results.append([mode, size, result])
+    source = image_type.frombytes("RGBA", (17, 5), bytes(
+        (i * 37 + 17) % 256 for i in range(17 * 5 * 4)))
+    for origin in ("L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+                   "CMYK", "YCbCr", "LAB", "HSV"):
+        for mode in ("LA", "La", "PA", "RGB", "RGBX", "YCbCr", "LAB", "HSV"):
+            for route in ("convert", "copy", "transpose", "resize", "paste"):
+                try:
+                    if origin in ("P", "PA"):
+                        base = image_type.frombytes(origin, (17, 5), bytes(
+                            (i * 37 + 17) % 256
+                            for i in range(85 * (2 if origin == "PA" else 1))))
+                        base.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
+                    else:
+                        base = source.convert(origin)
+                    image = base.convert(mode)
+                    if route == "copy":
+                        image = image.copy()
+                    elif route == "transpose":
+                        image = image.transpose(image_type.Transpose.FLIP_LEFT_RIGHT)
+                    elif route == "resize":
+                        image = image.resize((17, 5), image_type.Resampling.BILINEAR)
+                    elif route == "paste":
+                        destination = image_type.new(mode, (17, 5))
+                        destination.paste(image)
+                        image = destination
+                    if core is not None:
+                        core.take_pipeline_telemetry()
+                    result = ["ok", image.getprojection()]
+                    if core is not None:
+                        receipt = core.take_pipeline_telemetry() or {}
+                        operations = [item for item in receipt.get("operation_telemetry", [])
+                                      if item.get("operation") == "GetProjection"]
+                        selections = operations[0].get("strategy_selections", []) if operations else []
+                        if len(selections) != 1 or selections[0].get("mode") != mode:
+                            raise RuntimeError(f"{selector} derived projection omitted {mode} strategy")
+                except (ValueError, TypeError, NotImplementedError) as error:
+                    result = [type(error).__name__, str(error)]
+                results.append(["derived", origin, mode, route, result])
     return results
 
 
