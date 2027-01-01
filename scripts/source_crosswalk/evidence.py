@@ -10,6 +10,7 @@ import hashlib
 import json
 import sys
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -21,6 +22,60 @@ except ModuleNotFoundError:
     from scripts.migration_parity.fixture_io import stored_path as stored_fixture_path
 
 FIXTURE_ROOT = Path("pillow-rs/tests/fixtures")
+
+
+@dataclass(frozen=True)
+class CrosswalkCase:
+    case_id: str
+    surface_id: str
+    operation_id: str
+    source_document: str
+    requirements: tuple[str, ...]
+    profiles: tuple[str, ...]
+    steps: tuple[Any, ...]
+
+
+def iter_crosswalk_cases(store: Any, digest: bytes, validation: Any):
+    """Read only graph metadata and steps, in pages of at most 100 cases.
+
+    The normal case reader also expands image and font assets. A source graph
+    has no use for those bytes, so leave them in PostgreSQL.
+    """
+    from scripts.parity_store import MAX_CASE_BATCH_SIZE
+    from scripts.parity_store.payload_codec import decode_case_payload
+
+    store._validate_snapshot("pillow-rs", digest, validation)
+    cursor = ""
+    while True:
+        rows = store.connection.execute(
+            "SELECT c.case_id, c.surface_id, c.operation_id, d.source_path, "
+            "b.sha256, b.raw_length, b.compression, b.payload, "
+            "ARRAY(SELECT r.requirement_id FROM parity_case_requirement r "
+            " WHERE r.project_id = c.project_id AND r.specification_digest = c.specification_digest "
+            " AND r.case_id = c.case_id ORDER BY r.requirement_id), "
+            "ARRAY(SELECT p.profile_id FROM parity_case_profile p "
+            " WHERE p.project_id = c.project_id AND p.specification_digest = c.specification_digest "
+            " AND p.case_id = c.case_id ORDER BY p.profile_id) "
+            "FROM parity_case c JOIN parity_compact_document_v2 d "
+            " ON d.project_id = c.project_id AND d.specification_digest = c.specification_digest "
+            " AND d.document_id = c.compact_document_id "
+            "JOIN parity_case_compact_payload_v2 cp "
+            " ON cp.project_id = c.project_id AND cp.specification_digest = c.specification_digest "
+            " AND cp.case_id = c.case_id "
+            "JOIN parity_compact_payload_blob_v2 b ON b.sha256 = cp.payload_sha256 "
+            "WHERE c.project_id = %s AND c.specification_digest = %s AND c.case_id > %s "
+            "ORDER BY c.case_id LIMIT %s",
+            ("pillow-rs", digest, cursor, MAX_CASE_BATCH_SIZE),
+        ).fetchall()
+        if not rows:
+            return
+        for case_id, surface, operation, document, sha, length, compression, payload, requirements, profiles in rows:
+            content = decode_case_payload(bytes(sha), int(length), str(compression), bytes(payload))
+            yield CrosswalkCase(
+                str(case_id), str(surface), str(operation), str(document),
+                tuple(requirements), tuple(profiles), content.steps,
+            )
+        cursor = rows[-1][0]
 
 
 def _fixture_input_path(root: Path, relative: Any) -> tuple[Path, str]:
@@ -157,7 +212,6 @@ def build_declared_evidence_index(
         sys.path.insert(0, repository_path)
 
     from scripts.migration_parity.pillow_fixture_adapter import PROJECT_ID
-    from scripts.parity_store import MAX_CASE_BATCH_SIZE
     from scripts.run_migration_parity import open_postgres_snapshot
 
     store, specification_digest, snapshot_validation = open_postgres_snapshot(
@@ -167,75 +221,69 @@ def build_declared_evidence_index(
     parity_input_source = f"postgres-snapshot:{parity_snapshot_digest}"
     manifest_documents = set(manifest.get("input_index", {}).get("parity", []))
     try:
-        for records, _estimated_bytes in store.iter_case_batches(
-            PROJECT_ID,
-            specification_digest,
-            maximum_cases=MAX_CASE_BATCH_SIZE,
-            snapshot_validation=snapshot_validation,
-        ):
-            for case in records:
-                if case.source_document not in manifest_documents:
-                    raise ValueError(
-                        f"PostgreSQL case {case.case_id!r} references a document "
-                        "outside the manifest parity index"
-                    )
-                case_id = case.case_id
-                if case_id in seen_case_ids:
-                    raise ValueError(f"duplicate parity case ID {case_id!r}")
-                seen_case_ids.add(case_id)
-                parity_case_count += 1
-                profiles = set(case.profiles)
-                links: dict[str, dict[str, set[str]]] = defaultdict(
-                    lambda: {"relations": set(), "step_ids": set()}
+        for case in iter_crosswalk_cases(store, specification_digest, snapshot_validation):
+            if case.source_document not in manifest_documents:
+                raise ValueError(
+                    f"PostgreSQL case {case.case_id!r} references a document "
+                    "outside the manifest parity index"
                 )
+            case_id = case.case_id
+            if case_id in seen_case_ids:
+                raise ValueError(f"duplicate parity case ID {case_id!r}")
+            seen_case_ids.add(case_id)
+            parity_case_count += 1
+            profiles = set(case.profiles)
+            links: dict[str, dict[str, set[str]]] = defaultdict(
+                lambda: {"relations": set(), "step_ids": set()}
+            )
 
-                target_operation = _operation_id(case.surface_id, case.operation_id)
-                if target_operation:
-                    links[target_operation]["relations"].add("case_target")
-                for step in case.steps:
-                    stepped_operation = _operation_id(
-                        step.surface_id, step.operation_id
+            target_operation = _operation_id(case.surface_id, case.operation_id)
+            if target_operation:
+                links[target_operation]["relations"].add("case_target")
+            for step in case.steps:
+                stepped_operation = _operation_id(
+                    step.surface_id, step.operation_id
+                )
+                if stepped_operation:
+                    links[stepped_operation]["relations"].add("workflow_step")
+                    if step.step_id:
+                        links[stepped_operation]["step_ids"].add(step.step_id)
+            for requirement_id in case.requirements:
+                candidates = requirement_operations.get(requirement_id, set())
+                if len(candidates) == 1:
+                    links[next(iter(candidates))]["relations"].add(
+                        "covers_requirement"
                     )
-                    if stepped_operation:
-                        links[stepped_operation]["relations"].add("workflow_step")
-                        if step.step_id:
-                            links[stepped_operation]["step_ids"].add(step.step_id)
-                for requirement_id in case.requirements:
-                    candidates = requirement_operations.get(requirement_id, set())
-                    if len(candidates) == 1:
-                        links[next(iter(candidates))]["relations"].add(
-                            "covers_requirement"
-                        )
-                    else:
-                        unmapped_requirement_references.add(
-                            ("parity", case_id, parity_input_source, requirement_id)
-                        )
+                else:
+                    unmapped_requirement_references.add(
+                        ("parity", case_id, parity_input_source, requirement_id)
+                    )
 
-                mapped_operation_ids: set[str] = set()
-                for linked_operation, link in links.items():
-                    if linked_operation not in operation_ids:
-                        unmapped_operation_references.add(
-                            (
-                                "parity",
-                                case_id,
-                                parity_input_source,
-                                linked_operation,
-                                min(link["step_ids"]) if link["step_ids"] else None,
-                            )
+            mapped_operation_ids: set[str] = set()
+            for linked_operation, link in links.items():
+                if linked_operation not in operation_ids:
+                    unmapped_operation_references.add(
+                        (
+                            "parity",
+                            case_id,
+                            parity_input_source,
+                            linked_operation,
+                            min(link["step_ids"]) if link["step_ids"] else None,
                         )
-                        continue
-                    mapped_operation_ids.add(linked_operation)
-                    record = parity_by_operation.setdefault(
-                        linked_operation, {}
-                    ).setdefault(case_id, _empty_reference(parity_input_source))
-                    if record["input_source"] != parity_input_source:
-                        raise ValueError(f"duplicate parity case ID {case_id!r}")
-                    record["relations"].update(link["relations"])
-                    record["step_ids"].update(link["step_ids"])
-                    record["target_profiles"].update(profiles)
-                case_operation_links[case_id] = mapped_operation_ids
-                if not mapped_operation_ids:
-                    unmapped_parity_cases.add((case_id, parity_input_source))
+                    )
+                    continue
+                mapped_operation_ids.add(linked_operation)
+                record = parity_by_operation.setdefault(
+                    linked_operation, {}
+                ).setdefault(case_id, _empty_reference(parity_input_source))
+                if record["input_source"] != parity_input_source:
+                    raise ValueError(f"duplicate parity case ID {case_id!r}")
+                record["relations"].update(link["relations"])
+                record["step_ids"].update(link["step_ids"])
+                record["target_profiles"].update(profiles)
+            case_operation_links[case_id] = mapped_operation_ids
+            if not mapped_operation_ids:
+                unmapped_parity_cases.add((case_id, parity_input_source))
     finally:
         store.close()
 

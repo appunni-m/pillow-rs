@@ -5086,6 +5086,25 @@ revalidation is justified and its reason must be recorded.
 
 ## Stage 8: CPU performance checkpoint and handoff
 
+2027-01-01 evidence checkpoint. The tracked benchmark index contains 109,829
+unique CPU workload IDs across 30 documents. The SHA-256 of the sorted IDs
+joined by newlines is `85c6eee8c251afaf14345e0b3bd59da83747f8134db5bad35d256bff1877af1c`.
+This inventory uses committed inputs and excludes the unrelated dirty local
+benchmark files. It does not establish performance. The available historical
+local benchmark reports use Pillow 12.2 and cover focused selections, so they
+cannot establish a comparable full Pillow 13.0 baseline. After the CPU parity
+gate, measure the preserved baseline with the same frozen workloads, oracle,
+build settings, materialization boundaries, and native runner as the candidate.
+Keep any baseline incompatibilities explicit before evaluating the budget.
+
+The latest native strategy probes exercised AArch64/NEON and hosted x86-64,
+including AVX-512F F32 resize with nonzero vector-block evidence. Full CPU
+parity remains pending. The shared PostgreSQL connection must be configured as
+the `PARITY_STORE_DSN` Actions secret before CI can prepare the snapshot and
+schedule the native parity shards. An empty server also needs the pinned seed
+blobs copied from the canonical store. Local Docker loopback is not reachable
+from hosted runners. No full local campaign or coverage run is required.
+
 Preserve the earlier performance requirement after parity passes: compare the
 frozen CPU workload IDs with compatible pre-refactor evidence under quiet
 conditions. Keep scalar CPU and architecture-specific CPU results identifiable.
