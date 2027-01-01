@@ -40,7 +40,7 @@ pub(crate) fn finish(
     replace_lanes(output, Some(lanes))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn finish_missing_source_lanes(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -353,7 +353,7 @@ fn compact_lanes(
     HiddenPixelLanes::per_pixel(lane_count, pixels, values).ok_or_else(invalid_lanes)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn validate_output(source: &DynamicImage, output: &DynamicImage) -> Result<(), PilError> {
     if output.mode() != source.mode() || output.dimensions() != source.dimensions() {
         return Err(PilError::InternalError(
@@ -363,7 +363,7 @@ fn validate_output(source: &DynamicImage, output: &DynamicImage) -> Result<(), P
     Ok(())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn validate_source_lanes(
     lanes: &HiddenPixelLanes,
     lane_count: usize,
@@ -375,7 +375,7 @@ fn validate_source_lanes(
     Ok(())
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn checked_pixel_count(image: &DynamicImage) -> Result<usize, PilError> {
     usize::try_from(image.width())
         .ok()
@@ -387,7 +387,7 @@ fn checked_pixel_count(image: &DynamicImage) -> Result<usize, PilError> {
         .ok_or_else(|| PilError::DimensionError("Filter lane extent overflow".into()))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn replace_lanes(
     output: &mut DynamicImage,
     lanes: Option<HiddenPixelLanes>,
@@ -399,7 +399,7 @@ fn replace_lanes(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn invalid_lanes() -> PilError {
     PilError::InternalError("filter physical lane output was invalid".into())
 }

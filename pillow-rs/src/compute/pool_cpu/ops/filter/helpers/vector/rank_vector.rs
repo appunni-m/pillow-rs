@@ -7,13 +7,13 @@ const LANES: usize = 16;
 const MAX_AREA: usize = 225;
 const SORT_MAX_SIZE: usize = 5;
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn rank_filter_vector_pixels(remaining: usize) -> usize {
     remaining.min(LANES)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn store_channel_vector(
     output: &mut [u8],
@@ -28,7 +28,7 @@ fn store_channel_vector(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn sort_order_statistic_vectors(values: &mut [u8x16]) {
     for pass in 0..values.len() {
@@ -43,7 +43,7 @@ fn sort_order_statistic_vectors(values: &mut [u8x16]) {
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn select_order_statistic_vectors(values: &[u8x16], rank: u8) -> u8x16 {
     let mut lower = u8x16::splat(0);
@@ -63,7 +63,7 @@ fn select_order_statistic_vectors(values: &[u8x16], rank: u8) -> u8x16 {
     lower
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn select_second_order_statistic_vector(values: &[u8x16]) -> u8x16 {
     let mut smallest = values[0].min(values[1]);
@@ -77,7 +77,7 @@ fn select_second_order_statistic_vector(values: &[u8x16]) -> u8x16 {
     second
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn median_of_nine_vectors(values: &mut [u8x16]) -> u8x16 {
     compare_exchange(values, 1, 2);
@@ -102,7 +102,7 @@ fn median_of_nine_vectors(values: &mut [u8x16]) -> u8x16 {
     values[4]
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline(always)]
 fn compare_exchange(values: &mut [u8x16], left: usize, right: usize) {
     let a = values[left];
@@ -111,7 +111,7 @@ fn compare_exchange(values: &mut [u8x16], left: usize, right: usize) {
     values[right] = a.max(b);
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 fn rank_filter_window_vector(
     raw: &[u8],
@@ -136,7 +136,7 @@ fn rank_filter_window_vector(
     u8x16::new(values)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn rank_filter_order_statistic_row(
     raw: &[u8],
     output: &mut [u8],
@@ -168,7 +168,7 @@ fn rank_filter_order_statistic_row(
     );
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn rank_filter_generic_row(
     raw: &[u8],
     output: &mut [u8],
@@ -213,7 +213,7 @@ fn rank_filter_generic_row(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[allow(clippy::too_many_arguments)]
 fn gather_order_statistic_window(
     raw: &[u8],
@@ -253,7 +253,7 @@ fn gather_order_statistic_window(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn rank_filter_one_3x3_row(
     raw: &[u8],
     output: &mut [u8],
@@ -278,7 +278,7 @@ fn rank_filter_one_3x3_row(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn gather_one_3x3(
     raw: &[u8],
     values: &mut [u8x16; 9],
@@ -304,7 +304,7 @@ fn gather_one_3x3(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn rank_filter_la_3x3_row(
     raw: &[u8],
     output: &mut [u8],
@@ -346,7 +346,7 @@ fn rank_filter_la_3x3_row(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn gather_la_3x3(
     raw: &[u8],
     row_stride: usize,
@@ -363,7 +363,7 @@ fn gather_la_3x3(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline(always)]
 fn gather_la_row_columns(
     source_row: &[u8],
@@ -397,7 +397,7 @@ fn gather_la_row_columns(
     columns.map(u8x16::new)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn rank_filter_rgb_median_3x3_row(
     raw: &[u8],
     output: &mut [u8],
@@ -423,7 +423,7 @@ fn rank_filter_rgb_median_3x3_row(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 fn gather_rgb_3x3(
     raw: &[u8],
     width: usize,
@@ -440,7 +440,7 @@ fn gather_rgb_3x3(
     }
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Gather all three RGB columns in one lane walk, as in the archived SIMD
 /// kernel, so the clamped source coordinate is calculated once per pixel.
 #[inline(always)]
@@ -473,7 +473,7 @@ fn gather_rgb_row_columns(
     [u8x16::new(left), u8x16::new(center), u8x16::new(right)]
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline(always)]
 fn load_u8x16(bytes: &[u8], start: usize) -> u8x16 {
     let mut lanes = [0u8; LANES];
@@ -481,7 +481,7 @@ fn load_u8x16(bytes: &[u8], start: usize) -> u8x16 {
     u8x16::new(lanes)
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 /// Execute one row after the exact-mode adapter validates dimensions and rank.
 pub(crate) fn execute_row(
     raw: &[u8],
