@@ -1167,6 +1167,21 @@ class Image:
         transparency_info = self.info
         # Pillow routes identity conversions through the public copy method.
         # Keep palette-default resolution on the typed conversion path.
+        host_mode = None
+        check_output = False
+        if mode is not None and type(mode) not in (
+            str, bool, int, tuple, list
+        ):
+            from .convert_input import resolve_custom_mode
+
+            original_mode = mode
+            copy, mode, matrix, palette, check_output = resolve_custom_mode(
+                self.mode, mode, matrix, palette
+            )
+            if copy:
+                return self.copy()
+            if check_output:
+                host_mode = original_mode
         builtin_mode = type(mode) in (str, bool, int, tuple, list) or mode is None
         if builtin_mode and not mode and self.mode != "P":
             return self.copy()
@@ -1219,6 +1234,11 @@ class Image:
         if source_palette_mutated:
             self._rebaseline_info_after_convert_source_mutation()
         img = self._new(rust_image)
+        if check_output == "cms":
+            # Pillow checks the original mode after the CMS result is made.
+            bool(host_mode == "P")
+        elif check_output:
+            compare_output_palette = host_mode in ("P", "PA")
         if compare_output_palette and palette != Palette.ADAPTIVE:
             # Pillow compares the palette again after creating the output.
             # This comparison can invoke a host-defined __ne__.

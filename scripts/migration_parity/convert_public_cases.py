@@ -398,6 +398,91 @@ def probe_convert_dither_retries(image_type, selector, expected):
         raise RuntimeError(f"{selector} Convert dither retries differ in {len(failures)} cases: {failures[:8]}")
 
 
+def convert_mode_callback_cases(image_type):
+    """Capture host mode and matrix callback order and public results."""
+    class Mode:
+        def __init__(self, truth, equality):
+            self.truth, self.equality, self.log = truth, equality, []
+
+        def __bool__(self):
+            self.log.append("bool")
+            if self.truth == "error":
+                raise RuntimeError("mode bool failed")
+            return self.truth
+
+        def __eq__(self, other):
+            self.log.append("eq:" + str(other))
+            if self.equality == "error":
+                raise RuntimeError("mode equality failed")
+            return other in self.equality
+
+    class Matrix:
+        def __init__(self, truth):
+            self.truth, self.log = truth, []
+
+        def __bool__(self):
+            self.log.append("bool")
+            if self.truth == "error":
+                raise RuntimeError("matrix bool failed")
+            return self.truth
+
+    class ModeString(str):
+        def __new__(cls, value):
+            instance = super().__new__(cls, value)
+            instance.log = []
+            return instance
+
+        def __bool__(self):
+            self.log.append("bool")
+            return True
+
+        def __eq__(self, other):
+            self.log.append("eq:" + str(other))
+            return super().__eq__(other)
+
+        __hash__ = str.__hash__
+
+    results = []
+    for source in ("L", "P", "RGB", "RGBA", "LAB"):
+        for truth in (False, True, "error"):
+            for equality in ((), ("L",), (source,), ("P",), ("PA",), ("LAB",),
+                             ("RGB",), ("RGBA",), ("RGBX",), "error"):
+                for matrix_truth in (False, True, "error"):
+                    mode, matrix = Mode(truth, equality), Matrix(matrix_truth)
+                    try:
+                        output = image_type.new(source, (2, 2)).convert(mode, matrix=matrix)
+                        result = ["ok", output.mode, output.tobytes().hex()]
+                    except Exception as error:
+                        result = [type(error).__name__, str(error)]
+                    results.append([source, truth, equality, matrix_truth, mode.log, matrix.log, result])
+        for target in ("1", "L", "P", "PA", "RGB", "RGBA", "RGBX", "LAB", "I;16"):
+            mode = ModeString(target)
+            try:
+                output = image_type.new(source, (2, 2)).convert(mode)
+                result = ["ok", output.mode, output.tobytes().hex()]
+            except Exception as error:
+                result = [type(error).__name__, str(error)]
+            results.append([source, "string", target, None, mode.log, [], result])
+    return results
+
+
+def convert_mode_callback_oracle_cases():
+    """Collect custom mode behavior from isolated Pillow."""
+    program = (inspect.getsource(convert_mode_callback_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(convert_mode_callback_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_mode_callbacks(image_type, selector, expected):
+    """Compare custom mode callback ordering with Pillow."""
+    actual = json.loads(json.dumps(convert_mode_callback_cases(image_type)))
+    failures = [(a, b) for a, b in zip(actual, expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} Convert mode callbacks differ in {len(failures)} cases: {failures[:8]}")
+
+
 def convert_transparency_cases(image_type, receipts=None):
     """Capture conversion and source mutations with transparency keys."""
     import hashlib

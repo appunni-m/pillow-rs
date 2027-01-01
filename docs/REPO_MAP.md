@@ -8767,6 +8767,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   `-- __init__.py
 |   |   `-- pillow_rs/
 |   |       |-- __init__.py
+|   |       |-- convert_input.py
 |   |       |-- enums.py
 |   |       |-- gpu_batch.py
 |   |       |-- image.py
