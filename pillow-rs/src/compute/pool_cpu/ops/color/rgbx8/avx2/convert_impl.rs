@@ -4,7 +4,7 @@ use crate::compute::pool_cpu::ops::grayscale::rgbx8::default::grayscale_impl;
 use crate::error::PilError;
 use crate::raster::{DynamicImage, RgbaImage};
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn execute(source: &RgbaImage) -> Result<DynamicImage, PilError> {
     let kernel = grayscale_impl::prepare(source)?;
     let output =

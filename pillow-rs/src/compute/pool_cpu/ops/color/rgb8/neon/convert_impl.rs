@@ -52,7 +52,7 @@ fn luma8(source: &RgbImage) -> Result<DynamicImage, PilError> {
     Ok(DynamicImage::ImageLuma8(output))
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
 fn luma8(_source: &RgbImage) -> Result<DynamicImage, PilError> {
     Err(PilError::InternalError(

@@ -22,7 +22,7 @@ const SSE2_AVAILABLE: bool = cfg!(any(
 ));
 const WASM_SIMD128_AVAILABLE: bool = cfg!(all(target_arch = "wasm32", target_feature = "simd128"));
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 const fn sse2(guard: StrategyGuard) -> ImplementationSupport {
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -34,7 +34,7 @@ const fn sse2(guard: StrategyGuard) -> ImplementationSupport {
     )
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 const fn neon(guard: StrategyGuard) -> ImplementationSupport {
     ImplementationSupport::cpu(
         OperationId::Convert,
@@ -46,7 +46,7 @@ const fn neon(guard: StrategyGuard) -> ImplementationSupport {
     )
 }
 
-// VERIFY: source=pending; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 const fn wasm_simd128(guard: StrategyGuard) -> ImplementationSupport {
     ImplementationSupport::cpu(
         OperationId::Convert,
