@@ -35,7 +35,7 @@ enabled.
 | Rust size policy and legacy inventory | [Rust size policy](RUST_SIZE_POLICY.md) | Defines counting rules, exclusions, baseline behavior, owners, and reducer issues |
 | Rust lint | `make clippy` | Runs workspace Clippy and reports function-size violations only above the 100-line hard limit |
 | Source map | `make repo-map-update` / `make repo-map-check` | Regenerates / validates the tracked source inventory |
-| Operation source crosswalk | `make operation-source-crosswalk` | Generates the ignored manifest→Python→PyO3→backend crosswalk and Rust module inventory; input declarations never count as execution |
+| Operation source crosswalk | `make operation-source-crosswalk` | Generates the ignored source graph and Rust module inventory with aggregate input counts, excluding parity case IDs |
 | Operation crosswalk check | `make operation-source-crosswalk-check` | Checks the PostgreSQL-backed crosswalk and prints aggregate counts without saving case IDs |
 | Documentation checks | `make docs-static-check` / `make docs-check` | The full check also reads the PostgreSQL snapshot for the crosswalk |
 | Implementation structure | `make implementation-structure-inventory` / `make implementation-structure-audit` | Inventories maintained paths and audits additions and moves against the shared guide |

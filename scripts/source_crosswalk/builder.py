@@ -1597,6 +1597,20 @@ def build_crosswalk(root: Path = ROOT) -> dict[str, Any]:
     }
 
 
+def file_safe_crosswalk(report: dict[str, Any]) -> dict[str, Any]:
+    """Keep source graph data while removing case IDs from serialized reports."""
+    evidence = report.pop("declared_evidence")
+    for name in evidence["review_queues"]:
+        report["review_queues"].pop(name, None)
+    report["declared_evidence"] = {
+        "scope": evidence["scope"],
+        "summary": evidence["summary"],
+        "limits": evidence["limits"],
+    }
+    report["schema"] = "pillow-rs/operation-source-crosswalk@12"
+    return report
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT, help="pillow-rs checkout")
@@ -1612,7 +1626,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.summary_only:
         print(json.dumps(report["summary"], sort_keys=True))
         return 0
-    rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    rendered = json.dumps(file_safe_crosswalk(report), indent=2, sort_keys=True) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(rendered, encoding="utf-8")
