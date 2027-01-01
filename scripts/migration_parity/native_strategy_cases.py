@@ -15,7 +15,8 @@ def point_cases(image_type, core=None, selector="oracle"):
     import struct
 
     results = []
-    for mode in ("1", "L", "P", "LA", "RGB", "RGBA", "I", "F", "I;16"):
+    for mode in ("1", "L", "P", "LA", "La", "PA", "RGB", "RGBA", "RGBa", "RGBX",
+                 "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16"):
         count = 19 * 3
         if mode == "I":
             raw = struct.pack("<" + "i" * count, *(i * 17 - 300 for i in range(count)))
@@ -26,18 +27,20 @@ def point_cases(image_type, core=None, selector="oracle"):
         elif mode == "1":
             raw = bytes((i * 37 + 11) % 256 for i in range(3 * 3))
         else:
-            bands = {"L": 1, "P": 1, "LA": 2, "RGB": 3, "RGBA": 4}[mode]
+            bands = {"L": 1, "P": 1, "LA": 2, "La": 2, "PA": 2, "RGB": 3,
+                     "YCbCr": 3, "LAB": 3, "HSV": 3, "RGBA": 4, "RGBa": 4,
+                     "RGBX": 4, "CMYK": 4}[mode]
             raw = bytes((i * 37 + 11) % 256 for i in range(count * bands))
-            if mode == "RGB":
+            if bands == 3:
                 # Pillow's explicit RGB point path leaves lookup lane 3
                 # uninitialized. Compare only the three defined lanes.
                 raw = bytes(value - 1 if value % 4 == 3 else value for value in raw)
-            if mode == "LA":
+            if bands == 2:
                 # Explicit LA's packed lookup defines entries with residues
                 # 0 and 1. Avoid the other entries in the reference.
                 raw = bytes(value & 0xFD for value in raw)
         image = image_type.frombytes(mode, (19, 3), raw)
-        if mode == "P":
+        if mode in ("P", "PA"):
             image.putpalette(bytes((i * 13 + 7) % 256 for i in range(768)))
         targets = (None, "1", "L", "RGB", "F", mode)
         if mode in ("1", "L", "P"):
