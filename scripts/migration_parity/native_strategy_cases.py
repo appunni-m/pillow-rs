@@ -705,6 +705,116 @@ def projection_oracle_cases() -> list:
     return json.loads(result.stdout)
 
 
+
+
+# VERIFY: source=reviewed@2027-01-02/histogram-scalar; parity=pending; benchmark=n/a
+def histogram_scalar_cases(image_type, core=None):
+    """Capture signed and float histogram scaling around bin and extrema boundaries."""
+    import hashlib
+    import struct
+
+    values = {
+        "I": (-1000000, -65536, -257, -256, -1, 0, 1, 127, 255, 256, 65535, 1000000),
+        "F": (-1000.5, -255.9, -1.01, -0.5, -0.0, 0.01, 0.5, 1.0, 127.5, 255.9, 1000.5),
+    }
+    results = []
+    for mode, samples in values.items():
+        code = "i" if mode == "I" else "f"
+        for count in (1, 2, 15, 16, 17, 33, 257):
+            raw = struct.pack(f"={count}{code}", *(samples[i % len(samples)] for i in range(count)))
+            image = image_type.frombytes(mode, (count, 1), raw)
+            for extrema in (None, (-1000000, 1000000) if mode == "I" else (-1001.0, 1001.0),
+                            (-256, 256) if mode == "I" else (-256.0, 256.0), (0, 0)):
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                try:
+                    bins = image.histogram(extrema=extrema)
+                    result = ["ok", len(bins), hashlib.sha256(repr(bins).encode()).hexdigest()]
+                except (ValueError, TypeError, OSError, OverflowError) as error:
+                    result = [type(error).__name__, str(error)]
+                receipt = core.take_pipeline_telemetry() if core is not None else None
+                results.append([mode, count, extrema, result, receipt])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/histogram-scalar; parity=pending; benchmark=n/a
+def histogram_scalar_oracle_cases():
+    """Collect finite I and F histogram results from pinned Pillow."""
+    program = (inspect.getsource(histogram_scalar_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(histogram_scalar_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/histogram-scalar; parity=pending; benchmark=n/a
+def probe_histogram_scalar(image_type, core, selector, expected):
+    """Compare scalar histogram outputs and require typed execution receipts."""
+    for actual, reference in zip(histogram_scalar_cases(image_type, core), expected, strict=True):
+        if json.dumps(actual[:-1]) != json.dumps(reference[:-1]):
+            raise RuntimeError(f"{selector} scalar Histogram {actual[:3]} differs from Pillow")
+        operations = [op for op in (actual[-1] or {}).get("operation_telemetry", ())
+                      if op.get("operation") == "Histogram"]
+        if actual[3][0] == "ok" and not any(
+            selection.get("mode") == actual[0]
+            for op in operations for selection in op.get("strategy_selections", ())
+        ):
+            raise RuntimeError(f"{selector} scalar Histogram {actual[:3]} omitted its mode")
+
+# VERIFY: source=reviewed@2027-01-02/histogram-i16-rows; parity=pass@2027-01-02/native-arm64-i16-histogram; benchmark=n/a
+def histogram_i16_row_cases(image_type, core=None):
+    """Capture I;16 histogram byte prefixes across row and mask boundaries."""
+    import hashlib
+
+    results = []
+    for mode in ("I;16", "I;16L", "I;16B", "I;16N"):
+        for width in (1, 2, 3, 4, 15, 16, 17, 33):
+            height = 3
+            raw = bytes((i * 73 + (i // 5) * 11 + 19) & 255 for i in range(width * height * 2))
+            image = image_type.frombytes(mode, (width, height), raw)
+            masks = (("none", None),
+                     ("varying", bytes((i * 37 + 1) & 255 for i in range(width * height))),
+                     ("sparse", bytes(255 if i % 3 == 0 else 0 for i in range(width * height))))
+            for mask_kind, mask_bytes in masks:
+                mask = (None if mask_bytes is None
+                        else image_type.frombytes("L", (width, height), mask_bytes))
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                try:
+                    counts = image.histogram(mask=mask)
+                    digest = hashlib.sha256(bytes().join(int(n).to_bytes(4, "little") for n in counts)).hexdigest()
+                    result = ["ok", len(counts), digest]
+                except (ValueError, TypeError, OSError) as error:
+                    result = [type(error).__name__, str(error)]
+                receipt = core.take_pipeline_telemetry() if core is not None else None
+                results.append([mode, width, mask_kind, result, receipt])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/histogram-i16-rows; parity=pass@2027-01-02/native-arm64-i16-histogram; benchmark=n/a
+def histogram_i16_row_oracle_cases():
+    """Collect I;16 row-prefix histogram outputs from pinned Pillow."""
+    program = (inspect.getsource(histogram_i16_row_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(histogram_i16_row_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/histogram-i16-rows; parity=pass@2027-01-02/native-arm64-i16-histogram; benchmark=n/a
+def probe_histogram_i16_rows(image_type, core, selector, expected):
+    """Check typed I;16 histogram outputs and selected CPU routes."""
+    for actual, reference in zip(histogram_i16_row_cases(image_type, core), expected, strict=True):
+        if actual[:-1] != reference[:-1]:
+            raise RuntimeError(f"{selector} I;16 histogram {actual[:3]} differs from Pillow")
+        receipt = actual[-1] or {}
+        operations = [op for op in receipt.get("operation_telemetry", ())
+                      if op.get("operation") == "Histogram"]
+        if not operations or not any(op.get("strategy_selections") for op in operations):
+            raise RuntimeError(f"{selector} I;16 histogram {actual[:3]} omitted its selection")
+
 # VERIFY: source=reviewed@2027-01-01/histogram-contract; parity=pending; benchmark=n/a
 def histogram_cases(image_type, core=None, selector="oracle"):
     """Capture public histogram bins, mask validation and extrema handling."""

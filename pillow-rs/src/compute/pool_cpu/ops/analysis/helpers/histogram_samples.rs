@@ -178,8 +178,8 @@ fn f32_byte_bin(sample: f32) -> usize {
 /// contributes only its first `width` bytes and restarts at byte zero; odd
 /// widths do not continue the preceding row's high/low-byte alternation. The
 /// masked path selects those same byte positions with `mask[x]`.
-// TODO(pillow-rs#3ptb): freeze exact I;16 endian, odd-width row-prefix, and
-// masked byte-selection parity cases.
+// Finite row-prefix and masked selection checked by the native I;16 histogram
+// probes for all four endian identities and odd/even widths.
 // VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
 pub(crate) fn l16_byte_prefix_native(
     image: &ImageBuffer<crate::raster::Luma<u16>, Vec<u16>>,
