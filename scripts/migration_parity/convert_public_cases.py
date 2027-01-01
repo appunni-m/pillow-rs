@@ -139,6 +139,81 @@ def probe_convert_scalar_rgbx(image_type, receipts, selector, expected):
             raise RuntimeError(f"{selector} scalar RGBX {mode}/{count} omitted vector execution")
 
 
+def convert_float_integer_cases(image_type, receipts=None):
+    """Capture finite F-to-I conversions at scalar and vector boundaries."""
+    import struct
+
+    samples = (-2147483648., -2147483520., -100000.9, -255.9, -1.9, -0.9,
+               0., 0.9, 1.9, 255.9, 100000.9, 2147483520.)
+    results = []
+    for count in (1, 15, 16, 17, 31, 32, 33, 257):
+        raw = struct.pack(f"={count}f", *(samples[i % len(samples)] for i in range(count)))
+        image = image_type.frombytes("F", (count, 1), raw)
+        if receipts is not None:
+            receipts.take_pipeline_telemetry()
+        output = image.convert("I")
+        pixels = output.tobytes()
+        receipt = receipts.take_pipeline_telemetry() if receipts is not None else None
+        results.append([count, output.mode, list(output.size), pixels.hex(), receipt])
+    return results
+
+
+def convert_float_integer_oracle_cases():
+    """Collect finite F-to-I outputs from the isolated Pillow interpreter."""
+    program = (inspect.getsource(convert_float_integer_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(convert_float_integer_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_convert_float_integer(image_type, receipts, selector, expected):
+    """Verify F-to-I pixels and actual vector-block and scalar-tail selection."""
+    for actual, reference in zip(convert_float_integer_cases(image_type, receipts), expected, strict=True):
+        count = actual[0]
+        if actual[:-1] != reference[:-1]:
+            raise RuntimeError(f"{selector} F-to-I {count} differs from Pillow")
+        check_float_integer_selection(actual[-1], count, receipts, selector)
+
+
+def check_float_integer_selection(receipt, count, receipts, selector):
+    """Check actual F-to-I selection and the sixteen-pixel vector boundary."""
+    operations = [op for op in (receipt or {}).get("operation_telemetry", ())
+                  if op.get("operation") == "Convert"]
+    selections = [selection for op in operations for selection in op.get("strategy_selections", ())]
+    if not selections or any(selection["mode"] != "F" for selection in selections):
+        raise RuntimeError(f"{selector} F-to-I {count} omitted its typed selection")
+    vector = selector == "avx512f" and count >= 16 and receipts.has_declared_architecture("Convert", "F")
+    architecture = "avx512f" if vector else "default"
+    if any(selection["architecture"] != architecture for selection in selections):
+        raise RuntimeError(f"{selector} F-to-I {count} selected the wrong strategy")
+    if vector and not any(op.get("vector_block_count", 0) == count // 16
+                          and op.get("scalar_tail_count", 0) == count % 16 for op in operations):
+        raise RuntimeError(f"{selector} F-to-I {count} omitted vector/tail execution")
+
+
+def probe_convert_float_integer_defined(image_type, receipts, selector):
+    """Check Rust's defined casts on inputs Pillow leaves platform-dependent."""
+    import struct
+
+    bits = (0x7FC12345, 0x7F800000, 0xFF800000, 0x4F000000, 0xCF000001,
+            0x4EFFFFFF, 0xCF000000, 0xBFCCCCCD)
+    integers = (0, 2147483647, -2147483648, 2147483647, -2147483648,
+                2147483520, -2147483648, -1)
+    for count in (15, 16, 17, 32, 33):
+        source = struct.pack(f"={count}I", *(bits[i % len(bits)] for i in range(count)))
+        expected = struct.pack(f"={count}i", *(integers[i % len(integers)] for i in range(count)))
+        image = image_type.frombytes("F", (count, 1), source)
+        receipts.take_pipeline_telemetry()
+        output = image.convert("I")
+        pixels = output.tobytes()
+        receipt = receipts.take_pipeline_telemetry()
+        if output.mode != "I" or pixels != expected:
+            raise RuntimeError(f"{selector} F-to-I {count} differs from Rust's defined cast")
+        check_float_integer_selection(receipt, count, receipts, selector)
+
+
 def convert_captured_route_cases(image_type, receipts=None, selector=None):
     """Compare eager and lazy Convert paths with a captured CPU route."""
     import hashlib
