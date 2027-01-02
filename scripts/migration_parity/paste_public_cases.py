@@ -106,6 +106,35 @@ def paste_follow_on_cases(image_type):
                 except (ValueError, TypeError, OSError, OverflowError) as error:
                     result = [type(error).__name__, str(error)]
                 results.append([mode, width, name, result])
+    for mode in ("RGB", "LA", "La", "PA", "YCbCr", "LAB", "HSV"):
+        for width in (7, 16, 17):
+            size = (width + 2, 5)
+            image = image_type.new(mode, size)
+            if mode == "PA":
+                image.putpalette(bytes(range(256)) * 3)
+            initial = image_type.frombytes("RGBA", size, bytes(
+                (i * 37 + 11) & 255 for i in range(size[0] * size[1] * 4)))
+            image.paste(raw_view(initial), (0, 0))
+            patch_size = (width, 3)
+            patch = image_type.frombytes("RGBA", patch_size, bytes(
+                (i * 53 + 91) & 255 for i in range(width * 3 * 4)))
+            weights = bytes((i * 71) & 255 for i in range(width * 3))
+            gray = image_type.frombytes("L", patch_size, weights)
+            alpha = image_type.frombytes("RGBA", patch_size, bytes(
+                value for weight in weights for value in (13, 29, 47, weight)))
+            masks = (("L", gray), ("1", gray.convert("1", dither=0)),
+                     ("RGBA", alpha), ("RGBa", alpha.convert("RGBa")))
+            for mask_name, mask in masks:
+                for offset in ((-2, 1), (1, -1)):
+                    try:
+                        output = image.copy()
+                        output.paste(raw_view(patch), offset, mask)
+                        destination = image_type.new("CMYK", size)
+                        destination.paste(raw_view(output), (0, 0))
+                        result = ["ok", hashlib.sha256(destination.tobytes()).hexdigest()]
+                    except (ValueError, TypeError, OSError, OverflowError) as error:
+                        result = [type(error).__name__, str(error)]
+                    results.append([mode, width, [mask_name, list(offset)], result])
     return results
 
 

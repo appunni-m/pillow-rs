@@ -220,7 +220,7 @@ fn blend_fractional_region(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/paste-premult-rounding; parity=pending; benchmark=pending
 fn blend_group(
     source: [u8; 8],
     destination: [u8; 8],
@@ -233,7 +233,7 @@ fn blend_group(
     let inverse = u16x8::splat(255) - weight;
     let values = if premultiplied {
         let scaled = destination * inverse + u16x8::splat(128);
-        div255(scaled) + source
+        ((scaled + (scaled >> 8u32)) >> 8u32) + source
     } else {
         div255(source * weight + destination * inverse + u16x8::splat(127))
     };

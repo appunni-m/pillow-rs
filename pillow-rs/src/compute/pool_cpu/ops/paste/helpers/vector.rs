@@ -367,7 +367,7 @@ fn load_destination_block(destination: &[u8], start: usize, active: usize) -> [u
     block
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/paste-premult-rounding; parity=pending; benchmark=pending
 #[inline(always)]
 fn blend_block8(
     source: [u8; 8],
@@ -381,7 +381,9 @@ fn blend_block8(
     let inverse = u16x8::splat(255) - weight;
     let values = if layout.premultiplied {
         let scaled = destination * inverse + u16x8::splat(128);
-        crate::compute::pool_cpu::ops::color::helpers::convert::wide::div255_u16x8(scaled) + source
+        // PREBLEND uses the original scaled value in both terms. The ordinary
+        // rounded division helper differs at exact multiples of 255.
+        ((scaled + (scaled >> 8u32)) >> 8u32) + source
     } else {
         let weighted = source * weight + destination * inverse + u16x8::splat(127);
         crate::compute::pool_cpu::ops::color::helpers::convert::wide::div255_u16x8(weighted)
@@ -409,7 +411,7 @@ fn mask_block(
     block
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/paste-premult-rounding; parity=pending; benchmark=pending
 #[inline(always)]
 fn blend_block(
     source: [u8; 16],
@@ -429,7 +431,7 @@ fn blend_block(
     let inverse = u16x16::splat(255) - weight;
     let values = if layout.premultiplied {
         let scaled = destination * inverse + u16x16::splat(128);
-        crate::compute::pool_cpu::ops::color::helpers::convert::wide::div255_u16x16(scaled) + source
+        ((scaled + (scaled >> 8u32)) >> 8u32) + source
     } else {
         let weighted = source * weight + destination * inverse + u16x16::splat(127);
         crate::compute::pool_cpu::ops::color::helpers::convert::wide::div255_u16x16(weighted)

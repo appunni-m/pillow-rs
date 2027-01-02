@@ -79,13 +79,16 @@ where
     }
 
     /// Computes the physical lanes omitted by a compact destination carrier.
-    // VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-canonical-lanes; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn hidden_output_lanes(&self) -> Result<Option<HiddenPixelLanes>, PilError> {
         let Some(lane_count) = hidden_lane_count(self.destination_mode) else {
             return Ok(None);
         };
         let pixel_count = checked_extent(self.destination_size, "destination pixels")?;
         if pixel_count == 0 {
+            return Ok(None);
+        }
+        if self.preserves_canonical_hidden_lanes() {
             return Ok(None);
         }
         let destination_lane_bytes = checked_product(pixel_count, lane_count, "destination lanes")?;
@@ -115,6 +118,30 @@ where
         HiddenPixelLanes::per_pixel(lane_count, pixel_count, output)
             .map(Some)
             .ok_or_else(|| paste_layout_error("computed hidden lane extent"))
+    }
+
+    // VERIFY: source=reviewed@2027-01-02/paste-canonical-lanes; parity=pending; benchmark=pending
+    fn preserves_canonical_hidden_lanes(&self) -> bool {
+        if self.destination_mode != self.source.mode() {
+            return false;
+        }
+        let source_lanes = hidden_lanes(&*self.source, self.destination_mode);
+        match self.destination_mode {
+            // These lanes repeat the first logical sample, including for PREBLEND.
+            Mode::ImageLumaA8 | Mode::ImageLaPremultiplied8 | Mode::ImagePaletteAlpha8 => {
+                self.destination_hidden_lanes
+                    .is_none_or(|lanes| lanes.repeats_first_sample(self.destination))
+                    && source_lanes
+                        .is_none_or(|lanes| lanes.repeats_first_sample(self.source.as_bytes()))
+            }
+            // Ordinary and binary masks preserve the constant padding byte.
+            Mode::ImageRgb8 | Mode::ImageYCbCr8 | Mode::ImageLab8 | Mode::ImageHsv8 => {
+                !self.mask_layout.is_some_and(|layout| layout.premultiplied)
+                    && canonical_rgb_lanes(self.destination_hidden_lanes)
+                    && canonical_rgb_lanes(source_lanes)
+            }
+            _ => false,
+        }
     }
 
     // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
@@ -314,6 +341,11 @@ where
         }
     }
     Ok(output)
+}
+
+// VERIFY: source=reviewed@2027-01-02/paste-canonical-lanes; parity=pending; benchmark=pending
+fn canonical_rgb_lanes(lanes: Option<&HiddenPixelLanes>) -> bool {
+    lanes.is_none_or(|lanes| lanes.constant_values() == Some(&[u8::MAX][..]))
 }
 
 // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending

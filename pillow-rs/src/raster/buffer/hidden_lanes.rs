@@ -19,6 +19,32 @@ enum HiddenLaneValues {
     PerPixel(Vec<u8>),
 }
 
+// VERIFY: source=reviewed@2027-01-02/paste-canonical-lanes; parity=pending; benchmark=pending
+fn repeated_luma_lanes(samples: &[u8], lanes: &[u8]) -> bool {
+    if samples.len() != lanes.len() {
+        return false;
+    }
+    let mut samples = samples.chunks_exact(8);
+    let mut lanes = lanes.chunks_exact(8);
+    for (samples, lanes) in samples.by_ref().zip(lanes.by_ref()) {
+        let Ok(samples) = <[u8; 8]>::try_from(samples) else {
+            return false;
+        };
+        let Ok(lanes) = <[u8; 8]>::try_from(lanes) else {
+            return false;
+        };
+        let luma = u64::from_le_bytes(samples) & 0x00ff_00ff_00ff_00ff;
+        if luma * 0x101 != u64::from_le_bytes(lanes) {
+            return false;
+        }
+    }
+    samples
+        .remainder()
+        .chunks_exact(2)
+        .zip(lanes.remainder().chunks_exact(2))
+        .all(|(pixel, lanes)| lanes[0] == pixel[0] && lanes[1] == pixel[0])
+}
+
 impl HiddenPixelLanes {
     // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
     // Scope: Reduce stores zero full blocks compactly; Chops maps retained
@@ -62,6 +88,29 @@ impl HiddenPixelLanes {
     // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(crate) fn is_constant(&self) -> bool {
         matches!(&self.values, HiddenLaneValues::Constant(_))
+    }
+
+    // VERIFY: source=reviewed@2027-01-02/paste-canonical-lanes; parity=pending; benchmark=pending
+    pub(crate) fn constant_values(&self) -> Option<&[u8]> {
+        match &self.values {
+            HiddenLaneValues::Constant(values) => Some(&values[..self.lane_count]),
+            HiddenLaneValues::PerPixel(_) => None,
+        }
+    }
+
+    // VERIFY: source=reviewed@2027-01-02/paste-canonical-lanes; parity=pending; benchmark=pending
+    pub(crate) fn repeats_first_sample(&self, samples: &[u8]) -> bool {
+        if self.lane_count != 2 || samples.len() != self.pixel_count.saturating_mul(2) {
+            return false;
+        }
+        match &self.values {
+            HiddenLaneValues::Constant(values) => samples.chunks_exact(2).all(|pixel| {
+                values[..self.lane_count]
+                    .iter()
+                    .all(|&value| value == pixel[0])
+            }),
+            HiddenLaneValues::PerPixel(values) => repeated_luma_lanes(samples, values),
+        }
     }
 
     // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending

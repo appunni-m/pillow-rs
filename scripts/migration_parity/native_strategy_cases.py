@@ -508,6 +508,9 @@ def paste_i16_cases(image_type, core=None, selector="oracle"):
             return None
         if mode == "1":
             return image_type.new(mode, size, 1)
+        if mode == "RGBa":
+            data = bytes((i * 47 + 13) % 256 for i in range(size[0] * size[1] * 4))
+            return image_type.frombytes("RGBA", size, data).convert("RGBa")
         bands = {"L": 1, "LA": 2, "RGBA": 4}[mode]
         data = bytes((i * 47 + 13) % 256 for i in range(size[0] * size[1] * bands))
         return image_type.frombytes(mode, size, data)
@@ -515,7 +518,7 @@ def paste_i16_cases(image_type, core=None, selector="oracle"):
     for destination in modes:
         for source in modes:
             for size, box in regions:
-                for mask_mode in (None, "1", "L", "LA", "RGBA"):
+                for mask_mode in (None, "1", "L", "LA", "RGBA", "RGBa"):
                     target = source_image(destination, (23, 7), 5)
                     image = source_image(source, size, 11)
                     mask = mask_image(mask_mode, size)
