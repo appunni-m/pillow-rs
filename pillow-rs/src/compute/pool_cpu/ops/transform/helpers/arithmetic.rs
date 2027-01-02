@@ -67,6 +67,12 @@ pub(crate) trait Arithmetic: Copy {
     fn geometry_madd(&self, left: f64, right: f64, addend: f64) -> f64 {
         left.mul_add(right, addend)
     }
+
+    // VERIFY: source=reviewed@2027-01-02/transform-scalar-geometry; parity=pending; benchmark=pending
+    #[inline(always)]
+    fn nearest_coordinate(&self, value: f64) -> i64 {
+        super::affine::nearest_sample_coordinate_with_policy::<false>(value)
+    }
 }
 
 /// Portable fused scalar arithmetic for targets without a named baseline.
@@ -189,6 +195,12 @@ impl Arithmetic for X86Arithmetic {
     #[inline(always)]
     fn geometry_madd(&self, left: f64, right: f64, addend: f64) -> f64 {
         left * right + addend
+    }
+
+    // VERIFY: source=reviewed@2027-01-02/transform-scalar-geometry; parity=pending; benchmark=pending
+    #[inline(always)]
+    fn nearest_coordinate(&self, value: f64) -> i64 {
+        super::affine::nearest_sample_coordinate_with_policy::<true>(value)
     }
 }
 
@@ -374,3 +386,19 @@ fn opposite_infinite_f32(left: f32, right: f32) -> bool {
 fn opposite_infinite_f64(left: f64, right: f64) -> bool {
     left.is_infinite() && right.is_infinite() && left.is_sign_positive() != right.is_sign_positive()
 }
+
+/// Arithmetic used by the scalar byte Transform fallback on this target.
+/// Named architecture strategies can select their own arithmetic independently.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub(crate) type ScalarGeometry = X86Arithmetic;
+#[cfg(target_arch = "aarch64")]
+pub(crate) type ScalarGeometry = Aarch64Arithmetic;
+#[cfg(target_arch = "wasm32")]
+pub(crate) type ScalarGeometry = Wasm32Arithmetic;
+#[cfg(not(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    target_arch = "aarch64",
+    target_arch = "wasm32"
+)))]
+pub(crate) type ScalarGeometry = PortableArithmetic;

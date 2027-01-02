@@ -406,13 +406,12 @@ fn transform_affine_generic_pixel(
     }
 }
 
-// VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-scalar-geometry; parity=pending; benchmark=pending
 /// Convert a nearest coordinate using the scalar target's observed NaN behavior.
 #[inline(always)]
 pub(super) fn nearest_sample_coordinate(value: f64) -> i64 {
-    nearest_sample_coordinate_with_policy::<
-        { cfg!(any(target_arch = "x86", target_arch = "x86_64")) },
-    >(value)
+    use super::arithmetic::{Arithmetic, ScalarGeometry};
+    ScalarGeometry::default().nearest_coordinate(value)
 }
 
 // VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending

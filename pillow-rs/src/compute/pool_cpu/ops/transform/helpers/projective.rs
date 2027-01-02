@@ -2,19 +2,7 @@ use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
-/// Match Pillow's projective-coordinate rounding on the compiled target.
-#[inline(always)]
-pub(super) fn geometry_madd(left: f64, right: f64, addend: f64) -> f64 {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        left * right + addend
-    }
-    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
-    {
-        left.mul_add(right, addend)
-    }
-}
+use super::arithmetic::{Arithmetic, ScalarGeometry};
 
 /// Apply a projective or quadrilateral transform to native 8-bit samples.
 ///
@@ -22,7 +10,7 @@ pub(super) fn geometry_madd(left: f64, right: f64, addend: f64) -> f64 {
 /// quadrilateral transforms as a bilinear map from output coordinates to the
 /// four source corners. QUAD coefficients are prepared once at the public
 /// boundary and remain in that form in the lazy pipeline.
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-scalar-geometry; parity=pending; benchmark=pending
 #[inline(always)]
 fn projective_source_at(
     destination: (u32, u32),
@@ -51,13 +39,14 @@ fn projective_source_at(
     let dx = dx + 0.5;
     let dy = dy + 0.5;
     // Reassociation can move an edge coordinate by one ULP after an LA/RGBA
-    // premultiplied round trip, so preserve Pillow's target-specific grouping.
-    let denominator = geometry_madd(data[6], dx, data[7] * dy) + 1.0;
+    // premultiplied round trip, so preserve the scalar strategy's grouping.
+    let geometry = ScalarGeometry::default();
+    let denominator = geometry.geometry_madd(data[6], dx, data[7] * dy) + 1.0;
     if !nearest && (denominator == 0.0 || !denominator.is_finite()) {
         return None;
     }
-    let x = (geometry_madd(data[0], dx, data[1] * dy) + data[2]) / denominator;
-    let y = (geometry_madd(data[3], dx, data[4] * dy) + data[5]) / denominator;
+    let x = (geometry.geometry_madd(data[0], dx, data[1] * dy) + data[2]) / denominator;
+    let y = (geometry.geometry_madd(data[3], dx, data[4] * dy) + data[5]) / denominator;
     if nearest || (x.is_finite() && y.is_finite()) {
         Some((x, y))
     } else {
@@ -333,25 +322,26 @@ pub(super) fn transform_projective_generic_into_with_validity(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-scalar-geometry; parity=pending; benchmark=pending
 #[inline(always)]
 pub(super) fn transform_mesh_source_coordinate(
     coefficients: [f64; 8],
     local_x: f64,
     local_y: f64,
 ) -> (f64, f64) {
-    let sx_linear = geometry_madd(
+    let geometry = ScalarGeometry::default();
+    let sx_linear = geometry.geometry_madd(
         coefficients[2],
         local_y,
-        geometry_madd(coefficients[1], local_x, coefficients[0]),
+        geometry.geometry_madd(coefficients[1], local_x, coefficients[0]),
     );
-    let sx = geometry_madd(coefficients[3] * local_x, local_y, sx_linear);
-    let sy_linear = geometry_madd(
+    let sx = geometry.geometry_madd(coefficients[3] * local_x, local_y, sx_linear);
+    let sy_linear = geometry.geometry_madd(
         coefficients[6],
         local_y,
-        geometry_madd(coefficients[5], local_x, coefficients[4]),
+        geometry.geometry_madd(coefficients[5], local_x, coefficients[4]),
     );
-    let sy = geometry_madd(coefficients[7] * local_x, local_y, sy_linear);
+    let sy = geometry.geometry_madd(coefficients[7] * local_x, local_y, sy_linear);
     (sx, sy)
 }
 
