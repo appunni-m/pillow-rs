@@ -177,20 +177,30 @@ impl Image {
     /// Applies a caller-selected pipeline backend and architecture together.
     // TODO(pillow-rs#3ptb): this composition inherits the infallible graph
     // allocations in `use_backend` and `with_execution_context`.
-    // VERIFY: source=reviewed@2026-12-15; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/owned-route-binding; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn with_backend_and_execution_context(
-        self,
+        mut self,
         backend: Option<crate::compute::Backend>,
         context: crate::compute::ExecutionContext,
     ) -> Image {
+        self.bind_backend_and_execution_context(backend, context);
+        self
+    }
+
+    /// Applies a selected route to an owned handle without cloning its graph.
+    // VERIFY: source=reviewed@2027-01-02/owned-route-binding; parity=pending; benchmark=pending
+    pub(crate) fn bind_backend_and_execution_context(
+        &mut self,
+        backend: Option<crate::compute::Backend>,
+        context: crate::compute::ExecutionContext,
+    ) {
         if self.is_materialized() {
-            return self;
+            return;
         }
-        let image = match backend {
-            Some(backend) => self.use_backend(backend),
-            None => self,
-        };
-        image.with_execution_context(context)
+        if let Some(backend) = backend {
+            self.lock_backend_recursive(backend);
+        }
+        self.bind_execution_context(context);
     }
 
     // TODO(pillow-rs#3ptb): Arc copy-on-write, operation vectors, pipeline

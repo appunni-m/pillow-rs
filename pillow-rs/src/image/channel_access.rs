@@ -831,12 +831,10 @@ impl Image {
         Ok(())
     }
 
-    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/owned-route-binding; parity=pass@2027-01-02/native-arm64-alpha; benchmark=fail@2027-01-02/native-arm64-public-call
     fn apply_putalpha_execution_route(&mut self, route: Option<PutAlphaExecutionRoute>) {
         if let Some((pinned_backend, context)) = route {
-            *self = self
-                .clone()
-                .with_backend_and_execution_context(pinned_backend, context);
+            self.bind_backend_and_execution_context(pinned_backend, context);
         }
     }
 }
