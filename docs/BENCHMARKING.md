@@ -3945,3 +3945,10 @@ and NEON, including public physical-byte observations. The frozen 1,024 × 768
 LA Default workload measured 0.5179 ms against Pillow's 0.6363 ms, compared
 with 3.0265 ms for the previous target. L and RGBA remain slower in this
 cohort, so their performance gates remain open.
+
+The NEON Blend block now widens bytes and uses saturating narrowing after
+float32 FMA. The 2,288 focused comparisons passed on ARM64, including all
+byte pairs and large extrapolation factors. The selected NEON 1,024 × 768
+L/LA/RGB/RGBA workloads measured 0.1770/0.4353/0.5495/0.7215 ms against
+Pillow's 0.1906/0.6105/0.7621/0.7403 ms. These results cover this host and
+the selected workloads only.

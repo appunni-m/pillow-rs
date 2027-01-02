@@ -96,6 +96,22 @@ def blend_boundary_cases(image_type, core=None, selector="oracle"):
                 if core is not None:
                     getattr(core, "core", core).take_pipeline_telemetry()
                 results.append([mode, "physical", retained, repr(alpha), ["ok", result]])
+    # Cover every byte pair, including values that saturate on extrapolation.
+    left = image_type.frombytes("L", (256, 256), bytes(i >> 8 for i in range(65536)))
+    right = image_type.frombytes("L", (256, 256), bytes(i & 255 for i in range(65536)))
+    for alpha in (-1e30, -1.5, -0.5, 0.1, 0.37, 0.5, 1.5, 1e30):
+        if core is not None:
+            getattr(core, "core", core).take_pipeline_telemetry()
+        output = image_type.blend(left, right, alpha)
+        if core is not None:
+            receipt = core.take_pipeline_telemetry() or {}
+            selections = [s for op in receipt.get("operation_telemetry", ())
+                          if op.get("operation") == "BlendModule"
+                          for s in op.get("strategy_selections", ())]
+            if len(selections) != 1 or selections[0].get("mode") != "L":
+                raise RuntimeError(f"{selector} Blend byte pairs omitted selection")
+        results.append(["L", "all-byte-pairs", repr(alpha),
+                        ["ok", hashlib.sha256(output.tobytes()).hexdigest()]])
     return results
 
 
