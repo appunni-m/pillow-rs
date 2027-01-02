@@ -79,7 +79,7 @@ where
     }
 
     /// Computes the physical lanes omitted by a compact destination carrier.
-    // VERIFY: source=reviewed@2027-01-02/paste-canonical-lanes; allocation=fallible; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-constant-padding; allocation=fallible; parity=pending; benchmark=pending
     pub(crate) fn hidden_output_lanes(&self) -> Result<Option<HiddenPixelLanes>, PilError> {
         let Some(lane_count) = hidden_lane_count(self.destination_mode) else {
             return Ok(None);
@@ -90,6 +90,11 @@ where
         }
         if self.preserves_canonical_hidden_lanes() {
             return Ok(None);
+        }
+        if let Some(value) = self.shared_constant_rgb_lane() {
+            return HiddenPixelLanes::constant(1, pixel_count, [value, 0])
+                .map(Some)
+                .ok_or_else(|| paste_layout_error("constant RGB lane"));
         }
         let destination_lane_bytes = checked_product(pixel_count, lane_count, "destination lanes")?;
         let source_physical = self.hidden_source_bytes()?;
@@ -118,6 +123,23 @@ where
         HiddenPixelLanes::per_pixel(lane_count, pixel_count, output)
             .map(Some)
             .ok_or_else(|| paste_layout_error("computed hidden lane extent"))
+    }
+
+    /// Equal constant padding survives ordinary and binary masks unchanged.
+    // VERIFY: source=reviewed@2027-01-02/paste-constant-padding; parity=pending; benchmark=pending
+    fn shared_constant_rgb_lane(&self) -> Option<u8> {
+        if self.destination_mode != self.source.mode()
+            || !matches!(
+                self.destination_mode,
+                Mode::ImageRgb8 | Mode::ImageYCbCr8 | Mode::ImageLab8 | Mode::ImageHsv8
+            )
+            || self.mask_layout.is_some_and(|layout| layout.premultiplied)
+        {
+            return None;
+        }
+        let destination = constant_rgb_lane(self.destination_hidden_lanes)?;
+        let source = constant_rgb_lane(hidden_lanes(&*self.source, self.destination_mode))?;
+        (destination == source).then_some(destination)
     }
 
     // VERIFY: source=reviewed@2027-01-02/paste-canonical-lanes; parity=pending; benchmark=pending
@@ -346,6 +368,15 @@ where
 // VERIFY: source=reviewed@2027-01-02/paste-canonical-lanes; parity=pending; benchmark=pending
 fn canonical_rgb_lanes(lanes: Option<&HiddenPixelLanes>) -> bool {
     lanes.is_none_or(|lanes| lanes.constant_values() == Some(&[u8::MAX][..]))
+}
+
+// VERIFY: source=reviewed@2027-01-02/paste-constant-padding; parity=pending; benchmark=pending
+fn constant_rgb_lane(lanes: Option<&HiddenPixelLanes>) -> Option<u8> {
+    match lanes {
+        None => Some(u8::MAX),
+        Some(lanes) if lanes.lane_count() == 1 => lanes.constant_values()?.first().copied(),
+        Some(_) => None,
+    }
 }
 
 // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending

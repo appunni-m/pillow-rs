@@ -158,6 +158,25 @@ def paste_follow_on_cases(image_type):
                 except (ValueError, TypeError, OSError, OverflowError) as error:
                     result = [type(error).__name__, str(error)]
                 results.append([mode, label, weight, result])
+    # Constant physical padding must survive clipped copies and mask blends.
+    for mode in ("RGB", "YCbCr", "LAB", "HSV"):
+        for source_kind in ("new", "raw"):
+            for mask_mode in (None, "1", "L", "RGBA", "RGBa"):
+                size = (17, 4)
+                destination = image_type.new(mode, size)
+                source = (image_type.new(mode, size, (31, 63, 127))
+                          if source_kind == "new" else
+                          image_type.frombytes(mode, size, bytes(range(3)) * (17 * 4)))
+                mask = (None if mask_mode is None else
+                        image_type.new(mask_mode, size, 127))
+                try:
+                    destination.paste(source, (-1, 1), mask)
+                    observed = image_type.new("CMYK", size)
+                    observed.paste(raw_view(destination))
+                    result = ["ok", hashlib.sha256(observed.tobytes()).hexdigest()]
+                except (ValueError, TypeError, OSError, OverflowError) as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([mode, source_kind, mask_mode, result])
     return results
 
 
