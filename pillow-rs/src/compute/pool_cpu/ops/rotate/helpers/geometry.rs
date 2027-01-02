@@ -27,14 +27,6 @@ pub(crate) fn affine_coordinate_with<const FUSED: bool>(
     value + c
 }
 
-/// Existing byte and numeric routes retain the native reference sequence until
-/// their architecture owners are migrated.
-// VERIFY: source=reviewed@2027-01-02/rotate-i16-architecture; parity=pending; benchmark=pending
-#[inline(always)]
-pub(crate) fn affine_coordinate(a: f64, x: f64, b: f64, y: f64, c: f64) -> f64 {
-    affine_coordinate_with::<{ cfg!(target_arch = "aarch64") }>(a, x, b, y, c)
-}
-
 // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 pub(crate) fn rotate_geometry(width: u32, height: u32, request: RotateRequest) -> Geometry {
     if let Some(affine) = request.affine {

@@ -1,7 +1,7 @@
 use crate::compute::pool_cpu::ops::rotate::ops::RotateRequest;
 use crate::error::PilError;
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-vector-architecture; parity=pending; benchmark=pending
 pub(crate) fn execute(
     input: &super::super::ops::Input,
     request: RotateRequest,
@@ -10,6 +10,8 @@ pub(crate) fn execute(
         crate::raster::LumaA<u8>,
         2,
         false,
+        true,
+        true,
         true,
     >(input, request)
 }

@@ -5,8 +5,15 @@ use crate::error::PilError;
 use crate::pipeline::TransposeMethod;
 use crate::raster::{ImageBuffer, Pixel};
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-pub(crate) fn execute<P, const CHANNELS: usize, const FORCE_NEAREST: bool, const ALPHA: bool>(
+// VERIFY: source=reviewed@2027-01-02/rotate-vector-architecture; parity=pending; benchmark=pending
+pub(crate) fn execute<
+    P,
+    const CHANNELS: usize,
+    const FORCE_NEAREST: bool,
+    const ALPHA: bool,
+    const GEOMETRY_FUSED: bool,
+    const BILINEAR_FUSED: bool,
+>(
     image: &ImageBuffer<P, Vec<u8>>,
     request: RotateRequest,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError>
@@ -32,7 +39,9 @@ where
     if FORCE_NEAREST || request.nearest {
         super::vector_nearest::execute::<P, CHANNELS>(image, request)
     } else {
-        super::vector_bilinear::execute::<P, CHANNELS, ALPHA>(image, request)
+        super::vector_bilinear::execute::<P, CHANNELS, ALPHA, GEOMETRY_FUSED, BILINEAR_FUSED>(
+            image, request,
+        )
     }
 }
 

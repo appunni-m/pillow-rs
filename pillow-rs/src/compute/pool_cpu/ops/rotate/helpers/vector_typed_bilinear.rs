@@ -13,8 +13,8 @@ use crate::error::PilError;
 use crate::raster::{Mode, Rgba, RgbaImage};
 use wide::{f32x8, f64x8, i32x8};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-pub(crate) fn execute<const FLOAT: bool>(
+// VERIFY: source=reviewed@2027-01-02/rotate-vector-architecture; parity=pending; benchmark=pending
+pub(crate) fn execute<const FLOAT: bool, const GEOMETRY_FUSED: bool>(
     image: &RgbaImage,
     request: RotateRequest,
 ) -> Result<RgbaImage, PilError> {
@@ -54,7 +54,7 @@ pub(crate) fn execute<const FLOAT: bool>(
         let mut x = 0_usize;
         while x < destination_width {
             let active = (destination_width - x).min(LANES);
-            let samples = typed_samples::<FLOAT>(
+            let samples = typed_samples::<FLOAT, GEOMETRY_FUSED>(
                 image.as_raw(),
                 width,
                 height,
@@ -209,7 +209,7 @@ fn typed_fill<const FLOAT: bool>(request: RotateRequest) -> f64 {
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-vector-architecture; parity=pending; benchmark=pending
 fn execute_avx512f_block<const FLOAT: bool>(
     source: &[u8],
     output: &mut [u8],
@@ -224,7 +224,13 @@ fn execute_avx512f_block<const FLOAT: bool>(
 ) {
     let samples = std::array::from_fn(|lane| {
         if lane < active {
-            vector_interpolation::sample_coordinates(affine, width, height, x + lane, y)
+            vector_interpolation::sample_coordinates_with::<false>(
+                affine,
+                width,
+                height,
+                x + lane,
+                y,
+            )
         } else {
             vector_interpolation::RotateSample::default()
         }
@@ -369,8 +375,8 @@ struct TypedSamples {
     fy: [f64; LANES],
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-fn typed_samples<const FLOAT: bool>(
+// VERIFY: source=reviewed@2027-01-02/rotate-vector-architecture; parity=pending; benchmark=pending
+fn typed_samples<const FLOAT: bool, const GEOMETRY_FUSED: bool>(
     source: &[u8],
     width: usize,
     height: usize,
@@ -389,7 +395,7 @@ fn typed_samples<const FLOAT: bool>(
         fy: [0.0; LANES],
     };
     for lane in 0..active {
-        let sample = vector_interpolation::sample_coordinates(
+        let sample = vector_interpolation::sample_coordinates_with::<GEOMETRY_FUSED>(
             affine,
             width,
             height,

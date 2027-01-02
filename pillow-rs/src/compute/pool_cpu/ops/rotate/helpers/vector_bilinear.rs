@@ -10,8 +10,14 @@ use crate::error::PilError;
 use crate::raster::{ImageBuffer, Pixel};
 use wide::f64x8;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-pub(crate) fn execute<P, const CHANNELS: usize, const ALPHA: bool>(
+// VERIFY: source=reviewed@2027-01-02/rotate-vector-architecture; parity=pending; benchmark=pending
+pub(crate) fn execute<
+    P,
+    const CHANNELS: usize,
+    const ALPHA: bool,
+    const GEOMETRY_FUSED: bool,
+    const BILINEAR_FUSED: bool,
+>(
     image: &ImageBuffer<P, Vec<u8>>,
     request: RotateRequest,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError>
@@ -58,7 +64,7 @@ where
             let active = (destination_width - x).min(LANES);
             let samples: [RotateSample; LANES] = std::array::from_fn(|lane| {
                 if lane < active {
-                    vector_interpolation::sample_coordinates(
+                    vector_interpolation::sample_coordinates_with::<GEOMETRY_FUSED>(
                         geometry.affine,
                         source_width,
                         source_height,
@@ -71,7 +77,7 @@ where
             });
             let fx = f64x8::new(samples.map(|sample| sample.fx));
             let fy = f64x8::new(samples.map(|sample| sample.fy));
-            let block = sampler.vector_block(&samples, fx, fy);
+            let block = sampler.vector_block::<BILINEAR_FUSED>(&samples, fx, fy);
             let output_start = row_start + x * CHANNELS;
             let active_bytes = active * CHANNELS;
             output[output_start..output_start + active_bytes]
@@ -95,9 +101,9 @@ struct BilinearSampler<'a> {
 }
 
 impl BilinearSampler<'_> {
-    // VERIFY: source=reviewed@2027-01-01/rotate-bilinear-rounding; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/rotate-vector-architecture; parity=pending; benchmark=pending
     #[inline(always)]
-    fn vector_block(
+    fn vector_block<const BILINEAR_FUSED: bool>(
         &self,
         samples: &[RotateSample; LANES],
         fx: f64x8,
@@ -115,9 +121,10 @@ impl BilinearSampler<'_> {
                 samples,
                 None,
             );
-            alpha = vector_interpolation::rotate_bilinear_vector(neighbors, fx, fy)
-                .to_array()
-                .map(|value| value as u8);
+            alpha =
+                vector_interpolation::rotate_bilinear_vector::<BILINEAR_FUSED>(neighbors, fx, fy)
+                    .to_array()
+                    .map(|value| value as u8);
             for (lane, &value) in alpha.iter().enumerate() {
                 block[lane * self.channels + alpha_channel] = value;
             }
@@ -135,7 +142,8 @@ impl BilinearSampler<'_> {
                 samples,
                 self.alpha_channel,
             );
-            let interpolated = vector_interpolation::rotate_bilinear_vector(neighbors, fx, fy);
+            let interpolated =
+                vector_interpolation::rotate_bilinear_vector::<BILINEAR_FUSED>(neighbors, fx, fy);
             let values = if self.alpha_channel.is_some() {
                 vector_interpolation::unpremultiply_vector(interpolated, alpha)
             } else {

@@ -16,7 +16,7 @@ pub(crate) struct RotateSample {
 }
 
 // VERIFY: source=reviewed@2027-01-01/affine-coordinate-order; parity=pending; benchmark=pending
-pub(crate) fn sample_coordinates(
+pub(crate) fn sample_coordinates_with<const FUSED: bool>(
     affine: [f64; 6],
     width: usize,
     height: usize,
@@ -24,9 +24,23 @@ pub(crate) fn sample_coordinates(
     y: usize,
 ) -> RotateSample {
     let [a, b, c, d, e, f] = affine;
-    let source_x = super::geometry::affine_coordinate(a, x as f64 + 0.5, b, y as f64 + 0.5, c);
-    let source_y = super::geometry::affine_coordinate(d, x as f64 + 0.5, e, y as f64 + 0.5, f);
+    let source_x =
+        super::geometry::affine_coordinate_with::<FUSED>(a, x as f64 + 0.5, b, y as f64 + 0.5, c);
+    let source_y =
+        super::geometry::affine_coordinate_with::<FUSED>(d, x as f64 + 0.5, e, y as f64 + 0.5, f);
     sample_coordinates_from_source(source_x, source_y, width, height)
+}
+
+// Compatibility entry for Transform until its architecture owners are migrated.
+// VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+pub(crate) fn sample_coordinates(
+    affine: [f64; 6],
+    width: usize,
+    height: usize,
+    x: usize,
+    y: usize,
+) -> RotateSample {
+    sample_coordinates_with::<{ cfg!(target_arch = "aarch64") }>(affine, width, height, x, y)
 }
 
 // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
@@ -102,25 +116,24 @@ pub(crate) fn bilinear_vector(neighbors: [f64x8; 4], fx: f64x8, fy: f64x8) -> f6
     fused_mul_add(bottom - top, fy, top)
 }
 
-// VERIFY: source=reviewed@2027-01-01/rotate-bilinear-rounding; parity=pending; benchmark=pending
-pub(crate) fn rotate_bilinear_vector(neighbors: [f64x8; 4], fx: f64x8, fy: f64x8) -> f64x8 {
-    let top = bilinear_mul_add(neighbors[1] - neighbors[0], fx, neighbors[0]);
-    let bottom = bilinear_mul_add(neighbors[3] - neighbors[2], fx, neighbors[2]);
-    bilinear_mul_add(bottom - top, fy, top)
+// VERIFY: source=reviewed@2027-01-02/rotate-vector-architecture; parity=pending; benchmark=pending
+pub(crate) fn rotate_bilinear_vector<const FUSED: bool>(
+    neighbors: [f64x8; 4],
+    fx: f64x8,
+    fy: f64x8,
+) -> f64x8 {
+    let top = bilinear_mul_add::<FUSED>(neighbors[1] - neighbors[0], fx, neighbors[0]);
+    let bottom = bilinear_mul_add::<FUSED>(neighbors[3] - neighbors[2], fx, neighbors[2]);
+    bilinear_mul_add::<FUSED>(bottom - top, fy, top)
 }
 
-// The pinned x86 Pillow wheel evaluates BILINEAR with separate operations.
-// AArch64 contracts the expression, which can change the final byte.
-// VERIFY: source=reviewed@2027-01-01/rotate-bilinear-rounding; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-vector-architecture; parity=pending; benchmark=pending
 #[inline(always)]
-fn bilinear_mul_add(a: f64x8, b: f64x8, c: f64x8) -> f64x8 {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        a * b + c
-    }
-    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
-    {
+fn bilinear_mul_add<const FUSED: bool>(a: f64x8, b: f64x8, c: f64x8) -> f64x8 {
+    if FUSED {
         fused_mul_add(a, b, c)
+    } else {
+        a * b + c
     }
 }
 
