@@ -421,7 +421,7 @@ def grayscale_rgb_block_cases(image_type, receipts=None):
     from PIL import ImageOps
 
     results = []
-    for mode, channels in (("RGB", 3), ("RGBA", 4), ("RGBX", 4)):
+    for mode, channels in (("RGB", 3), ("RGBA", 4), ("RGBX", 4), ("RGBa", 4)):
         for count in (1, 15, 16, 17, 31, 32, 33, 257, 4097):
             raw = bytes((i * 37 + 11) & 255 for i in range(count * channels))
             image = image_type.frombytes(mode, (count, 1), raw)

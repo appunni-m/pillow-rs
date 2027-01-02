@@ -92,14 +92,15 @@ fn append_tail<const PREMULTIPLIED: bool>(source: &[u8], output: &mut Vec<u8>) {
 }
 
 /// Runs NEON luma on native four-byte pixels.
-// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/neon-direct-luma; parity=pending; benchmark=pending
 #[allow(unsafe_code)]
 pub(crate) fn execute<const PREMULTIPLIED: bool>(
     source: &[u8],
 ) -> Result<(Vec<u8>, u64, u64), PilError> {
     let mut output = output_for(source, 4)?;
     let mut blocks = source.chunks_exact(64);
-    for input in blocks.by_ref() {
+    let full_pixels = source.len() / 64 * 16;
+    for (index, input) in blocks.by_ref().enumerate() {
         let mut straight = [0u8; 64];
         let input = if PREMULTIPLIED {
             straight_block(input, &mut straight);
@@ -107,15 +108,16 @@ pub(crate) fn execute<const PREMULTIPLIED: bool>(
         } else {
             input
         };
-        // SAFETY: each block has 64 initialized bytes and NEON is guaranteed.
+        // SAFETY: each input block has 64 initialized bytes. The output
+        // reservation covers all full blocks, each of which writes 16 bytes.
         unsafe {
             let channels = vld4q_u8(input.as_ptr());
             let values = luma(channels.0, channels.1, channels.2);
-            let mut bytes = [0u8; 16];
-            vst1q_u8(bytes.as_mut_ptr(), values);
-            output.extend_from_slice(&bytes);
+            vst1q_u8(output.as_mut_ptr().add(index * 16), values);
         }
     }
+    // SAFETY: the loop initialized exactly the full-pixel prefix.
+    unsafe { output.set_len(full_pixels) };
     let tail = blocks.remainder();
     append_tail::<PREMULTIPLIED>(tail, &mut output);
     Ok((output, (source.len() / 64) as u64, (tail.len() / 4) as u64))
