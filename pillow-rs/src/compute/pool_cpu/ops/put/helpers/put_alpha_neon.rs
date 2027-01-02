@@ -147,7 +147,7 @@ fn rgb_mask_samples<const ONE: bool>(
 
 #[target_feature(enable = "neon")]
 #[allow(unsafe_code)]
-// VERIFY: source=reviewed@2027-01-02/neon-rgb-mask; parity=pass@native-arm64-putalpha-mask-boundaries; benchmark=fail@native-arm64-putalpha-mask-1024x768
+// VERIFY: source=reviewed@2027-01-02/neon-rgb-table-mask; parity=pass@native-arm64-putalpha-table-mask-boundaries; benchmark=fail@native-arm64-putalpha-table-rgb-mask-1024x768
 unsafe fn rgb_mask_blocks<const ONE: bool>(
     source: &[u8],
     mask: &[u8],
@@ -159,24 +159,63 @@ unsafe fn rgb_mask_blocks<const ONE: bool>(
     // SAFETY: the caller checks the input extents and reserves all output.
     // Each iteration initializes its complete output block before set_len.
     unsafe {
+        const INDICES: [[u8; 16]; 4] = [
+            [0, 1, 2, 255, 3, 4, 5, 255, 6, 7, 8, 255, 9, 10, 11, 255],
+            [
+                12, 13, 14, 255, 15, 16, 17, 255, 18, 19, 20, 255, 21, 22, 23, 255,
+            ],
+            [
+                24, 25, 26, 255, 27, 28, 29, 255, 30, 31, 32, 255, 33, 34, 35, 255,
+            ],
+            [
+                36, 37, 38, 255, 39, 40, 41, 255, 42, 43, 44, 255, 45, 46, 47, 255,
+            ],
+        ];
+        let indices = INDICES.map(|index| neon::vld1q_u8(index.as_ptr()));
         let destination = output.as_mut_ptr();
         for pixel in (0..pixels).step_by(16) {
-            let rgb = neon::vld3q_u8(source.as_ptr().add(pixel * 3));
-            let mut alpha = neon::vld1q_u8(mask.as_ptr().add(pixel));
-            if ONE {
-                alpha = neon::vcgtq_u8(alpha, neon::vdupq_n_u8(0));
-            }
-            neon::vst4q_u8(
-                destination.add(pixel * 4),
-                neon::uint8x16x4_t(rgb.0, rgb.1, rgb.2, alpha),
+            let block = source.as_ptr().add(pixel * 3);
+            let rgb = neon::uint8x16x3_t(
+                neon::vld1q_u8(block),
+                neon::vld1q_u8(block.add(16)),
+                neon::vld1q_u8(block.add(32)),
             );
+            let alpha = neon::vld1q_u8(mask.as_ptr().add(pixel));
+            let alpha_blocks = expand_alpha::<ONE>(alpha);
+            for index in 0..4 {
+                let color = neon::vqtbl3q_u8(rgb, indices[index]);
+                let result = neon::vorrq_u8(color, alpha_blocks[index]);
+                neon::vst1q_u8(destination.add(pixel * 4 + index * 16), result);
+            }
         }
         output.set_len(pixels * 4);
     }
 }
 
+#[inline]
+#[target_feature(enable = "neon")]
+// VERIFY: source=reviewed@2027-01-02/neon-expand-mask; parity=pass@native-arm64-putalpha-table-mask-boundaries; benchmark=pass@native-arm64-putalpha-table-rgba-mask-1024x768
+fn expand_alpha<const ONE: bool>(
+    mut alpha: core::arch::aarch64::uint8x16_t,
+) -> [core::arch::aarch64::uint8x16_t; 4] {
+    use core::arch::aarch64 as neon;
+
+    let zero = neon::vdupq_n_u8(0);
+    if ONE {
+        alpha = neon::vcgtq_u8(alpha, zero);
+    }
+    let low = neon::vreinterpretq_u16_u8(neon::vzip1q_u8(zero, alpha));
+    let high = neon::vreinterpretq_u16_u8(neon::vzip2q_u8(zero, alpha));
+    [
+        neon::vreinterpretq_u8_u16(neon::vzip1q_u16(neon::vreinterpretq_u16_u8(zero), low)),
+        neon::vreinterpretq_u8_u16(neon::vzip2q_u16(neon::vreinterpretq_u16_u8(zero), low)),
+        neon::vreinterpretq_u8_u16(neon::vzip1q_u16(neon::vreinterpretq_u16_u8(zero), high)),
+        neon::vreinterpretq_u8_u16(neon::vzip2q_u16(neon::vreinterpretq_u16_u8(zero), high)),
+    ]
+}
+
 /// Replaces alpha in packed RGBA or RGBX while retaining all other bytes.
-// VERIFY: source=reviewed@2027-01-02/neon-rgba-mask; parity=pass@native-arm64-putalpha-mask-boundaries; benchmark=fail@native-arm64-putalpha-mask-1024x768
+// VERIFY: source=reviewed@2027-01-02/neon-rgba-table-mask; parity=pass@native-arm64-putalpha-table-mask-boundaries; benchmark=pass@native-arm64-putalpha-table-rgba-mask-1024x768
 pub(crate) fn rgba_mask(
     input: super::put_alpha_data_vector::NativeInput<'_, crate::raster::Rgba<u8>>,
 ) -> Result<RgbaImage, PilError> {
@@ -186,7 +225,7 @@ pub(crate) fn rgba_mask(
     )
 }
 
-// VERIFY: source=reviewed@2027-01-02/neon-rgba-mask; parity=pass@native-arm64-putalpha-mask-boundaries; benchmark=fail@native-arm64-putalpha-mask-1024x768
+// VERIFY: source=reviewed@2027-01-02/neon-rgba-table-mask; parity=pass@native-arm64-putalpha-table-mask-boundaries; benchmark=pass@native-arm64-putalpha-table-rgba-mask-1024x768
 #[allow(unsafe_code, reason = "the module is linked only for AArch64 NEON")]
 fn rgba_mask_samples<const ONE: bool>(
     source: &RgbaImage,
@@ -213,36 +252,21 @@ fn rgba_mask_samples<const ONE: bool>(
 
 #[target_feature(enable = "neon")]
 #[allow(unsafe_code)]
-// VERIFY: source=reviewed@2027-01-02/neon-rgba-mask; parity=pass@native-arm64-putalpha-mask-boundaries; benchmark=fail@native-arm64-putalpha-mask-1024x768
+// VERIFY: source=reviewed@2027-01-02/neon-rgba-table-mask; parity=pass@native-arm64-putalpha-table-mask-boundaries; benchmark=pass@native-arm64-putalpha-table-rgba-mask-1024x768
 unsafe fn rgba_mask_blocks<const ONE: bool>(bytes: &mut [u8], mask: &[u8], pixels: usize) {
     use core::arch::aarch64 as neon;
 
     // SAFETY: the caller supplies complete writable blocks and matching masks.
     unsafe {
-        let zero = neon::vdupq_n_u8(0);
         let keep =
             neon::vreinterpretq_u8_u32(neon::vdupq_n_u32(u32::from_ne_bytes([255, 255, 255, 0])));
         for pixel in (0..pixels).step_by(16) {
             let block = bytes.as_mut_ptr().add(pixel * 4);
-            let mut alpha = neon::vld1q_u8(mask.as_ptr().add(pixel));
-            if ONE {
-                alpha = neon::vcgtq_u8(alpha, zero);
-            }
-            let low = neon::vreinterpretq_u16_u8(neon::vzip1q_u8(zero, alpha));
-            let high = neon::vreinterpretq_u16_u8(neon::vzip2q_u8(zero, alpha));
-            let alpha_blocks = [
-                neon::vzip1q_u16(neon::vreinterpretq_u16_u8(zero), low),
-                neon::vzip2q_u16(neon::vreinterpretq_u16_u8(zero), low),
-                neon::vzip1q_u16(neon::vreinterpretq_u16_u8(zero), high),
-                neon::vzip2q_u16(neon::vreinterpretq_u16_u8(zero), high),
-            ];
+            let alpha_blocks = expand_alpha::<ONE>(neon::vld1q_u8(mask.as_ptr().add(pixel)));
             for (index, alpha_block) in alpha_blocks.into_iter().enumerate() {
                 let destination = block.add(index * 16);
                 let color = neon::vld1q_u8(destination);
-                let result = neon::vorrq_u8(
-                    neon::vandq_u8(color, keep),
-                    neon::vreinterpretq_u8_u16(alpha_block),
-                );
+                let result = neon::vorrq_u8(neon::vandq_u8(color, keep), alpha_block);
                 neon::vst1q_u8(destination, result);
             }
         }
