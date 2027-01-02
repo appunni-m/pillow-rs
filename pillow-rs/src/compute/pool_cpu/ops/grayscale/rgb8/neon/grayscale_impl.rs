@@ -1,6 +1,6 @@
 //! Original AArch64 NEON RGB arithmetic and padded vector tail.
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/neon-grayscale-rgb; parity=pass@native-arm64-grayscale-rgb-blocks; benchmark=pass@native-arm64-grayscale-rgb-1024x768
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[allow(unsafe_code)]
 #[inline]
@@ -52,7 +52,7 @@ fn grayscale_rgb_luma_vector_neon(source: &[u8]) -> core::arch::aarch64::uint8x1
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/neon-grayscale-rgb; parity=pass@native-arm64-grayscale-rgb-blocks; benchmark=pass@native-arm64-grayscale-rgb-1024x768
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[allow(unsafe_code)]
 #[inline]
@@ -67,9 +67,7 @@ fn grayscale_rgb_block_neon(source: &[u8]) -> [u8; 16] {
     output
 }
 
-// TODO(pillow-rs#3ptb): freeze RGB8-to-L NEON output and selection/fallback
-// receipt cases after the Stage 5 source audit closes.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/neon-grayscale-rgb; parity=pass@native-arm64-grayscale-rgb-blocks; benchmark=pass@native-arm64-grayscale-rgb-1024x768
 /// Store complete NEON RGB blocks directly into the final grayscale vector.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[allow(unsafe_code)]
