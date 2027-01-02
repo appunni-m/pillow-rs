@@ -10,7 +10,7 @@ def declared_strategies(core, operation: str, mode: str, requested: str) -> tupl
     return tuple(core._migration_cpu_strategy_declarations(operation, mode, requested))
 
 
-# VERIFY: source=reviewed@2027-01-01/receipt-selection; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/injected-architecture; parity=pending; benchmark=n/a
 def validate_cpu_strategy_receipts(receipts: list[dict], core, requested: str) -> None:
     """Reject undeclared, unavailable, or incorrectly reported CPU selections."""
     reasons = {"missing_specialization", "unavailable_build", "unavailable_hardware",
@@ -28,6 +28,11 @@ def validate_cpu_strategy_receipts(receipts: list[dict], core, requested: str) -
             for selection in selections:
                 name, mode, selected = (selection["operation"], selection["mode"],
                                         selection["architecture"])
+                if selection.get("requested_architecture") != requested:
+                    raise RuntimeError(
+                        f"{name}/{mode} received {selection.get('requested_architecture')}, "
+                        f"expected injected {requested}"
+                    )
                 declarations = declared_strategies(core, name, mode, requested)
                 available = {arch for arch, _ in declarations}
                 exact_unconditional = requested != "default" and any(
@@ -44,6 +49,31 @@ def validate_cpu_strategy_receipts(receipts: list[dict], core, requested: str) -
                     raise RuntimeError(f"{name}/{mode} selected {selected} with a fallback")
                 if requested != "default" and selected != requested and fallback is None:
                     raise RuntimeError(f"{name}/{mode} omitted its fallback reason")
+
+
+# VERIFY: source=reviewed@2027-01-02/injected-architecture-contract; parity=pending; benchmark=n/a
+def verify_requested_architecture_contract(receipt: dict, core, requested: str) -> None:
+    """Check that a live selection cannot be accepted without its injected context."""
+    selection = next(
+        (selection for operation in receipt.get("operation_telemetry", ())
+         for selection in operation.get("strategy_selections", ())), None,
+    )
+    if selection is None:
+        raise RuntimeError("CPU context contract requires a live strategy selection")
+    for replacement in (None, "default" if requested != "default" else "neon"):
+        changed = dict(selection)
+        if replacement is None:
+            changed.pop("requested_architecture", None)
+        else:
+            changed["requested_architecture"] = replacement
+        altered = {"operation_telemetry": [{"strategy_selections": [changed]}]}
+        try:
+            validate_cpu_strategy_receipts([altered], core, requested)
+        except RuntimeError as error:
+            if "expected injected" not in str(error):
+                raise
+        else:
+            raise RuntimeError("CPU context contract accepted an altered selection")
 
 
 class AuditedCpuReceipts:

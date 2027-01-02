@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 from scripts.migration_parity.cpu_strategy_receipts import (
-    AuditedCpuReceipts, validate_cpu_strategy_receipts,
+    AuditedCpuReceipts, validate_cpu_strategy_receipts, verify_requested_architecture_contract,
 )
 from scripts.migration_parity.histogram_public_cases import (
     histogram_public_oracle_cases, probe_entropy_children, probe_histogram_public,
@@ -610,6 +610,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
                 raise RuntimeError(f"{selector} F32 resize differs from the Pillow oracle")
             receipt = _core.take_pipeline_telemetry() or {}
             validate_cpu_strategy_receipts([receipt], _core, selector)
+            verify_requested_architecture_contract(receipt, _core, selector)
             operations = [
                 item for item in receipt.get("operation_telemetry", [])
                 if item.get("operation") == "Resize"

@@ -219,7 +219,7 @@ fn set_pipeline_telemetry_origin(
 
 /// Take the most recent completed image-pipeline telemetry sample for this
 /// thread, or return ``None`` when no sample is available.
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/injected-architecture; parity=pending; benchmark=n/a
 fn pipeline_operation_telemetry_to_py(
     py: Python<'_>,
     samples: Vec<pillow_rs::PipelineOperationTelemetry>,
@@ -254,6 +254,10 @@ fn pipeline_operation_telemetry_to_py(
                     .mode
                     .pillow_name()
                     .or_else(|| selection.mode.rust_name()),
+            )?;
+            entry.set_item(
+                "requested_architecture",
+                selection.requested_architecture.name(),
             )?;
             entry.set_item("architecture", selection.architecture.name())?;
             entry.set_item("fallback", selection.fallback.map(|reason| reason.name()))?;

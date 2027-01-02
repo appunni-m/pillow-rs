@@ -102,6 +102,8 @@ pub struct PipelineStrategyTelemetry {
     pub operation: OperationId,
     /// Exact source mode of the selected strategy.
     pub mode: Mode,
+    /// Architecture supplied by the execution context before strategy selection.
+    pub requested_architecture: Architecture,
     /// Architecture selected for this strategy.
     pub architecture: Architecture,
     /// Reason for selecting a fallback, if any.
@@ -665,7 +667,7 @@ pub(crate) fn record_pipeline_operation_unsupported(operation: &'static str) {
 }
 
 /// Record the concrete mode/architecture strategy selected for an operation.
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/injected-architecture; parity=pending; benchmark=n/a
 pub(crate) fn record_pipeline_operation_selection(selection: &StrategySelection) {
     if !pipeline_telemetry_enabled() {
         return;
@@ -676,6 +678,7 @@ pub(crate) fn record_pipeline_operation_selection(selection: &StrategySelection)
             sample.strategy_selections.push(PipelineStrategyTelemetry {
                 operation: selection.implementation.operation,
                 mode: selection.implementation.mode,
+                requested_architecture: selection.requested_architecture,
                 architecture: selection.implementation.architecture,
                 fallback: selection.fallback,
             });
