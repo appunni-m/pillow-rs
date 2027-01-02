@@ -1657,7 +1657,7 @@ class Image:
 
     # TODO(pillow-rs#3ptb): parity-check synchronous public mutation output,
     # palette callbacks, partial writes, and selected/fallback receipts.
-    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2027-01-02/owned-rgb-write; parity=pass@2027-01-02/native-arm64-putpixel; benchmark=fail@2027-01-02/native-arm64-putpixel-latency
     def putpixel(self, xy: Tuple[int, int], value):
         """Set pixel value at (x, y). Accepts int, tuple, or list.
 
@@ -1694,10 +1694,13 @@ class Image:
             python_palette_resolved = True
         execution_context = self._current_execution_context()
         try:
-            self._rust_image.putpixel_mode(
+            core = self._rust_image
+            written_in_place = core.putpixel_mode(
                 xy, value, self._info, execution_context
             )
-            self._rust_image.load(execution_context)
+            # Coordinate and value callbacks can replace the wrapper's core.
+            if not written_in_place or self._rust_image is not core:
+                self._rust_image.load(execution_context)
         finally:
             # Low-level Rust calls can still allocate a palette color. Mirror
             # that core mutation for an already-retained Python palette; the

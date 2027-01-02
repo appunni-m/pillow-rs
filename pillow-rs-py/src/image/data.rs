@@ -304,14 +304,14 @@ fn putpixel_value_with_route(
     result
 }
 
-// VERIFY: source=reviewed@2027-01-02/owned-rgb-write; parity=pass@2027-01-02/native-arm64-putpixel; benchmark=fail@2027-01-02/native-arm64-putpixel-latency
+// VERIFY: source=reviewed@2027-01-02/write-load-elision; parity=pass@2027-01-02/native-arm64-write-load; benchmark=fail@2027-01-02/native-arm64-write-load
 fn putpixel_rgb_with_route(
     image: &Bound<'_, PyImage>,
     x: u32,
     y: u32,
     [red, green, blue, alpha]: [u8; 4],
     route: ExecutionRoute,
-) -> PyResult<()> {
+) -> PyResult<bool> {
     let mut image = image.borrow_mut();
     if let Some(route) = route
         && route
@@ -325,7 +325,7 @@ fn putpixel_rgb_with_route(
             .try_putpixel_rgb_owned(x, y, (red, green, blue, alpha), &route.context)
             .map_err(map_error)?
     {
-        return Ok(());
+        return Ok(true);
     }
     let result = match route {
         Some(route) => image.inner.putpixel_with_execution_context(
@@ -344,7 +344,7 @@ fn putpixel_rgb_with_route(
     {
         image.inner = image.inner.clone().use_backend(backend);
     }
-    result.map_err(map_error)
+    result.map(|()| false).map_err(map_error)
 }
 
 #[pymethods]
@@ -676,7 +676,7 @@ impl PyImage {
 
     /// Mode-aware putpixel: expands values according to PIL's per-mode semantics.
     #[pyo3(signature = (xy, value, info=None, execution_context=None))]
-    // VERIFY: source=reviewed@2027-01-02/owned-rgb-write; parity=pass@2027-01-02/native-arm64-putpixel; benchmark=fail@2027-01-02/native-arm64-putpixel-latency
+    // VERIFY: source=reviewed@2027-01-02/write-load-elision; parity=pass@2027-01-02/native-arm64-write-load; benchmark=fail@2027-01-02/native-arm64-write-load
     fn putpixel_mode(
         slf: Py<Self>,
         xy: &Bound<'_, PyAny>,
@@ -684,7 +684,7 @@ impl PyImage {
         info: Option<&Bound<'_, PyDict>>,
         execution_context: Option<pyo3::PyRef<'_, super::PyExecutionContext>>,
         py: Python<'_>,
-    ) -> PyResult<()> {
+    ) -> PyResult<bool> {
         let route = route_from_context(execution_context, py);
         let (mode, palette_mode) = {
             let image = slf.bind(py).borrow();
@@ -772,6 +772,6 @@ impl PyImage {
         } else {
             putpixel_value_with_route(&mut image.inner, x, y, value, route)
         };
-        result.map_err(map_error)
+        result.map(|()| false).map_err(map_error)
     }
 }
