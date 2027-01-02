@@ -7062,6 +7062,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- luma_a16/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
@@ -7144,12 +7147,18 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- rgb16/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgb32f/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
@@ -7196,12 +7205,18 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- rgba16/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgba32f/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs

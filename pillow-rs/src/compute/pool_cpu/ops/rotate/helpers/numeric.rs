@@ -56,8 +56,15 @@ impl NativeSample for f32 {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
-pub(crate) fn execute<P, S, const CHANNELS: usize, const FORCE_NEAREST: bool, const ALPHA: bool>(
+// VERIFY: source=reviewed@2027-01-02/rotate-native-architecture; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn execute<
+    P,
+    S,
+    const CHANNELS: usize,
+    const FORCE_NEAREST: bool,
+    const ALPHA: bool,
+    const FUSED: bool,
+>(
     image: &ImageBuffer<P, Vec<S>>,
     request: RotateRequest,
 ) -> Result<ImageBuffer<P, Vec<S>>, PilError>
@@ -79,11 +86,18 @@ where
         }
         return rotate_90_non_expand::<P, S, CHANNELS>(image, degree, request.fill);
     }
-    execute_affine::<P, S, CHANNELS, FORCE_NEAREST, ALPHA>(image, request)
+    execute_affine::<P, S, CHANNELS, FORCE_NEAREST, ALPHA, FUSED>(image, request)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
-fn execute_affine<P, S, const CHANNELS: usize, const FORCE_NEAREST: bool, const ALPHA: bool>(
+// VERIFY: source=reviewed@2027-01-02/rotate-native-architecture; allocation=fallible; parity=pending; benchmark=pending
+fn execute_affine<
+    P,
+    S,
+    const CHANNELS: usize,
+    const FORCE_NEAREST: bool,
+    const ALPHA: bool,
+    const FUSED: bool,
+>(
     image: &ImageBuffer<P, Vec<S>>,
     request: RotateRequest,
 ) -> Result<ImageBuffer<P, Vec<S>>, PilError>
@@ -109,7 +123,7 @@ where
         if ALPHA {
             premultiply::<S, CHANNELS>(&mut source);
         }
-        filtered_affine::<S, CHANNELS>(
+        filtered_affine::<S, CHANNELS, FUSED>(
             &source,
             image.dimensions(),
             geometry,
@@ -125,7 +139,7 @@ where
         .ok_or_else(|| PilError::InternalError("Rotate native sample result shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-native-architecture; allocation=fallible; parity=pending; benchmark=pending
 fn rotate_discrete<P, S, const CHANNELS: usize>(
     image: &ImageBuffer<P, Vec<S>>,
     degree: u32,
@@ -286,9 +300,9 @@ fn nearest_affine<S: Copy, const CHANNELS: usize>(
         }
     }
 }
-// VERIFY: source=reviewed@2027-01-01/affine-coordinate-order; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-native-architecture; parity=pending; benchmark=pending
 
-fn filtered_affine<S: NativeSample, const CHANNELS: usize>(
+fn filtered_affine<S: NativeSample, const CHANNELS: usize, const FUSED: bool>(
     source: &[S],
     size: (u32, u32),
     geometry: super::geometry::Geometry,
@@ -301,8 +315,8 @@ fn filtered_affine<S: NativeSample, const CHANNELS: usize>(
         for x in 0..geometry.width {
             let dx = f64::from(x) + 0.5;
             let dy = f64::from(y) + 0.5;
-            let sx = super::geometry::affine_coordinate(a, dx, b, dy, c) - 0.5;
-            let sy = super::geometry::affine_coordinate(d, dx, e, dy, f) - 0.5;
+            let sx = super::geometry::affine_coordinate_with::<FUSED>(a, dx, b, dy, c) - 0.5;
+            let sy = super::geometry::affine_coordinate_with::<FUSED>(d, dx, e, dy, f) - 0.5;
             let start = (y as usize * geometry.width as usize + x as usize) * CHANNELS;
             if !in_filter_support(sx, sy, size) {
                 output[start..start + CHANNELS].copy_from_slice(&fill);
