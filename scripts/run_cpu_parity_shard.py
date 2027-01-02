@@ -76,14 +76,12 @@ from scripts.migration_parity.generators_public_cases import (
     generator_oracle_cases, probe_generators_public,
 )
 from scripts.migration_parity.effects_public_cases import probe_effects_public
-from scripts.migration_parity.putdata_inputs import (
+from scripts.migration_parity.pixel_public_cases import (
     probe_putdata_callbacks, putdata_callback_oracle,
     probe_putdata_mode_callbacks, putdata_mode_callback_oracle,
     probe_putdata_bytes_subclass, putdata_bytes_subclass_oracle,
     probe_putdata_scale, putdata_scale_oracle,
     probe_putdata_sequence_mutations, putdata_sequence_mutation_oracle,
-)
-from scripts.migration_parity.pixel_public_cases import (
     probe_putpixel_public, putpixel_public_oracle, probe_putpixel_palette, putpixel_palette_oracle,
     probe_putalpha_mask_boundaries, putalpha_mask_boundary_oracle,
     probe_putalpha_bilevel, putalpha_bilevel_oracle,
