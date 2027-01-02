@@ -628,3 +628,99 @@ def probe_filter_protocol(image_type, filters, selector, expected):
         if observed != reference:
             raise RuntimeError(f"{selector} Image.filter protocol differs for {observed[:2]} "
                                f"with {observed[2:4]} versus {reference[2:4]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/kernel-host-protocol; parity=pending; benchmark=n/a
+def kernel_host_cases(image_type, filters):
+    """Capture Kernel construction and numeric conversion order."""
+    import hashlib
+
+    results = []
+    for mode in ("L", "P", "I;16"):
+        for size in ((2, 3), (7, 7)):
+            image = image_type.new(mode, size)
+            for kind in ("default", "bad-count", "bad-item", "bad-scale", "bad-offset",
+                         "index", "sequence", "sequence-error", "mutated-size"):
+                events = []
+
+                class Number:
+                    def __float__(self):
+                        events.append("float")
+                        return 1.0
+
+                    def __radd__(self, other):
+                        events.append("add")
+                        return other + 1
+
+                class Sequence:
+                    def __len__(self):
+                        events.append("len")
+                        return 9
+
+                    def __getitem__(self, index):
+                        events.append(["item", index])
+                        if kind == "sequence-error" and index == 2:
+                            raise ValueError("sequence failed")
+                        if index >= 9:
+                            raise IndexError
+                        return 1
+
+                coefficients = [1] * 9
+                scale, offset = 1, 0
+                if kind == "default":
+                    scale = None
+                elif kind == "bad-count":
+                    coefficients = [1]
+                elif kind == "bad-item":
+                    coefficients[2] = object()
+                elif kind == "bad-scale":
+                    scale = object()
+                elif kind == "bad-offset":
+                    offset = object()
+                elif kind == "index":
+                    coefficients[4] = Number()
+                    scale = None
+                elif kind in ("sequence", "sequence-error"):
+                    coefficients = Sequence()
+                try:
+                    operation = filters.Kernel((3, 3), coefficients, scale, offset)
+                    if kind == "mutated-size":
+                        operation.filterargs = ((5, 5), scale, offset, coefficients)
+                    output = image.filter(operation)
+                    outcome = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest()]
+                except (ValueError, TypeError, OverflowError, AttributeError) as error:
+                    outcome = [type(error).__name__, str(error)]
+                results.append([mode, list(size), kind, events, outcome])
+    for size in ((3, 3), (5, 5), (0, 0), (2, 3), (-1, -1), (2**40, 3),
+                 (3.0, 3), (True, 3), (3,), [3], [], [3, 3], "33", b"33",
+                 bytearray((3, 3)), {}, 3, None):
+        image = image_type.new("L", (7, 7))
+        operation = filters.Kernel((3, 3), [1] * 9, 1)
+        operation.filterargs = (size, 1, 0, [1] * 9)
+        try:
+            output = image.filter(operation)
+            outcome = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest()]
+        except (ValueError, TypeError, OverflowError, AttributeError) as error:
+            outcome = [type(error).__name__, str(error)]
+        results.append(["size", repr(size), "mutated", [], outcome])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/kernel-host-oracle; parity=pending; benchmark=n/a
+def kernel_host_oracle():
+    """Collect public Kernel argument behavior from Pillow."""
+    program = (inspect.getsource(kernel_host_cases)
+               + "\nimport json\nfrom PIL import Image, ImageFilter\n"
+               + "print(json.dumps(kernel_host_cases(Image, ImageFilter)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/kernel-host-probe; parity=pending; benchmark=n/a
+def probe_kernel_host(image_type, filters, selector, expected):
+    """Compare public Kernel argument results and protocol calls."""
+    for actual, reference in zip(kernel_host_cases(image_type, filters), expected, strict=True):
+        if actual != reference:
+            raise RuntimeError(f"{selector} Kernel protocol differs for {actual[:3]} "
+                               f"with {actual[3:]} versus {reference[3:]}")

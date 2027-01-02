@@ -1,8 +1,7 @@
 use super::{Bound, PyAny, PyResult, PyTypeError, PyValueError, c_int_from_python};
 use pyo3::exceptions::PyMemoryError;
 use pyo3::types::{
-    PyAnyMethods, PyByteArray, PyBytes, PyList, PyListMethods, PyString, PyTuple, PyTupleMethods,
-    PyTypeMethods,
+    PyAnyMethods, PyBytes, PyList, PyListMethods, PyTuple, PyTupleMethods, PyTypeMethods,
 };
 
 pub(crate) fn filter_size_from_python(
@@ -27,7 +26,7 @@ pub(crate) fn filter_rank_from_python(rank: &Bound<'_, PyAny>) -> PyResult<u32> 
     Ok(rank as u32)
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2027-01-02/kernel-size-protocol; parity=pending; benchmark=n/a
 pub(crate) fn filter_size_pair_from_python(size: &Bound<'_, PyAny>) -> PyResult<(i32, i32)> {
     let (x, y) = nested_pair_from_python(size)?;
     let x = c_int_from_python(&x)?;
@@ -68,25 +67,19 @@ pub(crate) fn filter_kernel_from_python(
     kernel_items_to_f64(length, |index| values.get_item(index))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2027-01-02/kernel-size-sequence; parity=pending; benchmark=pending
 fn nested_pair_from_python<'py>(
     value: &Bound<'py, PyAny>,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
-    if let Ok(items) = value.cast::<PyTuple>() {
-        let length = items.len();
-        if length != 2 {
-            return Err(pair_length_error(length));
-        }
-        return Ok((items.get_item(0)?, items.get_item(1)?));
-    }
-
-    let is_tuple_parser_exclusion = value.is_instance_of::<PyString>()
-        || value.is_instance_of::<PyBytes>()
-        || value.is_instance_of::<PyByteArray>();
-    if !is_c_sequence(value) || is_tuple_parser_exclusion {
-        let type_name = value.get_type().name()?.to_string();
+    let is_sequence = is_c_sequence(value) && !value.is_instance_of::<PyBytes>();
+    if !is_sequence {
+        let type_name = if value.is_none() {
+            "None".to_owned()
+        } else {
+            value.get_type().name()?.to_string()
+        };
         return Err(PyTypeError::new_err(format!(
-            "argument 1 must be 2-item tuple, not {type_name}"
+            "argument 1 must be 2-item sequence, not {type_name}"
         )));
     }
 
@@ -106,10 +99,10 @@ fn nested_pair_from_python<'py>(
     Ok((items.get_item(0)?, items.get_item(1)?))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2027-01-02/kernel-size-length; parity=pending; benchmark=pending
 fn pair_length_error(length: usize) -> pyo3::PyErr {
     PyTypeError::new_err(format!(
-        "argument 1 must be tuple of length 2, not {length}"
+        "argument 1 must be sequence of length 2, not {length}"
     ))
 }
 

@@ -35189,3 +35189,8 @@ factory construction, duck-typed callbacks, source mutation between bands,
 invalid results, and load/callback errors. The noncanonical mode 1 filter check
 observes the native bytes through a compatible paste after convolution and rank
 operations. Both match the pinned Pillow oracle on the native ARM selectors.
+
+Kernel argument verification now includes malformed size sequences and public
+numeric protocols. The binding reports Pillow's sequence-specific errors for
+invalid lengths and non-sequences, including None. All 72 observations passed
+on the native ARM selectors after rebuilding.
