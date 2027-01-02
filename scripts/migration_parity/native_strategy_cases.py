@@ -1291,8 +1291,20 @@ def putalpha_cases(image_type, core=None, selector="oracle"):
                 receipt = core.take_pipeline_telemetry() or {}
                 operations = [item for item in receipt.get("operation_telemetry", [])
                               if item.get("operation") in ("PutAlpha", "PutAlphaData")]
-                if outcome[0] == "ok" and not operations:
-                    raise RuntimeError(f"{selector} PutAlpha {mode}/{mask} omitted its strategy")
+                if outcome[0] == "ok":
+                    operation = "PutAlpha" if mask == "constant" else "PutAlphaData"
+                    # Scalar writes select against the original mode. Image
+                    # masks select after the destination's alpha promotion.
+                    selected_mode = mode if mask == "constant" else image.mode
+                    selections = [selection for item in operations
+                                  if item.get("operation") == operation
+                                  for selection in item.get("strategy_selections", ())]
+                    if (len(selections) != 1 or selections[0].get("operation") != operation
+                            or selections[0].get("mode") != selected_mode):
+                        raise RuntimeError(
+                            f"{selector} PutAlpha {mode}/{mask} omitted its "
+                            f"{operation}/{selected_mode} strategy"
+                        )
             results.append([mode, mask, outcome])
     return results
 
