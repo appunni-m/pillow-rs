@@ -631,6 +631,64 @@ def probe_grayscale_lab_extension(image_type, receipts, selector):
             raise RuntimeError(f"{selector} LAB Grayscale {count} differs from native extension contract")
 
 
+# VERIFY: source=reviewed@2027-01-02/grayscale-palette; parity=pending; benchmark=n/a
+def grayscale_palette_cases(image_type, receipts=None):
+    """Capture indexed grayscale with absent, RGB, RGBA and CMYK palettes."""
+    import hashlib
+    from PIL import ImageOps
+
+    results = []
+    for mode in ("P", "PA"):
+        for palette in (None, "RGB", "RGBA", "CMYK"):
+            for count in (1, 15, 16, 17, 256, 513):
+                channels = 2 if mode == "PA" else 1
+                raw = bytes((i * 37 + i // 5 + 11) & 255 for i in range(count * channels))
+                image = image_type.frombytes(mode, (count, 1), raw)
+                if palette:
+                    lanes = 3 if palette == "RGB" else 4
+                    image.putpalette(bytes((i * 13 + 7) & 255 for i in range(256 * lanes)),
+                                     rawmode=palette)
+                if receipts is None:
+                    output = ImageOps.grayscale(image)
+                    receipt = None
+                else:
+                    from pillow_rs import _core
+                    # Direct Rust Grayscale consumes committed palette metadata.
+                    # Public ImageOps.grayscale reaches the same load boundary
+                    # through Image.convert.
+                    image.load()
+                    receipts.take_pipeline_telemetry()
+                    output = image._new(_core.ops_grayscale(image._rust_image))
+                digest = hashlib.sha256(output.tobytes()).hexdigest()
+                if receipts is not None:
+                    receipt = receipts.take_pipeline_telemetry()
+                results.append([mode, palette, count, output.mode, digest, receipt])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/grayscale-palette-oracle; parity=pending; benchmark=n/a
+def grayscale_palette_oracle():
+    """Collect indexed grayscale outputs from isolated Pillow."""
+    program = (inspect.getsource(grayscale_palette_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(grayscale_palette_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/grayscale-palette-probe; parity=pending; benchmark=n/a
+def probe_grayscale_palette(image_type, receipts, selector, expected):
+    """Check indexed output and same-mode Default fallback."""
+    for actual, reference in zip(grayscale_palette_cases(image_type, receipts), expected, strict=True):
+        mode, palette, count = actual[:3]
+        selections = [s for op in (actual[-1] or {}).get("operation_telemetry", ())
+                      if op.get("operation") == "Grayscale" for s in op.get("strategy_selections", ())]
+        if (actual[:-1] != reference[:-1] or not selections
+                or any(s.get("mode") != mode or s.get("architecture") != "default" for s in selections)):
+            raise RuntimeError(f"{selector} {mode}/{palette}/{count} Grayscale differs from Pillow")
+
+
 def convert_captured_route_cases(image_type, receipts=None, selector=None):
     """Compare eager and lazy Convert paths with a captured CPU route."""
     import hashlib
