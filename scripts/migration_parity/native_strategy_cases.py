@@ -879,6 +879,61 @@ def probe_projection_fusion(image_type, receipts, selector, expected):
         raise RuntimeError(f"{selector} fused projection differs from Pillow")
 
 
+# VERIFY: source=reviewed@2027-01-02/point-fusion-receipts; parity=pending; benchmark=n/a
+def point_fusion_cases(image_type, core=None):
+    """Compare composed point outputs and attribute the executed Eval kernel."""
+    import hashlib
+    from PIL import ImageOps
+
+    results = []
+    for mode, channels in (("L", 1), ("RGB", 3)):
+        for size in ((1, 1), (7, 3), (16, 2), (33, 3)):
+            data = bytes((i * 37 + 11) & 255 for i in range(size[0] * size[1] * channels))
+            for bits in ((4, 3), (8, 8), (8, 3), (2, 5, 1)):
+                image = image_type.frombytes(mode, size, data)
+                if core is None:
+                    for bit in bits:
+                        image = ImageOps.posterize(image, bit)
+                    pixels = image.tobytes()
+                else:
+                    result = image._rust_image
+                    for bit in bits:
+                        result = result._migration_direct_posterize(bit)
+                    core.take_pipeline_telemetry()
+                    result.load()
+                    receipt = core.take_pipeline_telemetry() or {}
+                    operations = receipt.get("operation_telemetry", ())
+                    identity = all(bit == 8 for bit in bits)
+                    if len(operations) != len(bits) or any(op["operation"] != "Posterize" for op in operations):
+                        raise RuntimeError(f"{mode}/{size}/{bits} lost point fusion receipt order")
+                    for index, op in enumerate(operations):
+                        selections = op.get("strategy_selections", ())
+                        if identity or index < len(bits) - 1:
+                            if selections or op["vector_block_count"] or op["scalar_tail_count"]:
+                                raise RuntimeError(f"{mode}/{size}/{bits} attributed work to a composed LUT")
+                        elif len(selections) != 1 or selections[0].get("operation") != "Eval":
+                            raise RuntimeError(f"{mode}/{size}/{bits} omitted the fused Eval selection")
+                    pixels = result.tobytes()
+                results.append([mode, size, bits, hashlib.sha256(pixels).hexdigest()])
+    return results
+
+
+def point_fusion_oracle():
+    """Collect composed point results from the isolated Pillow process."""
+    program = (inspect.getsource(point_fusion_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(point_fusion_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_point_fusion(image_type, core, selector, expected):
+    """Compare point results and check the actual fused strategy attribution."""
+    actual = point_fusion_cases(image_type, core)
+    if json.loads(json.dumps(actual)) != expected:
+        raise RuntimeError(f"{selector} fused point output differs from Pillow")
+
+
 
 
 

@@ -802,7 +802,7 @@ fn finish_prepared_transpose_run(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/point-fusion-receipts; allocation=fallible-propagated; parity=pending; benchmark=pending
 fn execute_point_run(
     ops: &[PipelineOp],
     image: &DynamicImage,
@@ -841,25 +841,32 @@ fn execute_point_run(
         }
     };
     let selection = *prepared.selection();
-    let architecture = selection.implementation.architecture;
-    let uses_default = architecture == Architecture::Default;
+    // The earlier operations compose the LUT. Only the final operation
+    // executes the prepared Eval kernel, so its receipt owns the selection
+    // and the kernel's measured vector/tail counts.
     for op in ops {
         begin_pipeline_operation_telemetry(crate::compute::registry::variant_key(op));
+    }
+    if selection.implementation.architecture == Architecture::Default {
+        record_pipeline_operation_path("cpu");
     }
     let output = match prepared.execute() {
         Ok(output) => output,
         Err(error) => {
-            finish_failed_prepared_run(ops, &selection);
+            finish_point_run_receipts(ops.len());
             return Err(error);
         }
     };
-    let path = if uses_default { "cpu" } else { "vector" };
-    for _ in ops {
-        crate::compute::record_pipeline_operation_selection(&selection);
-        record_pipeline_operation_path(path);
+    finish_point_run_receipts(ops.len());
+    Ok(output)
+}
+
+// VERIFY: source=reviewed@2027-01-02/point-fusion-receipts; parity=pending; benchmark=pending
+fn finish_point_run_receipts(count: usize) {
+    for _ in 0..count {
         finish_pipeline_operation_telemetry();
     }
-    Ok(output)
+    crate::compute::restore_pipeline_operation_telemetry_order(count);
 }
 
 // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
