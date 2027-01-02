@@ -150,7 +150,7 @@ fn try_component_buffer<T>(capacity: usize) -> PyResult<Vec<T>> {
     Ok(components)
 }
 
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/owned-packed-rgb; parity=pass@native-arm64-packed-rgb; benchmark=fail@native-arm64-public-call
 fn putdata_bulk(
     slf: &Bound<'_, PyImage>,
     data: &Bound<'_, PyAny>,
@@ -181,7 +181,16 @@ fn putdata_bulk(
     // operation.
     if is_exact_builtin_numeric_sequence(data, kind) {
         if let Ok(values) = data.extract::<Vec<i64>>() {
-            slf.try_borrow_mut()?
+            let mut image = slf.try_borrow_mut()?;
+            if let Some((_, context)) = &route
+                && image
+                    .inner
+                    .try_putdata_packed_rgb_owned(&values, context)
+                    .map_err(map_error)?
+            {
+                return Ok(true);
+            }
+            image
                 .inner
                 .putdata_input_with_execution_context(
                     PutDataInput::Integers(&values),

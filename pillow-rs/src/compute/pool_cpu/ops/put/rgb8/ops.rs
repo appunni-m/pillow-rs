@@ -37,6 +37,22 @@ pub(crate) fn try_write_in_place(
     Ok(true)
 }
 
+/// Runs the selected Default PutData strategy on uniquely owned RGB storage.
+// VERIFY: source=reviewed@2027-01-02/owned-packed-rgb; parity=pass@native-arm64-packed-rgb; benchmark=fail@native-arm64-public-call
+pub(crate) fn try_write_data_in_place(
+    image: &mut crate::raster::RgbImage,
+    data: &[u8],
+    lanes: &[u8],
+    context: &crate::compute::ExecutionContext,
+) -> Result<bool, crate::error::PilError> {
+    let facts = super::super::helpers::put_data::facts(image, data, crate::raster::Mode::ImageRgb8);
+    let selection = PUT_DATA_SUPPORT.select(context, facts)?;
+    if selection.implementation.architecture != crate::compute::Architecture::Default {
+        return Ok(false);
+    }
+    super::default::put_data_impl::execute_in_place(image, data, lanes)
+}
+
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_pixel_strategies! {
     ImageRgb8, 3;

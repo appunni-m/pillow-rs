@@ -7,6 +7,38 @@ use crate::raster::DynamicImage;
 pub(crate) type Input = crate::raster::RgbImage;
 pub(crate) type Kernel<'a> = DataInput<'a, crate::raster::Rgb<u8>>;
 
+/// Applies a complete packed-pixel prefix to uniquely owned RGB storage.
+// VERIFY: source=reviewed@2027-01-02/owned-packed-rgb; parity=pass@native-arm64-packed-rgb; benchmark=fail@native-arm64-public-call
+pub(crate) fn execute_in_place(
+    image: &mut Input,
+    data: &[u8],
+    lanes: &[u8],
+) -> Result<bool, PilError> {
+    if data.len().checked_div(3) != Some(lanes.len()) || !data.len().is_multiple_of(3) {
+        return Ok(false);
+    }
+    let expected = (image.width() as usize)
+        .checked_mul(image.height() as usize)
+        .and_then(|count| count.checked_mul(3))
+        .ok_or_else(|| PilError::DimensionError("putdata byte count overflow".into()))?;
+    if data.len() > expected || image.as_raw().len() != expected {
+        return Ok(false);
+    }
+    let original_lanes = if data.len() == expected {
+        None
+    } else {
+        image
+            .hidden_pixel_lanes()
+            .map(|lanes| lanes.try_clone())
+            .transpose()?
+    };
+    helpers::apply_hidden_lanes(image, original_lanes, data.len(), lanes, 1, |_| {
+        [u8::MAX, 0]
+    })?;
+    image.write_validated_samples_preserving_hidden_lanes(0..data.len(), data);
+    Ok(true)
+}
+
 // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn prepare<'a>(input: &'a Input, data: &'a [u8], payload: PayloadLayout) -> Kernel<'a> {

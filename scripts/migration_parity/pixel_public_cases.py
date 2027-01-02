@@ -785,11 +785,18 @@ def putdata_packed_rgb_oracle():
 
 
 # VERIFY: source=reviewed@2027-01-02/putdata-packed-rgb-probe; parity=pending; benchmark=n/a
-def probe_putdata_packed_rgb(image_type, selector, expected):
+def probe_putdata_packed_rgb(image_type, core, selector, expected):
     """Compare packed RGB public writes and their retained physical lanes."""
     import json
 
-    actual = json.loads(json.dumps(putdata_packed_rgb_cases(image_type)))
+    # Telemetry deliberately uses the ordinary materialization path. Disable
+    # it here to exercise the owned-storage path, then restore the caller's
+    # setting for the remaining strategy-receipt probes.
+    previous = core.set_pipeline_telemetry(False)
+    try:
+        actual = json.loads(json.dumps(putdata_packed_rgb_cases(image_type)))
+    finally:
+        core.set_pipeline_telemetry(previous)
     failures = [(a[:3], a[3:5], b[3:5]) for a, b in zip(actual, expected, strict=True) if a != b]
     if failures:
         raise RuntimeError(f"{selector} packed RGB PutData differs in {len(failures)} cases: {failures[:3]}")

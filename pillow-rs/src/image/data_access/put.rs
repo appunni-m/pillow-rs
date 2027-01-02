@@ -446,7 +446,7 @@ impl Image {
     }
 
     /// Split packed RGB ink into its native color bytes and retained fourth lane.
-    // VERIFY: source=reviewed@2027-01-02/packed-rgb; parity=pass@native-arm64-packed-rgb; benchmark=fail@native-arm64-public-call
+    // VERIFY: source=reviewed@2027-01-02/owned-packed-rgb; parity=pass@native-arm64-owned-packed-rgb; benchmark=fail@native-arm64-owned-public-call
     fn putdata_packed_rgb(
         &mut self,
         values: &[i64],
@@ -456,6 +456,50 @@ impl Image {
         )>,
     ) -> Result<(), PilError> {
         self.validate_putdata_length(values.len())?;
+        let (data, lanes) = Self::packed_rgb_bytes(values)?;
+        self.queue_putdata(data, Some(Bytes::from(lanes)), Mode::ImageRgb8, route);
+        Ok(())
+    }
+
+    /// Writes packed RGB directly when the selected CPU strategy owns the image.
+    // VERIFY: source=reviewed@2027-01-02/owned-packed-rgb; parity=pass@native-arm64-packed-rgb; benchmark=fail@native-arm64-public-call
+    #[doc(hidden)]
+    pub fn try_putdata_packed_rgb_owned(
+        &mut self,
+        values: &[i64],
+        context: &crate::compute::ExecutionContext,
+    ) -> Result<bool, PilError> {
+        if context.backend() != crate::compute::Backend::Cpu
+            || crate::compute::pipeline_telemetry_enabled()
+        {
+            return Ok(false);
+        }
+        let Image::Loaded(data) = self else {
+            return Ok(false);
+        };
+        let Some(crate::raster::DynamicImage::ImageRgb8(image)) =
+            std::sync::Arc::get_mut(&mut data.image)
+        else {
+            return Ok(false);
+        };
+        let count = (image.width() as usize)
+            .checked_mul(image.height() as usize)
+            .ok_or_else(|| PilError::DimensionError("pixel count overflow".into()))?;
+        if values.len() > count || values.is_empty() {
+            return Ok(false);
+        }
+        let (samples, lanes) = Self::packed_rgb_bytes(values)?;
+        let written = crate::compute::pool_cpu::ops::put::rgb8::ops::try_write_data_in_place(
+            image, &samples, &lanes, context,
+        )?;
+        if written {
+            data.known_zero_fill = false;
+        }
+        Ok(written)
+    }
+
+    // VERIFY: source=reviewed@2027-01-02/owned-packed-rgb; parity=pass@native-arm64-packed-rgb; benchmark=fail@native-arm64-public-call
+    fn packed_rgb_bytes(values: &[i64]) -> Result<(Vec<u8>, Vec<u8>), PilError> {
         let capacity = values
             .len()
             .checked_mul(3)
@@ -467,8 +511,7 @@ impl Image {
             data.extend_from_slice(&bytes[..3]);
             lanes.push(bytes[3]);
         }
-        self.queue_putdata(data, Some(Bytes::from(lanes)), Mode::ImageRgb8, route);
-        Ok(())
+        Ok((data, lanes))
     }
 
     /// Validates the input-entry count before host-language value coercion.

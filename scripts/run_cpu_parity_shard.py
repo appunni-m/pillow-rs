@@ -653,7 +653,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_putdata_bytes_subclass(Image, selector, putdata_bytes_subclass_expected)
             probe_putdata_scale(Image, audited, selector, putdata_scale_expected)
             probe_putdata_sequence_mutations(Image, selector, putdata_sequence_mutation_expected)
-            probe_putdata_packed_rgb(Image, selector, putdata_packed_rgb_expected)
+            probe_putdata_packed_rgb(Image, _core, selector, putdata_packed_rgb_expected)
             probe_putpixel_public(Image, selector, putpixel_public_expected)
             probe_putpixel_rgb_ownership(Image, audited, selector, putpixel_rgb_ownership_expected)
             probe_putpixel_palette(Image, selector, putpixel_palette_expected)

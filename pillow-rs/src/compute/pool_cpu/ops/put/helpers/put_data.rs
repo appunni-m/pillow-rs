@@ -151,8 +151,8 @@ pub(crate) fn apply_hidden_lane_update(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
-fn apply_hidden_lanes<P, F>(
+// VERIFY: source=reviewed@2027-01-02/owned-packed-rgb; parity=pass@native-arm64-packed-rgb; benchmark=fail@native-arm64-public-call
+pub(crate) fn apply_hidden_lanes<P, F>(
     image: &mut ImageBuffer<P, Vec<u8>>,
     source_lanes: Option<HiddenPixelLanes>,
     data_len: usize,
