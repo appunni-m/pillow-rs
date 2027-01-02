@@ -6,6 +6,79 @@ import subprocess
 import sys
 
 
+# VERIFY: source=reviewed@2027-01-02/blend-vector-boundaries; parity=pending; benchmark=n/a
+def blend_boundary_cases(image_type, core=None, selector="oracle"):
+    """Capture Blend outputs around vector boundaries and float32 endpoints."""
+    import hashlib
+    import struct
+
+    modes = {"1": 1, "L": 1, "LA": 2, "La": 2, "P": 1, "PA": 2,
+             "RGB": 3, "RGBA": 4, "RGBa": 4, "RGBX": 4, "CMYK": 4,
+             "YCbCr": 3, "LAB": 3, "HSV": 3, "I": 4, "F": 4,
+             "I;16": 2, "I;16L": 2, "I;16B": 2, "I;16N": 2}
+    pairs = [(mode, mode) for mode in modes] + [
+        ("RGB", "HSV"), ("HSV", "RGB"), ("RGB", "YCbCr"), ("LAB", "RGB"),
+        ("RGBA", "RGBa"), ("RGBa", "RGBX"), ("CMYK", "RGBA"), ("LA", "La"),
+    ]
+
+    def source(mode, width, seed):
+        count = width * 2 * modes[mode]
+        if mode == "F":
+            raw = struct.pack(f"<{count}f", *((i * 37 + seed - 200) / 7 for i in range(count)))
+        else:
+            raw = bytes((i * 37 + seed) & 255 for i in range(count))
+        image = image_type.frombytes(mode, (width, 2), raw)
+        if mode in ("P", "PA"):
+            image.putpalette(bytes((i * 13 + seed) & 255 for i in range(768)))
+        return image
+
+    results = []
+    for first, second in pairs:
+        for width in (1, 7, 15, 16, 17, 31, 32, 33, 65):
+            a, b = source(first, width, 11), source(second, width, 37)
+            for alpha in (-0.5, 0.0, 0.09999999999999999, 0.5, 0.999999999,
+                          1.0, 1.5, float("nan"), float("inf")):
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                try:
+                    output = image_type.blend(a, b, alpha)
+                    palette = output.getpalette() if output.mode in ("P", "PA") else None
+                    result = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest(),
+                              hashlib.sha256(bytes(palette)).hexdigest() if palette else None]
+                except (ValueError, TypeError, OSError, OverflowError, NotImplementedError) as error:
+                    result = [type(error).__name__, str(error)]
+                if core is not None:
+                    receipt = core.take_pipeline_telemetry() or {}
+                    if result[0] == "ok":
+                        selections = [s for op in receipt.get("operation_telemetry", ())
+                                      if op.get("operation") == "BlendModule"
+                                      for s in op.get("strategy_selections", ())]
+                        if len(selections) != 1 or selections[0].get("mode") != first:
+                            raise RuntimeError(f"{selector} Blend {first}/{second}/{width} omitted selection")
+                results.append([first, second, width, repr(alpha), result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/blend-vector-boundaries; parity=pending; benchmark=n/a
+def blend_boundary_oracle_cases():
+    """Capture the same boundary inputs from the isolated Pillow oracle."""
+    program = (inspect.getsource(blend_boundary_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(blend_boundary_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/blend-vector-boundaries; parity=pending; benchmark=n/a
+def probe_blend_boundaries(image_type, core, selector, expected):
+    """Compare boundary outputs and validate the selected CPU strategy."""
+    failures = [(a[:4], a[4], b[4])
+                for a, b in zip(blend_boundary_cases(image_type, core, selector), expected, strict=True)
+                if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} Blend boundaries differ in {len(failures)} cases: {failures[:8]}")
+
+
 # VERIFY: source=reviewed@2027-01-02/composite-module-receipt; parity=pending; benchmark=n/a
 def probe_direct_composite(image_type, core, selector):
     """Check the native CompositeModule against the public composite result."""
