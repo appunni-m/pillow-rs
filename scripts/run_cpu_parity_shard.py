@@ -96,9 +96,10 @@ from scripts.migration_parity.filter_i16_cases import (
 from scripts.parity_store.connection import DEFAULT_ENV_FILE, database_dsn, load_env_file
 from scripts.migration_parity.reduce_cases import probe_reduce, reduce_oracle_cases
 from scripts.migration_parity.transform_cases import (
-    probe_transform, probe_transform_fill, probe_transform_float,
+    probe_transform, probe_transform_coordinates, probe_transform_fill, probe_transform_float,
     probe_transform_palette, probe_transform_wide, transform_fill_oracle_cases,
-    transform_float_oracle_cases, transform_oracle_cases, transform_palette_oracle_cases,
+    transform_coordinate_oracle_cases, transform_float_oracle_cases, transform_oracle_cases,
+    transform_palette_oracle_cases,
     transform_wide_oracle_cases,
 )
 from scripts.parity_store.compact_postgres import CompactPostgresStore
@@ -505,6 +506,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     rank_boundary_expected = rank_boundary_oracle_cases()
     rank_host_expected = rank_host_oracle_cases()
     transform_expected = transform_oracle_cases()
+    transform_coordinate_expected = transform_coordinate_oracle_cases()
     transform_fill_expected = transform_fill_oracle_cases()
     transform_float_expected = transform_float_oracle_cases()
     transform_palette_expected = transform_palette_oracle_cases()
@@ -639,6 +641,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_rank_host(Image, ImageFilter, selector, rank_host_expected)
             probe_point_l_rgb(Image, audited, selector)
             probe_transform(Image, audited, selector, transform_expected)
+            probe_transform_coordinates(Image, audited, selector, transform_coordinate_expected)
             probe_transform_fill(Image, audited, selector, transform_fill_expected)
             probe_transform_float(Image, audited, selector, transform_float_expected)
             probe_transform_palette(Image, audited, selector, transform_palette_expected)

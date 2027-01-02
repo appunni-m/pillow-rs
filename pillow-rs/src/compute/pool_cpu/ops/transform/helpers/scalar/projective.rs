@@ -117,7 +117,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_projective_scalar3
     )
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-exceptional-coordinates; parity=pending; benchmark=pending
 fn transform_projective_scalar32_into_impl<
     const IS_FLOAT: bool,
     const TRACK_VALIDITY: bool,
@@ -190,14 +190,25 @@ fn transform_projective_scalar32_into_impl<
                 (arithmetic.geometry_madd(data[3], xin, data[4] * yin) + data[5]) / denominator;
             (sx, sy)
         };
-        (sx.is_finite() && sy.is_finite()).then_some((sx, sy))
+        Some((sx, sy))
     };
 
     for dy in 0..dst_h {
         for dx in 0..dst_w {
             let output_index = (dy as usize) * dst_w as usize + dx as usize;
             let coordinate = source_at(f64::from(dx), f64::from(dy)).filter(|(sx, sy)| {
-                *sx >= 0.0 && *sx < f64::from(src_w) && *sy >= 0.0 && *sy < f64::from(src_h)
+                if matches!(filter, ResampleFilter::Nearest) {
+                    let x = arithmetic.nearest_coordinate(*sx);
+                    let y = arithmetic.nearest_coordinate(*sy);
+                    x >= 0 && x < i64::from(src_w) && y >= 0 && y < i64::from(src_h)
+                } else {
+                    src_w > 0
+                        && src_h > 0
+                        && !(*sx < 0.0
+                            || *sx >= f64::from(src_w)
+                            || *sy < 0.0
+                            || *sy >= f64::from(src_h))
+                }
             });
             if TRACK_VALIDITY {
                 validity[output_index] = u8::from(coordinate.is_some());
@@ -288,7 +299,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32_reco
     );
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-exceptional-coordinates; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32_record_with_coefficients<
     const IS_FLOAT: bool,
     A: Arithmetic,
@@ -324,7 +335,7 @@ pub(in crate::compute::pool_cpu::ops::transform) fn transform_mesh_scalar32_reco
     );
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-exceptional-coordinates; parity=pending; benchmark=pending
 #[inline]
 fn apply_mesh_scalar32_record_with_coefficients<const IS_FLOAT: bool, A: Arithmetic>(
     arithmetic: A,
@@ -366,13 +377,19 @@ fn apply_mesh_scalar32_record_with_coefficients<const IS_FLOAT: bool, A: Arithme
             let sy = arithmetic.geometry_madd(coefficients[7] * local_x, local_y, sy_linear);
             let output_index =
                 destination_y as usize * destination_width as usize + destination_x as usize;
-            if !sx.is_finite()
-                || !sy.is_finite()
-                || sx < 0.0
-                || sx >= source_width_f64
-                || sy < 0.0
-                || sy >= source_height_f64
-            {
+            let outside = if matches!(filter, ResampleFilter::Nearest) {
+                let x = arithmetic.nearest_coordinate(sx);
+                let y = arithmetic.nearest_coordinate(sy);
+                x < 0 || x >= i64::from(source_width) || y < 0 || y >= i64::from(source_height)
+            } else {
+                source_width == 0
+                    || source_height == 0
+                    || sx < 0.0
+                    || sx >= source_width_f64
+                    || sy < 0.0
+                    || sy >= source_height_f64
+            };
+            if outside {
                 // ImagingGenericTransform clears a failed sample when
                 // fillcolor is omitted; with an explicit fill the output was
                 // initialized to that word and must retain a prior sample.

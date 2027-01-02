@@ -3,7 +3,7 @@ use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 
-// VERIFY: source=reviewed@2027-01-01/x86-transform-nan; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-exceptional-coordinates; parity=pending; benchmark=pending
 #[inline(always)]
 fn transform_affine_f32_pixels<const TRACK_VALIDITY: bool, A: Arithmetic>(
     arithmetic: &A,
@@ -54,8 +54,8 @@ fn transform_affine_f32_pixels<const TRACK_VALIDITY: bool, A: Arithmetic>(
                 continue;
             }
 
-            if !sx.is_finite()
-                || !sy.is_finite()
+            if src_w == 0
+                || src_h == 0
                 || sx < 0.0
                 || sx >= f64::from(src_w)
                 || sy < 0.0
@@ -410,7 +410,7 @@ fn sample_transform_i32(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-exceptional-coordinates; parity=pending; benchmark=pending
 fn sample_transform_scalar32<const IS_FLOAT: bool, A: Arithmetic>(
     arithmetic: &A,
     source: &[u8],
@@ -424,16 +424,12 @@ fn sample_transform_scalar32<const IS_FLOAT: bool, A: Arithmetic>(
         // Pillow's Geometry.c nearest callback casts the mapped source
         // coordinate directly. The half-pixel shift belongs to filtered
         // sampling; applying it here moves samples left/up at every pixel.
-        if !sx.is_finite()
-            || !sy.is_finite()
-            || sx < 0.0
-            || sy < 0.0
-            || sx >= f64::from(src_w)
-            || sy >= f64::from(src_h)
-        {
+        let x = arithmetic.nearest_coordinate(sx);
+        let y = arithmetic.nearest_coordinate(sy);
+        if x < 0 || y < 0 || x >= i64::from(src_w) || y >= i64::from(src_h) {
             return [0; 4];
         }
-        let index = (sy as usize * src_w as usize + sx as usize) * 4;
+        let index = (y as usize * src_w as usize + x as usize) * 4;
         return source[index..index + 4]
             .try_into()
             .expect("native sample width");

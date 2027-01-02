@@ -386,3 +386,63 @@ def probe_transform_palette(image_type, core, selector, expected):
                 if actual != reference]
     if failures:
         raise RuntimeError(f"{selector} Transform palettes differ in {len(failures)} cases: {failures[:8]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/transform-exceptional-coordinates; parity=pending; benchmark=n/a
+def transform_coordinate_cases(image_type, core=None, selector="oracle"):
+    """Capture public Transform sampling with exceptional coefficients."""
+    import hashlib
+
+    results = []
+    for mode in ("L", "P", "LA", "RGB", "RGBA", "I", "F", "I;16"):
+        image = image_type.new(mode, (3, 2))
+        for y in range(2):
+            for x in range(3):
+                value = 11 + x * 37 + y * 19
+                pixel = ((value, 255 - value) if mode == "LA" else
+                         (value, value + 1, value + 2) if mode == "RGB" else
+                         (value, value + 1, value + 2, 255) if mode == "RGBA" else
+                         float(value) if mode == "F" else value)
+                image.putpixel((x, y), pixel)
+        for value_name, value in (("nan", float("nan")), ("positive", float("inf")),
+                                  ("negative", -float("inf"))):
+            for method, data in (
+                ("affine", (1, 0, value, 0, 1, 0)),
+                ("perspective", (1, 0, 0, 0, 1, 0, value, 0)),
+                ("quad", (value, 0, 0, 2, 3, 2, 3, 0)),
+                ("mesh", [((0, 0, 3, 2), (value, 0, 0, 2, 3, 2, 3, 0))]),
+            ):
+                for resample in (0, 2, 3):
+                    if core is not None:
+                        core.take_pipeline_telemetry()
+                    try:
+                        output = image.transform((3, 2), getattr(image_type.Transform, method.upper()),
+                                                 data, resample)
+                        result = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest()]
+                    except (ValueError, TypeError, OverflowError, ZeroDivisionError) as error:
+                        result = [type(error).__name__, str(error)]
+                    if core is not None:
+                        core.take_pipeline_telemetry()
+                    results.append([mode, value_name, method, resample, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/transform-coordinate-oracle; parity=pending; benchmark=n/a
+def transform_coordinate_oracle_cases():
+    """Capture exceptional Transform coordinates in isolated Pillow."""
+    program = (inspect.getsource(transform_coordinate_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(transform_coordinate_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/transform-coordinate-probe; parity=pending; benchmark=n/a
+def probe_transform_coordinates(image_type, core, selector, expected):
+    """Compare public exceptional-coordinate outputs and errors."""
+    failures = [(actual[:4], actual[4], reference[4])
+                for actual, reference in zip(transform_coordinate_cases(image_type, core, selector),
+                                             expected, strict=True)
+                if actual != reference]
+    if failures:
+        raise RuntimeError(f"{selector} Transform coordinates differ in {len(failures)} cases: {failures[:8]}")

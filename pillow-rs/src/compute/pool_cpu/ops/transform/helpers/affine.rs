@@ -305,7 +305,7 @@ fn transform_affine_generic_pixels(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-exceptional-coordinates; parity=pending; benchmark=pending
 #[inline(always)]
 fn transform_affine_generic_pixel(
     raw: &[u8],
@@ -330,10 +330,7 @@ fn transform_affine_generic_pixel(
             write_affine_fill_pixel(output_pixel, channels, fill_color);
             false
         }
-    } else if !sx.is_finite() || !sy.is_finite() {
-        write_affine_fill_pixel(output_pixel, channels, fill_color);
-        false
-    } else if sw > 0 && sh > 0 && sx >= 0.0 && sx < sw as f64 && sy >= 0.0 && sy < sh as f64 {
+    } else if sw > 0 && sh > 0 && !(sx < 0.0 || sx >= sw as f64 || sy < 0.0 || sy >= sh as f64) {
         // Matches Geometry.c's BILINEAR_HEAD(): bounds are checked in center
         // space, then the filter moves to surrounding sample corners.
         let sample_x = sx - 0.5;

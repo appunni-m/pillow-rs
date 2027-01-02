@@ -10,13 +10,13 @@ use super::arithmetic::{Arithmetic, ScalarGeometry};
 /// quadrilateral transforms as a bilinear map from output coordinates to the
 /// four source corners. QUAD coefficients are prepared once at the public
 /// boundary and remain in that form in the lazy pipeline.
-// VERIFY: source=reviewed@2027-01-02/transform-scalar-geometry; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-exceptional-coordinates; parity=pending; benchmark=pending
 #[inline(always)]
 fn projective_source_at(
     destination: (u32, u32),
     data: &[f64],
     quad: bool,
-    nearest: bool,
+    _nearest: bool,
     dx: f64,
     dy: f64,
 ) -> Option<(f64, f64)> {
@@ -42,16 +42,9 @@ fn projective_source_at(
     // premultiplied round trip, so preserve the scalar strategy's grouping.
     let geometry = ScalarGeometry::default();
     let denominator = geometry.geometry_madd(data[6], dx, data[7] * dy) + 1.0;
-    if !nearest && (denominator == 0.0 || !denominator.is_finite()) {
-        return None;
-    }
     let x = (geometry.geometry_madd(data[0], dx, data[1] * dy) + data[2]) / denominator;
     let y = (geometry.geometry_madd(data[3], dx, data[4] * dy) + data[5]) / denominator;
-    if nearest || (x.is_finite() && y.is_finite()) {
-        Some((x, y))
-    } else {
-        None
-    }
+    Some((x, y))
 }
 
 // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
@@ -345,7 +338,7 @@ pub(super) fn transform_mesh_source_coordinate(
     (sx, sy)
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-exceptional-coordinates; parity=pending; benchmark=pending
 #[inline(always)]
 fn transform_mesh_sample_pixel(
     raw: &[u8],
@@ -359,18 +352,8 @@ fn transform_mesh_sample_pixel(
 ) {
     let (sw, sh) = source_dimensions;
     if matches!(filter, ResampleFilter::Nearest) {
-        // Geometry.c `COORD`: negative/non-finite values are outside and
-        // nonnegative values are truncated toward zero.
-        let ix = if sx.is_finite() && sx >= 0.0 {
-            sx as i64
-        } else {
-            -1
-        };
-        let iy = if sy.is_finite() && sy >= 0.0 {
-            sy as i64
-        } else {
-            -1
-        };
+        let ix = super::affine::nearest_sample_coordinate(sx);
+        let iy = super::affine::nearest_sample_coordinate(sy);
         if ix >= 0 && ix < i64::from(sw) && iy >= 0 && iy < i64::from(sh) {
             let source_idx = ((iy as usize * sw as usize) + ix as usize) * channels;
             destination.copy_from_slice(&raw[source_idx..source_idx + channels]);
@@ -380,13 +363,9 @@ fn transform_mesh_sample_pixel(
         return;
     }
 
-    if !sx.is_finite()
-        || !sy.is_finite()
-        || sx < 0.0
-        || sx >= f64::from(sw)
-        || sy < 0.0
-        || sy >= f64::from(sh)
-    {
+    // Geometry.c's filter bounds checks allow NaN through to coordinate
+    // conversion and interpolation. Keep that behavior for exceptional inputs.
+    if sw == 0 || sh == 0 || sx < 0.0 || sx >= f64::from(sw) || sy < 0.0 || sy >= f64::from(sh) {
         if fill_is_none {
             destination.fill(0);
         }
