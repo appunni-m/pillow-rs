@@ -173,7 +173,7 @@ impl PyImage {
     // scalar color coercion, mutation timing, argument faults, and route receipts.
     // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     #[pyo3(signature = (source, box_coords, mask=None))]
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
     fn paste(
         slf: Py<Self>,
         source: &Bound<'_, PyAny>,
@@ -182,6 +182,8 @@ impl PyImage {
         py: Python<'_>,
     ) -> PyResult<()> {
         let coordinates = paste_box_sequence_coordinates(box_coords, py)?;
+        let aliases_source = source.is(slf.bind(py));
+        let aliases_mask = mask.is_some_and(|mask| mask.is(slf.bind(py)));
         let mask = match mask {
             Some(mask) => match mask.cast::<PyImage>() {
                 Ok(mask) => pillow_rs::PasteMaskInput::Image(Box::new(mask.borrow().inner.clone())),
@@ -204,7 +206,8 @@ impl PyImage {
             source => {
                 pillow_rs::Image::prepare_paste_source_for_mode(mode, source).map_err(map_error)?
             }
-        };
+        }
+        .with_destination_aliases(aliases_source, aliases_mask);
         let has_mask = !matches!(&mask, pillow_rs::PasteMaskInput::None);
         let box_plan = pillow_rs::Image::prepare_paste_box(
             pillow_rs::PasteBoxInput::Values(coordinates),

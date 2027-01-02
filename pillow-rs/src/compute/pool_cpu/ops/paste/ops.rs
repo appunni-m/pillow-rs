@@ -22,6 +22,7 @@ use crate::pipeline::PipelineOp;
 use crate::raster::{DynamicImage, Mode};
 
 pub(crate) enum PreparedPaste<'a> {
+    Aliased(super::helpers::aliased::Plan<'a>),
     One(super::one::ops::Strategy<'a>),
     ImageLuma8(super::luma8::ops::Strategy<'a>),
     ImageLumaA8(super::luma_a8::ops::Strategy<'a>),
@@ -85,9 +86,10 @@ pub(crate) static SUPPORT: OperationSupport =
     OperationSupport::new(OperationId::Paste, &[], classify_mode);
 
 impl PreparedPaste<'_> {
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
         match self {
+            Self::Aliased(strategy) => &strategy.selection,
             Self::One(strategy) => &strategy.selection,
             Self::ImageLuma8(strategy) => &strategy.selection,
             Self::ImageLumaA8(strategy) => &strategy.selection,
@@ -116,9 +118,10 @@ impl PreparedPaste<'_> {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         match self {
+            Self::Aliased(strategy) => strategy.execute(),
             Self::One(strategy) => super::one::ops::execute(strategy),
             Self::ImageLuma8(strategy) => super::luma8::ops::execute(strategy),
             Self::ImageLumaA8(strategy) => super::luma_a8::ops::execute(strategy),
@@ -152,7 +155,7 @@ impl PreparedPaste<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
 pub(crate) fn prepare_pipeline<'a>(
     input: OperationInputs<'a>,
     op: &'a PipelineOp,
@@ -166,6 +169,7 @@ pub(crate) fn prepare_pipeline<'a>(
         h,
         mask,
         mask_alpha,
+        aliases,
     } = op
     else {
         return Err(PilError::ValueError("expected Paste op".into()));
@@ -194,7 +198,16 @@ pub(crate) fn prepare_pipeline<'a>(
         *mask_alpha,
     );
     let mode_support = classify_mode(input.mode());
-    let selection = match mode_support.assess(context, facts)? {
+    // Live reads from the destination require the ordered scalar strategy.
+    let live = aliases.any() && mask.is_some();
+    let serial_context = live.then(|| {
+        ExecutionContext::new(
+            crate::compute::Backend::Cpu,
+            crate::compute::Architecture::Default,
+        )
+    });
+    let selection_context = serial_context.as_ref().unwrap_or(context);
+    let mut selection = match mode_support.assess(selection_context, facts)? {
         SupportAssessment::Ready(selection) => selection,
         SupportAssessment::Rejected { reason, kind, .. } => return Err(kind.into_error(reason)),
         SupportAssessment::Deferred { .. } => {
@@ -203,6 +216,23 @@ pub(crate) fn prepare_pipeline<'a>(
             ));
         }
     };
+    if live {
+        selection.requested_architecture = context.architecture();
+        selection.fallback = (context.architecture() != crate::compute::Architecture::Default)
+            .then_some(crate::compute::registry::support::FallbackReason::IneligibleRequest);
+        let plan = super::helpers::aliased::Plan {
+            destination: input.image,
+            source,
+            mask,
+            mask_alpha: *mask_alpha,
+            position: (i64::from(*x), i64::from(*y)),
+            aliases: *aliases,
+            selection,
+        };
+        return Ok(crate::compute::registry::PreparedOperation::from_paste(
+            PreparedPaste::Aliased(plan),
+        ));
+    }
     let position = (i64::from(*x), i64::from(*y));
     let region_size = (width, height);
     let prepared = prepare_mode(

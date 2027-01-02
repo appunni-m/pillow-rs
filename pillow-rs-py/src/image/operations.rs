@@ -485,16 +485,21 @@ impl PyImage {
         }
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
     fn _paste_prepare_resolved_image_source(
-        &self,
+        slf: Py<Self>,
         source: &Bound<'_, PyImage>,
     ) -> PyResult<PyPasteSourcePlan> {
+        let py = source.py();
+        let aliases_destination = source.is(slf.bind(py));
         let source = source.borrow();
-        let prepared = self
+        let prepared = slf
+            .bind(py)
+            .borrow()
             .inner
             .prepare_resolved_paste_image_source(source.inner.clone())
-            .map_err(map_error)?;
+            .map_err(map_error)?
+            .with_destination_aliases(aliases_destination, false);
         Ok(PyPasteSourcePlan {
             prepared: Some(prepared),
             deferred_source: None,
@@ -506,7 +511,7 @@ impl PyImage {
     // and native Paste argument validation.
     // VERIFY: source=reviewed@2026-11-25; parity=pending; benchmark=pending
     #[pyo3(signature = (box_plan, source_plan, mask=None, execution_context=None))]
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
     fn _paste_apply_prepared(
         slf: pyo3::Py<Self>,
         box_plan: pyo3::PyRef<'_, PyPasteBoxPlan>,
@@ -527,7 +532,9 @@ impl PyImage {
             }
             None => box_plan.prepared.clone(),
         };
+        let aliases_mask = mask.is_some_and(|mask| mask.is(slf.bind(py)));
         let mask = paste_mask_from_python(mask)?;
+        let mut aliases_source = false;
         let source_plan = match &source_plan.prepared {
             Some(prepared) => prepared.clone(),
             None => {
@@ -536,6 +543,7 @@ impl PyImage {
                     .as_ref()
                     .ok_or_else(|| PyTypeError::new_err("prepared Paste source was missing"))?;
                 let source = source.bind(py);
+                aliases_source = source.is(slf.bind(py));
                 let mode = slf
                     .bind(py)
                     .borrow()
@@ -559,6 +567,7 @@ impl PyImage {
                 }
             }
         };
+        let source_plan = source_plan.with_destination_aliases(aliases_source, aliases_mask);
         let route = route_from_context(execution_context, py);
         let mut destination = slf.bind(py).borrow_mut();
         let working = destination.inner.clone();

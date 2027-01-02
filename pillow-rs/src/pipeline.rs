@@ -91,6 +91,23 @@ impl ExpandMargins {
     }
 }
 
+/// Inputs that refer to the destination's live pixel storage during Paste.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PasteAliases {
+    /// The source is the destination.
+    pub source: bool,
+    /// The mask is the destination.
+    pub mask: bool,
+}
+
+impl PasteAliases {
+    /// Whether the operation needs live destination reads.
+    // VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
+    pub const fn any(self) -> bool {
+        self.source || self.mask
+    }
+}
+
 /// Every image-producing operation maps to one variant.
 /// Input image is the source; output image is the result of applying this op.
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
@@ -571,6 +588,8 @@ pub enum PipelineOp {
         mask: Option<Arc<Image>>,
         /// Whether the mask value comes from its alpha band instead of luma.
         mask_alpha: bool,
+        /// Live input identities for an overlapping masked paste.
+        aliases: PasteAliases,
     },
     /// Alpha-composite one image over another.
     AlphaComposite {

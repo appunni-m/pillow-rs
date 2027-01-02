@@ -254,3 +254,87 @@ def probe_paste_captured_routes(image_type, receipts, selector, expected):
     actual = paste_captured_route_cases(image_type, receipts, selector)
     if actual != expected:
         raise RuntimeError(f"{selector} captured Paste differs from Pillow")
+
+
+# VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=n/a
+def paste_alias_cases(image_type, receipts=None, selector="default"):
+    """Check live source and mask aliases through overlapping public Paste."""
+    import hashlib
+
+    modes = {"1": 1, "L": 1, "LA": 2, "La": 2, "P": 1, "PA": 2,
+             "RGB": 3, "RGBA": 4, "RGBa": 4, "RGBX": 4, "CMYK": 4,
+             "YCbCr": 3, "LAB": 3, "HSV": 3, "I": 4, "F": 4,
+             "I;16": 2, "I;16L": 2, "I;16B": 2, "I;16N": 2}
+
+    class Unconverted(image_type.Image):
+        def convert(self, *args, **kwargs):
+            return self
+
+    def physical_digest(image):
+        if image.mode not in ("RGB", "LA", "La", "PA", "YCbCr", "LAB", "HSV"):
+            return None
+        raw = Unconverted()
+        raw.__dict__.update(image.__dict__)
+        observed = image_type.new("CMYK", image.size)
+        observed.paste(raw)
+        return hashlib.sha256(observed.tobytes()).hexdigest()
+
+    results = []
+    for mode, channels in modes.items():
+        for offset in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (2, 1), (-2, -1)):
+            for kind in ("self", "self-1", "self-L", "self-LA", "self-RGBA",
+                         "self-RGBa", "destination-mask", "source-mask"):
+                image = image_type.frombytes(mode, (9, 5), bytes(
+                    (i * 37 + 11) & 255 for i in range(45 * channels)))
+                other = image_type.frombytes(mode, (9, 5), bytes(
+                    (i * 53 + 91) & 255 for i in range(45 * channels)))
+                if mode in ("P", "PA"):
+                    image.putpalette(bytes((i * 13 + 7) & 255 for i in range(768)))
+                    other.putpalette(bytes((i * 17 + 3) & 255 for i in range(768)))
+                source = image if kind.startswith("self") else other
+                if kind == "self":
+                    mask = None
+                elif kind.startswith("self-"):
+                    mask_mode = kind[5:]
+                    count = {"1": 1, "L": 1, "LA": 2, "RGBA": 4, "RGBa": 4}[mask_mode]
+                    mask = image_type.frombytes(mask_mode, (9, 5), bytes(
+                        (i * 71 + 13) & 255 for i in range(45 * count)))
+                else:
+                    mask = image if kind == "destination-mask" else other
+                if receipts is not None:
+                    receipts.take_pipeline_telemetry()
+                try:
+                    image.paste(source, offset, mask)
+                    receipt = receipts.take_pipeline_telemetry() if receipts is not None else None
+                    if receipts is not None and mask is not None and (
+                        source is image or mask is image
+                    ):
+                        selections = [selection
+                                      for op in (receipt or {}).get("operation_telemetry", ())
+                                      if op.get("operation") == "Paste"
+                                      for selection in op.get("strategy_selections", ())]
+                        if len(selections) != 1 or selections[0]["architecture"] != "default":
+                            raise RuntimeError(f"{selector} aliased Paste omitted ordered strategy")
+                    result = ["ok", hashlib.sha256(image.tobytes()).hexdigest(),
+                              physical_digest(image), hashlib.sha256(other.tobytes()).hexdigest()]
+                except (ValueError, TypeError, OSError, OverflowError) as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([mode, list(offset), kind, result])
+    return results
+
+
+def paste_alias_oracle():
+    """Collect the live-alias contract from isolated Pillow."""
+    program = (inspect.getsource(paste_alias_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(paste_alias_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_paste_alias(image_type, receipts, selector, expected):
+    """Verify overlapping Paste results and ordered CPU selection."""
+    actual = paste_alias_cases(image_type, receipts, selector)
+    failures = [(a[:3], a[3], b[3]) for a, b in zip(actual, expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} aliased Paste differs in {len(failures)} cases: {failures[:6]}")

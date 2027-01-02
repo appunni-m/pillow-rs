@@ -69,6 +69,7 @@ from scripts.migration_parity.paste_public_cases import (
     paste_captured_route_oracle, probe_paste_captured_routes,
     paste_public_oracle_cases, probe_paste_public, paste_follow_on_oracle,
     probe_paste_follow_on,
+    paste_alias_oracle, probe_paste_alias,
 )
 from scripts.migration_parity.crop_public_cases import crop_physical_oracle, probe_crop_physical
 from scripts.migration_parity.point_mode_cases import point_mode_oracle, probe_point_modes
@@ -492,6 +493,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     imageops_public_expected = imageops_public_oracle_cases()
     paste_public_expected = paste_public_oracle_cases()
     paste_follow_on_expected = paste_follow_on_oracle()
+    paste_alias_expected = paste_alias_oracle()
     paste_captured_expected = paste_captured_route_oracle()
     composite_public_expected = composite_public_oracle_cases()
     module_callbacks_expected = module_callback_oracle()
@@ -632,6 +634,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_imageops_public(Image, ImageOps, selector, imageops_public_expected)
             probe_paste_public(Image, selector, paste_public_expected)
             probe_paste_follow_on(Image, selector, paste_follow_on_expected)
+            probe_paste_alias(Image, audited, selector, paste_alias_expected)
             probe_paste_captured_routes(Image, audited, selector, paste_captured_expected)
             probe_composite_public(Image, audited, selector, composite_public_expected)
             probe_module_callbacks(Image, selector, module_callbacks_expected)

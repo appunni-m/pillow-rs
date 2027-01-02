@@ -229,7 +229,11 @@ fn gpu_resize_dimensions_require_cpu(
 /// Some shader math is layout-safe but still differs from Pillow for a
 /// particular native mode. Keep this check beside the dimension preflight so
 /// those cases fall back before any device or upload work begins.
+// VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
 pub(super) fn gpu_operation_mode_requires_cpu(op: &PipelineOp, image: &DynamicImage) -> bool {
+    if matches!(op, PipelineOp::Paste { aliases, mask: Some(_), .. } if aliases.any()) {
+        return true;
+    }
     if matches!(
         op,
         PipelineOp::ResizeBoxed {

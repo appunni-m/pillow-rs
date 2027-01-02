@@ -8,6 +8,7 @@ use super::types::{PasteSource, PasteSourceInput, ResolvedPasteColor};
 use crate::compute::CpuExecutionRoute;
 use crate::error::PilError;
 use crate::image::Image;
+use crate::pipeline::PasteAliases;
 use crate::raster::Mode;
 
 /// Source captured before destination and mask preparation complete.
@@ -19,6 +20,18 @@ pub struct PasteSourcePlan {
     pub(super) source: PasteSource,
     pub(super) resolved_color: Option<ResolvedPasteColor>,
     pub(super) execution_route: Option<CpuExecutionRoute>,
+    pub(super) aliases: PasteAliases,
+}
+
+impl PasteSourcePlan {
+    /// Retains host object identity for overlapping Paste execution.
+    #[doc(hidden)]
+    // VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
+    pub fn with_destination_aliases(mut self, source: bool, mask: bool) -> Self {
+        self.aliases.source |= source;
+        self.aliases.mask |= mask;
+        self
+    }
 }
 
 impl Image {
@@ -61,7 +74,7 @@ impl Image {
         Self::prepare_paste_source_for_mode_inner(destination_mode, source_input, Some(route))
     }
 
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
     fn prepare_paste_source_for_mode_inner(
         destination_mode: Mode,
         source_input: PasteSourceInput,
@@ -141,6 +154,7 @@ impl Image {
             source,
             resolved_color,
             execution_route,
+            aliases: PasteAliases::default(),
         })
     }
 
@@ -161,7 +175,7 @@ impl Image {
     /// parity remains gated on CPU source completion.
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
     #[doc(hidden)]
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
     pub fn prepare_resolved_paste_image_source(
         &self,
         image: Image,
@@ -171,6 +185,7 @@ impl Image {
             source: PasteSource::Image(Box::new(image)),
             resolved_color: None,
             execution_route: None,
+            aliases: PasteAliases::default(),
         })
     }
 }

@@ -837,6 +837,7 @@ pub use crate::pipeline::AutocontrastOptions;
 pub use crate::pipeline::ColorMode;
 pub use crate::pipeline::DitherMethod;
 pub use crate::pipeline::ExpandMargins;
+pub use crate::pipeline::PasteAliases;
 pub use crate::pipeline::PipelineOp;
 pub use crate::pipeline::ResampleFilter;
 pub use crate::pipeline::TransformMethod;

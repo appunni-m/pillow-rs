@@ -15,7 +15,7 @@ use crate::compute::registry::support::{
 use crate::error::PilError;
 use crate::image::Image;
 use crate::ops::crop::check_crop_extent;
-use crate::pipeline::PipelineOp;
+use crate::pipeline::{PasteAliases, PipelineOp};
 use crate::raster::Mode;
 
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
@@ -239,7 +239,7 @@ impl Image {
 
     // TODO(pillow-rs#3ptb): the source and optional mask Arc allocations occur
     // inside an otherwise fallible prepared Paste route.
-    // VERIFY: source=reviewed@2027-01-02/paste-loaded-route; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
     fn paste_prepared_source(
         &mut self,
         plan: PasteSourcePlan,
@@ -315,6 +315,7 @@ impl Image {
                 h,
                 mask: mask.map(|image| Arc::new(image.clone())),
                 mask_alpha,
+                aliases: plan.aliases,
             },
         );
         if loaded_inputs {
@@ -555,7 +556,7 @@ impl Image {
 
     // TODO(pillow-rs#3ptb): verify selected/fallback receipts and propagate
     // allocation errors from retained Arc operands in queued Paste.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
     fn paste_impl(
         &mut self,
         source: PasteSource,
@@ -638,6 +639,7 @@ impl Image {
                 h,
                 mask: mask.map(|image| Arc::new(image.clone())),
                 mask_alpha,
+                aliases: PasteAliases::default(),
             },
         );
         *self = new_self

@@ -5173,6 +5173,8 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- paste_impl.rs
 |   |   |   |       |   |-- helpers/
+|   |   |   |       |   |   |-- aliased.rs
+|   |   |   |       |   |   |-- aliased_native.rs
 |   |   |   |       |   |   |-- bytes.rs
 |   |   |   |       |   |   |-- contracts.rs
 |   |   |   |       |   |   |-- i16.rs
