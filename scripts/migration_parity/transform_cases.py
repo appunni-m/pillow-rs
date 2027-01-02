@@ -355,6 +355,13 @@ def transform_palette_cases(image_type, core=None, selector="oracle"):
                 if core is not None:
                     receipt = core.take_pipeline_telemetry() or {}
                     if result[0] == "ok" and data:
+                        if mode in ("LA", "RGBA") and resample:
+                            child = image.convert(expected_mode)
+                            child.tobytes()
+                            core.take_pipeline_telemetry()
+                            child.transform((5, 4), image_type.Transform.MESH, mesh, resample,
+                                            fillcolor=fill).tobytes()
+                            receipt = core.take_pipeline_telemetry() or {}
                         selections = [
                             selection
                             for operation in receipt.get("operation_telemetry", [])
@@ -446,3 +453,84 @@ def probe_transform_coordinates(image_type, core, selector, expected):
                 if actual != reference]
     if failures:
         raise RuntimeError(f"{selector} Transform coordinates differ in {len(failures)} cases: {failures[:8]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/transform-mesh-overlap; parity=pending; benchmark=n/a
+def transform_mesh_overlap_cases(image_type, core=None, selector="oracle"):
+    """Observe clipping and fill across successive public MESH records."""
+    import hashlib
+
+    meshes = (
+        [((0, 0, 4, 3), (0, 0, 0, 3, 4, 3, 4, 0)),
+         ((1, 1, 5, 4), (8, 8, 8, 11, 12, 11, 12, 8))],
+        [((-2, -1, 4, 3), (-1, -1, -1, 4, 6, 4, 6, -1)),
+         ((2, 0, 7, 4), (0.2, 0.3, 0.2, 4, 5, 4, 5, 0.3))],
+        [((0, 0, 5, 4), (0.5, 0.5, 0.5, 3.5, 4.5, 3.5, 4.5, 0.5)),
+         ((1, 0, 4, 4), (0, 0, 0, 4, 5, 4, 5, 0))],
+    )
+    results = []
+    for mode in ("1", "L", "LA", "La", "P", "PA", "RGB", "RGBA", "RGBa",
+                 "RGBX", "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16",
+                 "I;16L", "I;16B", "I;16N"):
+        image = image_type.new(mode, (5, 4))
+        for y in range(4):
+            for x in range(5):
+                value = 11 + x * 21 + y * 13
+                pixel = ((value, 255 - value) if mode in ("LA", "La", "PA") else
+                         (value, value + 1, value + 2) if mode in ("RGB", "YCbCr", "LAB", "HSV") else
+                         (value, value + 1, value + 2, 255) if mode in ("RGBA", "RGBa", "RGBX", "CMYK") else value)
+                image.putpixel((x, y), pixel)
+        for fill in (None, 0):
+            for resample in (0, 2, 3):
+                for mesh_index, mesh in enumerate(meshes):
+                    if core is not None:
+                        core.take_pipeline_telemetry()
+                    try:
+                        output = image.transform((5, 4), image_type.Transform.MESH, mesh,
+                                                 resample, fillcolor=fill)
+                        result = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest()]
+                    except (ValueError, TypeError, OverflowError, ZeroDivisionError) as error:
+                        result = [type(error).__name__, str(error)]
+                    if core is not None:
+                        receipt = core.take_pipeline_telemetry() or {}
+                        expected_mode = {"LA": "La", "RGBA": "RGBa"}.get(mode, mode) if resample else mode
+                        if mode in ("LA", "RGBA") and resample:
+                            child = image.convert(expected_mode)
+                            child.tobytes()
+                            core.take_pipeline_telemetry()
+                            child.transform((5, 4), image_type.Transform.MESH, mesh, resample,
+                                            fillcolor=fill).tobytes()
+                            receipt = core.take_pipeline_telemetry() or {}
+                        selections = [
+                            selection
+                            for operation in receipt.get("operation_telemetry", [])
+                            if operation.get("operation") == "Transform"
+                            for selection in operation.get("strategy_selections", [])
+                        ]
+                        if result[0] == "ok" and (not selections or any(
+                            item["mode"] != expected_mode for item in selections
+                        )):
+                            raise RuntimeError(f"{selector} Transform mesh {mode} omitted its strategy")
+                    results.append([mode, fill, resample, mesh_index, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/transform-mesh-oracle; parity=pending; benchmark=n/a
+def transform_mesh_overlap_oracle_cases():
+    """Capture overlapping public MESH outcomes in isolated Pillow."""
+    program = (inspect.getsource(transform_mesh_overlap_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(transform_mesh_overlap_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/transform-mesh-probe; parity=pending; benchmark=n/a
+def probe_transform_mesh_overlap(image_type, core, selector, expected):
+    """Compare overlapping public MESH outcomes with the reference."""
+    failures = [(actual[:4], actual[4], reference[4])
+                for actual, reference in zip(transform_mesh_overlap_cases(image_type, core, selector),
+                                             expected, strict=True)
+                if actual != reference]
+    if failures:
+        raise RuntimeError(f"{selector} Transform meshes differ in {len(failures)} cases: {failures[:8]}")
