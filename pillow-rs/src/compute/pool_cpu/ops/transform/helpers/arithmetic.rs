@@ -374,17 +374,3 @@ fn opposite_infinite_f32(left: f32, right: f32) -> bool {
 fn opposite_infinite_f64(left: f64, right: f64) -> bool {
     left.is_infinite() && right.is_infinite() && left.is_sign_positive() != right.is_sign_positive()
 }
-
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-pub(crate) type CompiledTargetArithmetic = X86Arithmetic;
-#[cfg(target_arch = "aarch64")]
-pub(crate) type CompiledTargetArithmetic = Aarch64Arithmetic;
-#[cfg(target_arch = "wasm32")]
-pub(crate) type CompiledTargetArithmetic = Wasm32Arithmetic;
-#[cfg(not(any(
-    target_arch = "x86",
-    target_arch = "x86_64",
-    target_arch = "aarch64",
-    target_arch = "wasm32"
-)))]
-pub(crate) type CompiledTargetArithmetic = PortableArithmetic;

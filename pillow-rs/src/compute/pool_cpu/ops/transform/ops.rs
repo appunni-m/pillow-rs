@@ -491,9 +491,9 @@ fn execute_mode_into_with_validity(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-i32-architecture; parity=pending; benchmark=pending
 fn mesh_architecture(mode: Mode, architecture: Architecture) -> Result<Architecture, PilError> {
-    let f32_baseline = mode == Mode::ImageF32
+    let typed_baseline = matches!(mode, Mode::ImageI32 | Mode::ImageF32)
         && matches!(
             architecture,
             Architecture::Aarch64 | Architecture::X86 | Architecture::X86_64 | Architecture::Wasm32
@@ -502,7 +502,7 @@ fn mesh_architecture(mode: Mode, architecture: Architecture) -> Result<Architect
         (mode, architecture),
         (Mode::ImageI32 | Mode::ImageF32, Architecture::Avx512F)
     );
-    if architecture != Architecture::Default && !f32_baseline && !avx512f_typed {
+    if architecture != Architecture::Default && !typed_baseline && !avx512f_typed {
         return Err(PilError::InternalError(
             "Transform MESH selected an unavailable architecture kernel".into(),
         ));

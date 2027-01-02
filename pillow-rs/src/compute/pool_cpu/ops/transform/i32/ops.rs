@@ -12,7 +12,8 @@ use crate::compute::pool_cpu::ops::transform::helpers::{
 };
 use crate::compute::pool_cpu::ops::transform::ops::TransformRequest;
 use crate::compute::registry::support::{
-    ModeSupport, OperationId, OutputModeRule, StrategySelection,
+    ImplementationSupport, ModeSupport, OperationId, OutputModeRule, StrategyGuard,
+    StrategySelection,
 };
 use crate::compute::{Architecture, ExecutionContext};
 use crate::error::PilError;
@@ -21,7 +22,7 @@ use crate::raster::{DynamicImage, Mode};
 // TODO(pillow-rs#3ptb): verify public I32 Transform output/fault parity,
 // selected and fallback receipts, native x86 execution, and complete-call
 // latency for these six AVX-512F method/filter routes before retaining them.
-static ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 11] = {
+static ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 15] = {
     let standard = architecture_support::architectures(Mode::ImageI32, 4);
     [
         standard[0],
@@ -29,6 +30,10 @@ static ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport;
         standard[2],
         standard[3],
         standard[4],
+        baseline(Architecture::Aarch64, cfg!(target_arch = "aarch64")),
+        baseline(Architecture::X86, cfg!(target_arch = "x86")),
+        baseline(Architecture::X86_64, cfg!(target_arch = "x86_64")),
+        baseline(Architecture::Wasm32, cfg!(target_arch = "wasm32")),
         architecture_support::avx512f_i32_affine_nearest_architecture(Mode::ImageI32),
         architecture_support::avx512f_i32_affine_bilinear_architecture(Mode::ImageI32),
         architecture_support::avx512f_i32_projective_nearest_architecture(Mode::ImageI32),
@@ -38,6 +43,18 @@ static ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport;
     ]
 };
 
+// VERIFY: source=reviewed@2027-01-02/transform-i32-architecture; parity=pending; benchmark=pending
+const fn baseline(architecture: Architecture, compiled: bool) -> ImplementationSupport {
+    ImplementationSupport::cpu(
+        OperationId::Transform,
+        Mode::ImageI32,
+        architecture,
+        compiled,
+        &[],
+        StrategyGuard::Always,
+    )
+}
+
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     OperationId::Transform,
     Mode::ImageI32,
@@ -46,7 +63,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-i32-architecture; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     image: &'a DynamicImage,
     request: TransformRequest<'a>,
@@ -55,7 +72,7 @@ pub(crate) fn prepare<'a>(
     strategy::prepare(SUPPORT, image, request, context)
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-i32-architecture; parity=pending; benchmark=pending
 pub(crate) fn execute(plan: Strategy<'_>) -> Result<DynamicImage, PilError> {
     let selection = *plan.selection();
     let DynamicImage::ImageI32(source) = plan.implementation.image else {
@@ -66,6 +83,14 @@ pub(crate) fn execute(plan: Strategy<'_>) -> Result<DynamicImage, PilError> {
     let request = plan.implementation.request;
     match selection.implementation.architecture {
         Architecture::Default => super::default::transform_impl::execute(source, request),
+        #[cfg(target_arch = "aarch64")]
+        Architecture::Aarch64 => super::aarch64::transform_impl::execute(source, request),
+        #[cfg(target_arch = "x86")]
+        Architecture::X86 => super::x86::transform_impl::execute(source, request),
+        #[cfg(target_arch = "x86_64")]
+        Architecture::X86_64 => super::x86_64::transform_impl::execute(source, request),
+        #[cfg(target_arch = "wasm32")]
+        Architecture::Wasm32 => super::wasm32::transform_impl::execute(source, request),
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         Architecture::Avx512F => {
             super::avx512f::transform_impl::execute(source, request, plan.selection())
@@ -81,8 +106,38 @@ pub(crate) fn execute(plan: Strategy<'_>) -> Result<DynamicImage, PilError> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-i32-architecture; parity=pending; benchmark=pending
 pub(crate) fn execute_into(plan: Strategy<'_>, output: &mut DynamicImage) -> Result<(), PilError> {
+    {
+        let architecture = plan.selection().implementation.architecture;
+        let (DynamicImage::ImageI32(source), DynamicImage::ImageI32(destination)) =
+            (plan.implementation.image, &mut *output)
+        else {
+            return Err(PilError::InternalError(
+                "Transform I32 destination mode mismatch".into(),
+            ));
+        };
+        let request = plan.implementation.request;
+        match architecture {
+            #[cfg(target_arch = "aarch64")]
+            Architecture::Aarch64 => {
+                return super::aarch64::transform_impl::execute_into(source, request, destination);
+            }
+            #[cfg(target_arch = "x86")]
+            Architecture::X86 => {
+                return super::x86::transform_impl::execute_into(source, request, destination);
+            }
+            #[cfg(target_arch = "x86_64")]
+            Architecture::X86_64 => {
+                return super::x86_64::transform_impl::execute_into(source, request, destination);
+            }
+            #[cfg(target_arch = "wasm32")]
+            Architecture::Wasm32 => {
+                return super::wasm32::transform_impl::execute_into(source, request, destination);
+            }
+            _ => (),
+        }
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     if plan.selection().implementation.architecture == Architecture::Avx512F {
         let selection = *plan.selection();
@@ -109,12 +164,62 @@ pub(crate) fn execute_into(plan: Strategy<'_>, output: &mut DynamicImage) -> Res
     )
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-i32-architecture; parity=pending; benchmark=pending
 pub(crate) fn execute_into_with_validity(
     plan: Strategy<'_>,
     output: &mut DynamicImage,
     validity: &mut [u8],
 ) -> Result<(), PilError> {
+    {
+        let architecture = plan.selection().implementation.architecture;
+        let (DynamicImage::ImageI32(source), DynamicImage::ImageI32(destination)) =
+            (plan.implementation.image, &mut *output)
+        else {
+            return Err(PilError::InternalError(
+                "Transform I32 destination mode mismatch".into(),
+            ));
+        };
+        let request = plan.implementation.request;
+        match architecture {
+            #[cfg(target_arch = "aarch64")]
+            Architecture::Aarch64 => {
+                return super::aarch64::transform_impl::execute_into_with_validity(
+                    source,
+                    request,
+                    destination,
+                    validity,
+                );
+            }
+            #[cfg(target_arch = "x86")]
+            Architecture::X86 => {
+                return super::x86::transform_impl::execute_into_with_validity(
+                    source,
+                    request,
+                    destination,
+                    validity,
+                );
+            }
+            #[cfg(target_arch = "x86_64")]
+            Architecture::X86_64 => {
+                return super::x86_64::transform_impl::execute_into_with_validity(
+                    source,
+                    request,
+                    destination,
+                    validity,
+                );
+            }
+            #[cfg(target_arch = "wasm32")]
+            Architecture::Wasm32 => {
+                return super::wasm32::transform_impl::execute_into_with_validity(
+                    source,
+                    request,
+                    destination,
+                    validity,
+                );
+            }
+            _ => (),
+        }
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     if plan.selection().implementation.architecture == Architecture::Avx512F {
         let selection = *plan.selection();
@@ -143,7 +248,7 @@ pub(crate) fn execute_into_with_validity(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-i32-architecture; parity=pending; benchmark=pending
 pub(crate) fn apply_mesh_record(
     architecture: Architecture,
     source: &crate::raster::RgbaImage,
@@ -155,6 +260,38 @@ pub(crate) fn apply_mesh_record(
 ) -> Result<(), PilError> {
     match architecture {
         Architecture::Default => super::default::transform_impl::apply_mesh_record(
+            source,
+            output,
+            request,
+            bbox,
+            coefficients,
+        ),
+        #[cfg(target_arch = "aarch64")]
+        Architecture::Aarch64 => super::aarch64::transform_impl::apply_mesh_record(
+            source,
+            output,
+            request,
+            bbox,
+            coefficients,
+        ),
+        #[cfg(target_arch = "x86")]
+        Architecture::X86 => super::x86::transform_impl::apply_mesh_record(
+            source,
+            output,
+            request,
+            bbox,
+            coefficients,
+        ),
+        #[cfg(target_arch = "x86_64")]
+        Architecture::X86_64 => super::x86_64::transform_impl::apply_mesh_record(
+            source,
+            output,
+            request,
+            bbox,
+            coefficients,
+        ),
+        #[cfg(target_arch = "wasm32")]
+        Architecture::Wasm32 => super::wasm32::transform_impl::apply_mesh_record(
             source,
             output,
             request,
