@@ -1,5 +1,21 @@
 //! Pillow-compatible scalar rules shared by L-mode Mandelbrot strategies.
 
+/// Computes a grid coordinate with the reference build's floating-point rounding.
+// VERIFY: source=reviewed@2027-01-02/mandelbrot-coordinate-rounding; parity=pending; benchmark=pending
+#[inline]
+pub(crate) fn coordinate(index: usize, step: f64, origin: f64) -> f64 {
+    // The native ARM Pillow build contracts the coordinate expression. At
+    // fractal boundaries a single rounding can change the escape iteration.
+    #[cfg(target_arch = "aarch64")]
+    {
+        (index as f64).mul_add(step, origin)
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        index as f64 * step + origin
+    }
+}
+
 // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
 #[inline]
 pub(crate) fn membership_margin(quality: i32) -> f64 {

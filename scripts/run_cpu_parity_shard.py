@@ -72,6 +72,9 @@ from scripts.migration_parity.composite_public_cases import (
     blend_boundary_oracle_cases, composite_public_oracle_cases, probe_blend_boundaries,
     probe_composite_public, probe_direct_composite,
 )
+from scripts.migration_parity.generators_public_cases import (
+    generator_oracle_cases, probe_generators_public,
+)
 from scripts.migration_parity.chops_public_cases import (
     chops_public_oracle_cases, probe_chops_public,
 )
@@ -475,6 +478,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     paste_public_expected = paste_public_oracle_cases()
     composite_public_expected = composite_public_oracle_cases()
     blend_boundary_expected = blend_boundary_oracle_cases()
+    generator_expected = generator_oracle_cases()
     chops_public_expected = chops_public_oracle_cases()
     quantize_public_expected = quantize_public_oracle_cases()
     rgba_palette_expected = rgba_palette_oracle_cases()
@@ -601,6 +605,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_composite_public(Image, audited, selector, composite_public_expected)
             probe_blend_boundaries(Image, audited, selector, blend_boundary_expected)
             probe_direct_composite(Image, audited, selector)
+            probe_generators_public(Image, audited, selector, generator_expected)
             probe_chops_public(Image, ImageChops, selector, chops_public_expected)
             probe_quantize_public(Image, selector, quantize_public_expected)
             probe_rgba_palette(Image, selector, rgba_palette_expected)

@@ -6,7 +6,7 @@ use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayImage};
 use wide::f64x8;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/mandelbrot-vector-grid; parity=pending; benchmark=pending
 pub(crate) fn execute(
     size: (u32, u32),
     extent: (f64, f64, f64, f64),
@@ -29,7 +29,7 @@ pub(crate) fn execute(
 
     for y in 0..height as usize {
         let row_start = y * width as usize;
-        let ci = y as f64 * di + y0;
+        let ci = super::mandelbrot::coordinate(y, di, y0);
         let ci_vector = f64x8::splat(ci);
         for x_start in (0..vector_width).step_by(LANES) {
             let mut real_lanes = [0.0f64; LANES];
@@ -37,7 +37,7 @@ pub(crate) fn execute(
             let mut active_count = 0usize;
             for lane in 0..LANES {
                 let x = x_start + lane;
-                let cr = x as f64 * dr + x0;
+                let cr = super::mandelbrot::coordinate(x, dr, x0);
                 real_lanes[lane] = cr;
                 if super::mandelbrot::known_interior(cr, ci, margin) {
                     pixels[row_start + x] = 0;
@@ -88,7 +88,7 @@ pub(crate) fn execute(
         }
 
         for x in vector_width..width as usize {
-            let cr = x as f64 * dr + x0;
+            let cr = super::mandelbrot::coordinate(x, dr, x0);
             pixels[row_start + x] = if super::mandelbrot::known_interior(cr, ci, margin) {
                 0
             } else {

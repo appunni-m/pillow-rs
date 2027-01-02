@@ -22,7 +22,7 @@ use core::arch::x86 as arch;
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64 as arch;
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/mandelbrot-avx512-grid; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub(crate) fn execute(
     size: (u32, u32),
@@ -46,7 +46,7 @@ pub(crate) fn execute(
 
     for y in 0..height as usize {
         let row = &mut pixels[y * width as usize..(y + 1) * width as usize];
-        let ci = y as f64 * di + y0;
+        let ci = mandelbrot::coordinate(y, di, y0);
         vector_blocks = vector_blocks.saturating_add(process_row_vectors(
             row,
             vector_width,
@@ -57,7 +57,7 @@ pub(crate) fn execute(
             quality,
         ));
         for x in vector_width..width as usize {
-            let cr = x as f64 * dr + x0;
+            let cr = mandelbrot::coordinate(x, dr, x0);
             row[x] = if mandelbrot::known_interior(cr, ci, margin) {
                 0
             } else {
@@ -100,7 +100,7 @@ fn validate_selection(selection: &StrategySelection) -> Result<(), PilError> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/mandelbrot-avx512-block-grid; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn process_row_vectors(
     row: &mut [u8],
@@ -118,7 +118,7 @@ fn process_row_vectors(
         let mut active_count = 0usize;
         for lane in 0..8 {
             let x = x_start + lane;
-            let cr = x as f64 * dr + x0;
+            let cr = mandelbrot::coordinate(x, dr, x0);
             real[lane] = cr;
             if mandelbrot::known_interior(cr, ci, margin) {
                 row[x] = 0;
