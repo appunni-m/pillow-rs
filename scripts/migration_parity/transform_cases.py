@@ -282,7 +282,7 @@ def probe_transform_wide(image_type, core, selector, expected):
         raise RuntimeError(f"{selector} wide Transform differs in {len(failures)} cases: {failures[:5]}")
 
 
-# VERIFY: source=reviewed@2027-01-02/transform-palette; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/transform-palette-raw; parity=pending; benchmark=n/a
 def transform_palette_cases(image_type, core=None, selector="oracle"):
     """Observe indexed Transform palette copies, realization, and callback order."""
     import hashlib
@@ -290,7 +290,9 @@ def transform_palette_cases(image_type, core=None, selector="oracle"):
 
     results = []
     for mode in ("P", "PA"):
-        for state in ("absent", "empty", "clean", "dirty", "false", "copy-error"):
+        for state in ("absent", "empty", "clean", "dirty", "false", "copy-error",
+                      "raw-rgba", "raw-la-transparent", "raw-pa-transparent",
+                      "raw-la-rgba-transparent", "raw-bgr"):
             for method, data in (
                 ("affine", (1, 0, -1, 0, 1, 0)),
                 ("mesh", []),
@@ -322,6 +324,15 @@ def transform_palette_cases(image_type, core=None, selector="oracle"):
                         palette=bytearray() if state == "empty" else bytearray((10, 20, 30, 40, 50, 60))
                     )
                     palette.dirty = int(state == "dirty")
+                    if state.startswith("raw-"):
+                        palette.rawmode = {"raw-rgba": "RGBA", "raw-la-transparent": "LA",
+                                           "raw-pa-transparent": "PA", "raw-la-rgba-transparent": "LA",
+                                           "raw-bgr": "BGR"}[state]
+                        palette.palette = bytearray((10, 20, 30, 40, 50, 60, 70, 80))
+                        palette.mode = "RGBA" if state in ("raw-rgba", "raw-la-rgba-transparent") else "RGB"
+                        palette.dirty = 1
+                        if state.endswith("transparent"):
+                            image.info["transparency"] = 1
                     image.palette = palette
                 if core is not None:
                     core.take_pipeline_telemetry()
@@ -337,12 +348,21 @@ def transform_palette_cases(image_type, core=None, selector="oracle"):
                     result = [
                         "ok", output.mode, hashlib.sha256(pixels).hexdigest(),
                         hashlib.sha256(bytes(palette_data)).hexdigest() if palette_data is not None else None,
-                        before_load, list(events),
+                        before_load, list(events), output.info.get("transparency"),
                     ]
                 except (ValueError, TypeError, OverflowError) as error:
                     result = [type(error).__name__, str(error), list(events)]
                 if core is not None:
-                    core.take_pipeline_telemetry()
+                    receipt = core.take_pipeline_telemetry() or {}
+                    if result[0] == "ok" and data:
+                        selections = [
+                            selection
+                            for operation in receipt.get("operation_telemetry", [])
+                            if operation.get("operation") == "Transform"
+                            for selection in operation.get("strategy_selections", [])
+                        ]
+                        if not selections or any(item["mode"] != mode for item in selections):
+                            raise RuntimeError(f"{selector} Transform {mode}/{state} omitted its strategy")
                 results.append([mode, state, method, bool(data), result])
     return results
 
