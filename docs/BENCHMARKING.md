@@ -3898,8 +3898,11 @@ These measurements cover the native ARM host and those workloads only.
 native metadata, and ordinary loaded bands avoid redundant load callbacks.
 Subclasses, overrides, palettes and observed native metadata retain the public
 callback path. The focused `merge-loaded-arm64` bundle passed 2,560 band cases,
-192 module callbacks and 12 load cases for each of Default, AArch64 and NEON.
+192 module callbacks and 15 load cases for each of Default, AArch64 and NEON.
 The standard Merge workload measured 0.0108 ms against Pillow's 0.0084 ms,
 so its latency target remains open. The 1024×768 RGB case measured 0.2167 ms
 against 0.6687 ms for Pillow in the same focused cohort. These measurements
 cover the native ARM host and selected workloads only.
+
+The load lifecycle guard includes raw L construction and retained info
+at three sizes.

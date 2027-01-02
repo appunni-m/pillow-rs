@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-# VERIFY: source=reviewed@2027-01-02/load-lifecycle; parity=pass@2027-01-02/native-arm64-load-lifecycle; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/raw-luma-load; parity=pass@2027-01-02/merge-loaded-arm64; benchmark=n/a
 def load_public_cases(image_type):
     """Capture repeated loads, retained views and metadata on public images."""
     import io
@@ -36,6 +36,14 @@ def load_public_cases(image_type):
             results.append([mode, kind, before, repr(second[1, 0]),
                             repr(image.getpixel((1, 0))), image.tobytes().hex(),
                             repr(info.get("user")), info is image.info])
+    for size in ((1, 1), (17, 3), (0, 3)):
+        raw = bytes((i * 37 + 11) & 255 for i in range(size[0] * size[1]))
+        image = image_type.frombytes("L", size, raw)
+        info = image.info
+        info["user"] = [1, 2]
+        image.load()
+        results.append(["L", "raw", list(size), image.tobytes().hex(),
+                        repr(info), repr(image.info), info is image.info])
     return results
 
 
