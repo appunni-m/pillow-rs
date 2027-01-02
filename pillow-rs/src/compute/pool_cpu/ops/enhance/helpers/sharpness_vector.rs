@@ -21,13 +21,14 @@ struct NativeSharpnessPlan<'a, const CHANNELS: usize, const ACTIVE: usize> {
 /// Apply the archived fused vector filter and blend to one exact byte layout.
 /// Const parameters are supplied by the owning mode strategy so channel
 /// layout decisions are fixed before the pixel loop is entered.
-// VERIFY: source=reviewed@2026-12-08; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/sharpness-vector-architecture; parity=pending; benchmark=pending
 pub(crate) fn execute_image<
     P,
     const CHANNELS: usize,
     const ACTIVE: usize,
     const GROUP_RGB_BYTES: bool,
     const GROUP_PIXELS: bool,
+    const FUSED: bool,
 >(
     source: &ImageBuffer<P, Vec<u8>>,
     factor: f64,
@@ -60,7 +61,7 @@ where
     ];
     let mut output = try_copy_bytes(source.as_raw())?;
     let (vector_blocks, scalar_tail) =
-        filter_blend::<CHANNELS, ACTIVE, GROUP_RGB_BYTES, GROUP_PIXELS>(
+        filter_blend::<CHANNELS, ACTIVE, GROUP_RGB_BYTES, GROUP_PIXELS, FUSED>(
             source.as_raw(),
             &mut output,
             width,
@@ -78,12 +79,13 @@ where
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/sharpness-vector-architecture; parity=pending; benchmark=pending
 fn filter_blend<
     const CHANNELS: usize,
     const ACTIVE: usize,
     const GROUP_RGB_BYTES: bool,
     const GROUP_PIXELS: bool,
+    const FUSED: bool,
 >(
     source: &[u8],
     output: &mut [u8],
@@ -136,14 +138,18 @@ fn filter_blend<
     };
     for y in 0..height {
         let row_start = y * row_stride;
-        blend_row(&plan, y, &mut output[row_start..row_start + row_stride]);
+        blend_row::<CHANNELS, ACTIVE, FUSED>(
+            &plan,
+            y,
+            &mut output[row_start..row_start + row_stride],
+        );
     }
     Some((vector_blocks as u64, scalar_tail as u64))
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn blend_row<const CHANNELS: usize, const ACTIVE: usize>(
+// VERIFY: source=reviewed@2027-01-02/sharpness-vector-architecture; parity=pending; benchmark=pending
+fn blend_row<const CHANNELS: usize, const ACTIVE: usize, const FUSED: bool>(
     plan: &NativeSharpnessPlan<'_, CHANNELS, ACTIVE>,
     y: usize,
     row: &mut [u8],
@@ -154,21 +160,21 @@ fn blend_row<const CHANNELS: usize, const ACTIVE: usize>(
             for channel in 0..ACTIVE {
                 let index = source_row + x * CHANNELS + channel;
                 row[x * CHANNELS + channel] =
-                    blend_value(plan.source[index], plan.source[index], plan.alpha);
+                    blend_value_with::<FUSED>(plan.source[index], plan.source[index], plan.alpha);
             }
         }
     } else if plan.grouped_rgb_bytes {
-        blend_rgb_row(plan, y, row);
+        blend_rgb_row::<CHANNELS, ACTIVE, FUSED>(plan, y, row);
     } else if plan.grouped_pixels {
-        blend_grouped_pixels_row(plan, y, row);
+        blend_grouped_pixels_row::<CHANNELS, ACTIVE, FUSED>(plan, y, row);
     } else {
-        blend_channels_row(plan, y, row);
+        blend_channels_row::<CHANNELS, ACTIVE, FUSED>(plan, y, row);
     }
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn blend_rgb_row<const CHANNELS: usize, const ACTIVE: usize>(
+// VERIFY: source=reviewed@2027-01-02/sharpness-vector-architecture; parity=pending; benchmark=pending
+fn blend_rgb_row<const CHANNELS: usize, const ACTIVE: usize, const FUSED: bool>(
     plan: &NativeSharpnessPlan<'_, CHANNELS, ACTIVE>,
     y: usize,
     row: &mut [u8],
@@ -182,7 +188,7 @@ fn blend_rgb_row<const CHANNELS: usize, const ACTIVE: usize>(
         let active_bytes = (interior_end - byte_offset).min(8);
         let smooth = filter_rgb_byte_block(plan.source, plan.width, y, byte_offset, active_bytes);
         let original = load_byte_block(plan.source, source_row + byte_offset, active_bytes);
-        let values = blend_lanes(original, smooth, plan.alpha).to_array();
+        let values = blend_lanes::<FUSED>(original, smooth, plan.alpha).to_array();
         for (lane, value) in values.into_iter().enumerate().take(active_bytes) {
             row[byte_offset + lane] = blend_result(value);
         }
@@ -191,8 +197,8 @@ fn blend_rgb_row<const CHANNELS: usize, const ACTIVE: usize>(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn blend_grouped_pixels_row<const CHANNELS: usize, const ACTIVE: usize>(
+// VERIFY: source=reviewed@2027-01-02/sharpness-vector-architecture; parity=pending; benchmark=pending
+fn blend_grouped_pixels_row<const CHANNELS: usize, const ACTIVE: usize, const FUSED: bool>(
     plan: &NativeSharpnessPlan<'_, CHANNELS, ACTIVE>,
     y: usize,
     row: &mut [u8],
@@ -215,7 +221,7 @@ fn blend_grouped_pixels_row<const CHANNELS: usize, const ACTIVE: usize>(
                 0
             }
         });
-        let values = blend_integer_block(original, smooth, plan.alpha);
+        let values = blend_integer_block::<FUSED>(original, smooth, plan.alpha);
         for pixel in 0..active_pixels {
             for channel in 0..CHANNELS {
                 let lane = pixel * CHANNELS + channel;
@@ -227,8 +233,8 @@ fn blend_grouped_pixels_row<const CHANNELS: usize, const ACTIVE: usize>(
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-fn blend_channels_row<const CHANNELS: usize, const ACTIVE: usize>(
+// VERIFY: source=reviewed@2027-01-02/sharpness-vector-architecture; parity=pending; benchmark=pending
+fn blend_channels_row<const CHANNELS: usize, const ACTIVE: usize, const FUSED: bool>(
     plan: &NativeSharpnessPlan<'_, CHANNELS, ACTIVE>,
     y: usize,
     row: &mut [u8],
@@ -236,7 +242,8 @@ fn blend_channels_row<const CHANNELS: usize, const ACTIVE: usize>(
     let source_row = y * plan.row_stride;
     for channel in 0..ACTIVE {
         let first = source_row + channel;
-        row[channel] = blend_value(plan.source[first], plan.source[first], plan.alpha);
+        row[channel] =
+            blend_value_with::<FUSED>(plan.source[first], plan.source[first], plan.alpha);
         let mut x = 1usize;
         while x < plan.width - 1 {
             let active = (plan.width - 1 - x).min(8);
@@ -285,7 +292,7 @@ fn blend_channels_row<const CHANNELS: usize, const ACTIVE: usize>(
                 let pixel_x = (x + lane).min(plan.width - 2);
                 f32::from(plan.source[source_row + pixel_x * CHANNELS + channel])
             });
-            let values = blend_lanes(f32x8::from(original), smooth, plan.alpha).to_array();
+            let values = blend_lanes::<FUSED>(f32x8::from(original), smooth, plan.alpha).to_array();
             for (lane, value) in values.into_iter().enumerate().take(active) {
                 row[(x + lane) * CHANNELS + channel] = blend_result(value);
             }
@@ -293,7 +300,7 @@ fn blend_channels_row<const CHANNELS: usize, const ACTIVE: usize>(
         }
         let last = source_row + (plan.width - 1) * CHANNELS + channel;
         row[(plan.width - 1) * CHANNELS + channel] =
-            blend_value(plan.source[last], plan.source[last], plan.alpha);
+            blend_value_with::<FUSED>(plan.source[last], plan.source[last], plan.alpha);
     }
 }
 
@@ -524,30 +531,44 @@ fn load_byte_block(raw: &[u8], start: usize, active_bytes: usize) -> f32x8 {
     }))
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[inline]
-// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/sharpness-vector-architecture; parity=pending; benchmark=pending
 pub(crate) fn blend_value(original: u8, smooth: u8, alpha: f32) -> u8 {
-    super::native::blend_u8(smooth, original, alpha)
+    blend_value_with::<false>(original, smooth, alpha)
+}
+
+// VERIFY: source=reviewed@2027-01-02/sharpness-vector-architecture; parity=pending; benchmark=pending
+#[inline(always)]
+fn blend_value_with<const FUSED: bool>(original: u8, smooth: u8, alpha: f32) -> u8 {
+    let smooth = f32::from(smooth);
+    crate::compute::pool_cpu::helpers::bytes::blend::blend_float_with::<FUSED>(
+        smooth,
+        f32::from(original) - smooth,
+        alpha,
+    )
+    .clamp(0.0, 255.0) as u8
 }
 
 #[inline]
-// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
-fn blend_lanes(original: f32x8, smooth: f32x8, alpha: f32) -> f32x8 {
+// VERIFY: source=reviewed@2027-01-02/sharpness-vector-architecture; parity=pending; benchmark=pending
+fn blend_lanes<const FUSED: bool>(original: f32x8, smooth: f32x8, alpha: f32) -> f32x8 {
     let delta = original - smooth;
     let alpha = f32x8::splat(alpha);
-    #[cfg(target_arch = "aarch64")]
-    {
+    if FUSED {
         alpha.mul_add(delta, smooth)
-    }
-    #[cfg(not(target_arch = "aarch64"))]
-    {
+    } else {
         smooth + alpha * delta
     }
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-fn blend_integer_block(original: [u8; 8], smooth: [u8; 8], alpha: f32) -> [u8; 8] {
+// VERIFY: source=reviewed@2027-01-02/sharpness-vector-architecture; parity=pending; benchmark=pending
+fn blend_integer_block<const FUSED: bool>(
+    original: [u8; 8],
+    smooth: [u8; 8],
+    alpha: f32,
+) -> [u8; 8] {
     // Common binary factors have exact integer forms on byte inputs; retain
     // their clamp and truncation behavior without float blend lanes.
     if alpha == 0.0 {
@@ -567,7 +588,7 @@ fn blend_integer_block(original: [u8; 8], smooth: [u8; 8], alpha: f32) -> [u8; 8
             .max(i16x8::splat(0))
             .min(i16x8::splat(255))
     } else {
-        return blend_lanes(
+        return blend_lanes::<FUSED>(
             f32x8::from(original.to_array().map(f32::from)),
             f32x8::from(smooth_lanes.to_array().map(f32::from)),
             alpha,
