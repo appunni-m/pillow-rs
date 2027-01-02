@@ -83,7 +83,7 @@ fn validate_putalpha_mode(operation: OperationId, mode: Mode) -> Result<(), PilE
 // getmodebase(mode) + "A" before it inspects or converts the alpha input. This
 // converts La/RGBa to straight-alpha LA/RGBA before the callback-visible mode
 // change; RGBX replaces its fourth lane during its separate setalpha route.
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pending; benchmark=pending
 fn promote_putalpha_destination(
     image: &mut Image,
     mode: Mode,
@@ -97,6 +97,7 @@ fn promote_putalpha_destination(
     if let Some(target) = straight_mode {
         // Conversion preserves the original alpha if a later mask or scalar
         // fails. Replacing it with opaque alpha here changes the visible state.
+        let source_format = image.source_format();
         *image = match route {
             Some((backend, context)) => image.convert_with_execution_route(
                 target,
@@ -106,6 +107,7 @@ fn promote_putalpha_destination(
             )?,
             None => image.convert(target, None, None, None, None)?,
         };
+        image.retain_source_format(source_format);
         return Ok(());
     }
     if !matches!(
@@ -594,11 +596,11 @@ impl Image {
     ///
     /// Returns an error when the source mode has no declared PutAlpha
     /// strategy. Deferred pixel-execution errors are reported on materialize.
-    // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pending; benchmark=pending
     pub fn putalpha(&mut self, alpha: u8) -> Result<(), PilError> {
         let image_mode = self.mode_identity()?;
         validate_putalpha_mode(OperationId::PutAlpha, image_mode)?;
-        let new_self = Image::push_op(
+        let new_self = Image::push_mutation_op(
             self,
             PipelineOp::PutAlpha {
                 alpha,
@@ -786,7 +788,7 @@ impl Image {
 
     // TODO(pillow-rs#3ptb): retained mask Arc allocation is infallible before
     // the lazy PutAlphaData node is queued.
-    // VERIFY: source=reviewed@2027-01-01/putalpha-route; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/in-place-format; allocation=TODO; parity=pending; benchmark=pending
     fn putalpha_data_with_route(
         &mut self,
         mask: &Image,
@@ -819,7 +821,7 @@ impl Image {
             mask: Arc::new(mask_img),
             mode: image_mode,
         };
-        let new_self = Image::push_op(self, operation);
+        let new_self = Image::push_mutation_op(self, operation);
         *self = match route {
             Some((pinned_backend, context)) => {
                 new_self.with_backend_and_execution_context(pinned_backend, context)

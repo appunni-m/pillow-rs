@@ -6,6 +6,85 @@ import subprocess
 import sys
 
 
+# VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pending; benchmark=n/a
+def mutation_format_cases(image_type, encoded):
+    """Observe container format across in-place writes and derived images."""
+    import base64
+    import io
+
+    results = []
+    for label, payload in encoded:
+        data = base64.b64decode(payload)
+        for action in ("paste", "partial", "masked", "putpixel", "putdata", "putalpha",
+                       "alpha-mask", "bad-alpha", "copy", "crop", "convert"):
+            image = image_type.open(io.BytesIO(data))
+            initial = [image.mode, image.format]
+            output = None
+            try:
+                if action in ("paste", "partial", "masked"):
+                    size = image.size if action == "paste" else (2, 2)
+                    patch = image_type.new(image.mode, size)
+                    mask = image_type.new("L", size, 127) if action == "masked" else None
+                    image.paste(patch, (0, 0), mask)
+                elif action == "putpixel":
+                    image.putpixel((0, 0), 7)
+                elif action == "putdata":
+                    image.putdata([7])
+                elif action == "putalpha":
+                    image.putalpha(42)
+                elif action == "alpha-mask":
+                    image.putalpha(image_type.new("L", image.size, 42))
+                elif action == "bad-alpha":
+                    image.putalpha("x")
+                elif action == "copy":
+                    output = image.copy()
+                elif action == "crop":
+                    output = image.crop((0, 0, 2, 2))
+                else:
+                    output = image.convert("L")
+                result = ["ok"]
+            except (ValueError, TypeError, OSError, OverflowError) as error:
+                result = [type(error).__name__]
+            after = [image.mode, image.format]
+            image.load()
+            loaded = [image.mode, image.format]
+            derived = [output.mode, output.format] if output is not None else None
+            results.append([label, action, initial, result, after, loaded, derived])
+    return results
+
+
+def mutation_format_oracle():
+    """Generate encoded inputs and observe Pillow in an isolated process."""
+    generator = """
+import base64, io, json
+from PIL import Image
+encoded = []
+for fmt, mode in (("PNG", "RGB"), ("PNG", "L"), ("PNG", "RGBA"),
+                  ("PNG", "LA"), ("PNG", "P"), ("JPEG", "RGB"),
+                  ("BMP", "RGB"), ("TIFF", "RGB")):
+    buffer = io.BytesIO()
+    Image.new(mode, (7, 5)).save(buffer, format=fmt)
+    encoded.append([fmt + "/" + mode, base64.b64encode(buffer.getvalue()).decode()])
+print(json.dumps(encoded))
+"""
+    encoded = json.loads(subprocess.check_output([sys.executable, "-I", "-c", generator], text=True))
+    program = (inspect.getsource(mutation_format_cases)
+               + "\nimport json,sys\nfrom PIL import Image\n"
+               + "print(json.dumps(mutation_format_cases(Image,json.load(sys.stdin))))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], input=json.dumps(encoded),
+                            capture_output=True, text=True, check=True)
+    return encoded, json.loads(result.stdout)
+
+
+def probe_mutation_formats(image_type, selector, expected):
+    """Compare original and derived format identities after public operations."""
+    encoded, reference = expected
+    actual = mutation_format_cases(image_type, encoded)
+    failures = [(a, b) for a, b in zip(actual, reference, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} mutation formats differ in {len(failures)} cases: {failures[:6]}")
+
+
 # VERIFY: source=reviewed@2027-01-02/putpixel-public; parity=pending; benchmark=n/a
 def putpixel_public_cases(image_type):
     """Capture pixels, palette, callback order and errors after public writes."""

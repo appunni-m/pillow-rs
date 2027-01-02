@@ -26,7 +26,7 @@ impl Image {
     }
 
     /// Queues replacement bytes under a route captured by a host wrapper.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putdata_with_execution_context(
         &mut self,
@@ -38,7 +38,7 @@ impl Image {
     ) -> Result<(), PilError> {
         let payload_mode = self.mode_identity()?;
         putdata_byte_width(payload_mode).ok_or_else(|| unsupported_putdata_mode(payload_mode))?;
-        let mut new_self = Image::push_op(
+        let mut new_self = Image::push_mutation_op(
             self,
             PipelineOp::PutData {
                 data: Bytes::copy_from_slice(data),
@@ -74,7 +74,7 @@ impl Image {
     }
 
     /// Queues shared immutable bytes with the wrapper's captured execution route.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putdata_shared_bytes_fast_path_with_context(
         &mut self,
@@ -98,7 +98,7 @@ impl Image {
             return Ok(false);
         }
         self.validate_putdata_length(entry_count)?;
-        let mut new_self = Image::push_op(
+        let mut new_self = Image::push_mutation_op(
             self,
             PipelineOp::PutData {
                 data,
@@ -138,7 +138,7 @@ impl Image {
     }
 
     /// Normalizes values under a route captured by the host wrapper.
-    // VERIFY: source=reviewed@2026-12-15; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn putdata_values_with_execution_context(
         &mut self,
@@ -171,7 +171,7 @@ impl Image {
         }
         let data = putdata_bytes(image_mode, values, scale, offset)?;
         let hidden_lanes = putdata_hidden_lane_bytes(image_mode, values)?;
-        let mut new_self = Image::push_op(
+        let mut new_self = Image::push_mutation_op(
             self,
             PipelineOp::PutData {
                 data: Bytes::from(data),

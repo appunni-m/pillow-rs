@@ -219,7 +219,7 @@ impl Image {
     /// fails.
     // TODO(pillow-rs#3ptb): Rerun LAB PutPixel parity with direct stored A/B
     // values and matching tobytes output.
-    // VERIFY: source=reviewed@2026-12-10; allocation=stack; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/in-place-format; allocation=stack; parity=pending; benchmark=pending
     pub fn putpixel(&mut self, x: u32, y: u32, r: u8, g: u8, b: u8, a: u8) -> Result<(), PilError> {
         let (w, h) = self.size()?;
         if x >= w || y >= h {
@@ -245,7 +245,7 @@ impl Image {
         } else {
             ((r, g, b, a), false, None)
         };
-        let mut new_self = Image::push_op(
+        let mut new_self = Image::push_mutation_op(
             self,
             PipelineOp::PutPixel {
                 x,
@@ -377,7 +377,7 @@ impl Image {
         self.putpixel_mode_for_mode(x, y, v, mode)
     }
 
-    // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pending; benchmark=pending
     fn putpixel_mode_for_mode(
         &mut self,
         x: u32,
@@ -393,7 +393,7 @@ impl Image {
             if x >= w || y >= h {
                 return Err(PilError::IndexError("image index out of range".into()));
             }
-            *self = Image::push_op(
+            *self = Image::push_mutation_op(
                 self,
                 PipelineOp::PutPixel {
                     x,

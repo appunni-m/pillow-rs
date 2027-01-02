@@ -239,7 +239,7 @@ impl Image {
 
     // TODO(pillow-rs#3ptb): the source and optional mask Arc allocations occur
     // inside an otherwise fallible prepared Paste route.
-    // VERIFY: source=reviewed@2027-01-02/paste-full-rgb; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pending; benchmark=pending
     fn paste_prepared_source(
         &mut self,
         plan: PasteSourcePlan,
@@ -316,7 +316,7 @@ impl Image {
         let loaded_inputs = matches!(self, Image::Loaded(_) | Image::Paletted(_))
             && matches!(source_image, Image::Loaded(_) | Image::Paletted(_))
             && mask.is_none_or(|image| matches!(image, Image::Loaded(_) | Image::Paletted(_)));
-        let mut new_self = Image::push_op(
+        let mut new_self = Image::push_mutation_op(
             self,
             PipelineOp::Paste {
                 source: Arc::new(source_image),
@@ -567,7 +567,7 @@ impl Image {
 
     // TODO(pillow-rs#3ptb): verify selected/fallback receipts and propagate
     // allocation errors from retained Arc operands in queued Paste.
-    // VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pending; benchmark=pending
     fn paste_impl(
         &mut self,
         source: PasteSource,
@@ -640,7 +640,7 @@ impl Image {
             .map_err(|_| PilError::ValueError("images do not match".to_owned()))?;
         let h = i32::try_from(height)
             .map_err(|_| PilError::ValueError("images do not match".to_owned()))?;
-        let new_self = Image::push_op(
+        let new_self = Image::push_mutation_op(
             self,
             PipelineOp::Paste {
                 source: Arc::new(source_image),
@@ -736,7 +736,7 @@ impl Image {
 
     // TODO(pillow-rs#3ptb): the retained source Arc allocation cannot return
     // through this otherwise fallible queue operation.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/in-place-format; allocation=TODO; parity=pending; benchmark=pending
     fn queue_alpha_composite_full_frame(
         &mut self,
         source: &Image,
@@ -765,7 +765,7 @@ impl Image {
                 "AlphaComposite input contract remained unresolved before queuing".into(),
             ));
         }
-        let new_self = Image::push_op(
+        let new_self = Image::push_mutation_op(
             self,
             PipelineOp::AlphaComposite {
                 source: Arc::new(source.clone()),
@@ -779,7 +779,7 @@ impl Image {
 }
 
 /// Shares an immutable full-canvas RGB source while retaining destination metadata.
-// VERIFY: source=reviewed@2027-01-02/paste-full-rgb; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pending; benchmark=pending
 fn share_full_rgb_paste(destination: &mut Image, source: &Image, size: (u32, u32)) -> bool {
     let (Image::Loaded(destination), Image::Loaded(source)) = (destination, source) else {
         return false;
@@ -793,8 +793,6 @@ fn share_full_rgb_paste(destination: &mut Image, source: &Image, size: (u32, u32
     }
     destination.image = Arc::clone(&source.image);
     destination.known_zero_fill = source.known_zero_fill;
-    // A materialized Paste pipeline clears the source container format.
-    destination.source_format = None;
     true
 }
 

@@ -6,6 +6,33 @@ use crate::raster::{DynamicImage, Mode};
 use super::{Image, LoadedData, PalettedData, materialization_cache};
 
 impl Image {
+    /// Queues an in-place operation while retaining the original container format.
+    // VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pass@2027-01-02/native-arm64-mutation-formats; benchmark=n/a
+    pub(crate) fn push_mutation_op(source: &Image, op: crate::pipeline::PipelineOp) -> Image {
+        let mut result = Self::push_op(source, op);
+        result.retain_source_format(source.source_format());
+        result
+    }
+
+    /// Keeps container provenance when an in-place operation changes storage.
+    // VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pass@2027-01-02/native-arm64-mutation-formats; benchmark=n/a
+    pub(crate) fn retain_source_format(
+        &mut self,
+        source_format: Option<image_slash_star::ImageFormat>,
+    ) {
+        match self {
+            Image::Loaded(data) => data.source_format = source_format,
+            Image::Paletted(data) => data.source_format = source_format,
+            Image::Bytes { format, .. } => *format = source_format,
+            Image::Pipeline { format, ops, .. } => {
+                *format = source_format;
+                if source_format.is_none() {
+                    ops.suppress_source_format();
+                }
+            }
+        }
+    }
+
     /// Point copies the native palette even when the output has a non-indexed mode.
     // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
     pub(crate) fn from_point_dynamic(&self, image: DynamicImage) -> Result<Image, PilError> {

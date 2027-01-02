@@ -305,12 +305,12 @@ impl Image {
     /// Crops a non-negative Pillow box after its coordinates have been
     /// normalized by [`Image::crop`].
     ///
-    // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pending; benchmark=pending
     fn crop_box(&self, left: u32, top: u32, right: u32, bottom: u32) -> Result<Image, PilError> {
         let branch = self.materialized_branch()?;
         // Materializing a pipeline branch removes its backend pin. Crop stays
         // deferred, so restore the source pin on the new operation graph.
-        Ok(self.preserve_source_execution(Image::push_op(
+        let mut cropped = Image::push_op(
             &branch,
             PipelineOp::Crop {
                 left,
@@ -318,7 +318,11 @@ impl Image {
                 right,
                 bottom,
             },
-        )))
+        );
+        // Crop returns a new image even when indexed execution retains a
+        // palette conversion's source metadata.
+        cropped.retain_source_format(None);
+        Ok(self.preserve_source_execution(cropped))
     }
 
     // VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
