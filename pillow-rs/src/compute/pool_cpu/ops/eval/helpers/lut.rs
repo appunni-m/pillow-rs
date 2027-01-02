@@ -32,7 +32,7 @@ pub(crate) fn initialize_point_hidden_lanes(output: &mut DynamicImage) -> Result
 }
 
 /// Applies one channel-major 256-entry table per native byte band.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/point-affine-copy; allocation=fallible; parity=pass@2027-01-02/native-arm64-point; benchmark=pass@2027-01-02/point-l-affine-default
 pub(crate) fn map_native_byte_lut<const CHANNELS: usize>(
     source: &[u8],
     lut: &[u8],
@@ -58,7 +58,18 @@ pub(crate) fn map_native_byte_lut<const CHANNELS: usize>(
 
     let mut output = try_buffer_with_capacity(source.len())?;
     if all_affine {
-        map_affine(source, &mut output, &affine);
+        if affine.iter().all(|&coefficients| coefficients == (1, 0)) {
+            output.extend_from_slice(source);
+        } else if CHANNELS == 1 {
+            let (multiplier, offset) = affine[0];
+            output.extend(
+                source
+                    .iter()
+                    .map(|&sample| sample.wrapping_mul(multiplier).wrapping_add(offset)),
+            );
+        } else {
+            map_affine(source, &mut output, &affine);
+        }
         return Ok(Some(output));
     }
     if map_tables::<CHANNELS>(source, lut, &mut output).is_none() {

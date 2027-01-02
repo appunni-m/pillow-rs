@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 
+# VERIFY: source=reviewed@2027-01-02/point-affine-copy; parity=pass@2027-01-02/native-arm64-point; benchmark=n/a
 def point_mode_cases(image_type, receipts=None):
     """Exercise single-band source modes, target layouts and LUT boundaries."""
     import hashlib
@@ -51,6 +52,31 @@ def point_mode_cases(image_type, receipts=None):
                         if not any(op.get("strategy_selections") for op in operations):
                             raise RuntimeError(f"Point {source}->{target}/{shape} omitted its strategy")
                 results.append([source, target, shape, result])
+    # Exercise same-mode native byte mapping with identity and almost-identity
+    # tables as well as distinct per-band mappings.
+    for source, bands in (("L", 1), ("P", 1), ("LA", 2), ("RGB", 3),
+                          ("RGBA", 4), ("RGBX", 4), ("CMYK", 4)):
+        raw = bytes((index * 37 + 11) & 255 for index in range(51 * bands))
+        image = image_type.frombytes(source, (17, 3), raw)
+        if source == "P":
+            image.putpalette(bytes((index * 13 + 7) & 255 for index in range(768)))
+        for shape in ("identity", "offset", "last-entry", "nonlinear"):
+            lut = [((sample if shape == "identity" else
+                     (sample + channel + 1) & 255 if shape == "offset" else
+                     (sample ^ 1) if shape == "last-entry" and sample == 255 else
+                     sample if shape == "last-entry" else
+                     (sample * 73 + channel * 19) & 255))
+                   for channel in range(bands) for sample in range(256)]
+            if receipts is not None:
+                receipts.take_pipeline_telemetry()
+            output = image.point(lut)
+            result = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest()]
+            if receipts is not None:
+                receipt = receipts.take_pipeline_telemetry() or {}
+                if not any(op.get("strategy_selections")
+                           for op in receipt.get("operation_telemetry", ())):
+                    raise RuntimeError(f"Point {source}/{shape} omitted its strategy")
+            results.append([source, None, shape, result])
     return results
 
 

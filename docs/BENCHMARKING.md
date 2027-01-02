@@ -3922,3 +3922,11 @@ AArch64 and NEON, including the 4,095/4,096/4,097-pixel boundary. The frozen
 1,024 × 768 workload measured 0.6192 ms against Pillow's 0.7588 ms, compared
 with 0.8151 ms for the previous Default implementation. These are
 observed-steps medians from 100 iterations with the first 20 excluded.
+
+The native byte Point helper now copies identity LUTs directly and uses a
+single-band iterator for nonidentity affine LUTs. Focused native ARM Point
+checks passed for all 13 requested selectors, including per-band identity,
+offset, last-entry and nonlinear tables. The frozen 1,024 × 768 L affine
+workload measured 0.1278 ms against Pillow's 0.3747 ms, compared with
+0.4172 ms before the single-band change. Other native architectures remain
+subject to CI verification.
