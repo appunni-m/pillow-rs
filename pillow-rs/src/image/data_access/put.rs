@@ -1,8 +1,8 @@
 use super::{
     Bytes, Image, PilError, PipelineOp, PutDataInput, PutDataValue, PutDataValueKind,
     is_l16_identity, materialization_cache, putdata_byte_width, putdata_bytes,
-    putdata_hidden_lane_bytes, putdata_hidden_lanes, unsupported_putdata_mode,
-    uses_native_value_at_putdata,
+    putdata_hidden_lane_bytes, putdata_hidden_lanes, try_vec_with_capacity,
+    unsupported_putdata_mode, uses_native_value_at_putdata,
 };
 use crate::compute::PipelineOperationTelemetryCapture;
 use crate::image::PutDataExecutionContext;
@@ -138,7 +138,7 @@ impl Image {
     }
 
     /// Normalizes values under a route captured by the host wrapper.
-    // VERIFY: source=reviewed@2027-01-02/in-place-format; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/packed-rgb; parity=pass@native-arm64-putdata; benchmark=fail@native-arm64-public-call
     #[doc(hidden)]
     pub fn putdata_values_with_execution_context(
         &mut self,
@@ -171,19 +171,33 @@ impl Image {
         }
         let data = putdata_bytes(image_mode, values, scale, offset)?;
         let hidden_lanes = putdata_hidden_lane_bytes(image_mode, values)?;
+        self.queue_putdata(data, hidden_lanes, image_mode, route);
+        Ok(())
+    }
+
+    // VERIFY: source=reviewed@2027-01-02/packed-rgb; parity=pass@native-arm64-putdata; benchmark=fail@native-arm64-public-call
+    fn queue_putdata(
+        &mut self,
+        data: Vec<u8>,
+        hidden_lanes: Option<Bytes>,
+        payload_mode: Mode,
+        route: Option<(
+            Option<crate::compute::Backend>,
+            crate::compute::ExecutionContext,
+        )>,
+    ) {
         let mut new_self = Image::push_mutation_op(
             self,
             PipelineOp::PutData {
                 data: Bytes::from(data),
                 hidden_lanes,
-                payload_mode: image_mode,
+                payload_mode,
             },
         );
         if let Some((_, context)) = route {
             new_self = new_self.with_execution_context(context);
         }
         *self = new_self;
-        Ok(())
     }
 
     // VERIFY: source=reviewed@2026-12-13; allocation=pending; parity=pending; benchmark=pending
@@ -385,7 +399,7 @@ impl Image {
     }
 
     /// Writes integer samples under the route captured by the host wrapper.
-    // VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/packed-rgb; parity=pass@native-arm64-putdata; benchmark=fail@native-arm64-public-call
     #[doc(hidden)]
     pub fn putdata_integer_values_with_execution_context(
         &mut self,
@@ -397,6 +411,9 @@ impl Image {
             crate::compute::ExecutionContext,
         )>,
     ) -> Result<(), PilError> {
+        if self.mode_identity()? == Mode::ImageRgb8 {
+            return self.putdata_packed_rgb(values, route);
+        }
         match self.putdata_value_kind()? {
             PutDataValueKind::Numeric => {
                 let values = values
@@ -426,6 +443,32 @@ impl Image {
                 "floating multiband putdata requires component tuples".into(),
             )),
         }
+    }
+
+    /// Split packed RGB ink into its native color bytes and retained fourth lane.
+    // VERIFY: source=reviewed@2027-01-02/packed-rgb; parity=pass@native-arm64-packed-rgb; benchmark=fail@native-arm64-public-call
+    fn putdata_packed_rgb(
+        &mut self,
+        values: &[i64],
+        route: Option<(
+            Option<crate::compute::Backend>,
+            crate::compute::ExecutionContext,
+        )>,
+    ) -> Result<(), PilError> {
+        self.validate_putdata_length(values.len())?;
+        let capacity = values
+            .len()
+            .checked_mul(3)
+            .ok_or_else(|| PilError::DimensionError("putdata byte count overflow".into()))?;
+        let mut data = try_vec_with_capacity(capacity)?;
+        let mut lanes = try_vec_with_capacity(values.len())?;
+        for value in values {
+            let bytes = value.to_le_bytes();
+            data.extend_from_slice(&bytes[..3]);
+            lanes.push(bytes[3]);
+        }
+        self.queue_putdata(data, Some(Bytes::from(lanes)), Mode::ImageRgb8, route);
+        Ok(())
     }
 
     /// Validates the input-entry count before host-language value coercion.

@@ -744,6 +744,57 @@ def putdata_sequence_mutation_cases(image_type):
     return results
 
 
+# VERIFY: source=reviewed@2027-01-02/putdata-packed-rgb; parity=pending; benchmark=n/a
+def putdata_packed_rgb_cases(image_type):
+    """Observe packed RGB writes, including the fourth internal ink byte."""
+    class Unconverted(image_type.Image):
+        def convert(self, *args, **kwargs):
+            return self
+
+    results = []
+    inks = (-2**63, -65537, -1, 0, 1, 0x123456, 0xAB123456, 2**63 - 1)
+    for size in ((1, 1), (9, 3), (33, 5)):
+        count = size[0] * size[1]
+        for length in (0, 1, count // 2, count):
+            for container in (list, tuple):
+                image = image_type.new("RGB", size, (19, 29, 39))
+                shared = image.copy()
+                image.putdata(container(inks[i % len(inks)] for i in range(length)), 0.5, 7)
+                raw = Unconverted()
+                raw.__dict__.update(image.__dict__)
+                observed = image_type.new("CMYK", size)
+                observed.paste(raw)
+                results.append([size, length, container.__name__, image.tobytes().hex(),
+                                observed.tobytes().hex(), shared.tobytes().hex()])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/putdata-packed-rgb-oracle; parity=pending; benchmark=n/a
+def putdata_packed_rgb_oracle():
+    """Collect packed RGB outcomes from the isolated Pillow interpreter."""
+    import inspect
+    import json
+    import subprocess
+    import sys
+
+    program = (inspect.getsource(putdata_packed_rgb_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(putdata_packed_rgb_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/putdata-packed-rgb-probe; parity=pending; benchmark=n/a
+def probe_putdata_packed_rgb(image_type, selector, expected):
+    """Compare packed RGB public writes and their retained physical lanes."""
+    import json
+
+    actual = json.loads(json.dumps(putdata_packed_rgb_cases(image_type)))
+    failures = [(a[:3], a[3:5], b[3:5]) for a, b in zip(actual, expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} packed RGB PutData differs in {len(failures)} cases: {failures[:3]}")
+
+
 # VERIFY: source=reviewed@2027-01-02/putdata-sequence-mutation-oracle; parity=pending; benchmark=n/a
 def putdata_sequence_mutation_oracle():
     """Run sequence mutation inputs in the isolated Pillow process."""
