@@ -69,7 +69,7 @@ where
     }
 }
 
-// VERIFY: source=reviewed@2026-11-20; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/paste-luma-default; parity=pending; benchmark=pending
 fn execute_mapped<const SOURCE: usize, const DESTINATION: usize, M, I>(
     plan: BytePlan<'_, I>,
 ) -> Result<Vec<u8>, PilError>
@@ -77,6 +77,14 @@ where
     M: SourceMap<SOURCE, DESTINATION>,
     I: Deref<Target = DynamicImage>,
 {
+    if matches!(plan.source_layout, SourceLayout::Native)
+        && !plan.broadcast_source
+        && plan
+            .mask_layout
+            .is_some_and(|layout| layout.channels == 1 && !layout.binary && !layout.premultiplied)
+    {
+        return blend_native_luma::<SOURCE, DESTINATION, I>(&plan);
+    }
     let mut output = plan.initialize_destination()?;
     if plan.region.is_empty() {
         return Ok(output);
@@ -146,6 +154,57 @@ where
             source_row_width,
             region_row_width,
         );
+    }
+    Ok(output)
+}
+
+/// Blends native byte rows with one L-mask sample per pixel.
+// VERIFY: source=reviewed@2027-01-02/paste-luma-default; parity=pending; benchmark=pending
+fn blend_native_luma<const SOURCE: usize, const DESTINATION: usize, I>(
+    plan: &BytePlan<'_, I>,
+) -> Result<Vec<u8>, PilError>
+where
+    I: Deref<Target = DynamicImage>,
+{
+    if SOURCE != DESTINATION {
+        return Err(PilError::InternalError(
+            "native Paste channel count mismatch".into(),
+        ));
+    }
+    let mut output = plan.initialize_destination()?;
+    if plan.region.is_empty() {
+        return Ok(output);
+    }
+    let Some(mask) = plan.mask.as_deref() else {
+        return Err(PilError::InternalError("native Paste mask missing".into()));
+    };
+    let source_stride = checked_stride(plan.source_size.0, SOURCE)?;
+    let destination_stride = checked_stride(plan.destination_size.0, DESTINATION)?;
+    let mask_stride = plan.region_size.0 as usize;
+    let width = plan.region.width as usize;
+    let source_x = plan.region.source_left as usize;
+    let destination_x = plan.region.destination_left as usize;
+    for row in 0..plan.region.height as usize {
+        let source_y = plan.region.source_top as usize + row;
+        let destination_y = plan.region.destination_top as usize + row;
+        let source_start = source_y * source_stride + source_x * SOURCE;
+        let destination_start = destination_y * destination_stride + destination_x * DESTINATION;
+        let mask_start = source_y * mask_stride + source_x;
+        let source = &plan.source_bytes()[source_start..source_start + width * SOURCE];
+        let destination = &mut output[destination_start..destination_start + width * DESTINATION];
+        let weights = &mask.as_bytes()[mask_start..mask_start + width];
+        for ((source, destination), &weight) in source
+            .chunks_exact(SOURCE)
+            .zip(destination.chunks_exact_mut(DESTINATION))
+            .zip(weights)
+        {
+            let weight = u16::from(weight);
+            let inverse = 255 - weight;
+            for (source, destination) in source.iter().zip(destination) {
+                let scaled = u16::from(*source) * weight + u16::from(*destination) * inverse + 128;
+                *destination = ((scaled + (scaled >> 8)) >> 8) as u8;
+            }
+        }
     }
     Ok(output)
 }
