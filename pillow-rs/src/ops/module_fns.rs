@@ -394,7 +394,7 @@ pub fn composite(image1: &Image, image2: &Image, mask: &Image) -> Result<Image, 
 /// Composites with the context selected by the public caller.
 // TODO(pillow-rs#3ptb): verify CompositeModule pixels, palette metadata,
 // context propagation, fault/route receipts, and retained Arc allocations.
-// VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/composite-source-routing; allocation=TODO; parity=pending; benchmark=pending
 pub fn composite_with_execution_context(
     image1: &Image,
     image2: &Image,
@@ -404,6 +404,19 @@ pub fn composite_with_execution_context(
     let image1 = image1.clone().with_execution_context(context);
     let image2 = image2.clone().with_execution_context(context);
     let mask = mask.clone().with_execution_context(context);
+    // Cross-mode composition follows Paste's conversion and physical-pixel
+    // rules, including its RGB destination shortcut and destination metadata.
+    if image1.mode_identity()? != image2.mode_identity()? {
+        let route = image2.cpu_execution_route_advisory();
+        let mut result = image2.clone();
+        result.paste_at_with_execution_route(
+            crate::ops::paste::PasteSource::Image(Box::new(image1)),
+            (0, 0),
+            Some(&mask),
+            route,
+        )?;
+        return Ok(result.with_execution_context(context));
+    }
     // PIL.composite = image2.copy() followed by image2.paste(image1, None, mask)
     // The output matches image2's size; smaller images are pasted at (0,0).
     // PIL requires image1 and mask to have the same size (via paste).

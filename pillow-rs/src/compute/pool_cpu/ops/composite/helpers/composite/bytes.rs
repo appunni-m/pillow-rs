@@ -27,7 +27,7 @@ pub(super) fn execute(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/composite-premultiplied-mask; allocation=fallible; parity=pending; benchmark=pending
 fn execute_channels<const CHANNELS: usize>(
     source: &DynamicImage,
     destination: &DynamicImage,
@@ -67,6 +67,7 @@ fn execute_channels<const CHANNELS: usize>(
                     source.as_bytes()[source_index],
                     output[destination_index],
                     alpha,
+                    mask.is_premultiplied(),
                 );
             }
         }
@@ -80,9 +81,16 @@ fn execute_channels<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/composite-premultiplied-mask; parity=pending; benchmark=pending
 #[inline]
-fn blend(source: u8, destination: u8, mask: u8) -> u8 {
+fn blend(source: u8, destination: u8, mask: u8, premultiplied: bool) -> u8 {
+    if premultiplied {
+        return crate::compute::pool_cpu::helpers::bytes::preblend::apply(
+            source,
+            destination,
+            mask,
+        );
+    }
     let mask = u16::from(mask);
     let inverse = 255 - mask;
     ((u16::from(source) * mask + u16::from(destination) * inverse + 127) / 255) as u8

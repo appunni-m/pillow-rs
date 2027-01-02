@@ -6,13 +6,25 @@ use crate::raster::Mode;
 /// Resolves the captured source mode under the destination-selected Convert route.
 // TODO(pillow-rs#3ptb): parity-check each eager source Convert under a distinct
 // destination route and verify the queued Paste selection/fallback receipt.
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/paste-lab-source; parity=pending; benchmark=pending
 pub(super) fn resolve_image_source(
     image: Box<Image>,
     destination_mode: Mode,
     route: CpuExecutionRoute,
 ) -> Result<Image, PilError> {
     let source_mode = image.mode_identity()?;
+    // Public Pillow LAB conversion uses ImageCms for RGB/RGBA/RGBX only.
+    // Native Rust Convert also exposes other LAB targets as extensions.
+    if source_mode == Mode::ImageLab8
+        && !matches!(
+            destination_mode,
+            Mode::ImageLab8 | Mode::ImageRgb8 | Mode::ImageRgba8 | Mode::ImageRgbx8
+        )
+    {
+        return Err(PilError::ValueError(
+            "conversion from LAB to RGB not supported".into(),
+        ));
+    }
     // Pillow skips conversion for LA, RGBA, and RGBa pasted into RGB because
     // those modes already use the destination's four-byte physical pixel. Its
     // low-level Paste copies or blends these lanes and leaves RGBa premultiplied.

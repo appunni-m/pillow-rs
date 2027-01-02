@@ -37,7 +37,7 @@ def probe_direct_composite(image_type, core, selector):
             size = (width, 2)
             foreground = source(mode, size, 11)
             destination = source(mode, size, 37)
-            for mask_mode in ("1", "L", "LA", "RGBA"):
+            for mask_mode in ("1", "L", "LA", "RGBA", "RGBa"):
                 mask = source(mask_mode, size, 71)
                 expected = observe(lambda: image_type.composite(foreground, destination, mask))
                 core.take_pipeline_telemetry()
@@ -52,6 +52,20 @@ def probe_direct_composite(image_type, core, selector):
                                   for s in op.get("strategy_selections", ())]
                     if len(selections) != 1 or selections[0].get("mode") != mode:
                         raise RuntimeError(f"{selector} native CompositeModule {mode} omitted selection")
+    # Cross-mode requests use Paste's conversion and physical pixel rules.
+    for source_mode in modes:
+        for destination_mode in modes:
+            foreground = source(source_mode, (17, 2), 11)
+            for size in ((17, 2), (9, 1)):
+                destination = source(destination_mode, size, 37)
+                mask = source("L", (17, 2), 71)
+                expected = observe(lambda: image_type.composite(foreground, destination, mask))
+                core.take_pipeline_telemetry()
+                actual = observe(lambda: foreground.im._migration_direct_composite(
+                    destination.im, mask.im))
+                core.take_pipeline_telemetry()
+                if actual != expected:
+                    raise RuntimeError(f"{selector} native Composite {source_mode}/{destination_mode}/{size} differs")
 
 
 # VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
