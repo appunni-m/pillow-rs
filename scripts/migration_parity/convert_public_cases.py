@@ -414,6 +414,33 @@ def probe_grayscale_float_luma(image_type, receipts, selector, expected):
             raise RuntimeError(f"{selector} F Grayscale {count} omitted vector/tail execution")
 
 
+# VERIFY: source=reviewed@2027-01-02/grayscale-f-nonfinite; parity=pending; benchmark=n/a
+def probe_grayscale_float_nonfinite(image_type, receipts, selector):
+    """Check the Rust-defined F-to-L saturation contract and selected kernels."""
+    from pillow_rs import _core
+
+    values = (float("nan"), float("inf"), -float("inf"), -1.0, 0.0, 255.0)
+    expected = bytes((0, 255, 0, 0, 0, 255))
+    for count, mode, size, pixels, receipt in convert_float_luma_cases(
+        image_type, receipts, _core, values
+    ):
+        target = (expected * ((count + len(expected) - 1) // len(expected)))[:count]
+        operations = [op for op in (receipt or {}).get("operation_telemetry", ())
+                      if op.get("operation") == "Grayscale"]
+        selections = [s for op in operations for s in op.get("strategy_selections", ())]
+        neon = selector == "neon" and count >= 16 and receipts.has_declared_architecture("Grayscale", "F")
+        avx = selector == "avx512f" and count >= 16 and receipts.has_declared_architecture("Grayscale", "F")
+        architecture = "neon" if neon else "avx512f" if avx else "default"
+        if (mode != "L" or size != [count, 1] or bytes.fromhex(pixels) != target
+                or not selections or any(s["mode"] != "F" or s["architecture"] != architecture
+                                         for s in selections)):
+            raise RuntimeError(f"{selector} F Grayscale {count} nonfinite contract differs")
+        if (neon or avx) and not any(op.get("vector_block_count", 0) == count // 16
+                                     and op.get("scalar_tail_count", 0) == count % 16
+                                     for op in operations):
+            raise RuntimeError(f"{selector} F Grayscale {count} omitted vector/tail proof")
+
+
 # VERIFY: source=reviewed@2027-01-02/grayscale-rgb-blocks; parity=pending; benchmark=n/a
 def grayscale_rgb_block_cases(image_type, receipts=None):
     """Capture native RGB-family grayscale at vector boundaries."""

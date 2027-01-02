@@ -63,6 +63,7 @@ from scripts.migration_parity.convert_public_cases import (
     grayscale_premultiplied_alpha_oracle, probe_grayscale_premultiplied_alpha,
     grayscale_la_block_oracle, probe_grayscale_la_blocks,
     probe_grayscale_lab_extension,
+    probe_grayscale_float_nonfinite,
 )
 from scripts.migration_parity.enhancement_public_cases import (
     lab_convert_cases, probe_lab_convert, probe_public_enhancement, public_enhancement_cases,
@@ -639,6 +640,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_convert_integer_luma(Image, audited, selector, convert_integer_luma_expected)
             probe_convert_float_luma(Image, audited, selector, convert_float_luma_expected)
             probe_grayscale_float_luma(Image, audited, selector, convert_float_luma_expected)
+            probe_grayscale_float_nonfinite(Image, audited, selector)
             probe_grayscale_rgb_blocks(Image, audited, selector, grayscale_rgb_expected)
             probe_grayscale_premultiplied_alpha(Image, audited, selector, grayscale_premultiplied_expected)
             probe_grayscale_la_blocks(Image, audited, selector, grayscale_la_expected)
