@@ -31,6 +31,12 @@ pub(crate) trait Arithmetic: Copy {
     fn f32_from_f64(&self, value: f64) -> f32 {
         value as f32
     }
+
+    // VERIFY: source=reviewed@2027-01-02/transform-i32-conversion; parity=pending; benchmark=pending
+    #[inline(always)]
+    fn i32_from_f64(&self, value: f64) -> i32 {
+        value as i32
+    }
     // VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
 
     #[inline(always)]
@@ -88,6 +94,18 @@ pub(crate) struct X86Arithmetic;
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 impl Arithmetic for X86Arithmetic {
+    // Geometry.c's x86 float-to-int instruction returns INT_MIN for invalid
+    // conversions, including NaN. Rust's saturating cast returns zero for NaN.
+    // VERIFY: source=reviewed@2027-01-02/transform-i32-conversion; parity=pending; benchmark=pending
+    #[inline(always)]
+    fn i32_from_f64(&self, value: f64) -> i32 {
+        if (-2147483648.0..2147483648.0).contains(&value) {
+            value as i32
+        } else {
+            i32::MIN
+        }
+    }
+
     // Geometry.c's x86 build starts the fourth coefficient with second - first.
     // VERIFY: source=reviewed@2027-01-01/x86-cubic-coefficients; parity=pending; benchmark=pending
     #[inline(always)]

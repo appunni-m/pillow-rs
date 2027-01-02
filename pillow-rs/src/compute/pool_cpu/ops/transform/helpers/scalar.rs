@@ -363,8 +363,9 @@ pub(super) fn sample_transform_f32<A: Arithmetic>(
 /// The I filter subtracts in i32 before promoting to f64. Reuse Rotate's
 /// ordered integer cubic polynomial rather than interpreting its storage as RGBA.
 #[inline]
-// VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
-fn sample_transform_i32(
+// VERIFY: source=reviewed@2027-01-02/transform-i32-conversion; parity=pending; benchmark=pending
+fn sample_transform_i32<A: Arithmetic>(
+    arithmetic: &A,
     source: &[u8],
     src_w: u32,
     src_h: u32,
@@ -404,11 +405,11 @@ fn sample_transform_i32(
         let bottom = f64::from(p11.wrapping_sub(p01)) * dx + f64::from(p01);
         (bottom - top) * dy + top
     };
-    value as i32
+    arithmetic.i32_from_f64(value)
 }
 
 #[inline]
-// VERIFY: source=reviewed@2027-01-02/transform-exceptional-coordinates; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-i32-conversion; parity=pending; benchmark=pending
 fn sample_transform_scalar32<const IS_FLOAT: bool, A: Arithmetic>(
     arithmetic: &A,
     source: &[u8],
@@ -435,7 +436,7 @@ fn sample_transform_scalar32<const IS_FLOAT: bool, A: Arithmetic>(
     if IS_FLOAT {
         sample_transform_f32::<A>(arithmetic, source, src_w, src_h, sx, sy, filter).to_le_bytes()
     } else {
-        sample_transform_i32(source, src_w, src_h, sx, sy, filter).to_le_bytes()
+        sample_transform_i32(arithmetic, source, src_w, src_h, sx, sy, filter).to_le_bytes()
     }
 }
 

@@ -410,7 +410,7 @@ unsafe fn bilinear_f32_separate_values(
     values.map(|value| value as f32)
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-i32-conversion; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn bilinear_i32_values(
     neighbors: [[i32; LANES]; 4],
@@ -443,7 +443,10 @@ unsafe fn bilinear_i32_values(
         let result = arch::_mm512_add_pd(arch::_mm512_mul_pd(vertical_delta, fraction_y), top);
         arch::_mm512_storeu_pd(values.as_mut_ptr(), result);
     }
-    values.map(|value| value as i32)
+    use crate::compute::pool_cpu::ops::transform::helpers::arithmetic::{
+        Arithmetic, X86Arithmetic,
+    };
+    values.map(|value| X86Arithmetic.i32_from_f64(value))
 }
 
 // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
