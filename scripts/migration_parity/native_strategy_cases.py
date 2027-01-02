@@ -1115,6 +1115,30 @@ def alpha_composite_cases(image_type, core=None, selector="oracle"):
                     if result[0] == "ok" and (len(selections) != 1 or selections[0].get("mode") != first):
                         raise RuntimeError(f"{selector} AlphaComposite {first} omitted its strategy")
                 results.append([first, second, size, result])
+    # Exhaust every source/destination alpha pair with varying color values.
+    for mode, channels in (("LA", 2), ("RGBA", 4)):
+        left, right = bytearray(), bytearray()
+        for source_alpha in range(256):
+            for destination_alpha in range(256):
+                for channel in range(channels - 1):
+                    left.append((source_alpha * 37 + destination_alpha * 13 + channel * 71) & 255)
+                    right.append((source_alpha * 17 + destination_alpha * 29 + channel * 47) & 255)
+                left.append(source_alpha)
+                right.append(destination_alpha)
+        a = image_type.frombytes(mode, (256, 256), bytes(left))
+        b = image_type.frombytes(mode, (256, 256), bytes(right))
+        if core is not None:
+            core.take_pipeline_telemetry()
+        output = image_type.alpha_composite(a, b)
+        digest = hashlib.sha256(output.tobytes()).hexdigest()
+        if core is not None:
+            receipt = core.take_pipeline_telemetry() or {}
+            selections = [selection for item in receipt.get("operation_telemetry", ())
+                          if item.get("operation") == "AlphaComposite"
+                          for selection in item.get("strategy_selections", ())]
+            if len(selections) != 1 or selections[0].get("mode") != mode:
+                raise RuntimeError(f"{selector} AlphaComposite {mode} omitted selection")
+        results.append([mode, mode, "all-alpha-pairs", ["ok", mode, [256, 256], digest]])
     return results
 
 
