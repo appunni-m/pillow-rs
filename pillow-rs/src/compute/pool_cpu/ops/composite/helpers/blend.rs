@@ -4,7 +4,7 @@ use crate::raster::GenericImageView;
 
 use crate::checked_dims::CheckedDims;
 use crate::compute::Architecture;
-use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
+use crate::compute::pool_cpu::helpers::allocation::{try_buffer_with_capacity, try_filled_buffer};
 use crate::compute::pool_cpu::helpers::bytes::hidden_lanes::default_hidden_lanes_for_bytes;
 use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
 use crate::compute::registry::support::{OperationId, StrategySelection};
@@ -198,7 +198,7 @@ fn blend_hidden_lanes(
 // TODO(pillow-rs#3ptb): Freeze Blend cases for narrowed endpoints, LAB raw
 // channel arithmetic, LAB Contrast, and float32 contraction boundaries. Pillow
 // source alone does not establish how its pinned build rounds these cases.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/blend-iterator; allocation=fallible; parity=pass@2027-01-02/native-arm64-blend; benchmark=pass@2027-01-02/blend-scalar-workloads
 fn blend_bytes(
     width: u32,
     height: u32,
@@ -216,10 +216,13 @@ fn blend_bytes(
     } else if alpha == 1.0 {
         try_copy_bytes(other_bytes)?
     } else {
-        let mut output = try_filled_buffer(source_bytes.len(), 0u8)?;
-        for ((destination, &left), &right) in output.iter_mut().zip(source_bytes).zip(other_bytes) {
-            *destination = blend_raw_sample(left, right, alpha);
-        }
+        let mut output = try_buffer_with_capacity(source_bytes.len())?;
+        output.extend(
+            source_bytes
+                .iter()
+                .zip(other_bytes)
+                .map(|(&left, &right)| blend_raw_sample(left, right, alpha)),
+        );
         output
     };
     crate::compute::pool_cpu::ops::composite::helpers::native_bytes::construct(

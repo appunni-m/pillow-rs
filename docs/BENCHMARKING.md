@@ -3958,3 +3958,8 @@ cast. The 2,288 focused ARM comparisons passed, including extreme finite
 factors. The selected large Default L/LA/RGB/RGBA workloads measured
 0.1829/0.4103/0.4978/0.6634 ms against Pillow's 0.1621/0.6094/0.7287/0.6798 ms.
 The L workload remains above the performance target in this cohort.
+
+Scalar Blend now fills its fallibly reserved output through the byte iterator.
+The same 2,288 focused comparisons passed. Selected large Default workloads
+measured 0.1771/0.4030/0.4894/0.6425 ms for L/LA/RGB/RGBA against Pillow's
+0.1665/0.6177/0.7841/0.7519 ms. The L gap remains open.
