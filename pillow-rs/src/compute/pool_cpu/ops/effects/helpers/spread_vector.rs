@@ -1,7 +1,7 @@
 //! SIMD byte data plane for native-mode EffectSpread.
 
 use crate::compute::helpers::effects::{
-    DarwinRand, effect_spread_advance_identity_rng, with_process_rng,
+    ProcessRand, effect_spread_advance_identity_rng, with_process_rng,
 };
 use crate::compute::pool_cpu::helpers::allocation::{try_buffer_with_capacity, try_filled_buffer};
 use crate::compute::pool_cpu::helpers::bytes::vector_copy::try_copy_bytes;
@@ -253,12 +253,13 @@ fn copy_vectorized(
 }
 
 // VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/platform-spread-vector; parity=pending; benchmark=pending
 fn carry_hidden_lanes(
     source: &HiddenPixelLanes,
     width: u32,
     height: u32,
     distance: u32,
-    mut rng: DarwinRand,
+    mut rng: ProcessRand,
 ) -> Result<HiddenPixelLanes, PilError> {
     let pixel_count = usize::try_from(width)
         .ok()
@@ -292,13 +293,14 @@ fn carry_hidden_lanes(
 }
 
 // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/platform-spread-vector; parity=pending; benchmark=pending
 fn update_spread_lanes(
     source: &HiddenPixelLanes,
     output: &mut [u8],
     width: u32,
     height: u32,
     distance: u32,
-    rng: &mut DarwinRand,
+    rng: &mut ProcessRand,
 ) -> Result<(), PilError> {
     let width_i64 = i64::from(width);
     let height_i64 = i64::from(height);
@@ -320,6 +322,8 @@ fn update_spread_lanes(
                 let destination_pixel = (destination_y * width_i64 + destination_x) as usize;
                 copy_lane_pixel(source, output, source_pixel, destination_pixel, lane_count)?;
                 copy_lane_pixel(source, output, destination_pixel, source_pixel, lane_count)?;
+            } else {
+                copy_lane_pixel(source, output, source_pixel, source_pixel, lane_count)?;
             }
         }
     }

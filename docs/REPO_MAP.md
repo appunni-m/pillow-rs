@@ -97,6 +97,11 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |-- helpers/
 |   |   |   |   |-- effects/
 |   |   |   |   |   |-- mod.rs
+|   |   |   |   |   |-- random/
+|   |   |   |   |   |   |-- glibc.rs
+|   |   |   |   |   |   |-- musl.rs
+|   |   |   |   |   |   |-- park_miller.rs
+|   |   |   |   |   |   `-- windows.rs
 |   |   |   |   |   `-- random.rs
 |   |   |   |   |-- enhance.rs
 |   |   |   |   |-- filters/
@@ -9129,6 +9134,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- display.py
     |   |-- display_inputs.py
     |   |-- draw_public_cases.py
+    |   |-- effects_public_cases.py
     |   |-- enhancement_public_cases.py
     |   |-- fault_contracts.py
     |   |-- filter_i16_cases.py

@@ -75,6 +75,7 @@ from scripts.migration_parity.composite_public_cases import (
 from scripts.migration_parity.generators_public_cases import (
     generator_oracle_cases, probe_generators_public,
 )
+from scripts.migration_parity.effects_public_cases import probe_effects_public
 from scripts.migration_parity.chops_public_cases import (
     chops_public_oracle_cases, probe_chops_public,
 )
@@ -355,8 +356,8 @@ def probe_enhancement_modes(image_type: object, core: object, selector: str,
             raise RuntimeError(f"{selector} {mode} {operation} omitted its typed selection")
 
 
-# VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
-def probe_blend_boundaries(image_type: object, core: object, selector: str) -> None:
+# VERIFY: source=reviewed@2027-01-02/blend-byte-pairs; parity=pending; benchmark=n/a
+def probe_blend_byte_pairs(image_type: object, core: object, selector: str) -> None:
     """Check byte Blend rounding over complete sample pairs and native routes."""
     program = """
 import sys
@@ -606,6 +607,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_blend_boundaries(Image, audited, selector, blend_boundary_expected)
             probe_direct_composite(Image, audited, selector)
             probe_generators_public(Image, audited, selector, generator_expected)
+            probe_effects_public(selector)
             probe_chops_public(Image, ImageChops, selector, chops_public_expected)
             probe_quantize_public(Image, selector, quantize_public_expected)
             probe_rgba_palette(Image, selector, rgba_palette_expected)
@@ -660,7 +662,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_transform_palette(Image, audited, selector, transform_palette_expected)
             probe_transform_wide(Image, audited, selector, transform_wide_expected)
             probe_reduce(Image, audited, selector, reduce_expected)
-            probe_blend_boundaries(Image, audited, selector)
+            probe_blend_byte_pairs(Image, audited, selector)
             probe_resize_exponent_span(Image, audited, selector)
             print(f"host={host} selector={selector} resize_f32={selected} "
                   f"fallback={','.join(reasons) or 'none'}", flush=True)

@@ -1,6 +1,6 @@
 //! SIMD data plane for deterministic EffectNoise sample generation.
 
-use crate::compute::helpers::effects::{DarwinRand, with_process_rng};
+use crate::compute::helpers::effects::{ProcessRand, with_process_rng};
 use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::raster::GrayImage;
@@ -74,13 +74,13 @@ fn execute_vector(kernel: Kernel) -> Result<GrayImage, PilError> {
 }
 
 #[inline]
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
-pub(crate) fn fill_deviates(rng: &mut DarwinRand, deviates: &mut [f64; 8], active: usize) {
-    const RAND_MAX_F64: f64 = 2_147_483_647.0;
+// VERIFY: source=reviewed@2027-01-02/platform-noise-vector; parity=pending; benchmark=pending
+pub(crate) fn fill_deviates(rng: &mut ProcessRand, deviates: &mut [f64; 8], active: usize) {
+    let rand_scale = 2.0 / ProcessRand::MAX;
     for deviate in deviates.iter_mut().take(active) {
         let (v1, radius) = loop {
-            let v1 = rng.next() as f64 * (2.0 / RAND_MAX_F64) - 1.0;
-            let v2 = rng.next() as f64 * (2.0 / RAND_MAX_F64) - 1.0;
+            let v1 = rng.next() as f64 * rand_scale - 1.0;
+            let v2 = rng.next() as f64 * rand_scale - 1.0;
             let radius = v1 * v1 + v2 * v2;
             if radius < 1.0 {
                 break (v1, radius);
