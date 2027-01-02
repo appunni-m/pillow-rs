@@ -19,11 +19,19 @@ enum HiddenLaneValues {
     PerPixel(Vec<u8>),
 }
 
-// VERIFY: source=reviewed@2027-01-02/paste-canonical-lanes; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/paste-canonical-neon; parity=pending; benchmark=pending
 fn repeated_luma_lanes(samples: &[u8], lanes: &[u8]) -> bool {
     if samples.len() != lanes.len() {
         return false;
     }
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    let (samples, lanes) = {
+        let prefix = samples.len() / 32 * 32;
+        if !repeated_luma_neon(&samples[..prefix], &lanes[..prefix]) {
+            return false;
+        }
+        (&samples[prefix..], &lanes[prefix..])
+    };
     let mut samples = samples.chunks_exact(8);
     let mut lanes = lanes.chunks_exact(8);
     for (samples, lanes) in samples.by_ref().zip(lanes.by_ref()) {
@@ -43,6 +51,56 @@ fn repeated_luma_lanes(samples: &[u8], lanes: &[u8]) -> bool {
         .chunks_exact(2)
         .zip(lanes.remainder().chunks_exact(2))
         .all(|(pixel, lanes)| lanes[0] == pixel[0] && lanes[1] == pixel[0])
+}
+
+/// Compare interleaved logical pixels with their two physical lanes.
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[allow(unsafe_code)]
+// VERIFY: source=reviewed@2027-01-02/paste-canonical-neon-unrolled; parity=pending; benchmark=pending
+fn repeated_luma_neon(samples: &[u8], lanes: &[u8]) -> bool {
+    use core::arch::aarch64::{vandq_u8, vceqq_u8, vdupq_n_u8, vld2q_u8, vminvq_u8};
+
+    if samples.len() != lanes.len() || !samples.len().is_multiple_of(32) {
+        return false;
+    }
+    let mut samples = samples.chunks_exact(128);
+    let mut lanes = lanes.chunks_exact(128);
+    for (samples, lanes) in samples.by_ref().zip(lanes.by_ref()) {
+        // SAFETY: each offset identifies a complete 32-byte block in the
+        // validated 128-byte slices. NEON loads permit unaligned addresses.
+        let equal = unsafe {
+            let mut matches = vdupq_n_u8(u8::MAX);
+            for offset in [0, 32, 64, 96] {
+                let samples = vld2q_u8(samples.as_ptr().add(offset));
+                let lanes = vld2q_u8(lanes.as_ptr().add(offset));
+                matches = vandq_u8(matches, vceqq_u8(samples.0, lanes.0));
+                matches = vandq_u8(matches, vceqq_u8(samples.0, lanes.1));
+            }
+            vminvq_u8(matches) == u8::MAX
+        };
+        if !equal {
+            return false;
+        }
+    }
+    for (samples, lanes) in samples
+        .remainder()
+        .chunks_exact(32)
+        .zip(lanes.remainder().chunks_exact(32))
+    {
+        // SAFETY: both chunks contain exactly 32 bytes, covering every load.
+        unsafe {
+            let samples = vld2q_u8(samples.as_ptr());
+            let lanes = vld2q_u8(lanes.as_ptr());
+            if vminvq_u8(vandq_u8(
+                vceqq_u8(samples.0, lanes.0),
+                vceqq_u8(samples.0, lanes.1),
+            )) != u8::MAX
+            {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 impl HiddenPixelLanes {
