@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-# VERIFY: source=reviewed@2027-01-01/point-host-protocol; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/point-sequence-protocol; parity=pass@2027-01-02/native-arm64-point-host; benchmark=n/a
 def point_host_cases(image_type):
     """Capture Point's mode validation and numeric protocol ordering."""
     events = []
@@ -29,7 +29,36 @@ def point_host_cases(image_type):
             events.append(["ne", other])
             return False
 
+    class LutEvents:
+        def __len__(self):
+            events.append(["len"])
+            return super().__len__()
+
+        def __iter__(self):
+            events.append(["iter"])
+            return super().__iter__()
+
+        def __getitem__(self, index):
+            events.append(["get", index])
+            return super().__getitem__(index)
+
+    class ListLut(LutEvents, list):
+        pass
+
+    class TupleLut(LutEvents, tuple):
+        pass
+
     results = []
+    for sequence_type in (ListLut, TupleLut):
+        for mode in ("F", "L", None):
+            events.clear()
+            try:
+                output = image_type.new("L", (1, 1), 7).point(sequence_type(range(256)), mode)
+                result = ["ok", output.mode, output.tobytes().hex()]
+            except (TypeError, ValueError, OverflowError) as error:
+                result = [type(error).__name__, str(error)]
+            results.append([sequence_type.__name__, mode, result, list(events)])
+
     for mode in (1, False, [], {}, b"RGB", ModeValue(), StringMode("L"), "unknown", "F"):
         events.clear()
         try:

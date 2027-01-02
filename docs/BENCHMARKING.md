@@ -3930,3 +3930,10 @@ offset, last-entry and nonlinear tables. The frozen 1,024 × 768 L affine
 workload measured 0.1278 ms against Pillow's 0.3747 ms, compared with
 0.4172 ms before the single-band change. Other native architectures remain
 subject to CI verification.
+
+The Point binding now preserves list and tuple subclass iteration during
+unrounded LUT processing. The 52 public host-protocol observations and
+535 Point cases passed for all requested selectors on native ARM. The
+frozen Default Point workloads measured 0.0575 ms versus 0.0630 ms for
+Pillow at 16 × 16, and 0.0985 ms versus 0.3733 ms for the large affine L
+case. These measurements cover the selected workloads on this host.

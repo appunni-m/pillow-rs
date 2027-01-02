@@ -122,7 +122,7 @@ fn point_lut_items_from_python(input: &Bound<'_, PyAny>) -> PyResult<Vec<Py<PyAn
         .collect()
 }
 
-// VERIFY: source=reviewed@2027-01-01/point-unrounded-routing; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/point-sequence-protocol; parity=pass@2027-01-02/native-arm64-point-host; benchmark=pass@2027-01-02/point-default-workloads
 #[allow(unsafe_code)] // PySequence_Check preserves the ImagingCore protocol order.
 fn point_unrounded_lut_items_from_python(
     input: &Bound<'_, PyAny>,
@@ -144,11 +144,13 @@ fn point_unrounded_lut_items_from_python(
         pillow_rs::validate_point_lut_length(source, target, length, false).map_err(map_error)?;
     }
 
-    let values = if let Ok(items) = input.cast::<PyList>() {
+    let values = if input.is_exact_instance_of::<PyList>() {
+        let items = input.cast::<PyList>()?;
         (0..length)
             .map(|index| items.get_item(index).map(|item| item.unbind()))
             .collect::<PyResult<Vec<_>>>()?
-    } else if let Ok(items) = input.cast::<PyTuple>() {
+    } else if input.is_exact_instance_of::<PyTuple>() {
+        let items = input.cast::<PyTuple>()?;
         (0..length)
             .map(|index| items.get_item(index).map(|item| item.unbind()))
             .collect::<PyResult<Vec<_>>>()?
