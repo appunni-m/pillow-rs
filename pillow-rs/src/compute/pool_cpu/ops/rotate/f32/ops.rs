@@ -165,7 +165,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2027-01-02/rotate-scalar-architecture; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-dispatch-review; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: &'a Input,
     request: RotateRequest,
@@ -176,16 +176,16 @@ pub(crate) fn prepare<'a>(
     Ok(Prepared::new(Rotate { input, request }, selection))
 }
 
-// VERIFY: source=reviewed@2027-01-02/rotate-scalar-architecture; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-dispatch-review; parity=pending; benchmark=pending
 pub(crate) fn execute(plan: Strategy<'_>) -> Result<DynamicImage, PilError> {
     let selection = *plan.selection();
     let architecture = selection.implementation.architecture;
     let rotate = plan.implementation;
     let output = match architecture {
-        Architecture::Default => super::default::rotate_impl::execute(rotate.input, rotate.request),
         Architecture::Aarch64 => super::aarch64::rotate_impl::execute(rotate.input, rotate.request),
         Architecture::X86 => super::x86::rotate_impl::execute(rotate.input, rotate.request),
         Architecture::X86_64 => super::x86_64::rotate_impl::execute(rotate.input, rotate.request),
+        Architecture::Default => super::default::rotate_impl::execute(rotate.input, rotate.request),
         Architecture::Wasm32 => super::wasm32::rotate_impl::execute(rotate.input, rotate.request),
         Architecture::Avx512F => {
             super::avx512f::rotate_impl::execute(rotate.input, rotate.request, &selection)

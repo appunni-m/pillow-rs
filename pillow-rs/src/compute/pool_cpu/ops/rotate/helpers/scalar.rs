@@ -11,7 +11,7 @@ use super::cubic::{
     horizontal_f32 as rotate_cubic_horizontal_f32, horizontal_i32 as rotate_cubic_horizontal_i32,
     vertical_f64 as rotate_cubic_vertical_f64, vertical_f64_fma as rotate_cubic_vertical_f64_fma,
 };
-// VERIFY: source=reviewed@2027-01-02/rotate-scalar-architecture; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; parity=pending; benchmark=pending
 
 /// Apply Pillow's bilinear/bicubic transform to native four-byte `I`/`F`
 /// samples.
@@ -84,7 +84,7 @@ fn rotate_arbitrary_scalar<const FLOAT: bool, const FUSED: bool>(
     }
 }
 
-// VERIFY: source=reviewed@2027-01-02/rotate-scalar-architecture; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; parity=pending; benchmark=pending
 #[inline(always)]
 fn rotate_scalar_sample<const FLOAT: bool>(
     source: &[u8],
@@ -246,7 +246,7 @@ fn rotate_scalar_bilinear_sample<const FLOAT: bool>(
     }
 }
 
-// VERIFY: source=reviewed@2027-01-02/rotate-scalar-architecture; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; parity=pending; benchmark=pending
 pub(crate) fn execute<const FLOAT: bool, const FUSED: bool>(
     image: &RgbaImage,
     request: RotateRequest,
@@ -254,12 +254,12 @@ pub(crate) fn execute<const FLOAT: bool, const FUSED: bool>(
     let discrete = discrete_angle(request)
         .is_some_and(|degree| degree == 180 || request.expand || image.width() == image.height());
     if request.nearest || identity_contract(request) || discrete {
-        return super::byte::execute::<Rgba<u8>, 4, false, false>(image, request);
+        return super::byte::execute::<Rgba<u8>, 4, false, false, FUSED, false>(image, request);
     }
     execute_filtered::<FLOAT, FUSED>(image, request)
 }
 
-// VERIFY: source=reviewed@2027-01-02/rotate-scalar-architecture; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; parity=pending; benchmark=pending
 fn execute_filtered<const FLOAT: bool, const FUSED: bool>(
     image: &RgbaImage,
     request: RotateRequest,

@@ -19,7 +19,7 @@ pub(crate) struct Rotate<'a> {
 
 pub(crate) type Strategy<'a> = Prepared<Rotate<'a>>;
 
-static ARCHITECTURES: [ImplementationSupport; 6] = [
+static ARCHITECTURES: [ImplementationSupport; 9] = [
     ImplementationSupport::cpu(
         OperationId::Rotate,
         Mode::ImageRgbx8,
@@ -115,6 +115,30 @@ static ARCHITECTURES: [ImplementationSupport; 6] = [
             bilinear: true,
         },
     ),
+    ImplementationSupport::cpu(
+        OperationId::Rotate,
+        Mode::ImageRgbx8,
+        Architecture::Aarch64,
+        cfg!(target_arch = "aarch64"),
+        &[],
+        StrategyGuard::Always,
+    ),
+    ImplementationSupport::cpu(
+        OperationId::Rotate,
+        Mode::ImageRgbx8,
+        Architecture::X86,
+        cfg!(target_arch = "x86"),
+        &[],
+        StrategyGuard::Always,
+    ),
+    ImplementationSupport::cpu(
+        OperationId::Rotate,
+        Mode::ImageRgbx8,
+        Architecture::X86_64,
+        cfg!(target_arch = "x86_64"),
+        &[],
+        StrategyGuard::Always,
+    ),
 ];
 
 pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
@@ -125,7 +149,7 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::cpu(
     &ARCHITECTURES,
 );
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; parity=pending; benchmark=pending
 pub(crate) fn prepare<'a>(
     input: &'a Input,
     request: RotateRequest,
@@ -136,11 +160,14 @@ pub(crate) fn prepare<'a>(
     Ok(Prepared::new(Rotate { input, request }, selection))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; parity=pending; benchmark=pending
 pub(crate) fn execute(plan: Strategy<'_>) -> Result<DynamicImage, PilError> {
     let architecture = plan.selection().implementation.architecture;
     let rotate = plan.implementation;
     let output = match architecture {
+        Architecture::Aarch64 => super::aarch64::rotate_impl::execute(rotate.input, rotate.request),
+        Architecture::X86 => super::x86::rotate_impl::execute(rotate.input, rotate.request),
+        Architecture::X86_64 => super::x86_64::rotate_impl::execute(rotate.input, rotate.request),
         Architecture::Default => super::default::rotate_impl::execute(rotate.input, rotate.request),
         Architecture::Avx2 | Architecture::Avx2Fma => {
             super::avx2::rotate_impl::execute(rotate.input, rotate.request)

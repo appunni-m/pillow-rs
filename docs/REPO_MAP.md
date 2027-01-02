@@ -6864,6 +6864,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |           `-- resize_impl.rs
 |   |   |   |       |-- rotate/
 |   |   |   |       |   |-- cmyk8/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- avx/
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- avx2/
@@ -6880,7 +6883,13 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
-|   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |   |-- wasm_simd128/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- x86/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   `-- x86_64/
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- f32/
@@ -6937,6 +6946,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- vector_numeric.rs
 |   |   |   |       |   |   `-- vector_typed_bilinear.rs
 |   |   |   |       |   |-- hsv8/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- avx/
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- avx2/
@@ -6953,7 +6965,13 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
-|   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |   |-- wasm_simd128/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- x86/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   `-- x86_64/
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- i16/
@@ -7026,6 +7044,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- la_premultiplied8/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- avx/
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- avx2/
@@ -7042,10 +7063,19 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
-|   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |   |-- wasm_simd128/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- x86/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   `-- x86_64/
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- lab8/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- avx/
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- avx2/
@@ -7062,10 +7092,19 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
-|   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |   |-- wasm_simd128/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- x86/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   `-- x86_64/
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- luma8/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- avx/
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- avx2/
@@ -7082,7 +7121,13 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
-|   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |   |-- wasm_simd128/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- x86/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   `-- x86_64/
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- luma_a16/
@@ -7095,6 +7140,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- luma_a8/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- avx/
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- avx2/
@@ -7111,7 +7159,13 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
-|   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |   |-- wasm_simd128/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- x86/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   `-- x86_64/
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- mod.rs
@@ -7135,6 +7189,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- ops.rs
 |   |   |   |       |   |-- palette8/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- avx2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
@@ -7149,10 +7206,19 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
-|   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |   |-- wasm_simd128/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- x86/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   `-- x86_64/
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- palette_alpha8/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- avx2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
@@ -7167,7 +7233,13 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
-|   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |   |-- wasm_simd128/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- x86/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   `-- x86_64/
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- rgb16/
@@ -7189,6 +7261,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgb8/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- avx/
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- avx2/
@@ -7205,10 +7280,19 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
-|   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |   |-- wasm_simd128/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- x86/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   `-- x86_64/
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- rgb_premultiplied8/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- avx/
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- avx2/
@@ -7225,7 +7309,13 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
-|   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |   |-- wasm_simd128/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- x86/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   `-- x86_64/
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- rgba16/
@@ -7247,6 +7337,9 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- rgba8/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- avx/
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- avx2/
@@ -7263,10 +7356,19 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
-|   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |   |-- wasm_simd128/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- x86/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   `-- x86_64/
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- rgbx8/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- avx/
 |   |   |   |       |   |   |   `-- mod.rs
 |   |   |   |       |   |   |-- avx2/
@@ -7283,10 +7385,19 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- sse2/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
-|   |   |   |       |   |   `-- wasm_simd128/
+|   |   |   |       |   |   |-- wasm_simd128/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   |-- x86/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
+|   |   |   |       |   |   `-- x86_64/
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   `-- ycbcr8/
+|   |   |   |       |       |-- aarch64/
+|   |   |   |       |       |   |-- mod.rs
+|   |   |   |       |       |   `-- rotate_impl.rs
 |   |   |   |       |       |-- avx/
 |   |   |   |       |       |   `-- mod.rs
 |   |   |   |       |       |-- avx2/
@@ -7303,7 +7414,13 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |       |-- sse2/
 |   |   |   |       |       |   |-- mod.rs
 |   |   |   |       |       |   `-- rotate_impl.rs
-|   |   |   |       |       `-- wasm_simd128/
+|   |   |   |       |       |-- wasm_simd128/
+|   |   |   |       |       |   |-- mod.rs
+|   |   |   |       |       |   `-- rotate_impl.rs
+|   |   |   |       |       |-- x86/
+|   |   |   |       |       |   |-- mod.rs
+|   |   |   |       |       |   `-- rotate_impl.rs
+|   |   |   |       |       `-- x86_64/
 |   |   |   |       |           |-- mod.rs
 |   |   |   |       |           `-- rotate_impl.rs
 |   |   |   |       |-- thumbnail/

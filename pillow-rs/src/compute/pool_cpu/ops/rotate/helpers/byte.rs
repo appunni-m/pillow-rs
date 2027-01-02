@@ -13,8 +13,15 @@ use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 use crate::raster::{ImageBuffer, Pixel};
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
-pub(crate) fn execute<P, const CHANNELS: usize, const FORCE_NEAREST: bool, const ALPHA: bool>(
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn execute<
+    P,
+    const CHANNELS: usize,
+    const FORCE_NEAREST: bool,
+    const ALPHA: bool,
+    const GEOMETRY_FUSED: bool,
+    const BILINEAR_FUSED: bool,
+>(
     image: &ImageBuffer<P, Vec<u8>>,
     request: RotateRequest,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError>
@@ -30,11 +37,20 @@ where
             return rotate_discrete::<P, CHANNELS>(image, degree, degree == 180 || request.expand);
         }
     }
-    execute_affine::<P, CHANNELS, FORCE_NEAREST, ALPHA>(image, request)
+    execute_affine::<P, CHANNELS, FORCE_NEAREST, ALPHA, GEOMETRY_FUSED, BILINEAR_FUSED>(
+        image, request,
+    )
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
-fn execute_affine<P, const CHANNELS: usize, const FORCE_NEAREST: bool, const ALPHA: bool>(
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; allocation=fallible; parity=pending; benchmark=pending
+fn execute_affine<
+    P,
+    const CHANNELS: usize,
+    const FORCE_NEAREST: bool,
+    const ALPHA: bool,
+    const GEOMETRY_FUSED: bool,
+    const BILINEAR_FUSED: bool,
+>(
     image: &ImageBuffer<P, Vec<u8>>,
     request: RotateRequest,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError>
@@ -64,7 +80,7 @@ where
         if ALPHA {
             premultiply::<CHANNELS>(&mut source);
         }
-        affine_filter::<CHANNELS>(
+        affine_filter::<CHANNELS, GEOMETRY_FUSED, BILINEAR_FUSED>(
             &source,
             (image.width(), image.height()),
             geometry,
@@ -119,7 +135,7 @@ fn rotate_discrete<P: Pixel<Subpixel = u8>, const CHANNELS: usize>(
     }
     crate::image_utils::typed_bytes_to_buffer::<P>(dimensions, output)
 }
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; parity=pending; benchmark=pending
 
 fn copy_pixel<const CHANNELS: usize>(
     source: &[u8],
@@ -210,7 +226,7 @@ fn affine_nearest_generic_rows<const CHANNELS: usize>(
         affine_nearest_generic_row::<CHANNELS>(source, source_size, fill, fixed, y as u32, row);
     }
 }
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; parity=pending; benchmark=pending
 
 fn affine_nearest_generic_row<const CHANNELS: usize>(
     source: &[u8],
@@ -447,9 +463,9 @@ fn copy_rgba_pixel(
     destination[destination_offset..destination_offset + 4]
         .copy_from_slice(&source[source_start..source_start + 4]);
 }
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; parity=pending; benchmark=pending
 
-fn affine_filter<const CHANNELS: usize>(
+fn affine_filter<const CHANNELS: usize, const GEOMETRY_FUSED: bool, const BILINEAR_FUSED: bool>(
     source: &[u8],
     source_size: (u32, u32),
     geometry: Geometry,
@@ -461,21 +477,28 @@ fn affine_filter<const CHANNELS: usize>(
     let [a, b, c, d, e, f] = geometry.affine;
     for y in 0..geometry.height {
         for x in 0..geometry.width {
-            let (sx, sy) = sample_coordinates(a, b, c, d, e, f, x, y);
+            let (sx, sy) = sample_coordinates::<GEOMETRY_FUSED>(a, b, c, d, e, f, x, y);
             let start = (y as usize * geometry.width as usize + x as usize) * CHANNELS;
             if !in_filter_support(sx, sy, width, height) {
                 write_fill::<CHANNELS>(output, start, fill);
             } else if matches!(filter, ResampleFilter::Bicubic) {
                 sample_bicubic::<CHANNELS>(source, (width, height), sx, sy, output, start);
             } else {
-                sample_bilinear::<CHANNELS>(source, (width, height), sx, sy, output, start);
+                sample_bilinear::<CHANNELS, BILINEAR_FUSED>(
+                    source,
+                    (width, height),
+                    sx,
+                    sy,
+                    output,
+                    start,
+                );
             }
         }
     }
 }
 
-// VERIFY: source=reviewed@2027-01-01/affine-coordinate-order; parity=pending; benchmark=pending
-fn sample_coordinates(
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; parity=pending; benchmark=pending
+fn sample_coordinates<const FUSED: bool>(
     a: f64,
     b: f64,
     c: f64,
@@ -487,8 +510,8 @@ fn sample_coordinates(
 ) -> (f64, f64) {
     let (x, y) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
     (
-        super::geometry::affine_coordinate(a, x, b, y, c) - 0.5,
-        super::geometry::affine_coordinate(d, x, e, y, f) - 0.5,
+        super::geometry::affine_coordinate_with::<FUSED>(a, x, b, y, c) - 0.5,
+        super::geometry::affine_coordinate_with::<FUSED>(d, x, e, y, f) - 0.5,
     )
 }
 
@@ -497,8 +520,8 @@ fn in_filter_support(x: f64, y: f64, width: u32, height: u32) -> bool {
     x >= -0.5 && x < f64::from(width) - 0.5 && y >= -0.5 && y < f64::from(height) - 0.5
 }
 
-// VERIFY: source=reviewed@2027-01-01/rounding; parity=pending; benchmark=pending
-fn sample_bilinear<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; parity=pending; benchmark=pending
+fn sample_bilinear<const CHANNELS: usize, const FUSED: bool>(
     source: &[u8],
     size: (u32, u32),
     x: f64,
@@ -519,24 +542,17 @@ fn sample_bilinear<const CHANNELS: usize>(
         let p10 = sample::<CHANNELS>(source, width, x1, y0, channel) as f64;
         let p01 = sample::<CHANNELS>(source, width, x0, y1, channel) as f64;
         let p11 = sample::<CHANNELS>(source, width, x1, y1, channel) as f64;
-        let top = bilinear_mul_add(p10 - p00, fx, p00);
-        let bottom = bilinear_mul_add(p11 - p01, fx, p01);
-        output[start + channel] = bilinear_mul_add(bottom - top, fy, top) as u8;
+        let top = bilinear_mul_add::<FUSED>(p10 - p00, fx, p00);
+        let bottom = bilinear_mul_add::<FUSED>(p11 - p01, fx, p01);
+        output[start + channel] = bilinear_mul_add::<FUSED>(bottom - top, fy, top) as u8;
     }
 }
 
 // Match the reference build's contraction behavior for BILINEAR.
-// VERIFY: source=reviewed@2027-01-01/rotate-bilinear-rounding; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; parity=pending; benchmark=pending
 #[inline(always)]
-fn bilinear_mul_add(a: f64, b: f64, c: f64) -> f64 {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        a * b + c
-    }
-    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
-    {
-        a.mul_add(b, c)
-    }
+fn bilinear_mul_add<const FUSED: bool>(a: f64, b: f64, c: f64) -> f64 {
+    if FUSED { a.mul_add(b, c) } else { a * b + c }
 }
 
 // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
@@ -569,7 +585,7 @@ fn sample_bicubic<const CHANNELS: usize>(
         output[start + channel] = value.clamp(0.0, 255.0) as u8;
     }
 }
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; parity=pending; benchmark=pending
 
 #[inline(always)]
 fn sample<const CHANNELS: usize>(source: &[u8], width: u32, x: u32, y: u32, channel: usize) -> u8 {

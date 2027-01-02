@@ -16,7 +16,7 @@ use super::geometry::{discrete_fast_angle, identity_contract, rotate_geometry};
 /// callback repeats the first band into physical bytes 1 and 2; LA converts
 /// through premultiplied `La` and back, so the same rule applies to the returned
 /// luma. Filtered three-band callbacks leave byte 3 at the output fill value.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn finish(
     source: &DynamicImage,
     output: &mut DynamicImage,
@@ -100,7 +100,7 @@ fn finish_discrete(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; allocation=fallible; parity=pending; benchmark=pending
 fn finish_nearest(
     source: &DynamicImage,
     mode: Mode,
@@ -160,7 +160,7 @@ fn finish_nearest(
     replace_lanes(output, Some(lanes))
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; allocation=fallible; parity=pending; benchmark=pending
 fn finish_nearest_without_source_lanes(
     source: &DynamicImage,
     mode: Mode,
@@ -202,7 +202,7 @@ fn finish_nearest_without_source_lanes(
     replace_lanes(output, Some(lanes))
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; allocation=fallible; parity=pending; benchmark=pending
 fn nearest_lanes<const CHANNELS: usize>(
     source: &DynamicImage,
     mode: Mode,
@@ -233,7 +233,14 @@ fn nearest_lanes<const CHANNELS: usize>(
             .ok_or_else(invalid_lanes);
     }
     let fill = hidden_fill(mode, request);
-    if selection.implementation.architecture == Architecture::Default {
+    if matches!(
+        selection.implementation.architecture,
+        Architecture::Default
+            | Architecture::Aarch64
+            | Architecture::X86
+            | Architecture::X86_64
+            | Architecture::Wasm32
+    ) {
         super::byte::affine_nearest::<CHANNELS>(
             &source_bytes,
             source.dimensions(),
@@ -290,7 +297,7 @@ fn finish_filtered(
     replace_lanes(output, Some(lanes))
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-byte-architecture; allocation=fallible; parity=pending; benchmark=pending
 fn repeat_output_luma(
     output: &DynamicImage,
     mode: Mode,
