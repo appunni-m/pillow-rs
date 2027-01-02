@@ -334,7 +334,7 @@ pub(crate) fn native_rgb_mask(
     )
 }
 
-// VERIFY: source=reviewed@2027-01-02/packed-rgb-mask; allocation=fallible; parity=pass@native-arm64-putalpha-mask-boundaries; benchmark=fail@native-arm64-putalpha-mask-default-1024x768
+// VERIFY: source=reviewed@2027-01-02/packed-rgb-mask-blocks; allocation=fallible; parity=pass@native-arm64-putalpha-packed-rgb-mask-boundaries; benchmark=fail@native-arm64-putalpha-packed-rgb-mask-default-1024x768
 fn native_rgb_mask_samples<const ONE: bool>(
     source: &RgbImage,
     mask: &[u8],
@@ -344,12 +344,37 @@ fn native_rgb_mask_samples<const ONE: bool>(
     let mut output = crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity(
         dimensions.total_bytes(),
     )?;
+    let pixels = dimensions.total_pixels();
+    let blocks = pixels / 4 * 4;
+    let colors = &source.as_raw()[..pixels * 3];
+    let mask = &mask[..pixels];
+    for (color, alpha) in colors[..blocks * 3]
+        .chunks_exact(12)
+        .zip(mask[..blocks].chunks_exact(4))
+    {
+        output.extend_from_slice(&[
+            color[0],
+            color[1],
+            color[2],
+            normalize_sample::<ONE>(alpha[0]),
+            color[3],
+            color[4],
+            color[5],
+            normalize_sample::<ONE>(alpha[1]),
+            color[6],
+            color[7],
+            color[8],
+            normalize_sample::<ONE>(alpha[2]),
+            color[9],
+            color[10],
+            color[11],
+            normalize_sample::<ONE>(alpha[3]),
+        ]);
+    }
     output.extend(
-        source
-            .as_raw()
+        colors[blocks * 3..]
             .chunks_exact(3)
-            .zip(mask)
-            .take(dimensions.total_pixels())
+            .zip(&mask[blocks..])
             .flat_map(|(color, alpha)| {
                 [
                     color[0],

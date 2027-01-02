@@ -25,7 +25,7 @@ pub(crate) struct NativeInput<'a, P: Pixel<Subpixel = u8>> {
 }
 
 impl<'a, P: Pixel<Subpixel = u8>> NativeInput<'a, P> {
-    // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/mask-extent; parity=pass@native-arm64-putalpha-mask-boundaries; benchmark=n/a
     pub(crate) fn new(input: AlphaDataInput<'a, P>) -> Result<Self, PilError> {
         let mask = input.mask.image();
         let dimensions =
@@ -33,6 +33,7 @@ impl<'a, P: Pixel<Subpixel = u8>> NativeInput<'a, P> {
                 .map_err(|_| unsupported())?;
         if dimensions.total_bytes() != input.image.as_raw().len()
             || input.image.dimensions() != mask.dimensions()
+            || dimensions.total_pixels() != mask.as_raw().len()
         {
             return Err(unsupported());
         }
