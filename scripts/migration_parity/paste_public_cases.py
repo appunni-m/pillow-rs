@@ -58,3 +58,71 @@ def probe_paste_public(image_type, selector, expected):
                 if observed != reference]
     if failures:
         raise RuntimeError(f"{selector} Paste differs in {len(failures)} cases: {failures[:8]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/paste-follow-on; parity=pending; benchmark=n/a
+def paste_follow_on_cases(image_type):
+    """Observe physical lanes through public operations and an unconverted Paste."""
+    import hashlib
+    from PIL import ImageChops, ImageOps
+
+    class Unconverted(image_type.Image):
+        def convert(self, *args, **kwargs):
+            return self
+
+    def raw_view(image):
+        wrapper = Unconverted()
+        wrapper.__dict__.update(image.__dict__)
+        return wrapper
+
+    results = []
+    for mode in ("RGB", "LA", "La", "PA", "YCbCr", "LAB", "HSV"):
+        for width in (1, 7, 8, 9, 15, 16, 17, 33):
+            size = (width, 3)
+            raw = bytes((i * 37 + 11) & 255 for i in range(width * 3 * 4))
+            source = image_type.frombytes("RGBA", size, raw)
+            image = image_type.new(mode, size)
+            if mode == "PA":
+                image.putpalette(bytes(range(256)) * 3)
+            image.paste(raw_view(source), (0, 0))
+            other = image.copy()
+            operations = (
+                ("copy", lambda: image.copy()),
+                ("imageops-invert", lambda: ImageOps.invert(image)),
+                ("chops-invert", lambda: ImageChops.invert(image)),
+                ("add", lambda: ImageChops.add(image, other)),
+                ("subtract", lambda: ImageChops.subtract(image, other, 2, 7)),
+                ("multiply", lambda: ImageChops.multiply(image, other)),
+                ("screen", lambda: ImageChops.screen(image, other)),
+                ("offset", lambda: ImageChops.offset(image, 1, 1)),
+                ("invert-twice", lambda: ImageOps.invert(ImageChops.invert(image))),
+            )
+            for name, operation in operations:
+                try:
+                    output = operation()
+                    destination = image_type.new("CMYK", size)
+                    destination.paste(raw_view(output), (0, 0))
+                    result = ["ok", hashlib.sha256(destination.tobytes()).hexdigest()]
+                except (ValueError, TypeError, OSError, OverflowError) as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([mode, width, name, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/paste-follow-on-oracle; parity=pending; benchmark=n/a
+def paste_follow_on_oracle():
+    """Collect the same physical-lane observations from isolated Pillow."""
+    program = (inspect.getsource(paste_follow_on_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(paste_follow_on_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/paste-follow-on-probe; parity=pending; benchmark=n/a
+def probe_paste_follow_on(image_type, selector, expected):
+    """Compare composed public outputs, including retained physical lanes."""
+    actual = paste_follow_on_cases(image_type)
+    failures = [(a[:3], a[3], b[3]) for a, b in zip(actual, expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} Paste follow-on differs in {len(failures)} cases: {failures[:8]}")

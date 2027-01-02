@@ -66,7 +66,8 @@ from scripts.migration_parity.imageops_public_cases import (
     imageops_public_oracle_cases, probe_imageops_public,
 )
 from scripts.migration_parity.paste_public_cases import (
-    paste_public_oracle_cases, probe_paste_public,
+    paste_public_oracle_cases, probe_paste_public, paste_follow_on_oracle,
+    probe_paste_follow_on,
 )
 from scripts.migration_parity.composite_public_cases import (
     blend_boundary_oracle_cases, composite_public_oracle_cases, probe_blend_boundaries,
@@ -487,6 +488,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     convert_mode_callback_expected = convert_mode_callback_oracle_cases()
     imageops_public_expected = imageops_public_oracle_cases()
     paste_public_expected = paste_public_oracle_cases()
+    paste_follow_on_expected = paste_follow_on_oracle()
     composite_public_expected = composite_public_oracle_cases()
     module_callbacks_expected = module_callback_oracle()
     putdata_callbacks_expected = putdata_callback_oracle()
@@ -623,6 +625,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_convert_mode_callbacks(Image, selector, convert_mode_callback_expected)
             probe_imageops_public(Image, ImageOps, selector, imageops_public_expected)
             probe_paste_public(Image, selector, paste_public_expected)
+            probe_paste_follow_on(Image, selector, paste_follow_on_expected)
             probe_composite_public(Image, audited, selector, composite_public_expected)
             probe_module_callbacks(Image, selector, module_callbacks_expected)
             probe_putdata_callbacks(Image, selector, putdata_callbacks_expected)
