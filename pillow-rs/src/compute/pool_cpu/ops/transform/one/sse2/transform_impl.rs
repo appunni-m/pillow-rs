@@ -1,3 +1,4 @@
-//! One Transform route selected by the sse2 architecture strategy.
+//! Exact one Transform projective policy for sse2.
+use crate::compute::pool_cpu::ops::transform::helpers::byte_mode_nearest_arch;
 
-pub(crate) use super::super::helpers::transform_impl::execute;
+byte_mode_nearest_arch!(crate::raster::GrayImage, true);

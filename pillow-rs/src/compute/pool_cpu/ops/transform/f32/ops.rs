@@ -114,7 +114,7 @@ pub(crate) fn execute(plan: Strategy<'_>) -> Result<DynamicImage, PilError> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
 pub(crate) fn execute_into(plan: Strategy<'_>, output: &mut DynamicImage) -> Result<(), PilError> {
     let selection = *plan.selection();
     let (DynamicImage::ImageF32(source), DynamicImage::ImageF32(destination)) =
@@ -159,7 +159,24 @@ pub(crate) fn execute_into(plan: Strategy<'_>, output: &mut DynamicImage) -> Res
             source,
             destination,
             super::default::transform_impl::execute_into,
-            Some(super::helpers::transform_impl::execute_into),
+            match plan.selection().implementation.architecture {
+                Architecture::Neon => {
+                    Some(super::neon::transform_impl::execute_into as strategy::ExecuteInto<_>)
+                }
+                Architecture::Sse2 => {
+                    Some(super::sse2::transform_impl::execute_into as strategy::ExecuteInto<_>)
+                }
+                Architecture::Avx | Architecture::AvxFma => {
+                    Some(super::avx::transform_impl::execute_into as strategy::ExecuteInto<_>)
+                }
+                Architecture::Avx2 | Architecture::Avx2Fma => {
+                    Some(super::avx2::transform_impl::execute_into as strategy::ExecuteInto<_>)
+                }
+                Architecture::WasmSimd128 => Some(
+                    super::wasm_simd128::transform_impl::execute_into as strategy::ExecuteInto<_>,
+                ),
+                _ => None,
+            },
         ),
         architecture => Err(PilError::InternalError(format!(
             "unexpected {architecture:?} architecture selected for Transform ImageF32"
@@ -167,7 +184,7 @@ pub(crate) fn execute_into(plan: Strategy<'_>, output: &mut DynamicImage) -> Res
     }
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
 pub(crate) fn execute_into_with_validity(
     plan: Strategy<'_>,
     output: &mut DynamicImage,
@@ -238,7 +255,29 @@ pub(crate) fn execute_into_with_validity(
             destination,
             validity,
             super::default::transform_impl::execute_into_with_validity,
-            Some(super::helpers::transform_impl::execute_into_with_validity),
+            match plan.selection().implementation.architecture {
+                Architecture::Neon => Some(
+                    super::neon::transform_impl::execute_into_with_validity
+                        as strategy::ExecuteIntoWithValidity<_>,
+                ),
+                Architecture::Sse2 => Some(
+                    super::sse2::transform_impl::execute_into_with_validity
+                        as strategy::ExecuteIntoWithValidity<_>,
+                ),
+                Architecture::Avx | Architecture::AvxFma => Some(
+                    super::avx::transform_impl::execute_into_with_validity
+                        as strategy::ExecuteIntoWithValidity<_>,
+                ),
+                Architecture::Avx2 | Architecture::Avx2Fma => Some(
+                    super::avx2::transform_impl::execute_into_with_validity
+                        as strategy::ExecuteIntoWithValidity<_>,
+                ),
+                Architecture::WasmSimd128 => Some(
+                    super::wasm_simd128::transform_impl::execute_into_with_validity
+                        as strategy::ExecuteIntoWithValidity<_>,
+                ),
+                _ => None,
+            },
         ),
         architecture => Err(PilError::InternalError(format!(
             "unexpected {architecture:?} architecture selected for Transform ImageF32"

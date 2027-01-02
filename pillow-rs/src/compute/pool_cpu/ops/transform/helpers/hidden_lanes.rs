@@ -213,7 +213,7 @@ fn two_band_fill_matches_luma(mode: Mode, request: TransformRequest<'_>) -> bool
     hidden_fill(mode, request) == [luma, luma]
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
 fn sample_source_lanes<const CHANNELS: usize>(
     source: &DynamicImage,
     mode: Mode,
@@ -229,7 +229,24 @@ fn sample_source_lanes<const CHANNELS: usize>(
     {
         sample_default::<CHANNELS>(source, request, &raw, fill)?
     } else {
-        sample_vector::<CHANNELS>(source, request, &raw, fill)?
+        match architecture {
+            Architecture::Avx
+            | Architecture::AvxFma
+            | Architecture::Avx2
+            | Architecture::Avx2Fma
+            | Architecture::Sse2
+            | Architecture::Avx512F => {
+                sample_vector::<CHANNELS, true>(source, request, &raw, fill)?
+            }
+            Architecture::Neon | Architecture::WasmSimd128 => {
+                sample_vector::<CHANNELS, false>(source, request, &raw, fill)?
+            }
+            _ => {
+                return Err(PilError::InternalError(
+                    "unexpected Transform hidden-lane architecture".into(),
+                ));
+            }
+        }
     };
     HiddenPixelLanes::per_pixel(CHANNELS, pixel_count_from_request(request)?, bytes)
         .ok_or_else(invalid_lanes)
@@ -365,8 +382,8 @@ fn sample_default<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-fn sample_vector<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+fn sample_vector<const CHANNELS: usize, const SEPARATE: bool>(
     source: &DynamicImage,
     request: TransformRequest<'_>,
     raw: &[u8],
@@ -387,7 +404,7 @@ fn sample_vector<const CHANNELS: usize>(
             )
         }
         TransformMethod::Perspective | TransformMethod::Quad => {
-            vector_projective_nearest::execute::<CHANNELS>(
+            vector_projective_nearest::execute::<CHANNELS, SEPARATE>(
                 raw,
                 source.dimensions(),
                 destination,

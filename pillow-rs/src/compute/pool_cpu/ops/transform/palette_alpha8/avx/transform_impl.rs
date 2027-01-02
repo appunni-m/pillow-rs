@@ -1,3 +1,4 @@
-//! ImagePaletteAlpha8 Transform route selected by the avx architecture strategy.
+//! Exact palette_alpha8 Transform projective policy for avx.
+use crate::compute::pool_cpu::ops::transform::helpers::byte_mode_nearest_arch;
 
-pub(crate) use super::super::helpers::transform_impl::execute;
+byte_mode_nearest_arch!(crate::raster::GrayAlphaImage, true);

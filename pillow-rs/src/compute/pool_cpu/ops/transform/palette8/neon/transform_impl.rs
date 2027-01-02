@@ -1,3 +1,4 @@
-//! ImagePalette8 Transform route selected by the neon architecture strategy.
+//! Exact palette8 Transform projective policy for neon.
+use crate::compute::pool_cpu::ops::transform::helpers::byte_mode_nearest_arch;
 
-pub(crate) use super::super::helpers::transform_impl::execute;
+byte_mode_nearest_arch!(crate::raster::GrayImage, false);

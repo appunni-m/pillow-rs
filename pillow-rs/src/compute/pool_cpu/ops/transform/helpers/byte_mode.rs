@@ -108,27 +108,27 @@ pub(crate) use byte_mode_mesh_record;
 
 macro_rules! byte_mode_nearest {
     ($variant:ident, $image:ty, $channels:literal, $mode_name:literal, $shape_error:literal) => {
-        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
-        pub(crate) fn execute(
+        // VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute<const SEPARATE: bool>(
             source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
         ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {
             let bytes = $crate::compute::pool_cpu::ops::transform::helpers::byte_nearest::execute::<
-                $channels,
+                $channels, SEPARATE,
             >(source.as_raw(), source.dimensions(), request)?;
             let output = <$image>::from_raw(request.width, request.height, bytes)
                 .ok_or_else(|| $crate::error::PilError::InternalError($shape_error.into()))?;
             Ok($crate::raster::DynamicImage::$variant(output))
         }
 
-        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
-        pub(crate) fn execute_into(
+        // VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into<const SEPARATE: bool>(
             source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
             destination: &mut $image,
         ) -> Result<(), $crate::error::PilError> {
             $crate::compute::pool_cpu::ops::transform::helpers::byte_nearest::execute_into::<
-                $channels,
+                $channels, SEPARATE,
             >(
                 source.as_raw(),
                 source.dimensions(),
@@ -137,15 +137,15 @@ macro_rules! byte_mode_nearest {
             )
         }
 
-        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
-        pub(crate) fn execute_into_with_validity(
+        // VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into_with_validity<const SEPARATE: bool>(
             source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
             destination: &mut $image,
             validity: &mut [u8],
         ) -> Result<(), $crate::error::PilError> {
             $crate::compute::pool_cpu::ops::transform::helpers::byte_nearest::execute_into_with_validity::<
-                $channels,
+                $channels, SEPARATE,
             >(
                 source.as_raw(),
                 source.dimensions(),
@@ -159,10 +159,49 @@ macro_rules! byte_mode_nearest {
 
 pub(crate) use byte_mode_nearest;
 
+macro_rules! byte_mode_nearest_arch {
+    ($image:ty, $separate:literal) => {
+        // VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute(
+            source: &$image,
+            request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
+        ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {
+            super::super::helpers::transform_impl::execute::<$separate>(source, request)
+        }
+        // VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into(
+            source: &$image,
+            request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
+            destination: &mut $image,
+        ) -> Result<(), $crate::error::PilError> {
+            super::super::helpers::transform_impl::execute_into::<$separate>(
+                source,
+                request,
+                destination,
+            )
+        }
+        // VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into_with_validity(
+            source: &$image,
+            request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
+            destination: &mut $image,
+            validity: &mut [u8],
+        ) -> Result<(), $crate::error::PilError> {
+            super::super::helpers::transform_impl::execute_into_with_validity::<$separate>(
+                source,
+                request,
+                destination,
+                validity,
+            )
+        }
+    };
+}
+pub(crate) use byte_mode_nearest_arch;
+
 macro_rules! byte_mode_vector {
     ($variant:ident, $image:ty, $channels:literal, $alpha:literal, $mode_name:literal, $shape_error:literal) => {
-        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
-        pub(crate) fn execute<const FUSED: bool>(
+        // VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute<const FUSED: bool, const SEPARATE: bool>(
             source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
         ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {
@@ -176,7 +215,7 @@ macro_rules! byte_mode_vector {
                 >(source.as_raw(), source.dimensions(), request)?
             } else {
                 $crate::compute::pool_cpu::ops::transform::helpers::byte_nearest::execute::<
-                    $channels,
+                    $channels, SEPARATE,
                 >(source.as_raw(), source.dimensions(), request)?
             };
             let output = <$image>::from_raw(request.width, request.height, bytes).ok_or_else(|| {
@@ -185,8 +224,8 @@ macro_rules! byte_mode_vector {
             Ok($crate::raster::DynamicImage::$variant(output))
         }
 
-        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
-        pub(crate) fn execute_into<const FUSED: bool>(
+        // VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into<const FUSED: bool, const SEPARATE: bool>(
             source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
             destination: &mut $image,
@@ -206,7 +245,7 @@ macro_rules! byte_mode_vector {
                 )
             } else {
                 $crate::compute::pool_cpu::ops::transform::helpers::byte_nearest::execute_into::<
-                    $channels,
+                    $channels, SEPARATE,
                 >(
                     source.as_raw(),
                     source.dimensions(),
@@ -216,8 +255,8 @@ macro_rules! byte_mode_vector {
             }
         }
 
-        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
-        pub(crate) fn execute_into_with_validity<const FUSED: bool>(
+        // VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into_with_validity<const FUSED: bool, const SEPARATE: bool>(
             source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
             destination: &mut $image,
@@ -239,7 +278,7 @@ macro_rules! byte_mode_vector {
                 )
             } else {
                 $crate::compute::pool_cpu::ops::transform::helpers::byte_nearest::execute_into_with_validity::<
-                    $channels,
+                    $channels, SEPARATE,
                 >(
                     source.as_raw(),
                     source.dimensions(),
@@ -257,34 +296,34 @@ pub(crate) use byte_mode_vector;
 
 // Each architecture owner fixes the coordinate policy before entering the shared loop.
 macro_rules! byte_mode_vector_arch {
-    ($image:ty, $fused:literal) => {
-        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+    ($image:ty, $fused:literal, $separate:literal) => {
+        // VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
         pub(crate) fn execute(
             source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
         ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {
-            super::super::helpers::transform_impl::execute::<$fused>(source, request)
+            super::super::helpers::transform_impl::execute::<$fused, $separate>(source, request)
         }
-        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
         pub(crate) fn execute_into(
             source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
             destination: &mut $image,
         ) -> Result<(), $crate::error::PilError> {
-            super::super::helpers::transform_impl::execute_into::<$fused>(
+            super::super::helpers::transform_impl::execute_into::<$fused, $separate>(
                 source,
                 request,
                 destination,
             )
         }
-        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
         pub(crate) fn execute_into_with_validity(
             source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
             destination: &mut $image,
             validity: &mut [u8],
         ) -> Result<(), $crate::error::PilError> {
-            super::super::helpers::transform_impl::execute_into_with_validity::<$fused>(
+            super::super::helpers::transform_impl::execute_into_with_validity::<$fused, $separate>(
                 source,
                 request,
                 destination,

@@ -8,8 +8,8 @@ use crate::compute::pool_cpu::ops::transform::ops::TransformRequest;
 use crate::error::PilError;
 use crate::pipeline::{ResampleFilter, TransformMethod};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-pub(crate) fn execute<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+pub(crate) fn execute<const CHANNELS: usize, const SEPARATE: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
     request: TransformRequest<'_>,
@@ -20,12 +20,12 @@ pub(crate) fn execute<const CHANNELS: usize>(
         .and_then(|pixels| pixels.checked_mul(CHANNELS))
         .ok_or_else(|| PilError::ValueError("transform image is too large".into()))?;
     let mut output = try_filled_buffer(output_len, 0)?;
-    execute_into::<CHANNELS>(source, source_dimensions, request, &mut output)?;
+    execute_into::<CHANNELS, SEPARATE>(source, source_dimensions, request, &mut output)?;
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-pub(crate) fn execute_into<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+pub(crate) fn execute_into<const CHANNELS: usize, const SEPARATE: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
     request: TransformRequest<'_>,
@@ -60,7 +60,7 @@ pub(crate) fn execute_into<const CHANNELS: usize>(
             )
         }
         TransformMethod::Perspective | TransformMethod::Quad => {
-            vector_projective_nearest::execute_into::<CHANNELS>(
+            vector_projective_nearest::execute_into::<CHANNELS, SEPARATE>(
                 source,
                 source_dimensions,
                 (request.width, request.height),
@@ -76,8 +76,8 @@ pub(crate) fn execute_into<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-pub(crate) fn execute_into_with_validity<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+pub(crate) fn execute_into_with_validity<const CHANNELS: usize, const SEPARATE: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
     request: TransformRequest<'_>,
@@ -122,7 +122,7 @@ pub(crate) fn execute_into_with_validity<const CHANNELS: usize>(
             )
         }
         TransformMethod::Perspective | TransformMethod::Quad => {
-            vector_projective_nearest::execute_into_with_validity::<CHANNELS>(
+            vector_projective_nearest::execute_into_with_validity::<CHANNELS, SEPARATE>(
                 source,
                 source_dimensions,
                 (request.width, request.height),
@@ -139,7 +139,7 @@ pub(crate) fn execute_into_with_validity<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
 fn validate_request(request: TransformRequest<'_>) -> Result<(), PilError> {
     if !matches!(request.filter, ResampleFilter::Nearest) {
         return Err(PilError::InternalError(

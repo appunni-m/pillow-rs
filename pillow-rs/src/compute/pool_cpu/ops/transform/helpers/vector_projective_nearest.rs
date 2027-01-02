@@ -7,8 +7,8 @@ use wide::f64x8;
 
 const LANES: usize = 8;
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-pub(crate) fn execute<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+pub(crate) fn execute<const CHANNELS: usize, const SEPARATE: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
@@ -32,7 +32,7 @@ pub(crate) fn execute<const CHANNELS: usize>(
         return try_filled_buffer(output_len, 0);
     }
     let mut output = try_filled_buffer(output_len, 0)?;
-    execute_into::<CHANNELS>(
+    execute_into::<CHANNELS, SEPARATE>(
         source,
         source_dimensions,
         output_dimensions,
@@ -44,8 +44,8 @@ pub(crate) fn execute<const CHANNELS: usize>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-pub(crate) fn execute_into<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+pub(crate) fn execute_into<const CHANNELS: usize, const SEPARATE: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
@@ -54,7 +54,7 @@ pub(crate) fn execute_into<const CHANNELS: usize>(
     quad: bool,
     output: &mut [u8],
 ) -> Result<(), PilError> {
-    execute_into_impl::<CHANNELS, false>(
+    execute_into_impl::<CHANNELS, false, SEPARATE>(
         source,
         source_dimensions,
         output_dimensions,
@@ -66,8 +66,8 @@ pub(crate) fn execute_into<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-pub(crate) fn execute_into_with_validity<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+pub(crate) fn execute_into_with_validity<const CHANNELS: usize, const SEPARATE: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
@@ -77,7 +77,7 @@ pub(crate) fn execute_into_with_validity<const CHANNELS: usize>(
     output: &mut [u8],
     validity: &mut [u8],
 ) -> Result<(), PilError> {
-    execute_into_impl::<CHANNELS, true>(
+    execute_into_impl::<CHANNELS, true, SEPARATE>(
         source,
         source_dimensions,
         output_dimensions,
@@ -89,8 +89,8 @@ pub(crate) fn execute_into_with_validity<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-fn execute_into_impl<const CHANNELS: usize, const TRACK_VALIDITY: bool>(
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+fn execute_into_impl<const CHANNELS: usize, const TRACK_VALIDITY: bool, const SEPARATE: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
@@ -135,7 +135,7 @@ fn execute_into_impl<const CHANNELS: usize, const TRACK_VALIDITY: bool>(
     for y in 0..output_height as usize {
         for x in (0..output_width as usize).step_by(LANES) {
             let count = (output_width as usize - x).min(LANES);
-            let (source_x, source_y) = source_points(coefficients, quad, x, y, count);
+            let (source_x, source_y) = source_points::<SEPARATE>(coefficients, quad, x, y, count);
             for lane in 0..count {
                 let output_pixel = y * output_width as usize + x + lane;
                 let output_start = output_pixel * CHANNELS;
@@ -161,7 +161,7 @@ fn execute_into_impl<const CHANNELS: usize, const TRACK_VALIDITY: bool>(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
 fn checked_len<const CHANNELS: usize>(width: u32, height: u32) -> Result<usize, PilError> {
     (width as usize)
         .checked_mul(height as usize)
@@ -169,8 +169,8 @@ fn checked_len<const CHANNELS: usize>(width: u32, height: u32) -> Result<usize, 
         .ok_or_else(|| PilError::ValueError("transform image is too large".into()))
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-fn source_points(
+// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+fn source_points<const SEPARATE: bool>(
     coefficients: [f64; 8],
     quad: bool,
     destination_x: usize,
@@ -189,14 +189,18 @@ fn source_points(
     if quad {
         let x = x + f64x8::splat(0.5);
         let y = y + f64x8::splat(0.5);
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        let source_x =
-            f64x8::splat(a) + f64x8::splat(b) * x + f64x8::splat(c) * y + f64x8::splat(d) * x * y;
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        let source_y =
-            f64x8::splat(e) + f64x8::splat(f) * x + f64x8::splat(g) * y + f64x8::splat(h) * x * y;
-        #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
-        let (source_x, source_y) = {
+        let (source_x, source_y) = if SEPARATE {
+            (
+                f64x8::splat(a)
+                    + f64x8::splat(b) * x
+                    + f64x8::splat(c) * y
+                    + f64x8::splat(d) * x * y,
+                f64x8::splat(e)
+                    + f64x8::splat(f) * x
+                    + f64x8::splat(g) * y
+                    + f64x8::splat(h) * x * y,
+            )
+        } else {
             use crate::compute::pool_cpu::ops::rotate::helpers::vector_interpolation::fused_mul_add;
             let sx = fused_mul_add(f64x8::splat(b), x, f64x8::splat(a));
             let sx = fused_mul_add(f64x8::splat(c), y, sx);
@@ -211,15 +215,13 @@ fn source_points(
     } else {
         let x = x + f64x8::splat(0.5);
         let y = y + f64x8::splat(0.5);
-        // Match the scalar projective strategy's target-specific arithmetic.
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        let (denominator, numerator_x, numerator_y) = (
-            f64x8::splat(g) * x + f64x8::splat(h) * y,
-            f64x8::splat(a) * x + f64x8::splat(b) * y,
-            f64x8::splat(d) * x + f64x8::splat(e) * y,
-        );
-        #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
-        let (denominator, numerator_x, numerator_y) = {
+        let (denominator, numerator_x, numerator_y) = if SEPARATE {
+            (
+                f64x8::splat(g) * x + f64x8::splat(h) * y,
+                f64x8::splat(a) * x + f64x8::splat(b) * y,
+                f64x8::splat(d) * x + f64x8::splat(e) * y,
+            )
+        } else {
             use crate::compute::pool_cpu::ops::rotate::helpers::vector_interpolation::fused_mul_add;
             (
                 fused_mul_add(f64x8::splat(g), x, f64x8::splat(h) * y),
