@@ -13,12 +13,13 @@ pub(crate) const SUPPORT: ModeSupport = ModeSupport::serial(
 );
 
 /// Execute the supported native RGB PutPixel/Thumbnail fusion strategy.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/thumbnail-fusion-receipts; parity=pending; benchmark=pending
 pub(crate) fn execute_putpixel_thumbnail(
     image: &DynamicImage,
     writes: &[PipelineOp],
     thumbnail: &PipelineOp,
     context: &ExecutionContext,
+    reduce_selection: StrategySelection,
     resize_selection: StrategySelection,
 ) -> Result<DynamicImage, PilError> {
     if context.backend() != Backend::Cpu || image.mode() != Mode::ImageRgb8 {
@@ -26,6 +27,7 @@ pub(crate) fn execute_putpixel_thumbnail(
             "RGB PutPixel thumbnail fusion reached an unsupported strategy".into(),
         ));
     }
+    crate::compute::record_pipeline_operation_selection(&reduce_selection);
     let reduced = super::helpers::putpixel_thumbnail::prepare(image, writes, thumbnail)?;
     let (source_width, source_height) = reduced.source_dimensions;
     let (output_width, output_height) = reduced.output_dimensions;
@@ -50,5 +52,6 @@ pub(crate) fn execute_putpixel_thumbnail(
         context,
         resize_selection,
     )?;
+    crate::compute::record_pipeline_operation_selection(resize.selection());
     resize.execute_rgb8_with_sparse_rows(reduced.sparse_nonzero_rows.as_deref())
 }

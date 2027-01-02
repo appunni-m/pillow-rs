@@ -164,29 +164,32 @@ pub(crate) struct PreparedRgbPutPixelThumbnail<'a> {
     writes: &'a [PipelineOp],
     thumbnail: &'a PipelineOp,
     context: ExecutionContext,
+    selection: StrategySelection,
+    reduce_selection: StrategySelection,
     resize_selection: StrategySelection,
 }
 
 impl PreparedRgbPutPixelThumbnail<'_> {
-    // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/thumbnail-fusion-receipts; parity=pending; benchmark=pending
     pub(crate) fn selection(&self) -> &StrategySelection {
-        &self.resize_selection
+        &self.selection
     }
 
-    // VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/thumbnail-fusion-receipts; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<DynamicImage, PilError> {
         super::rgb8::ops::execute_putpixel_thumbnail(
             self.image,
             self.writes,
             self.thumbnail,
             &self.context,
+            self.reduce_selection,
             self.resize_selection,
         )
     }
 }
 
 /// Select the supported fusion and its exact child Resize strategy.
-// VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/thumbnail-fusion-receipts; parity=pending; benchmark=pending
 pub(crate) fn prepare_rgb_putpixel_thumbnail<'a>(
     image: &'a DynamicImage,
     writes: &'a [PipelineOp],
@@ -201,6 +204,19 @@ pub(crate) fn prepare_rgb_putpixel_thumbnail<'a>(
         palette: crate::compute::registry::support::PaletteInput::default(),
     };
     let prepared = prepare_pipeline(inputs, thumbnail, context)?;
+    let reduce_selection = prepared
+        .composed_selections()
+        .iter()
+        .find(|selection| {
+            selection.implementation.operation == OperationId::Reduce
+                && selection.implementation.mode == Mode::ImageRgb8
+                && selection.implementation.architecture == Architecture::Default
+        })
+        .copied()
+        .ok_or_else(|| {
+            PilError::InternalError("RGB Thumbnail fusion has no Default Reduce strategy".into())
+        })?;
+    let selection = *prepared.selection();
     let boxed_resize_selection = prepared
         .composed_selections()
         .iter()
@@ -252,6 +268,8 @@ pub(crate) fn prepare_rgb_putpixel_thumbnail<'a>(
         writes,
         thumbnail,
         context: *context,
+        selection,
+        reduce_selection,
         resize_selection,
     }))
 }

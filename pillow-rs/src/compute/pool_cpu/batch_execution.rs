@@ -595,7 +595,7 @@ fn record_fused_operation_telemetry(
     finish_pipeline_operation_telemetry();
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/chops-fusion-receipts; parity=pending; benchmark=pending
 fn execute_chops_multiply_screen_run(
     ops: &[PipelineOp],
     start: usize,
@@ -618,21 +618,32 @@ fn execute_chops_multiply_screen_run(
     };
 
     let fused_ops = &ops[start..start + 2];
-    let selection = *prepared.selection();
+    let selections = [*prepared.selection(), *prepared.screen_selection()];
     let output = match prepared.execute() {
         Ok(output) => output,
         Err(error) => {
             for op in fused_ops {
                 begin_pipeline_operation_telemetry(crate::compute::registry::variant_key(op));
             }
-            finish_failed_prepared_run(fused_ops, &selection);
+            for selection in selections.iter().rev() {
+                crate::compute::record_pipeline_operation_selection(selection);
+                record_pipeline_operation_path(
+                    if selection.implementation.architecture == Architecture::Default {
+                        "cpu"
+                    } else {
+                        "vector"
+                    },
+                );
+                finish_pipeline_operation_telemetry();
+            }
+            crate::compute::restore_pipeline_operation_telemetry_order(fused_ops.len());
             return Err(error);
         }
     };
-    for op in fused_ops {
+    for (op, selection) in fused_ops.iter().zip(&selections) {
         record_fused_operation_telemetry(
             op,
-            &selection,
+            selection,
             output.path,
             output.vector_blocks,
             output.scalar_tail,
@@ -645,7 +656,7 @@ fn execute_chops_multiply_screen_run(
     }))
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/thumbnail-fusion-receipts; parity=pending; benchmark=pending
 fn execute_rgb_putpixel_thumbnail_run(
     ops: &[PipelineOp],
     start: usize,
@@ -675,8 +686,11 @@ fn execute_rgb_putpixel_thumbnail_run(
 
     let selection = *plan.selection();
     begin_cpu_operations_telemetry(fused_ops);
+    // Writes are folded into the native Reduce pass; no standalone PutPixel
+    // strategy executes. Attribute the parent and children to Thumbnail only.
+    crate::compute::record_pipeline_operation_selection(&selection);
     let output = plan.execute();
-    finish_cpu_operation_telemetry(fused_ops, Some(&selection));
+    finish_cpu_operation_telemetry(fused_ops, None);
     output.map(|output| {
         Some(FusedStep {
             output: Some(output),
@@ -893,8 +907,8 @@ fn execute_put_pixel_run(
     output
 }
 
-// Non-Default selections at the two callers are actual vector kernels: PutPixel
-// batches and the RGB PutPixel+Thumbnail Resize child have no scalar target-baseline rows.
+// Non-Default selections at the PutPixel batch caller are actual vector kernels.
+// The RGB thumbnail fusion records its parent and children separately.
 // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn finish_cpu_operation_telemetry(ops: &[PipelineOp], selection: Option<&StrategySelection>) {
     let architecture = selection.map(|selection| selection.implementation.architecture);

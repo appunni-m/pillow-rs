@@ -2,9 +2,137 @@
 #![allow(unused_crate_dependencies)]
 
 use pillow_rs::{
-    Architecture, Backend, ExecutionContext, Mode, ModeSupport, OperationId, OperationModeRoute,
-    PaletteKnowledge, RequestFacts, StrategyGuard, StrategyInputs, SupportAssessment,
+    Architecture, Backend, ExecutionContext, Image, Mode, ModeSupport, OperationId,
+    OperationModeRoute, PaletteKnowledge, PipelineOp, RequestFacts, StrategyGuard, StrategyInputs,
+    SupportAssessment,
 };
+use std::sync::Arc;
+
+// VERIFY: source=reviewed@2027-01-02/fused-strategy-receipts; parity=pending; benchmark=n/a
+fn audit_thumbnail_fusion() -> Result<(), String> {
+    let context = ExecutionContext::new(Backend::Cpu, Architecture::Default);
+    let mut image = Image::new(1024, 768, Mode::ImageRgb8, (0, 0, 0, 255))
+        .map_err(|error| error.to_string())?;
+    image
+        .putpixel(2, 3, 4, 5, 6, 255)
+        .map_err(|error| error.to_string())?;
+    image
+        .putpixel(4, 5, 7, 8, 9, 255)
+        .map_err(|error| error.to_string())?;
+    image = image
+        .use_backend(Backend::Cpu)
+        .with_execution_context(context);
+    image
+        .thumbnail((256, 192), None)
+        .map_err(|error| error.to_string())?;
+    Backend::set_pipeline_telemetry_enabled(true);
+    let _ = Backend::take_pipeline_operation_telemetry();
+    let actual = image.materialize().map_err(|error| error.to_string())?;
+    let receipts = Backend::take_pipeline_operation_telemetry();
+    Backend::set_pipeline_telemetry_enabled(false);
+    let mut reference = Image::new(1024, 768, Mode::ImageRgb8, (0, 0, 0, 255))
+        .map_err(|error| error.to_string())?;
+    reference
+        .putpixel(2, 3, 4, 5, 6, 255)
+        .map_err(|error| error.to_string())?;
+    reference
+        .putpixel(4, 5, 7, 8, 9, 255)
+        .map_err(|error| error.to_string())?;
+    let pixels = reference.materialize().map_err(|error| error.to_string())?;
+    let mut reference = Image::frombytes(Mode::ImageRgb8, (1024, 768), pixels.as_bytes())
+        .map_err(|error| error.to_string())?
+        .with_execution_context(context);
+    reference
+        .thumbnail((256, 192), None)
+        .map_err(|error| error.to_string())?;
+    let expected = reference.materialize().map_err(|error| error.to_string())?;
+    if actual.as_bytes() != expected.as_bytes() || receipts.len() != 3 {
+        return Err(format!(
+            "RGB thumbnail fusion output or receipt count differs: {receipts:?}"
+        ));
+    }
+    let operations: Vec<_> = receipts.iter().map(|receipt| receipt.operation).collect();
+    let selections: Vec<_> = receipts[2]
+        .strategy_selections
+        .iter()
+        .map(|s| s.operation)
+        .collect();
+    if operations != ["PutPixel", "PutPixel", "Thumbnail"]
+        || !receipts[0].strategy_selections.is_empty()
+        || !receipts[1].strategy_selections.is_empty()
+        || selections
+            != [
+                OperationId::Thumbnail,
+                OperationId::Reduce,
+                OperationId::ResizeBoxed,
+            ]
+    {
+        return Err(format!(
+            "RGB thumbnail fusion misattributed strategies: {receipts:?}"
+        ));
+    }
+    Ok(())
+}
+
+// VERIFY: source=reviewed@2027-01-02/fused-strategy-receipts; parity=pending; benchmark=n/a
+fn audit_chops_fusion() -> Result<(), String> {
+    let context = ExecutionContext::new(Backend::Cpu, Architecture::Default);
+    let image = Image::new(33, 17, Mode::ImageRgb8, (17, 31, 47, 255))
+        .map_err(|error| error.to_string())?
+        .use_backend(Backend::Cpu)
+        .with_execution_context(context);
+    let other = Arc::new(
+        Image::new(33, 17, Mode::ImageRgb8, (19, 59, 97, 255))
+            .map_err(|error| error.to_string())?,
+    );
+    let multiplied = Image::push_op(
+        &image,
+        PipelineOp::Multiply {
+            other: Arc::clone(&other),
+        },
+    );
+    let fused = Image::push_op(
+        &multiplied,
+        PipelineOp::Screen {
+            other: Arc::clone(&other),
+        },
+    );
+    Backend::set_pipeline_telemetry_enabled(true);
+    let _ = Backend::take_pipeline_operation_telemetry();
+    let actual = fused.materialize().map_err(|error| error.to_string())?;
+    let receipts = Backend::take_pipeline_operation_telemetry();
+    Backend::set_pipeline_telemetry_enabled(false);
+    let pixels = multiplied
+        .materialize()
+        .map_err(|error| error.to_string())?;
+    let intermediate = Image::frombytes(Mode::ImageRgb8, (33, 17), pixels.as_bytes())
+        .map_err(|error| error.to_string())?
+        .with_execution_context(context);
+    let reference = Image::push_op(&intermediate, PipelineOp::Screen { other });
+    let expected = reference.materialize().map_err(|error| error.to_string())?;
+    let selections: Vec<_> = receipts
+        .iter()
+        .map(|receipt| {
+            receipt
+                .strategy_selections
+                .iter()
+                .map(|s| s.operation)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if actual.as_bytes() != expected.as_bytes()
+        || selections
+            != [
+                vec![OperationId::ChopsMultiply],
+                vec![OperationId::ChopsScreen],
+            ]
+    {
+        return Err(format!(
+            "Chops fusion output or strategies differ: {receipts:?}"
+        ));
+    }
+    Ok(())
+}
 
 // VERIFY: source=reviewed@2027-01-01/strategy-audit-route; parity=n/a; benchmark=n/a
 fn owns_selection(
@@ -184,8 +312,10 @@ fn audit_selection(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2027-01-01/strategy-audit; parity=n/a; benchmark=n/a
+// VERIFY: source=reviewed@2027-01-02/fused-strategy-audit; parity=pending; benchmark=pending
 fn main() -> Result<(), String> {
+    audit_thumbnail_fusion()?;
+    audit_chops_fusion()?;
     let mut counts = [0usize; 6];
     let matrix = std::env::args().any(|argument| argument == "--matrix");
     for &operation in OperationId::ALL {
