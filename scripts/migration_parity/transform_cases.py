@@ -401,7 +401,7 @@ def transform_coordinate_cases(image_type, core=None, selector="oracle"):
     import hashlib
 
     results = []
-    for mode in ("L", "P", "LA", "RGB", "RGBA", "I", "F", "I;16"):
+    for mode in ("L", "P", "LA", "RGB", "RGBA", "I", "F", "I;16", "I;16L", "I;16B", "I;16N"):
         image = image_type.new(mode, (3, 2))
         for y in range(2):
             for x in range(3):
