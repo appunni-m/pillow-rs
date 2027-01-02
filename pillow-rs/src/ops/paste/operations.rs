@@ -162,7 +162,7 @@ impl Image {
     /// Applies a staged Paste with the already-loaded abbreviated box mask.
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
     #[doc(hidden)]
-    // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-loaded-route; parity=pending; benchmark=pending
     pub fn paste_prepared_with_box_mask(
         &mut self,
         box_plan: PasteBoxPlan,
@@ -230,7 +230,7 @@ impl Image {
                 ));
             }
         };
-        self.paste_prepared_source(source_plan, placement, mask.as_ref())?;
+        self.paste_prepared_source(source_plan, placement, mask.as_ref(), route)?;
         *self = self
             .clone()
             .with_backend_and_execution_context(Some(route.child_backend()), route.context());
@@ -239,12 +239,13 @@ impl Image {
 
     // TODO(pillow-rs#3ptb): the source and optional mask Arc allocations occur
     // inside an otherwise fallible prepared Paste route.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-loaded-route; allocation=TODO; parity=pending; benchmark=pending
     fn paste_prepared_source(
         &mut self,
         plan: PasteSourcePlan,
         placement: PastePlacement,
         mask: Option<&Image>,
+        route: CpuExecutionRoute,
     ) -> Result<(), PilError> {
         let destination_mode = self.mode_identity()?;
         let source_size = match &plan.source {
@@ -301,7 +302,10 @@ impl Image {
             .map_err(|_| PilError::ValueError("images do not match".to_owned()))?;
         let h = i32::try_from(height)
             .map_err(|_| PilError::ValueError("images do not match".to_owned()))?;
-        let new_self = Image::push_op(
+        let loaded_inputs = matches!(self, Image::Loaded(_) | Image::Paletted(_))
+            && matches!(source_image, Image::Loaded(_) | Image::Paletted(_))
+            && mask.is_none_or(|image| matches!(image, Image::Loaded(_) | Image::Paletted(_)));
+        let mut new_self = Image::push_op(
             self,
             PipelineOp::Paste {
                 source: Arc::new(source_image),
@@ -313,6 +317,13 @@ impl Image {
                 mask_alpha,
             },
         );
+        if loaded_inputs {
+            // The new node has no pending children or cached output to reroute.
+            if let Image::Pipeline { ops, backend, .. } = &mut new_self {
+                *backend = Some(route.child_backend());
+                *ops = ops.clone().with_execution_context(route.context());
+            }
+        }
         *self = new_self;
         Ok(())
     }

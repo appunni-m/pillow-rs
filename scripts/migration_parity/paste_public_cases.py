@@ -197,3 +197,60 @@ def probe_paste_follow_on(image_type, selector, expected):
     failures = [(a[:3], a[3], b[3]) for a, b in zip(actual, expected, strict=True) if a != b]
     if failures:
         raise RuntimeError(f"{selector} Paste follow-on differs in {len(failures)} cases: {failures[:8]}")
+
+
+def paste_captured_route_cases(image_type, receipts=None, selector=None):
+    """Exercise Paste with a captured route after the global selector changes."""
+    import hashlib
+    from contextlib import nullcontext
+
+    if receipts is not None:
+        from pillow_rs import _core
+        from pillow_rs.image import _execution_context_scope
+
+    results = []
+    for mode in ("L", "LA", "P", "PA", "RGB", "RGBA", "YCbCr", "HSV"):
+        for mask_mode in (None, "L", "RGBA", "RGBa"):
+            destination = image_type.new(mode, (37, 5))
+            source = image_type.new(mode, (33, 3), 71)
+            mask = image_type.new(mask_mode, source.size, 127) if mask_mode else None
+            scope = None
+            if receipts is not None:
+                _core._set_migration_target_architecture(selector)
+                context = destination._capture_execution_context()
+                _core._set_migration_target_architecture("default")
+                scope = _execution_context_scope(destination, context, override=True)
+                receipts.take_pipeline_telemetry()
+            with (scope if scope is not None else nullcontext()):
+                try:
+                    destination.paste(source, (2, 1), mask)
+                    result = ["ok", hashlib.sha256(destination.tobytes()).hexdigest()]
+                except (ValueError, TypeError, OSError, OverflowError) as error:
+                    result = [type(error).__name__, str(error)]
+                receipt = receipts.take_pipeline_telemetry() if receipts is not None else None
+            if receipts is not None and result[0] == "ok":
+                selections = [selection for op in (receipt or {}).get("operation_telemetry", ())
+                              if op.get("operation") == "Paste"
+                              for selection in op.get("strategy_selections", ())]
+                if len(selections) != 1 or selections[0]["mode"] != mode:
+                    raise RuntimeError(f"{selector} captured Paste {mode}/{mask_mode} lost its route")
+            results.append([mode, mask_mode, result])
+    if receipts is not None:
+        _core._set_migration_target_architecture(selector)
+    return results
+
+
+def paste_captured_route_oracle():
+    """Generate captured-route public Paste results with isolated Pillow."""
+    program = (inspect.getsource(paste_captured_route_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(paste_captured_route_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_paste_captured_routes(image_type, receipts, selector, expected):
+    """Verify public Paste output and retained CPU route selections."""
+    actual = paste_captured_route_cases(image_type, receipts, selector)
+    if actual != expected:
+        raise RuntimeError(f"{selector} captured Paste differs from Pillow")
