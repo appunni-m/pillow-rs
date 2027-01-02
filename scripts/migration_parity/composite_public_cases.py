@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-# VERIFY: source=reviewed@2027-01-02/blend-physical-lanes; parity=pass@2027-01-02/native-arm64-blend; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/blend-boundaries; parity=pass@2027-01-02/blend-boundaries-arm64; benchmark=n/a
 def blend_boundary_cases(image_type, core=None, selector="oracle"):
     """Capture Blend outputs around vector boundaries and float32 endpoints."""
     import hashlib
@@ -56,6 +56,26 @@ def blend_boundary_cases(image_type, core=None, selector="oracle"):
                         if len(selections) != 1 or selections[0].get("mode") != first:
                             raise RuntimeError(f"{selector} Blend {first}/{second}/{width} omitted selection")
                 results.append([first, second, width, repr(alpha), result])
+    # Loaded inputs must retain the public error contract when dimensions or
+    # modes differ, including empty images and non-finite blend factors.
+    for first, second in (("L", "L"), ("LA", "LA"), ("RGB", "RGB"),
+                          ("RGBA", "RGBA"), ("RGB", "RGBA"), ("L", "RGB")):
+        for first_size, second_size in (((1, 1), (2, 1)), ((2, 2), (2, 1)),
+                                        ((0, 2), (1, 2)), ((0, 2), (0, 2))):
+            left = image_type.new(first, first_size)
+            right = image_type.new(second, second_size)
+            for alpha in (0.0, 0.5, 1.0, float("nan")):
+                if core is not None:
+                    getattr(core, "core", core).take_pipeline_telemetry()
+                try:
+                    output = image_type.blend(left, right, alpha)
+                    result = ["ok", output.mode, list(output.size),
+                              hashlib.sha256(output.tobytes()).hexdigest()]
+                except (ValueError, TypeError, OSError, OverflowError, NotImplementedError) as error:
+                    result = [type(error).__name__, str(error)]
+                if core is not None:
+                    getattr(core, "core", core).take_pipeline_telemetry()
+                results.append([first, second, list(first_size), list(second_size), repr(alpha), result])
     # Observe omitted physical lanes through an unconverted public paste.
     class Unconverted(image_type.Image):
         def convert(self, *args, **kwargs):

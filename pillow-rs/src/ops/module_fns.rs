@@ -523,7 +523,7 @@ fn validate_blend(image1: &Image, image2: &Image, alpha: f64) -> Result<(), PilE
 
 /// Executes the public eager Blend boundary while keeping [`blend`] lazy.
 /// Loaded CPU operands use the same prepared strategy as pipeline execution.
-// VERIFY: source=reviewed@2027-01-02/blend-eager-boundary; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/blend-loaded-validation; parity=pass@2027-01-02/blend-boundaries-arm64; benchmark=pass@2027-01-02/blend-default-cohort
 #[doc(hidden)]
 pub fn blend_eager(
     image1: &Image,
@@ -559,7 +559,8 @@ pub fn blend_eager(
             Ok(Some((Backend::Cpu | Backend::Simd, _)))
         )
     {
-        validate_blend(image1, image2, alpha)?;
+        // Both operands are loaded. The prepared strategy validates the same
+        // mode and size contract using their materialized facts.
         let source = image1.materialized_shared_for_ops()?;
         let other = image2.materialized_shared_for_ops()?;
         let input = OperationInputs {

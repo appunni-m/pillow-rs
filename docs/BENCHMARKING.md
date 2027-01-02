@@ -3963,3 +3963,10 @@ Scalar Blend now fills its fallibly reserved output through the byte iterator.
 The same 2,288 focused comparisons passed. Selected large Default workloads
 measured 0.1771/0.4030/0.4894/0.6425 ms for L/LA/RGB/RGBA against Pillow's
 0.1665/0.6177/0.7841/0.7519 ms. The L gap remains open.
+
+Loaded Blend operands now use the prepared strategy's input validation once.
+The 2,384 focused comparisons passed on ARM64 Default, AArch64 and NEON,
+including unequal dimensions, incompatible modes and non-finite factors.
+The selected large Default workloads measured 0.1726/0.4031/0.4982/0.6733 ms
+for L/LA/RGB/RGBA against Pillow's 0.1742/0.6089/0.7980/0.8287 ms. The small
+L timing difference is inconclusive across cohorts.
