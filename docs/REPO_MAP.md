@@ -590,6 +590,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- bbox_u16_avx512f.rs
 |   |   |   |       |   |   |-- bbox_u16_packed_avx512f.rs
 |   |   |   |       |   |   |-- bbox_u8_pair_avx512f.rs
+|   |   |   |       |   |   |-- entropy_strategy.rs
 |   |   |   |       |   |   |-- extrema.rs
 |   |   |   |       |   |   |-- extrema_bytes.rs
 |   |   |   |       |   |   |-- extrema_bytes_execution.rs

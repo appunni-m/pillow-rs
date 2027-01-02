@@ -308,7 +308,7 @@ for mode, channels in json.load(sys.stdin):
     image = Image.frombytes(mode, (17, 11), data)
     for operation, factors in (("contrast", ("0.3", "1.2", "-0.1", "nan", "inf", "-inf")),
                                ("sharpness", ("1.2", "nan", "inf", "-inf")),
-                               ("color", ("1.2",))):
+                               ("color", ("0.0", "0.1", "0.3", "1.2", "-0.1"))):
         for factor in factors:
             result = getattr(ImageEnhance, operation.title())(image).enhance(float(factor))
             results.append([mode, channels, operation, factor, result.tobytes().hex()])

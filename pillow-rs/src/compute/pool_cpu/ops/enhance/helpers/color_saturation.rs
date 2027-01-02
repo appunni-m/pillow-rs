@@ -76,8 +76,8 @@ where
 }
 
 /// Execute the archived eight-byte f32 blend for an exact native mode layout.
-// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
-pub(crate) fn execute_vector<P, const CHANNELS: u8, const BASE: u8>(
+// VERIFY: source=reviewed@2027-01-02/color-vector-arithmetic; parity=pending; benchmark=pending
+pub(crate) fn execute_vector<P, const CHANNELS: u8, const BASE: u8, const FUSED: bool>(
     source: &ImageBuffer<P, Vec<u8>>,
     factor: f64,
 ) -> Result<ImageBuffer<P, Vec<u8>>, PilError>
@@ -117,12 +117,12 @@ where
                     [index % usize::from(CHANNELS)],
             )
         }));
-        #[cfg(target_arch = "aarch64")]
-        let values = wide::f32x8::splat(factor)
-            .mul_add(input - base, base)
-            .to_array();
-        #[cfg(not(target_arch = "aarch64"))]
-        let values = (base + wide::f32x8::splat(factor) * (input - base)).to_array();
+        let values = if FUSED {
+            wide::f32x8::splat(factor).mul_add(input - base, base)
+        } else {
+            base + wide::f32x8::splat(factor) * (input - base)
+        }
+        .to_array();
         for (destination, value) in result.iter_mut().zip(values) {
             *destination = value.clamp(0.0, 255.0) as u8;
         }
@@ -135,12 +135,13 @@ where
             pixel_base::<BASE>(&source_bytes[pixel_start..pixel_start + usize::from(CHANNELS)])
                 [index % usize::from(CHANNELS)],
         );
-        *destination = crate::compute::pool_cpu::helpers::bytes::blend::blend_float(
-            base,
-            f32::from(source_bytes[index]) - base,
-            factor,
-        )
-        .clamp(0.0, 255.0) as u8;
+        let delta = f32::from(source_bytes[index]) - base;
+        let value = if FUSED {
+            factor.mul_add(delta, base)
+        } else {
+            base + factor * delta
+        };
+        *destination = value.clamp(0.0, 255.0) as u8;
     }
 
     crate::compute::record_pipeline_operation_vector_blocks((vector_bytes / 8) as u64);
