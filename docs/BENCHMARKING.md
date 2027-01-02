@@ -3893,3 +3893,13 @@ standard LA/RGBA cases and the existing 256×256 and 1024×768 pipeline workload
 approximately 0.0187 / 0.0943 / 1.037 for RGBA against Pillow 0.0185 / 0.1768 / 2.1048,
 and 0.0183 / 0.1289 / 1.2017 for LA against Pillow 0.0185 / 0.1752 / 1.9439.
 These measurements cover the native ARM host and those workloads only.
+
+2027-01-02 Merge loaded-band follow-up. Raw L construction records its empty
+native metadata, and ordinary loaded bands avoid redundant load callbacks.
+Subclasses, overrides, palettes and observed native metadata retain the public
+callback path. The focused `merge-loaded-arm64` bundle passed 2,560 band cases,
+192 module callbacks and 12 load cases for each of Default, AArch64 and NEON.
+The standard Merge workload measured 0.0108 ms against Pillow's 0.0084 ms,
+so its latency target remains open. The 1024×768 RGB case measured 0.2167 ms
+against 0.6687 ms for Pillow in the same focused cohort. These measurements
+cover the native ARM host and selected workloads only.

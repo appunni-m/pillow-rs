@@ -2517,7 +2517,7 @@ class Image:
         _QImage, _qRgb, QPixmap = self._qt_imports()
         return QPixmap.fromImage(self.toqimage())
 
-    # VERIFY: source=reviewed@2026-12-04; parity=pending; benchmark=pending
+    # VERIFY: source=reviewed@2027-01-02/raw-luma-metadata; parity=pass@2027-01-02/merge-loaded-arm64; benchmark=pending
     def frombytes(self, data, decoder_name="raw", *args):
         """Create image from raw pixel bytes or replace in-place.
 
@@ -2556,6 +2556,9 @@ class Image:
             from .imagepalette import ImagePalette
 
             result._palette_object = ImagePalette()
+        # A raw L raster has no decoder metadata or palette to realize.
+        if type(mode) is str and mode == "L" and type(decoder) is str and decoder == "raw" and not raw_args:
+            result._native_info_known_empty = True
         return result
 
     @classmethod
@@ -2957,6 +2960,10 @@ _BASE_IMAGE_RESIZE_METHOD = Image.resize
 _BASE_IMAGE_TRANSFORM_METHOD = Image.transform
 _BASE_IMAGE_READONLY = Image.readonly
 _BASE_IMAGE_NEW_METHOD = Image._new
+_BASE_IMAGE_LOAD_METHOD = Image.load
+_BASE_IMAGE_LOAD_WITH_EXECUTION_CONTEXT = Image._load_with_execution_context
+_BASE_IMAGE_CURRENT_EXECUTION_CONTEXT = Image._current_execution_context
+_BASE_IMAGE_CAPTURE_EXECUTION_CONTEXT = Image._capture_execution_context
 _BASE_COMPOSITE_METHODS = (Image.load, Image.copy, Image.paste, Image._new)
 # ImageEnhance uses these identities to bypass wrapper calls only for the base route.
 _BASE_IMAGE_COLOR_METHODS = (

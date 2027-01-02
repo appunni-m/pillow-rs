@@ -6,7 +6,12 @@ from pathlib import Path
 from typing import Optional, Tuple, Union
 
 from .enums import Resampling
-from .image import Image, _BASE_COMPOSITE_METHODS, _BASE_IMAGE_NEW_METHOD, _execution_context_scope
+from .image import (
+    Image, _BASE_COMPOSITE_METHODS, _BASE_IMAGE_LOAD_METHOD,
+    _BASE_IMAGE_CAPTURE_EXECUTION_CONTEXT, _BASE_IMAGE_CURRENT_EXECUTION_CONTEXT,
+    _BASE_IMAGE_LOAD_WITH_EXECUTION_CONTEXT, _BASE_IMAGE_NEW_METHOD,
+    _BASE_IMAGE_READONLY, _execution_context_scope,
+)
 from . import _core
 
 
@@ -54,7 +59,7 @@ def convert(image: Image, mode: str) -> Image:
 
 # TODO(pillow-rs#3ptb): verify merge output, ordered faults, and route receipts
 # for supported targets and custom filter callback results.
-# VERIFY: source=reviewed@2027-01-02/loaded-merge-wrapper; parity=pass@2027-01-02/native-arm64-bands; benchmark=fail@2027-01-02/native-arm64-merge-latency
+# VERIFY: source=reviewed@2027-01-02/merge-loaded-inputs; parity=pass@2027-01-02/merge-loaded-arm64; benchmark=fail@2027-01-02/merge-loaded-arm64-standard
 def merge(mode: str, bands):
     """Merge single-band images into a multi-band image."""
     (
@@ -75,8 +80,34 @@ def merge(mode: str, bands):
             if band.size != bands[0].size:
                 raise ValueError(size_rejection)
     with _execution_context_scope(bands[0]):
-        for band in bands:
-            band.load()
+        # Ordinary new rasters are already loaded and have no native metadata
+        # or palette to realize. Keep public callbacks for every other case.
+        if (
+            type(bands) in (list, tuple) and type(mode) is str
+            and mode in ("LA", "RGB", "RGBA", "CMYK")
+            and Image.load is _BASE_IMAGE_LOAD_METHOD
+            and Image._new is _BASE_IMAGE_NEW_METHOD
+            and Image._load_with_execution_context is _BASE_IMAGE_LOAD_WITH_EXECUTION_CONTEXT
+            and Image._current_execution_context is _BASE_IMAGE_CURRENT_EXECUTION_CONTEXT
+            and Image._capture_execution_context is _BASE_IMAGE_CAPTURE_EXECUTION_CONTEXT
+            and Image.readonly is _BASE_IMAGE_READONLY
+            and all(
+                type(band) is Image and band._native_info_known_empty
+                and band._native_info is None and not band._transpose_loads_info
+                and not band.readonly and band.__dict__.get("_palette_object") is None
+                and "load" not in band.__dict__ and "_load_with_execution_context" not in band.__dict__
+                and "_new" not in band.__dict__
+                and "_current_execution_context" not in band.__dict__
+                and "_capture_execution_context" not in band.__dict__
+                and type(band._rust_image) is _core.Image and band._rust_image._is_loaded()
+                for band in bands
+            )
+        ):
+            for band in bands:
+                band._native_info_known_empty = False
+        else:
+            for band in bands:
+                band.load()
         execution_context = bands[0]._current_execution_context()
         merged = _core.image_merge(mode, bands, execution_context)
         if (

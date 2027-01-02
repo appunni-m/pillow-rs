@@ -135,6 +135,23 @@ def bands_public_cases(image_type, core=None, selector="oracle"):
                 repr(sorted(info.items()))]
 
     results = []
+    # Exercise loaded constructor paths, including retained and edited info.
+    for target, count in (("LA", 2), ("RGB", 3), ("RGBA", 4), ("CMYK", 4)):
+        for kind in ("new", "raw", "mixed", "shared"):
+            bands = []
+            for channel in range(count):
+                value = (channel * 71 + 11) & 255
+                if kind == "raw" or (kind == "mixed" and channel % 2):
+                    band = image_type.frombytes("L", (17, 3), bytes([value]) * 51)
+                else:
+                    band = image_type.new("L", (17, 3), value)
+                bands.append(band)
+            if kind == "shared":
+                bands = [bands[0]] * count
+            bands[0].info["comment"] = ["retained"]
+            output = image_type.merge(target, bands)
+            results.append(["loaded-merge", target, kind, observe(output),
+                            repr(bands[0].info), repr(output.info)])
     for mode in modes:
         for size in ((7, 3), (15, 2), (16, 2), (17, 2), (33, 2), (0, 3)):
             image = source(mode, size) if size[0] else image_type.new(mode, size)
@@ -211,7 +228,7 @@ def bands_public_oracle_cases():
     return json.loads(result.stdout)
 
 
-# VERIFY: source=reviewed@2027-01-02/merge-strategy-receipts; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/merge-loaded-inputs; parity=pass@2027-01-02/merge-loaded-arm64; benchmark=n/a
 def probe_bands_public(image_type, selector, expected, core=None):
     """Compare Split and Merge outputs and public exceptions."""
     actual = json.loads(json.dumps(bands_public_cases(image_type, core, selector)))
