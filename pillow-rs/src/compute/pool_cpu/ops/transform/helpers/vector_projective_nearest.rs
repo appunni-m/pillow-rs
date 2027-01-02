@@ -1,6 +1,6 @@
 //! Existing eight-lane perspective and quadrilateral nearest sampling.
 
-use super::{affine::nearest_sample_coordinate, vector_samples};
+use super::{affine::nearest_sample_coordinate_with_policy, vector_samples};
 use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use wide::f64x8;
@@ -89,7 +89,7 @@ pub(crate) fn execute_into_with_validity<const CHANNELS: usize, const SEPARATE: 
     )
 }
 
-// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending
 fn execute_into_impl<const CHANNELS: usize, const TRACK_VALIDITY: bool, const SEPARATE: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
@@ -139,8 +139,8 @@ fn execute_into_impl<const CHANNELS: usize, const TRACK_VALIDITY: bool, const SE
             for lane in 0..count {
                 let output_pixel = y * output_width as usize + x + lane;
                 let output_start = output_pixel * CHANNELS;
-                let input_x = nearest_sample_coordinate(source_x[lane]);
-                let input_y = nearest_sample_coordinate(source_y[lane]);
+                let input_x = nearest_sample_coordinate_with_policy::<SEPARATE>(source_x[lane]);
+                let input_y = nearest_sample_coordinate_with_policy::<SEPARATE>(source_y[lane]);
                 let valid = vector_samples::copy_nearest::<CHANNELS>(
                     source,
                     &mut output[output_start..output_start + CHANNELS],

@@ -24,7 +24,7 @@ pub(crate) fn execute<const CHANNELS: usize, const SEPARATE: bool>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending
 pub(crate) fn execute_into<const CHANNELS: usize, const SEPARATE: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
@@ -50,7 +50,7 @@ pub(crate) fn execute_into<const CHANNELS: usize, const SEPARATE: bool>(
                     "affine Transform coefficients changed after admission".into(),
                 ));
             };
-            vector_affine_nearest::execute_into::<CHANNELS>(
+            vector_affine_nearest::execute_into::<CHANNELS, SEPARATE>(
                 source,
                 source_dimensions,
                 (request.width, request.height),
@@ -76,7 +76,7 @@ pub(crate) fn execute_into<const CHANNELS: usize, const SEPARATE: bool>(
     }
 }
 
-// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending
 pub(crate) fn execute_into_with_validity<const CHANNELS: usize, const SEPARATE: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
@@ -111,7 +111,7 @@ pub(crate) fn execute_into_with_validity<const CHANNELS: usize, const SEPARATE: 
                     "affine Transform coefficients changed after admission".into(),
                 ));
             };
-            vector_affine_nearest::execute_into_with_validity::<CHANNELS>(
+            vector_affine_nearest::execute_into_with_validity::<CHANNELS, SEPARATE>(
                 source,
                 source_dimensions,
                 (request.width, request.height),

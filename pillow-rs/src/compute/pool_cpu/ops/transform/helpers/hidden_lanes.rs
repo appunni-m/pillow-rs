@@ -382,7 +382,7 @@ fn sample_default<const CHANNELS: usize>(
     }
 }
 
-// VERIFY: source=reviewed@2027-01-02/transform-projective-policy; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending
 fn sample_vector<const CHANNELS: usize, const SEPARATE: bool>(
     source: &DynamicImage,
     request: TransformRequest<'_>,
@@ -395,7 +395,7 @@ fn sample_vector<const CHANNELS: usize, const SEPARATE: bool>(
             let [a, b, c, d, e, f] = request.data else {
                 return Err(invalid_request());
             };
-            vector_affine_nearest::execute::<CHANNELS>(
+            vector_affine_nearest::execute::<CHANNELS, SEPARATE>(
                 raw,
                 source.dimensions(),
                 destination,

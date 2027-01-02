@@ -406,20 +406,23 @@ fn transform_affine_generic_pixel(
     }
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
-/// Convert a nearest affine coordinate using the result observed from Pillow
-/// on the current target architecture.
+// VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending
+/// Convert a nearest coordinate using the scalar target's observed NaN behavior.
 #[inline(always)]
 pub(super) fn nearest_sample_coordinate(value: f64) -> i64 {
+    nearest_sample_coordinate_with_policy::<
+        { cfg!(any(target_arch = "x86", target_arch = "x86_64")) },
+    >(value)
+}
+
+// VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending
+/// Convert a nearest coordinate with the architecture strategy's NaN behavior.
+#[inline(always)]
+pub(super) fn nearest_sample_coordinate_with_policy<const NAN_OUT_OF_BOUNDS: bool>(
+    value: f64,
+) -> i64 {
     if value.is_nan() {
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        {
-            return -1;
-        }
-        #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
-        {
-            return 0;
-        }
+        return if NAN_OUT_OF_BOUNDS { -1 } else { 0 };
     }
     if !value.is_finite() || value < 0.0 {
         -1

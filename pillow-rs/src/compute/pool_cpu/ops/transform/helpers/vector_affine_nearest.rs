@@ -2,7 +2,7 @@
 
 use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::compute::pool_cpu::ops::transform::helpers::{
-    affine::nearest_sample_coordinate, scalar::affine_nearest_fixed, vector_samples,
+    affine::nearest_sample_coordinate_with_policy, scalar::affine_nearest_fixed, vector_samples,
 };
 use crate::error::PilError;
 use wide::{i64x8, u8x16};
@@ -10,8 +10,8 @@ use wide::{i64x8, u8x16};
 const VECTOR_PIXELS: usize = 8;
 const VECTOR_BYTES: usize = 16;
 
-// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
-pub(crate) fn execute<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending
+pub(crate) fn execute<const CHANNELS: usize, const NAN_OUT_OF_BOUNDS: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
@@ -28,7 +28,7 @@ pub(crate) fn execute<const CHANNELS: usize>(
     }
     let output_len = byte_len::<CHANNELS>(output_dimensions.0, output_dimensions.1)?;
     let mut output = try_filled_buffer(output_len, 0)?;
-    execute_into::<CHANNELS>(
+    execute_into::<CHANNELS, NAN_OUT_OF_BOUNDS>(
         source,
         source_dimensions,
         output_dimensions,
@@ -39,8 +39,8 @@ pub(crate) fn execute<const CHANNELS: usize>(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-pub(crate) fn execute_into<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending
+pub(crate) fn execute_into<const CHANNELS: usize, const NAN_OUT_OF_BOUNDS: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
@@ -48,7 +48,7 @@ pub(crate) fn execute_into<const CHANNELS: usize>(
     fill: [u8; 4],
     output: &mut [u8],
 ) -> Result<(), PilError> {
-    execute_into_impl::<CHANNELS, false>(
+    execute_into_impl::<CHANNELS, false, NAN_OUT_OF_BOUNDS>(
         source,
         source_dimensions,
         output_dimensions,
@@ -59,8 +59,8 @@ pub(crate) fn execute_into<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
-pub(crate) fn execute_into_with_validity<const CHANNELS: usize>(
+// VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending
+pub(crate) fn execute_into_with_validity<const CHANNELS: usize, const NAN_OUT_OF_BOUNDS: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
@@ -69,7 +69,7 @@ pub(crate) fn execute_into_with_validity<const CHANNELS: usize>(
     output: &mut [u8],
     validity: &mut [u8],
 ) -> Result<(), PilError> {
-    execute_into_impl::<CHANNELS, true>(
+    execute_into_impl::<CHANNELS, true, NAN_OUT_OF_BOUNDS>(
         source,
         source_dimensions,
         output_dimensions,
@@ -80,8 +80,12 @@ pub(crate) fn execute_into_with_validity<const CHANNELS: usize>(
     )
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
-fn execute_into_impl<const CHANNELS: usize, const TRACK_VALIDITY: bool>(
+// VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending
+fn execute_into_impl<
+    const CHANNELS: usize,
+    const TRACK_VALIDITY: bool,
+    const NAN_OUT_OF_BOUNDS: bool,
+>(
     source: &[u8],
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
@@ -127,7 +131,7 @@ fn execute_into_impl<const CHANNELS: usize, const TRACK_VALIDITY: bool>(
             output,
             validity,
         ),
-        None => sample_floating::<CHANNELS, TRACK_VALIDITY>(
+        None => sample_floating::<CHANNELS, TRACK_VALIDITY, NAN_OUT_OF_BOUNDS>(
             source,
             source_dimensions,
             output_dimensions,
@@ -195,8 +199,12 @@ fn sample_fixed<const CHANNELS: usize, const TRACK_VALIDITY: bool>(
     record_vector_work(output_dimensions, VECTOR_PIXELS);
 }
 
-// VERIFY: source=reviewed@2026-11-27; parity=pass@migration-parity-403d8607d0ba40038b9ec2047fcf0561; benchmark=pending
-fn sample_floating<const CHANNELS: usize, const TRACK_VALIDITY: bool>(
+// VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending
+fn sample_floating<
+    const CHANNELS: usize,
+    const TRACK_VALIDITY: bool,
+    const NAN_OUT_OF_BOUNDS: bool,
+>(
     source: &[u8],
     source_dimensions: (u32, u32),
     output_dimensions: (u32, u32),
@@ -221,8 +229,8 @@ fn sample_floating<const CHANNELS: usize, const TRACK_VALIDITY: bool>(
                 let y = destination_y as f64 + 0.5;
                 let source_x = a * x + b * y + c;
                 let source_y = d * x + e * y + f;
-                let input_x = nearest_sample_coordinate(source_x);
-                let input_y = nearest_sample_coordinate(source_y);
+                let input_x = nearest_sample_coordinate_with_policy::<NAN_OUT_OF_BOUNDS>(source_x);
+                let input_y = nearest_sample_coordinate_with_policy::<NAN_OUT_OF_BOUNDS>(source_y);
                 let pixel_start = pixel * CHANNELS;
                 let valid = vector_samples::copy_nearest::<CHANNELS>(
                     source,
