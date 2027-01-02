@@ -72,8 +72,8 @@ impl PreparedMerge<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
-fn prepare_merge<'a>(
+// VERIFY: source=reviewed@2027-01-02/merge-eager-boundary; allocation=fallible; parity=pending; benchmark=pending
+pub(crate) fn prepare_merge<'a>(
     input: OperationInputs<'a>,
     target: Mode,
     bands: &'a [Image],

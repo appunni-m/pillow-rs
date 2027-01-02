@@ -5,7 +5,9 @@ use std::sync::Arc;
 pub(crate) use super::helpers::composite::CompositeLayout;
 use super::helpers::composite_module_support::COMPOSITE_MODULE_INPUTS;
 pub(crate) use super::helpers::merge::MergeLayout;
-pub(crate) use super::helpers::preparation::merge::{PreparedMerge, prepare_merge_pipeline};
+pub(crate) use super::helpers::preparation::merge::{
+    PreparedMerge, prepare_merge, prepare_merge_pipeline,
+};
 use super::helpers::strategy::{secondary_facts, select_support};
 pub(crate) use super::helpers::{
     composite_wrapper_mask_alpha, validate_composite_wrapper_dimensions,

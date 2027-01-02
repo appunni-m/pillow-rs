@@ -761,6 +761,8 @@ pub use crate::ops::module_fns::merge as image_merge;
 #[doc(hidden)]
 pub use crate::ops::module_fns::merge_callback_contract as image_merge_callback_contract;
 pub use crate::ops::module_fns::merge_inputs as image_merge_inputs;
+#[doc(hidden)]
+pub use crate::ops::module_fns::merge_inputs_eager as image_merge_inputs_eager;
 pub use crate::ops::module_fns::radial_gradient as image_radial_gradient;
 pub use crate::ops::module_fns::validate_eval_input;
 #[doc(hidden)]

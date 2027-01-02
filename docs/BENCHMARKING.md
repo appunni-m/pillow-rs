@@ -3839,3 +3839,10 @@ cases. The standard 16×16 Blend median was 0.0318–0.0323 ms, compared with
 0.0352 ms in the previous Default run and 0.0232–0.0236 ms for Pillow. The
 performance target remains open. The x86 GaussianBlur and grayscale probes
 now account for the strategies compiled into each build profile.
+
+The eager Merge boundary now reuses the prepared CPU strategy for loaded
+L/LA/RGB/RGBA/CMYK targets with L bands. ARM64 Default, AArch64 and NEON
+each passed 2,544 band cases and 192 module callback cases. The standard
+16×16 RGB Merge median was 0.0461–0.0475 ms, compared with 0.0497–0.0506 ms
+in the preceding batch and 0.0356–0.0358 ms for Pillow. The performance
+target remains open.

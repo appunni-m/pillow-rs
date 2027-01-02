@@ -77,12 +77,8 @@ def merge(mode: str, bands):
     with _execution_context_scope(bands[0]):
         for band in bands:
             band.load()
-        merged = _core.image_merge(mode, bands)
         execution_context = bands[0]._current_execution_context()
-        merged = bands[0]._bind_current_execution_context(merged)
-        # Pillow's merge returns completed pixels; the Rust operation may be
-        # queued, so realize it before copying wrapper metadata into the result.
-        merged.load(execution_context)
+        merged = _core.image_merge(mode, bands, execution_context)
         return bands[0]._new(merged)
 
 

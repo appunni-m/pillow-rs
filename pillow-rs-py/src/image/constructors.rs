@@ -5,12 +5,21 @@ use pyo3::{pyfunction, wrap_pyfunction};
 // --- Image module functions ---
 
 #[pyfunction]
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-fn image_merge(mode: &str, bands: &Bound<'_, PyAny>) -> PyResult<PyImage> {
+// VERIFY: source=reviewed@2027-01-02/merge-eager-boundary; parity=pending; benchmark=pending
+#[pyo3(signature = (mode, bands, execution_context=None))]
+fn image_merge(
+    mode: &str,
+    bands: &Bound<'_, PyAny>,
+    execution_context: Option<pyo3::PyRef<'_, PyExecutionContext>>,
+) -> PyResult<PyImage> {
     let mode = pillow_rs::Mode::from_pillow_name(mode)
         .ok_or_else(|| map_error(pillow_rs::PilError::KeyError(mode.to_owned())))?;
     let inputs = merge_inputs_from_python(bands)?;
-    let rs = pillow_rs::image_merge_inputs(mode, &inputs).map_err(map_error)?;
+    let route = execution_context.map(|context| {
+        pillow_rs::CpuExecutionRoute::new(context.requested_backend, context.inner)
+            .with_pinned_backend(context.pinned_backend)
+    });
+    let rs = pillow_rs::image_merge_inputs_eager(mode, inputs, route).map_err(map_error)?;
     Ok(PyImage { inner: rs })
 }
 

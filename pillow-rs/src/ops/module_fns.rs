@@ -367,6 +367,81 @@ pub fn merge_inputs(mode: Mode, bands: &[MergeInput]) -> Result<Image, PilError>
     merge(mode, &images)
 }
 
+/// Executes a host Merge at its eager boundary using the existing CPU strategy.
+// VERIFY: source=reviewed@2027-01-02/merge-eager-boundary; parity=pending; benchmark=pending
+#[doc(hidden)]
+pub fn merge_inputs_eager(
+    mode: Mode,
+    bands: Vec<MergeInput>,
+    route: Option<crate::compute::CpuExecutionRoute>,
+) -> Result<Image, PilError> {
+    use crate::compute::registry::support::OperationInputs;
+    use crate::compute::{Backend, preferred_active_backend};
+
+    validate_merge_shape(mode, bands.len())?;
+    let mut images = Vec::with_capacity(bands.len());
+    for band in bands {
+        match band {
+            MergeInput::Image(image) => images.push(*image),
+            MergeInput::Invalid(type_name) => {
+                return Err(PilError::AttributeError(format!(
+                    "'{type_name}' object has no attribute 'load'"
+                )));
+            }
+        }
+    }
+    validate_merge_bands(mode, &images)?;
+    let context = route
+        .map(|route| route.context())
+        .unwrap_or_else(|| images[0].cpu_arch_execution_route_advisory().1);
+    let backend = route
+        .map(|route| route.requested_backend())
+        .unwrap_or_else(|| images[0].backend());
+    if matches!(
+        mode,
+        Mode::ImageLumaA8 | Mode::ImageRgb8 | Mode::ImageRgba8 | Mode::ImageCmyk8
+    ) && images.iter().all(|image| matches!(image, Image::Loaded(_)))
+        && images[0].known_mode_identity() == Some(Mode::ImageLuma8)
+        && context.backend() == Backend::Cpu
+        && !matches!(backend, Some(Backend::Gpu))
+        && !matches!(
+            route.and_then(|route| route.pinned_backend()),
+            Some(Backend::Gpu)
+        )
+        && matches!(
+            preferred_active_backend(),
+            Ok(Some((Backend::Cpu | Backend::Simd, _)))
+        )
+    {
+        let source = images[0].materialized_shared_for_ops()?;
+        let input = OperationInputs {
+            image: source.as_ref(),
+            palette: images[0].palette_input(),
+        };
+        let output = crate::compute::execute_eager_cpu_arch_image_operation_with_context(
+            "Merge",
+            source.as_ref(),
+            context,
+            backend,
+            None,
+            |context| {
+                let prepared = crate::compute::pool_cpu::ops::composite::ops::prepare_merge(
+                    input, mode, &images, context,
+                )?;
+                let selection = *prepared.selection();
+                Ok((prepared.execute()?, selection))
+            },
+        )?;
+        return images[0].from_mode_changed_dynamic(output);
+    }
+    let mut result = merge(mode, &images)?;
+    if let Some(backend) = route.and_then(|route| route.pinned_backend()) {
+        result = result.use_backend(backend);
+    }
+    result.load_with_execution_context(context)?;
+    Ok(result)
+}
+
 /// Blends two same-sized images by linear interpolation.
 ///
 /// `alpha` may extrapolate outside `0.0..=1.0`. Each sample is blended
