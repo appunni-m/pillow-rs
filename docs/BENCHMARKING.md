@@ -3861,3 +3861,8 @@ focused boundary, band, callback and instance comparisons passed on Default,
 AArch64 and NEON. The same four standard workloads measured 0.0278–0.0282 ms
 for AlphaComposite, 0.0302–0.0312 ms for Blend, 0.0344–0.0348 ms for Composite,
 and 0.0457–0.0467 ms for Merge. Pillow remained faster in each case.
+
+The loaded-handle path now avoids a redundant core load for ordinary writable
+wrappers without observed native metadata or a palette object. The 12 public
+load lifecycle cases and the focused compositing matrix passed on ARM64.
+The standard workloads remained below the performance target.

@@ -2033,10 +2033,18 @@ class Image:
                 return self._load_with_execution_context()
         return self._load_with_execution_context()
 
-    # VERIFY: source=reviewed@2027-01-02/load-observed-state; parity=pass@2027-01-02/native-arm64-load-lifecycle; benchmark=pending
+    # VERIFY: source=reviewed@2027-01-02/loaded-handle-state; parity=pass@2027-01-02/native-arm64-load-lifecycle; benchmark=fail@2027-01-02/native-arm64-compositing-latency
     def _load_with_execution_context(self):
         """Load the image and retain its selected route for PixelAccess."""
         self._native_info_known_empty = False
+        if (
+            type(self) is Image and self._native_info is None and self._readonly == 0
+            and Image.readonly is _BASE_IMAGE_READONLY
+            and self.__dict__.get("_palette_object") is None
+            and type(self._rust_image) is RustImage
+            and self._rust_image._is_loaded()
+        ):
+            return PixelAccess(self._rust_image, self._current_execution_context())
         if self._native_info is not None:
             self._sync_observed_info()
         # TODO(pillow-rs#3ptb): parity-check P/PA encoded-source fault order,
@@ -2947,6 +2955,7 @@ _BASE_IMAGE_SAFE_BOX_METHOD = Image._get_safe_box
 _BASE_IMAGE_REDUCE_METHOD = Image.reduce
 _BASE_IMAGE_RESIZE_METHOD = Image.resize
 _BASE_IMAGE_TRANSFORM_METHOD = Image.transform
+_BASE_IMAGE_READONLY = Image.readonly
 _BASE_IMAGE_NEW_METHOD = Image._new
 _BASE_COMPOSITE_METHODS = (Image.load, Image.copy, Image.paste, Image._new)
 # ImageEnhance uses these identities to bypass wrapper calls only for the base route.

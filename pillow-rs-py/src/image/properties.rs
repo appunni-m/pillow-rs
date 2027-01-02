@@ -54,6 +54,15 @@ impl PyImage {
         self.inner.is_materialized()
     }
 
+    /// Reports whether this handle already owns a loaded raster.
+    // VERIFY: source=reviewed@2027-01-02/loaded-handle-state; parity=pass@2027-01-02/native-arm64-load-lifecycle; benchmark=fail@2027-01-02/native-arm64-compositing-latency
+    fn _is_loaded(&self) -> bool {
+        matches!(
+            self.inner,
+            pillow_rs::Image::Loaded(_) | pillow_rs::Image::Paletted(_)
+        )
+    }
+
     // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
     fn _is_unloaded_encoded_source(&self) -> bool {
         self.inner.is_unloaded_encoded_source()
