@@ -7,7 +7,7 @@ use crate::error::PilError;
 use crate::raster::buffer::HiddenPixelLanes;
 use crate::raster::{GrayAlphaImage, Pixel};
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/uniform-composite; allocation=fallible; parity=pass@2027-01-02/alpha-uniform-arm64; benchmark=pass@2027-01-02/alpha-la-rgba-workflows-arm64
 pub(crate) fn apply<const CHANNELS: usize>(
     source: &[u8],
     destination: &[u8],
@@ -29,6 +29,9 @@ pub(crate) fn apply<const CHANNELS: usize>(
         )));
     };
 
+    if let Some(output) = uniform_composite::<CHANNELS>(source, destination)? {
+        return Ok(output);
+    }
     let mut output = try_copy_bytes(destination)?;
     for (source_pixel, destination_pixel) in source
         .chunks_exact(CHANNELS)
@@ -37,6 +40,33 @@ pub(crate) fn apply<const CHANNELS: usize>(
         alpha_composite_pixel::<CHANNELS>(source_pixel, destination_pixel);
     }
     Ok(output)
+}
+
+/// Composite one pixel and repeat it when both native inputs are uniform.
+// VERIFY: source=reviewed@2027-01-02/uniform-composite; allocation=fallible; parity=pass@2027-01-02/alpha-uniform-arm64; benchmark=pass@2027-01-02/alpha-la-rgba-workflows-arm64
+fn uniform_composite<const CHANNELS: usize>(
+    source: &[u8],
+    destination: &[u8],
+) -> Result<Option<Vec<u8>>, PilError> {
+    let (Some(source_pixel), Some(destination_pixel)) =
+        (source.get(..CHANNELS), destination.get(..CHANNELS))
+    else {
+        return Ok(None);
+    };
+    if !source
+        .chunks_exact(CHANNELS)
+        .all(|pixel| pixel == source_pixel)
+        || !destination
+            .chunks_exact(CHANNELS)
+            .all(|pixel| pixel == destination_pixel)
+    {
+        return Ok(None);
+    }
+    let mut pixel = [0; 4];
+    pixel[..CHANNELS].copy_from_slice(destination_pixel);
+    alpha_composite_pixel::<CHANNELS>(source_pixel, &mut pixel[..CHANNELS]);
+    crate::checked_dims::try_repeat_slice(&pixel[..CHANNELS], destination.len() / CHANNELS)
+        .map(Some)
 }
 
 /// Carries Pillow's LA physical color lanes through AlphaComposite.

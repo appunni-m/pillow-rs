@@ -1237,7 +1237,7 @@ def histogram_oracle_cases() -> list:
     return json.loads(result.stdout)
 
 
-# VERIFY: source=reviewed@2027-01-02/alpha-composite-boundaries; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/alpha-composite-uniform; parity=pass@2027-01-02/alpha-uniform-arm64; benchmark=n/a
 def alpha_composite_cases(image_type, core=None, selector="oracle"):
     """Capture public alpha compositing outputs and unsupported-mode errors."""
     import hashlib
@@ -1308,6 +1308,30 @@ def alpha_composite_cases(image_type, core=None, selector="oracle"):
             if len(selections) != 1 or selections[0].get("mode") != mode:
                 raise RuntimeError(f"{selector} AlphaComposite {mode} omitted selection")
         results.append([mode, mode, "all-alpha-pairs", ["ok", mode, [256, 256], digest]])
+    # Exercise uniform native pixels and each side's first/last mismatch.
+    # These also guard the scalar path when only one input is uniform.
+    for mode, colors in (("LA", ((37, 83), (193, 127))),
+                         ("RGBA", ((37, 71, 109, 83), (193, 151, 43, 127)))):
+        for size in ((1, 1), (7, 3), (16, 2), (33, 5), (257, 3)):
+            for changed_side, position in ((None, None), (0, (0, 0)), (1, (0, 0)),
+                                           (0, (size[0] - 1, size[1] - 1)),
+                                           (1, (size[0] - 1, size[1] - 1))):
+                images = [image_type.new(mode, size, color) for color in colors]
+                if changed_side is not None:
+                    images[changed_side].putpixel(position, tuple(reversed(colors[changed_side])))
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                output = image_type.alpha_composite(*images)
+                digest = hashlib.sha256(output.tobytes()).hexdigest()
+                if core is not None:
+                    receipt = core.take_pipeline_telemetry() or {}
+                    selections = [s for op in receipt.get("operation_telemetry", ())
+                                  if op.get("operation") == "AlphaComposite"
+                                  for s in op.get("strategy_selections", ())]
+                    if len(selections) != 1 or selections[0].get("mode") != mode:
+                        raise RuntimeError(f"{selector} uniform AlphaComposite omitted selection")
+                results.append([mode, mode, [list(size), changed_side, position],
+                                ["ok", mode, list(size), digest]])
     # Observe physical LA lanes as well as logical pixels through a compatible paste.
     class Unconverted(image_type.Image):
         def convert(self, *args, **kwargs):

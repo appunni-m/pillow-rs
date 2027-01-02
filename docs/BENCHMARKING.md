@@ -3879,3 +3879,17 @@ selector, including physical-lane observations. On the frozen whole-workflow
 LA workloads, target medians fell from 0.3453 to 0.1489 ms at 256×256 and
 from 3.8919 to 1.4966 ms at 1024×768. The corresponding fresh Pillow medians
 were 0.1866 and 2.0031 ms. These measurements cover these workloads only.
+
+2027-01-02 AlphaComposite uniform-input follow-up. The serial Default kernel
+now composites one native pixel and repeats it when both inputs are uniform.
+Nonuniform inputs retain the existing pixel arithmetic. The focused native
+`alpha-uniform-arm64` parity bundle covers 616 AlphaComposite cases plus 192
+module callbacks and 360 instance cases for each of Default, AArch64 and NEON.
+It includes first/last changed pixels and physical LA lane checks.
+
+The `alpha-la-rgba-workflows-arm64` focused whole-call comparison used the
+standard LA/RGBA cases and the existing 256×256 and 1024×768 pipeline workloads,
+100 samples with the first 20 excluded. Default medians in milliseconds were
+approximately 0.0187 / 0.0943 / 1.037 for RGBA against Pillow 0.0185 / 0.1768 / 2.1048,
+and 0.0183 / 0.1289 / 1.2017 for LA against Pillow 0.0185 / 0.1752 / 1.9439.
+These measurements cover the native ARM host and those workloads only.
