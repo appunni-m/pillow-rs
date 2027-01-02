@@ -39,6 +39,7 @@ from scripts.migration_parity.native_strategy_cases import (
     probe_imageops_crop, probe_paste_i16, probe_point, probe_point_l_rgb, probe_projection,
     point_oracle_cases, projection_oracle_cases, projection_fusion_oracle, probe_projection_fusion,
     point_fusion_oracle, probe_point_fusion,
+    transpose_fusion_oracle, probe_transpose_fusion,
     probe_rotate, probe_transpose, rotate_oracle_cases, transpose_oracle_cases,
     probe_resize_boxes, resize_box_oracle_cases, probe_putalpha, putalpha_oracle_cases,
     probe_putalpha_constant_blocks, putalpha_constant_block_oracle,
@@ -562,6 +563,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     projection_expected = projection_oracle_cases()
     projection_fusion_expected = projection_fusion_oracle()
     point_fusion_expected = point_fusion_oracle()
+    transpose_fusion_expected = transpose_fusion_oracle()
     histogram_expected = histogram_oracle_cases()
     histogram_i16_expected = histogram_i16_row_oracle_cases()
     histogram_scalar_expected = histogram_scalar_oracle_cases()
@@ -732,6 +734,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_projection(Image, audited, selector, projection_expected)
             probe_projection_fusion(Image, audited, selector, projection_fusion_expected)
             probe_point_fusion(Image, audited, selector, point_fusion_expected)
+            probe_transpose_fusion(Image, audited, selector, transpose_fusion_expected)
             probe_histogram(Image, audited, selector, histogram_expected)
             probe_histogram_i16_rows(Image, audited, selector, histogram_i16_expected)
             probe_histogram_scalar(Image, audited, selector, histogram_scalar_expected)

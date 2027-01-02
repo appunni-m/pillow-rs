@@ -700,7 +700,7 @@ fn execute_rgb_putpixel_thumbnail_run(
     })
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transpose-fusion-receipts; parity=pass@2027-01-02/native-arm64-transpose-fusion; benchmark=pending
 fn execute_transpose_run(
     ops: &[PipelineOp],
     start: usize,
@@ -747,19 +747,27 @@ fn execute_transpose_run(
         }
     };
     let selection = *strategy.selection();
-    let architecture = selection.implementation.architecture;
-    let uses_default = architecture == Architecture::Default;
     for op in &ops[start..end] {
         begin_pipeline_operation_telemetry(crate::compute::registry::variant_key(op));
     }
+    // The preceding transposes compose geometry; the final receipt owns the
+    // single executed kernel and its measured copy/tail counts.
+    crate::compute::record_pipeline_operation_selection(&selection);
+    record_pipeline_operation_path(
+        if selection.implementation.architecture == Architecture::Default {
+            "cpu"
+        } else {
+            "native-copy"
+        },
+    );
     let output = match strategy.execute() {
         Ok(output) => output,
         Err(error) => {
-            finish_failed_prepared_run(&ops[start..end], &selection);
+            finish_fused_run_receipts(end - start);
             return Err(error);
         }
     };
-    finish_prepared_transpose_run(&ops[start..end], uses_default, &selection);
+    finish_fused_run_receipts(end - start);
     Ok(Some(FusedStep {
         output: Some(output),
         next_index: end,
@@ -788,21 +796,7 @@ fn finish_failed_prepared_run(ops: &[PipelineOp], selection: &StrategySelection)
     }
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
-fn finish_prepared_transpose_run(
-    ops: &[PipelineOp],
-    uses_default: bool,
-    selection: &StrategySelection,
-) {
-    let path = if uses_default { "cpu" } else { "native-copy" };
-    for _ in ops {
-        crate::compute::record_pipeline_operation_selection(selection);
-        record_pipeline_operation_path(path);
-        finish_pipeline_operation_telemetry();
-    }
-}
-
-// VERIFY: source=reviewed@2027-01-02/point-fusion-receipts; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/shared-fused-run-receipts; allocation=fallible-propagated; parity=pass@2027-01-02/native-arm64-point-fusion; benchmark=pending
 fn execute_point_run(
     ops: &[PipelineOp],
     image: &DynamicImage,
@@ -853,16 +847,16 @@ fn execute_point_run(
     let output = match prepared.execute() {
         Ok(output) => output,
         Err(error) => {
-            finish_point_run_receipts(ops.len());
+            finish_fused_run_receipts(ops.len());
             return Err(error);
         }
     };
-    finish_point_run_receipts(ops.len());
+    finish_fused_run_receipts(ops.len());
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2027-01-02/point-fusion-receipts; parity=pending; benchmark=pending
-fn finish_point_run_receipts(count: usize) {
+// VERIFY: source=reviewed@2027-01-02/fused-run-receipts; parity=pass@2027-01-02/native-arm64-point-transpose-fusion; benchmark=pending
+fn finish_fused_run_receipts(count: usize) {
     for _ in 0..count {
         finish_pipeline_operation_telemetry();
     }

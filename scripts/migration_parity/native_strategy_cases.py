@@ -934,6 +934,61 @@ def probe_point_fusion(image_type, core, selector, expected):
         raise RuntimeError(f"{selector} fused point output differs from Pillow")
 
 
+# VERIFY: source=reviewed@2027-01-02/transpose-fusion-receipts; parity=pending; benchmark=n/a
+def transpose_fusion_cases(image_type, core=None):
+    """Check composed transpose pixels, identity and single-kernel receipts."""
+    import hashlib
+
+    results = []
+    for mode, channels in (("L", 1), ("LA", 2), ("RGB", 3), ("RGBA", 4)):
+        for size in ((1, 1), (7, 3), (33, 5)):
+            data = bytes((i * 37 + 11) & 255 for i in range(size[0] * size[1] * channels))
+            for first in range(7):
+                for second in range(7):
+                    image = image_type.frombytes(mode, size, data)
+                    if core is None:
+                        output = image.transpose(first).transpose(second)
+                        pixels, out_size = output.tobytes(), list(output.size)
+                    else:
+                        output = image._rust_image.transpose(first).transpose(second)
+                        core.take_pipeline_telemetry()
+                        output.load()
+                        receipt = core.take_pipeline_telemetry() or {}
+                        operations = receipt.get("operation_telemetry", ())
+                        if len(operations) != 2 or any(op["operation"] != "Transpose" for op in operations):
+                            raise RuntimeError(f"{mode}/{size}/{first}/{second} lost transpose receipts")
+                        initial, final = operations
+                        if (initial["strategy_selections"] or initial["vector_block_count"]
+                                or initial["scalar_tail_count"]):
+                            raise RuntimeError("composed transpose attributed work to its first operation")
+                        selections = final["strategy_selections"]
+                        if not selections:
+                            if any(op["path"] != "native-identity" for op in operations):
+                                raise RuntimeError("transpose fusion omitted its executed selection")
+                        elif len(selections) != 1 or selections[0]["operation"] != "Transpose":
+                            raise RuntimeError("transpose fusion reported an incorrect selection")
+                        pixels, out_size = output.tobytes(), list(output.size)
+                    results.append([mode, list(size), first, second, out_size, hashlib.sha256(pixels).hexdigest()])
+    return results
+
+
+def transpose_fusion_oracle():
+    """Collect composed transpose results from the isolated Pillow process."""
+    program = (inspect.getsource(transpose_fusion_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(transpose_fusion_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_transpose_fusion(image_type, core, selector, expected):
+    """Compare all method pairs with Pillow and audit their receipts."""
+    actual = transpose_fusion_cases(image_type, core)
+    if actual != expected:
+        failures = [(a[:4], b[:4]) for a, b in zip(actual, expected, strict=True) if a != b]
+        raise RuntimeError(f"{selector} transpose fusion differs in {len(failures)} cases: {failures[:4]}")
+
+
 
 
 
