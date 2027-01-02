@@ -76,6 +76,12 @@ from scripts.migration_parity.generators_public_cases import (
     generator_oracle_cases, probe_generators_public,
 )
 from scripts.migration_parity.effects_public_cases import probe_effects_public
+from scripts.migration_parity.putdata_inputs import (
+    probe_putdata_callbacks, putdata_callback_oracle,
+    probe_putdata_mode_callbacks, putdata_mode_callback_oracle,
+    probe_putdata_bytes_subclass, putdata_bytes_subclass_oracle,
+    probe_putdata_scale, putdata_scale_oracle,
+)
 from scripts.migration_parity.chops_public_cases import (
     chops_public_oracle_cases, probe_chops_public,
 )
@@ -479,6 +485,10 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     paste_public_expected = paste_public_oracle_cases()
     composite_public_expected = composite_public_oracle_cases()
     module_callbacks_expected = module_callback_oracle()
+    putdata_callbacks_expected = putdata_callback_oracle()
+    putdata_mode_callbacks_expected = putdata_mode_callback_oracle()
+    putdata_bytes_subclass_expected = putdata_bytes_subclass_oracle()
+    putdata_scale_expected = putdata_scale_oracle()
     blend_boundary_expected = blend_boundary_oracle_cases()
     generator_expected = generator_oracle_cases()
     chops_public_expected = chops_public_oracle_cases()
@@ -606,6 +616,10 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_paste_public(Image, selector, paste_public_expected)
             probe_composite_public(Image, audited, selector, composite_public_expected)
             probe_module_callbacks(Image, selector, module_callbacks_expected)
+            probe_putdata_callbacks(Image, selector, putdata_callbacks_expected)
+            probe_putdata_mode_callbacks(Image, selector, putdata_mode_callbacks_expected)
+            probe_putdata_bytes_subclass(Image, selector, putdata_bytes_subclass_expected)
+            probe_putdata_scale(Image, audited, selector, putdata_scale_expected)
             probe_blend_boundaries(Image, audited, selector, blend_boundary_expected)
             probe_direct_composite(Image, audited, selector)
             probe_generators_public(Image, audited, selector, generator_expected)
