@@ -16,12 +16,9 @@ use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
 use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::compute::pool_cpu::helpers::channel::wide::simd_pack_u16x16;
 use crate::error::PilError;
-use crate::raster::{ImageBuffer, Pixel, Rgba, RgbaImage};
+use crate::raster::{ImageBuffer, Pixel};
 use wide::{u8x16, u16x16};
 
-const NATIVE_BYTE_RGBA_MASK: [u8; 16] = [
-    255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0,
-];
 // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 fn cmyk_block(source_block: [u8; 16], mask_block: [u8; 16]) -> [u8; 16] {
     // Pillow converts C/M/Y/K to RGB with MULDIV255 before writing
@@ -153,52 +150,6 @@ pub(crate) fn write_put_alpha_scalar<const SOURCE: usize, const OUTPUT: usize, c
         output[output_start + OUTPUT - 1] = alpha;
     }
     Some(())
-}
-
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
-fn native_byte_transform_copy_bytes<F>(input: &[u8], output: &mut [u8], transform: &F)
-where
-    F: Fn(u8x16) -> u8x16,
-{
-    let mut input_chunks = input.chunks_exact(16);
-    let mut output_chunks = output.chunks_exact_mut(16);
-    for (source, destination) in input_chunks.by_ref().zip(output_chunks.by_ref()) {
-        let vector =
-            u8x16::new(<[u8; 16]>::try_from(source).expect("chunks_exact yields 16-byte chunks"));
-        destination.copy_from_slice(&transform(vector).to_array());
-    }
-    let input_tail = input_chunks.remainder();
-    let output_tail = output_chunks.into_remainder();
-    if !input_tail.is_empty() {
-        let mut padded = [0u8; 16];
-        padded[..input_tail.len()].copy_from_slice(input_tail);
-        let transformed = transform(u8x16::new(padded)).to_array();
-        output_tail.copy_from_slice(&transformed[..input_tail.len()]);
-    }
-}
-
-// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
-pub(crate) fn simd_put_alpha_rgba_constant_bytes(
-    source: &[u8],
-    width: u32,
-    height: u32,
-    alpha: u8,
-) -> Result<Option<(Vec<u8>, u64)>, PilError> {
-    let Ok(dimensions) = CheckedDims::new(width, height, 4) else {
-        return Ok(None);
-    };
-    if source.len() != dimensions.total_bytes() {
-        return Ok(None);
-    }
-    let mut output = try_filled_buffer(source.len(), 0u8)?;
-    let rgba_mask = u8x16::new(NATIVE_BYTE_RGBA_MASK);
-    let alpha_values = u8x16::splat(alpha) & (u8x16::splat(u8::MAX) ^ rgba_mask);
-    let transform = |input| (input & rgba_mask) | alpha_values;
-    native_byte_transform_copy_bytes(source, &mut output, &transform);
-    let Ok(vector_blocks) = u64::try_from(dimensions.total_pixels().div_ceil(4)) else {
-        return Ok(None);
-    };
-    Ok(Some((output, vector_blocks)))
 }
 
 // VERIFY: source=reviewed@2027-01-02/architecture-gating; parity=pending; benchmark=pending
@@ -341,22 +292,6 @@ pub(crate) fn rgb_constant(
     };
     crate::compute::record_pipeline_operation_vector_blocks(vectors);
     crate::compute::record_pipeline_operation_scalar_tail(tail);
-    finish(source.width(), source.height(), output)
-}
-
-// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
-pub(crate) fn rgba_constant(input: AlphaInput<'_, Rgba<u8>>) -> Result<RgbaImage, PilError> {
-    let source = input.image;
-    let Some((output, vectors)) = simd_put_alpha_rgba_constant_bytes(
-        source.as_raw(),
-        source.width(),
-        source.height(),
-        input.alpha,
-    )?
-    else {
-        return Err(unsupported());
-    };
-    crate::compute::record_pipeline_operation_vector_blocks(vectors);
     finish(source.width(), source.height(), output)
 }
 

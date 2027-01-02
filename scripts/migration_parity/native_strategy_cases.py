@@ -1377,11 +1377,11 @@ def probe_putalpha_constant_blocks(image_type, core, selector, expected):
         if len(selections) != 1 or selections[0].get("mode") != mode:
             raise RuntimeError(f"{selector} PutAlpha {mode}/{width} omitted its selection")
         if selector == "neon" and core.has_declared_architecture("PutAlpha", mode):
-            minimum = 4 if mode == "RGBA" else 16
-            expected_arch = "neon" if width >= minimum else "default"
+            expected_arch = "neon" if width >= 16 else "default"
             if selections[0].get("architecture") != expected_arch:
                 raise RuntimeError(f"{selector} PutAlpha {mode}/{width} expected {expected_arch}")
-        if selections[0].get("architecture") == "neon" and mode != "RGBA":
-            if not any(op.get("vector_block_count", 0) == width // 16
-                       and op.get("scalar_tail_count", 0) == width % 16 for op in operations):
+        if selections[0].get("architecture") == "neon":
+            block = 4 if mode == "RGBA" else 16
+            if not any(op.get("vector_block_count", 0) == width // block
+                       and op.get("scalar_tail_count", 0) == width % block for op in operations):
                 raise RuntimeError(f"{selector} PutAlpha {mode}/{width} omitted block/tail proof")

@@ -2,7 +2,57 @@
 
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
-use crate::raster::GrayAlphaImage;
+use crate::raster::{GrayAlphaImage, RgbaImage};
+
+/// Replaces the fourth byte in each packed pixel, writing directly to output.
+// VERIFY: source=reviewed@2027-01-02/neon-rgba-putalpha; parity=pass@native-arm64-putalpha-blocks; benchmark=pass@native-arm64-putalpha-1024x768
+#[allow(unsafe_code, reason = "the module is linked only for AArch64 NEON")]
+pub(crate) fn replace_rgba_alpha(source: &RgbaImage, alpha: u8) -> Result<RgbaImage, PilError> {
+    let dimensions = CheckedDims::new(source.width(), source.height(), 4)?;
+    if source.as_raw().len() != dimensions.total_bytes() {
+        return Err(PilError::InternalError(
+            "Invalid RGBA PutAlpha layout".into(),
+        ));
+    }
+    let pixels = dimensions.total_pixels();
+    let vector_pixels = pixels / 4 * 4;
+    let mut output = crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity(
+        dimensions.total_bytes(),
+    )?;
+    // SAFETY: the exact source extent and reserved output cover all complete
+    // four-pixel blocks. The leaf initializes those bytes before setting len.
+    unsafe { replace_rgba_blocks(source.as_raw(), vector_pixels, alpha, &mut output) };
+    for pixel in source.as_raw()[vector_pixels * 4..].chunks_exact(4) {
+        output.extend_from_slice(&[pixel[0], pixel[1], pixel[2], alpha]);
+    }
+    crate::compute::record_pipeline_operation_vector_blocks((vector_pixels / 4) as u64);
+    crate::compute::record_pipeline_operation_scalar_tail((pixels - vector_pixels) as u64);
+    RgbaImage::from_raw(source.width(), source.height(), output)
+        .ok_or_else(|| PilError::InternalError("RGBA PutAlpha output shape mismatch".into()))
+}
+
+#[target_feature(enable = "neon")]
+#[allow(unsafe_code)]
+// VERIFY: source=reviewed@2027-01-02/neon-rgba-putalpha; parity=pass@native-arm64-putalpha-blocks; benchmark=pass@native-arm64-putalpha-1024x768
+unsafe fn replace_rgba_blocks(source: &[u8], pixels: usize, alpha: u8, output: &mut Vec<u8>) {
+    use core::arch::aarch64 as neon;
+
+    // SAFETY: each iteration reads and initializes 16 bytes within the spans
+    // checked by the caller. The masks follow native byte order.
+    unsafe {
+        let mask =
+            neon::vreinterpretq_u8_u32(neon::vdupq_n_u32(u32::from_ne_bytes([255, 255, 255, 0])));
+        let alpha =
+            neon::vreinterpretq_u8_u32(neon::vdupq_n_u32(u32::from_ne_bytes([0, 0, 0, alpha])));
+        let destination = output.as_mut_ptr();
+        for pixel in (0..pixels).step_by(4) {
+            let input = neon::vld1q_u8(source.as_ptr().add(pixel * 4));
+            let result = neon::vorrq_u8(neon::vandq_u8(input, mask), alpha);
+            neon::vst1q_u8(destination.add(pixel * 4), result);
+        }
+        output.set_len(pixels * 4);
+    }
+}
 
 /// Retains the source's hidden physical lanes and any backing suffix.
 // VERIFY: source=reviewed@2027-01-02/neon-putalpha; parity=pass@native-arm64-putalpha-blocks; benchmark=pass@native-arm64-putalpha-1024x768
