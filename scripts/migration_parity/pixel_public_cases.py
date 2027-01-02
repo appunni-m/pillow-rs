@@ -314,11 +314,29 @@ def putalpha_mask_boundary_cases(image_type, core=None, selector="oracle"):
                     result = [type(error).__name__, str(error)]
                 if core is not None:
                     receipt = core.take_pipeline_telemetry() or {}
+                    operations = receipt.get("operation_telemetry", ())
                     if result[0] == "ok" and not any(
                         op.get("operation") in ("PutAlpha", "PutAlphaData")
-                        for op in receipt.get("operation_telemetry", ())
+                        for op in operations
                     ):
                         raise RuntimeError(f"{selector} PutAlpha {mode}/{width}/{mask_mode} omitted strategy")
+                    if selector == "neon" and mode in ("RGB", "RGBA", "RGBX") and result[0] == "ok":
+                        for op in operations:
+                            if op.get("operation") != "PutAlphaData":
+                                continue
+                            for selection in op.get("strategy_selections", ()):
+                                selected_mode = selection.get("mode")
+                                if selected_mode not in ("RGB", "RGBA", "RGBX"):
+                                    continue
+                                pixels = width * 2
+                                arch = "neon" if pixels >= 16 else "default"
+                                if selection.get("architecture") != arch:
+                                    raise RuntimeError(f"{selector} PutAlpha {mode}/{width} expected {arch}")
+                                if arch == "neon" and (
+                                    op.get("vector_block_count", 0) != pixels // 16
+                                    or op.get("scalar_tail_count", 0) != pixels % 16
+                                ):
+                                    raise RuntimeError(f"{selector} PutAlpha {mode}/{width} omitted block proof")
                 results.append([mode, width, mask_mode, result])
     return results
 

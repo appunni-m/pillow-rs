@@ -65,6 +65,7 @@ use super::super::helpers::put_alpha_data_strategy::declare_strategies as declar
 // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 declare_alpha_data_strategies! {
     ImageRgba8, ImageRgba8, 4, 4;
+    Neon, neon, all(target_arch = "aarch64", target_feature = "neon"), &[crate::compute::Architecture::Neon], 16;
     Avx512F, avx512f, any(target_arch = "x86", target_arch = "x86_64"), &[crate::compute::Architecture::Avx512F], 16;
 }
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending

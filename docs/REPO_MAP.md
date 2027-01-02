@@ -6098,6 +6098,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- neon/
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
 |   |   |   |       |   |   |   |-- put_alpha_impl.rs
 |   |   |   |       |   |   |   |-- put_data_impl.rs
 |   |   |   |       |   |   |   `-- put_pixel_impl.rs

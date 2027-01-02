@@ -8,14 +8,20 @@ use crate::compute::pool_cpu::ops::put::helpers::put_alpha_vector::{
     simd_put_alpha_block, write_put_alpha_scalar,
 };
 use crate::error::PilError;
-use crate::raster::{ImageBuffer, Pixel, Rgb, RgbaImage};
+use crate::raster::{ImageBuffer, Pixel};
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(target_arch = "wasm32", target_feature = "simd128")
+))]
+use crate::raster::{Rgb, RgbaImage};
 use wide::u8x16;
 
 const RGB_MASK_VECTOR_THRESHOLD: usize = 512 * 512;
 
 pub(crate) struct NativeInput<'a, P: Pixel<Subpixel = u8>> {
-    image: &'a ImageBuffer<P, Vec<u8>>,
-    mask: MaskStrategy<'a>,
+    pub(crate) image: &'a ImageBuffer<P, Vec<u8>>,
+    pub(crate) mask: MaskStrategy<'a>,
 }
 
 impl<'a, P: Pixel<Subpixel = u8>> NativeInput<'a, P> {
@@ -102,7 +108,12 @@ fn preserve_unchanged_lanes<P: Pixel<Subpixel = u8>, O: Pixel<Subpixel = u8>>(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/architecture-gated-rgb-mask; parity=pending; benchmark=pending
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(target_arch = "wasm32", target_feature = "simd128")
+))]
 pub(crate) fn rgb_mask(input: NativeInput<'_, Rgb<u8>>) -> Result<RgbaImage, PilError> {
     native_mask::<3, 4, false, _, _>(input)
 }

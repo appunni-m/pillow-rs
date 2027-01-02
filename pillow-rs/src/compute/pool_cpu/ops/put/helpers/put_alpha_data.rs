@@ -334,20 +334,31 @@ pub(crate) fn native_rgb_mask(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/packed-rgb-mask; allocation=fallible; parity=pass@native-arm64-putalpha-mask-boundaries; benchmark=fail@native-arm64-putalpha-mask-default-1024x768
 fn native_rgb_mask_samples<const ONE: bool>(
     source: &RgbImage,
     mask: &[u8],
 ) -> Result<RgbaImage, PilError> {
-    let mut output = RgbaImage::try_new(source.width(), source.height())?;
-    for ((destination, color), alpha) in output
-        .as_mut()
-        .chunks_exact_mut(4)
-        .zip(source.as_raw().chunks_exact(3))
-        .zip(mask)
-    {
-        destination[..3].copy_from_slice(color);
-        destination[3] = normalize_sample::<ONE>(*alpha);
-    }
-    Ok(output)
+    let dimensions =
+        crate::checked_dims::CheckedDims::new_allow_empty(source.width(), source.height(), 4)?;
+    let mut output = crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity(
+        dimensions.total_bytes(),
+    )?;
+    output.extend(
+        source
+            .as_raw()
+            .chunks_exact(3)
+            .zip(mask)
+            .take(dimensions.total_pixels())
+            .flat_map(|(color, alpha)| {
+                [
+                    color[0],
+                    color[1],
+                    color[2],
+                    normalize_sample::<ONE>(*alpha),
+                ]
+            }),
+    );
+    RgbaImage::from_raw(source.width(), source.height(), output)
+        .ok_or_else(|| PilError::InternalError("RGB PutAlphaData output shape mismatch".into()))
 }
