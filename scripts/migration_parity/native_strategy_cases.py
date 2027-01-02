@@ -1198,6 +1198,35 @@ def alpha_composite_cases(image_type, core=None, selector="oracle"):
             if len(selections) != 1 or selections[0].get("mode") != mode:
                 raise RuntimeError(f"{selector} AlphaComposite {mode} omitted selection")
         results.append([mode, mode, "all-alpha-pairs", ["ok", mode, [256, 256], digest]])
+    # Observe physical LA lanes as well as logical pixels through a compatible paste.
+    class Unconverted(image_type.Image):
+        def convert(self, *args, **kwargs):
+            return self
+
+    for size in ((1, 1), (17, 3), (33, 2)):
+        for source_alpha, destination_alpha in ((0, 255), (1, 0), (83, 127), (255, 19)):
+            for varying in (False, True):
+                a = image_type.new("LA", size, (37, destination_alpha))
+                b = image_type.new("LA", size, (193, source_alpha))
+                if varying:
+                    b.putpixel((0, 0), (99, (source_alpha + 1) & 255))
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                output = image_type.alpha_composite(a, b)
+                if core is not None:
+                    receipt = core.take_pipeline_telemetry() or {}
+                    selections = [s for op in receipt.get("operation_telemetry", ())
+                                  if op.get("operation") == "AlphaComposite"
+                                  for s in op.get("strategy_selections", ())]
+                    if len(selections) != 1 or selections[0].get("mode") != "LA":
+                        raise RuntimeError(f"{selector} AlphaComposite LA omitted selection")
+                raw_view = Unconverted()
+                raw_view.__dict__.update(output.__dict__)
+                physical = image_type.new("CMYK", size)
+                physical.paste(raw_view)
+                digest = hashlib.sha256(output.tobytes() + physical.tobytes()).hexdigest()
+                results.append(["LA", "LA", [list(size), source_alpha, destination_alpha, varying],
+                                ["ok", "LA", list(size), digest]])
     return results
 
 

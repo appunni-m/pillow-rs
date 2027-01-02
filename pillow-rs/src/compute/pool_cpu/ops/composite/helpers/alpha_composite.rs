@@ -45,7 +45,7 @@ pub(crate) fn apply<const CHANNELS: usize>(
 /// Its typed Rust carrier stores only luma and alpha, so the two intermediate
 /// color lanes must follow the same compositing arithmetic as the visible
 /// luma channel.
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/uniform-alpha-lanes; allocation=fallible; parity=pass@2027-01-02/alpha-physical-arm64; benchmark=pass@2027-01-02/alpha-la-workflow-arm64
 pub(crate) fn preserve_luma_alpha_lanes(
     source: &GrayAlphaImage,
     destination: &GrayAlphaImage,
@@ -54,6 +54,11 @@ pub(crate) fn preserve_luma_alpha_lanes(
     let pixel_count = validate_luma_alpha_lane_shapes(source, destination, output)?;
     let source_lanes = source.hidden_pixel_lanes();
     let destination_lanes = destination.hidden_pixel_lanes();
+    if pixel_count == 0
+        || preserve_uniform_luma_alpha_lanes(source, destination, output, pixel_count)?
+    {
+        return Ok(());
+    }
     if input_lanes_match_luma(source, destination, source_lanes, destination_lanes)? {
         return Ok(());
     }
@@ -102,6 +107,62 @@ pub(crate) fn preserve_luma_alpha_lanes(
         ));
     }
     Ok(())
+}
+
+/// Composite constant physical lanes once when both alpha planes are uniform.
+// VERIFY: source=reviewed@2027-01-02/uniform-alpha-lanes; parity=pass@2027-01-02/alpha-physical-arm64; benchmark=pass@2027-01-02/alpha-la-workflow-arm64
+fn preserve_uniform_luma_alpha_lanes(
+    source: &GrayAlphaImage,
+    destination: &GrayAlphaImage,
+    output: &mut GrayAlphaImage,
+    pixel_count: usize,
+) -> Result<bool, PilError> {
+    let Some(source_lanes) = source
+        .hidden_pixel_lanes()
+        .and_then(|lanes| lanes.constant_values())
+    else {
+        return Ok(false);
+    };
+    let Some(destination_lanes) = destination
+        .hidden_pixel_lanes()
+        .and_then(|lanes| lanes.constant_values())
+    else {
+        return Ok(false);
+    };
+    let (Some(source_alpha), Some(destination_alpha)) =
+        (uniform_luma_alpha(source), uniform_luma_alpha(destination))
+    else {
+        return Ok(false);
+    };
+    let source_pixel = [source_lanes[0], source_lanes[1], source_alpha];
+    let mut destination_pixel = [
+        destination_lanes[0],
+        destination_lanes[1],
+        destination_alpha,
+    ];
+    alpha_composite_pixel::<3>(&source_pixel, &mut destination_pixel);
+    let lanes =
+        HiddenPixelLanes::constant(2, pixel_count, [destination_pixel[0], destination_pixel[1]])
+            .ok_or_else(|| {
+                PilError::InternalError("AlphaComposite lane storage was invalid".into())
+            })?;
+    if !output.replace_hidden_pixel_lanes(Some(lanes)) {
+        return Err(PilError::InternalError(
+            "AlphaComposite output lanes did not match its dimensions".into(),
+        ));
+    }
+    Ok(true)
+}
+
+// VERIFY: source=reviewed@2027-01-02/uniform-alpha-lanes; parity=pass@2027-01-02/alpha-physical-arm64; benchmark=pass@2027-01-02/alpha-la-workflow-arm64
+fn uniform_luma_alpha(image: &GrayAlphaImage) -> Option<u8> {
+    let samples = image.as_raw();
+    let alpha = *samples.get(1)?;
+    samples[1..]
+        .iter()
+        .step_by(2)
+        .all(|&value| value == alpha)
+        .then_some(alpha)
 }
 
 // VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending

@@ -3872,3 +3872,10 @@ strategy, avoiding metadata clones when no graph needs binding. The 542 alpha,
 192 callback and 360 instance cases passed on each native ARM64 selector.
 The standard RGBA workload measured 0.0281–0.0289 ms versus 0.0180–0.0186 ms
 for Pillow. The full-call performance target remains open.
+
+LA AlphaComposite now retains constant physical lanes when both alpha planes
+are uniform. The focused ARM64 comparisons passed 566 alpha cases per native
+selector, including physical-lane observations. On the frozen whole-workflow
+LA workloads, target medians fell from 0.3453 to 0.1489 ms at 256×256 and
+from 3.8919 to 1.4966 ms at 1024×768. The corresponding fresh Pillow medians
+were 0.1866 and 2.0031 ms. These measurements cover these workloads only.
