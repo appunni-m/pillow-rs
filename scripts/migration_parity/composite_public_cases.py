@@ -238,3 +238,91 @@ def probe_composite_public(image_type, core, selector, expected):
                 if observed != reference]
     if failures:
         raise RuntimeError(f"{selector} compositing differs in {len(failures)} cases: {failures[:8]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/module-mask-callback-order; parity=pending; benchmark=n/a
+def module_callback_cases(image_type):
+    """Capture public module callback order, failures and result metadata."""
+    import hashlib
+
+    events = []
+
+    class Traced(image_type.Image):
+        def load(self, *args, **kwargs):
+            events.append("load:" + self.label)
+            if self.fail == "load":
+                raise RuntimeError("load:" + self.label)
+            return super().load(*args, **kwargs)
+
+        def copy(self):
+            events.append("copy:" + self.label)
+            if self.fail == "copy":
+                raise RuntimeError("copy:" + self.label)
+            return super().copy()
+
+        def convert(self, *args, **kwargs):
+            events.append("convert:" + self.label)
+            if self.fail == "convert":
+                raise RuntimeError("convert:" + self.label)
+            return super().convert(*args, **kwargs)
+
+        def _new(self, core):
+            events.append("new:" + self.label)
+            return super()._new(core)
+
+    def make(mode, size, label, fail):
+        base = image_type.new(mode, size)
+        image = Traced()
+        image.__dict__.update(base.__dict__)
+        image.label, image.fail = label, fail
+        image.info["comment"] = label
+        return image
+
+    results = []
+    for operation in ("blend", "alpha_composite", "composite", "merge"):
+        for modes in (("L", "L"), ("LA", "LA"), ("RGBA", "RGBA"), ("RGB", "L")):
+            for size in ((3, 2), (2, 1)):
+                for failure in ("", "a:load", "b:load", "a:convert", "b:copy", "m:load"):
+                    fail_a = failure.split(":")[1] if failure.startswith("a:") else ""
+                    fail_b = failure.split(":")[1] if failure.startswith("b:") else ""
+                    a = make(modes[0], (3, 2), "a", fail_a)
+                    b = make(modes[1], size, "b", fail_b)
+                    mask = make("L", (3, 2), "m", "load" if failure == "m:load" else "")
+                    events.clear()
+                    try:
+                        if operation == "blend":
+                            output = image_type.blend(a, b, 0.5)
+                        elif operation == "alpha_composite":
+                            output = image_type.alpha_composite(a, b)
+                        elif operation == "composite":
+                            output = image_type.composite(a, b, mask)
+                        else:
+                            output = image_type.merge("LA", [a, b])
+                        calls = events.copy()
+                        result = ["ok", output.mode, list(output.size),
+                                  hashlib.sha256(output.tobytes()).hexdigest(),
+                                  repr(sorted(output.info.items()))]
+                    except (ValueError, TypeError, RuntimeError, OSError) as error:
+                        calls = events.copy()
+                        result = [type(error).__name__, str(error)]
+                    results.append([operation, modes, size, failure, calls, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/module-callback-oracle; parity=pending; benchmark=n/a
+def module_callback_oracle():
+    """Capture the same subclass callbacks in the isolated Pillow process."""
+    program = (inspect.getsource(module_callback_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(module_callback_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/module-callback-probe; parity=pending; benchmark=n/a
+def probe_module_callbacks(image_type, selector, expected):
+    """Compare module-level callback order and errors with Pillow."""
+    actual = json.loads(json.dumps(module_callback_cases(image_type)))
+    failures = [(a[:5], a[5][:2], b[4:]) for a, b in zip(actual, expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} module callbacks differ in {len(failures)} cases: {failures[:8]}")

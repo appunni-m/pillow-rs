@@ -70,7 +70,7 @@ from scripts.migration_parity.paste_public_cases import (
 )
 from scripts.migration_parity.composite_public_cases import (
     blend_boundary_oracle_cases, composite_public_oracle_cases, probe_blend_boundaries,
-    probe_composite_public, probe_direct_composite,
+    module_callback_oracle, probe_composite_public, probe_direct_composite, probe_module_callbacks,
 )
 from scripts.migration_parity.generators_public_cases import (
     generator_oracle_cases, probe_generators_public,
@@ -478,6 +478,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     imageops_public_expected = imageops_public_oracle_cases()
     paste_public_expected = paste_public_oracle_cases()
     composite_public_expected = composite_public_oracle_cases()
+    module_callbacks_expected = module_callback_oracle()
     blend_boundary_expected = blend_boundary_oracle_cases()
     generator_expected = generator_oracle_cases()
     chops_public_expected = chops_public_oracle_cases()
@@ -604,6 +605,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_imageops_public(Image, ImageOps, selector, imageops_public_expected)
             probe_paste_public(Image, selector, paste_public_expected)
             probe_composite_public(Image, audited, selector, composite_public_expected)
+            probe_module_callbacks(Image, selector, module_callbacks_expected)
             probe_blend_boundaries(Image, audited, selector, blend_boundary_expected)
             probe_direct_composite(Image, audited, selector)
             probe_generators_public(Image, audited, selector, generator_expected)
