@@ -9157,6 +9157,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- pixel_public_cases.py
     |   |-- point_benchmark.py
     |   |-- point_host_cases.py
+    |   |-- point_mode_cases.py
     |   |-- projection_inputs.py
     |   |-- putdata_inputs.py
     |   |-- quantize_inputs.py
