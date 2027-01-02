@@ -79,7 +79,7 @@ def probe_blend_boundaries(image_type, core, selector, expected):
         raise RuntimeError(f"{selector} Blend boundaries differ in {len(failures)} cases: {failures[:8]}")
 
 
-# VERIFY: source=reviewed@2027-01-02/composite-module-receipt; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/composite-preflight-order; parity=pending; benchmark=n/a
 def probe_direct_composite(image_type, core, selector):
     """Check the native CompositeModule against the public composite result."""
     import hashlib
@@ -131,14 +131,17 @@ def probe_direct_composite(image_type, core, selector):
             foreground = source(source_mode, (17, 2), 11)
             for size in ((17, 2), (9, 1)):
                 destination = source(destination_mode, size, 37)
-                mask = source("L", (17, 2), 71)
-                expected = observe(lambda: image_type.composite(foreground, destination, mask))
-                core.take_pipeline_telemetry()
-                actual = observe(lambda: foreground.im._migration_direct_composite(
-                    destination.im, mask.im))
-                core.take_pipeline_telemetry()
-                if actual != expected:
-                    raise RuntimeError(f"{selector} native Composite {source_mode}/{destination_mode}/{size} differs")
+                for mask_mode, mask_size in (("L", (17, 2)), ("L", (9, 1)),
+                                             ("RGB", (17, 2)), ("RGB", (9, 1))):
+                    mask = source(mask_mode, mask_size, 71)
+                    expected = observe(lambda: image_type.composite(foreground, destination, mask))
+                    core.take_pipeline_telemetry()
+                    actual = observe(lambda: foreground.im._migration_direct_composite(
+                        destination.im, mask.im))
+                    core.take_pipeline_telemetry()
+                    if actual != expected:
+                        raise RuntimeError(f"{selector} native Composite {source_mode}/{destination_mode}/{size} "
+                                           f"{mask_mode}/{mask_size} differs: {actual[:2]} vs {expected[:2]}")
 
 
 # VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
@@ -201,10 +204,11 @@ def composite_public_cases(image_type, core=None, selector="oracle"):
                             raise RuntimeError(f"{selector} Blend {first}/{second} omitted its strategy")
                     results.append(["blend", first, second, size, repr(alpha),
                                     result])
-                for mask_mode in ("L", "1", "RGBA"):
-                    mask = source(mask_mode, (5, 3), 71)
-                    results.append(["composite", first, second, size, mask_mode,
-                                    observe(lambda: image_type.composite(a, b, mask))])
+                for mask_mode in ("L", "1", "RGBA", "RGB"):
+                    for mask_size in ((5, 3), (3, 2)):
+                        mask = source(mask_mode, mask_size, 71)
+                        results.append(["composite", first, second, size, [mask_mode, mask_size],
+                                        observe(lambda: image_type.composite(a, b, mask))])
         for mask_mode in modes:
             mask = source(mask_mode, (5, 3), 71)
             b = source(first, (5, 3), 37)

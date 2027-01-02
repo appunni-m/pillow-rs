@@ -394,7 +394,7 @@ pub fn composite(image1: &Image, image2: &Image, mask: &Image) -> Result<Image, 
 /// Composites with the context selected by the public caller.
 // TODO(pillow-rs#3ptb): verify CompositeModule pixels, palette metadata,
 // context propagation, fault/route receipts, and retained Arc allocations.
-// VERIFY: source=reviewed@2027-01-02/composite-source-routing; allocation=TODO; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/composite-preflight-order; allocation=TODO; parity=pending; benchmark=pending
 pub fn composite_with_execution_context(
     image1: &Image,
     image2: &Image,
@@ -409,10 +409,17 @@ pub fn composite_with_execution_context(
     if image1.mode_identity()? != image2.mode_identity()? {
         let route = image2.cpu_execution_route_advisory();
         let mut result = image2.clone();
-        result.paste_at_with_execution_route(
-            crate::ops::paste::PasteSource::Image(Box::new(image1)),
-            (0, 0),
-            Some(&mask),
+        let box_plan =
+            Image::prepare_paste_box(crate::ops::paste::PasteBoxInput::None, true, true)?;
+        let source_plan = Image::prepare_paste_source_for_mode_with_execution_route(
+            image2.mode_identity()?,
+            crate::ops::paste::PasteSourceInput::Image(Box::new(image1)),
+            route,
+        )?;
+        result.paste_prepared_with_execution_route(
+            box_plan,
+            source_plan,
+            crate::ops::paste::PasteMaskInput::Image(Box::new(mask)),
             route,
         )?;
         return Ok(result.with_execution_context(context));
@@ -431,13 +438,6 @@ pub fn composite_with_execution_context(
         mask.mode_identity()?,
     )?;
     let output_mode = image2.mode_identity()?;
-    let source = if image1.mode_identity()? == output_mode {
-        image1.clone()
-    } else {
-        // Pillow 12.2 PIL.Image.composite starts from image2.copy(), then
-        // Image.paste converts image1 to the destination mode before blending.
-        image1.convert_with_execution_context(output_mode, None, None, context)?
-    };
     // The nested pipeline selects its concrete strategy at materialization;
     // reject unsupported output modes now using that same operation contract.
     OperationId::CompositeModule
@@ -445,7 +445,7 @@ pub fn composite_with_execution_context(
         .for_mode(output_mode)
         .validate_mode()?;
     let mut result = Image::push_op(
-        &source,
+        &image1,
         PipelineOp::CompositeModule {
             other: Arc::new(image2.clone()),
             mask: Arc::new(mask),
