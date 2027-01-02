@@ -36,14 +36,19 @@ impl Image {
     /// blend children on the context selected at the public operation boundary.
     // TODO(pillow-rs#3ptb): recursive graph updates can clone shared Image nodes
     // and rebuild operation vectors through infallible allocation APIs.
-    // VERIFY: source=reviewed@2026-12-15; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/owned-context-binding; allocation=TODO; parity=pass@2027-01-02/native-arm64-putpixel; benchmark=pending
     #[doc(hidden)]
     pub fn with_execution_context(mut self, context: crate::compute::ExecutionContext) -> Image {
-        if self.injected_execution_context() == Some(context) {
-            return self;
-        }
-        self.inject_execution_context_recursive(context);
+        self.bind_execution_context(context);
         self
+    }
+
+    /// Updates an owned image's pending graph without cloning its root first.
+    // VERIFY: source=reviewed@2027-01-02/owned-context-binding; parity=pass@2027-01-02/native-arm64-putpixel; benchmark=pending
+    pub(crate) fn bind_execution_context(&mut self, context: crate::compute::ExecutionContext) {
+        if self.injected_execution_context() != Some(context) {
+            self.inject_execution_context_recursive(context);
+        }
     }
 
     /// Returns the context attached to this pipeline node, if one was injected.

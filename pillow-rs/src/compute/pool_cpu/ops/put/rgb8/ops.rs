@@ -19,6 +19,24 @@ declare_into!(3);
 
 use super::super::helpers::put_pixel_strategy::declare_strategies as declare_pixel_strategies;
 
+/// Executes a uniquely owned write only when the declared Default strategy is selected.
+// VERIFY: source=reviewed@2027-01-02/owned-rgb-write; parity=pass@2027-01-02/native-arm64-putpixel; benchmark=pending
+pub(crate) fn try_write_in_place(
+    image: &mut crate::raster::RgbImage,
+    write: super::super::helpers::put_pixel::PixelWrite,
+    context: &crate::compute::ExecutionContext,
+) -> Result<bool, crate::error::PilError> {
+    let selection = PUT_PIXEL_SUPPORT.select(
+        context,
+        super::super::helpers::put_pixel::facts(image, write),
+    )?;
+    if selection.implementation.architecture != crate::compute::Architecture::Default {
+        return Ok(false);
+    }
+    super::default::put_pixel_impl::execute_in_place(image, write)?;
+    Ok(true)
+}
+
 // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
 declare_pixel_strategies! {
     ImageRgb8, 3;

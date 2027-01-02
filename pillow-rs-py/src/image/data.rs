@@ -304,22 +304,40 @@ fn putpixel_value_with_route(
     result
 }
 
-// VERIFY: source=reviewed@2026-11-22; parity=pending; benchmark=pending
-fn putpixel_exact_rgb_tuple(
+// VERIFY: source=reviewed@2027-01-02/owned-rgb-write; parity=pass@2027-01-02/native-arm64-putpixel; benchmark=fail@2027-01-02/native-arm64-putpixel-latency
+fn putpixel_rgb_with_route(
     image: &Bound<'_, PyImage>,
     x: u32,
     y: u32,
-    [red, green, blue]: [u8; 3],
+    [red, green, blue, alpha]: [u8; 4],
     route: ExecutionRoute,
 ) -> PyResult<()> {
     let mut image = image.borrow_mut();
+    if let Some(route) = route
+        && route
+            .requested_backend
+            .is_none_or(|backend| backend == pillow_rs::Backend::Cpu)
+        && route
+            .pinned_backend
+            .is_none_or(|backend| backend == pillow_rs::Backend::Cpu)
+        && image
+            .inner
+            .try_putpixel_rgb_owned(x, y, (red, green, blue, alpha), &route.context)
+            .map_err(map_error)?
+    {
+        return Ok(());
+    }
     let result = match route {
-        Some(route) => {
-            image
-                .inner
-                .putpixel_with_execution_context(x, y, red, green, blue, 255, route.context)
-        }
-        None => image.inner.putpixel(x, y, red, green, blue, 255),
+        Some(route) => image.inner.putpixel_with_execution_context(
+            x,
+            y,
+            red,
+            green,
+            blue,
+            alpha,
+            route.context,
+        ),
+        None => image.inner.putpixel(x, y, red, green, blue, alpha),
     };
     if result.is_ok()
         && let Some(backend) = route.and_then(|route| route.pinned_backend)
@@ -658,7 +676,7 @@ impl PyImage {
 
     /// Mode-aware putpixel: expands values according to PIL's per-mode semantics.
     #[pyo3(signature = (xy, value, info=None, execution_context=None))]
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/owned-rgb-write; parity=pass@2027-01-02/native-arm64-putpixel; benchmark=fail@2027-01-02/native-arm64-putpixel-latency
     fn putpixel_mode(
         slf: Py<Self>,
         xy: &Bound<'_, PyAny>,
@@ -714,7 +732,7 @@ impl PyImage {
             && prepared.is_none()
             && let Some([r, g, b]) = exact_rgb_tuple_from_python(value)
         {
-            return putpixel_exact_rgb_tuple(slf.bind(py), x, y, [r, g, b], route);
+            return putpixel_rgb_with_route(slf.bind(py), x, y, [r, g, b, 255], route);
         }
         let value = match prepared {
             Some(pillow_rs::PutPixelValue::Components(mut values)) if deferred_alpha.is_some() => {
@@ -740,26 +758,14 @@ impl PyImage {
                     // send that normalized pixel directly instead of
                     // resolving the same mode again in putpixel_value.
                     let bytes = value.to_le_bytes();
-                    let result = match route {
-                        Some(route) => image.inner.putpixel_with_execution_context(
-                            x,
-                            y,
-                            bytes[0],
-                            bytes[1],
-                            bytes[2],
-                            bytes[3],
-                            route.context,
-                        ),
-                        None => image
-                            .inner
-                            .putpixel(x, y, bytes[0], bytes[1], bytes[2], bytes[3]),
-                    };
-                    if result.is_ok()
-                        && let Some(backend) = route.and_then(|route| route.pinned_backend)
-                    {
-                        image.inner = image.inner.clone().use_backend(backend);
-                    }
-                    result
+                    drop(image);
+                    return putpixel_rgb_with_route(
+                        slf.bind(py),
+                        x,
+                        y,
+                        [bytes[0], bytes[1], bytes[2], bytes[3]],
+                        route,
+                    );
                 }
                 value => putpixel_value_with_route(&mut image.inner, x, y, value, route),
             }

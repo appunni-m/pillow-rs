@@ -2,7 +2,7 @@
 
 use crate::compute::PipelineOperationTelemetryCapture;
 use crate::error::PilError;
-use crate::raster::Mode;
+use crate::raster::{DynamicImage, Mode};
 
 use super::data_access::is_l16_identity;
 use super::{FormattedPixelValue, Image, PaletteData, PaletteModel, PipelineOp};
@@ -35,6 +35,41 @@ pub use palette_components::PaletteColorComponent;
 pub(crate) use palette_components::try_clone_palette_components;
 
 impl Image {
+    /// Attempts the selected CPU strategy on uniquely owned RGB storage.
+    // VERIFY: source=reviewed@2027-01-02/owned-rgb-write; parity=pass@2027-01-02/native-arm64-putpixel; benchmark=pending
+    #[doc(hidden)]
+    pub fn try_putpixel_rgb_owned(
+        &mut self,
+        x: u32,
+        y: u32,
+        color: (u8, u8, u8, u8),
+        context: &crate::compute::ExecutionContext,
+    ) -> Result<bool, PilError> {
+        if context.backend() != crate::compute::Backend::Cpu
+            || crate::compute::pipeline_telemetry_enabled()
+        {
+            return Ok(false);
+        }
+        let Image::Loaded(data) = self else {
+            return Ok(false);
+        };
+        let Some(DynamicImage::ImageRgb8(image)) = std::sync::Arc::get_mut(&mut data.image) else {
+            return Ok(false);
+        };
+        if x >= image.width() || y >= image.height() {
+            return Ok(false);
+        }
+        let written = crate::compute::pool_cpu::ops::put::rgb8::ops::try_write_in_place(
+            image,
+            crate::compute::pool_cpu::ops::put::helpers::put_pixel::PixelWrite { x, y, color },
+            context,
+        )?;
+        if written {
+            data.known_zero_fill = false;
+        }
+        Ok(written)
+    }
+
     // VERIFY: source=reviewed@2026-12-03; parity=pending; benchmark=pending
     /// Returns one pixel as an RGBA tuple.
     ///
@@ -277,7 +312,7 @@ impl Image {
     }
 
     /// Queues a byte pixel write under a route captured by a host wrapper.
-    // VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/owned-rgb-write; parity=pass@2027-01-02/native-arm64-putpixel; benchmark=fail@2027-01-02/native-arm64-putpixel-latency
     #[doc(hidden)]
     pub fn putpixel_with_execution_context(
         &mut self,
@@ -290,7 +325,7 @@ impl Image {
         context: crate::compute::ExecutionContext,
     ) -> Result<(), PilError> {
         self.putpixel(x, y, r, g, b, a)?;
-        *self = self.clone().with_execution_context(context);
+        self.bind_execution_context(context);
         Ok(())
     }
 

@@ -30,7 +30,7 @@ impl Image {
         self.putpixel_value_with_route(x, y, value, Some((requested_backend, context)))
     }
 
-    // VERIFY: source=reviewed@2026-12-10; allocation=stack; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/owned-context-binding; parity=pass@2027-01-02/native-arm64-putpixel; benchmark=pending
     fn putpixel_value_with_route(
         &mut self,
         x: u32,
@@ -62,7 +62,7 @@ impl Image {
         if result.is_ok()
             && let Some((_, context)) = route
         {
-            *self = self.clone().with_execution_context(context);
+            self.bind_execution_context(context);
         }
         result
     }

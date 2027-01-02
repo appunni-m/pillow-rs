@@ -90,6 +90,7 @@ from scripts.migration_parity.pixel_public_cases import (
     probe_putdata_scale, putdata_scale_oracle,
     probe_putdata_sequence_mutations, putdata_sequence_mutation_oracle,
     probe_putpixel_public, putpixel_public_oracle, probe_putpixel_palette, putpixel_palette_oracle,
+    probe_putpixel_rgb_ownership, putpixel_rgb_ownership_oracle,
     probe_putalpha_mask_boundaries, putalpha_mask_boundary_oracle,
     probe_putalpha_bilevel, putalpha_bilevel_oracle,
 )
@@ -507,6 +508,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     putdata_scale_expected = putdata_scale_oracle()
     putdata_sequence_mutation_expected = putdata_sequence_mutation_oracle()
     putpixel_public_expected = putpixel_public_oracle()
+    putpixel_rgb_ownership_expected = putpixel_rgb_ownership_oracle()
     putpixel_palette_expected = putpixel_palette_oracle()
     putalpha_mask_expected = putalpha_mask_boundary_oracle()
     putalpha_bilevel_expected = putalpha_bilevel_oracle()
@@ -650,6 +652,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_putdata_scale(Image, audited, selector, putdata_scale_expected)
             probe_putdata_sequence_mutations(Image, selector, putdata_sequence_mutation_expected)
             probe_putpixel_public(Image, selector, putpixel_public_expected)
+            probe_putpixel_rgb_ownership(Image, audited, selector, putpixel_rgb_ownership_expected)
             probe_putpixel_palette(Image, selector, putpixel_palette_expected)
             probe_putalpha_mask_boundaries(Image, audited, selector, putalpha_mask_expected)
             probe_putalpha_bilevel(Image, audited, selector, putalpha_bilevel_expected)

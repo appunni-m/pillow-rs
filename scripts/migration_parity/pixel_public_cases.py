@@ -151,6 +151,82 @@ def probe_putpixel_public(image_type, selector, expected):
         raise RuntimeError(f"{selector} PutPixel differs in {len(failures)} cases: {failures[:5]}")
 
 
+# VERIFY: source=reviewed@2027-01-02/rgb-write-ownership; parity=pending; benchmark=n/a
+def putpixel_rgb_ownership_cases(image_type):
+    """Check RGB writes with unique, shared, and noncanonical physical storage."""
+    class Unconverted(image_type.Image):
+        def convert(self, *args, **kwargs):
+            return self
+
+    def raw_view(image):
+        wrapper = Unconverted()
+        wrapper.__dict__.update(image.__dict__)
+        return wrapper
+
+    results = []
+    for size in ((1, 1), (9, 3), (33, 5)):
+        for storage in ("new", "bytes", "opaque", "noncanonical"):
+            for shared in (False, True):
+                image = image_type.new("RGB", size)
+                if storage == "bytes":
+                    image = image_type.frombytes("RGB", size, bytes(
+                        (i * 37 + 11) & 255 for i in range(size[0] * size[1] * 3)))
+                elif storage in ("opaque", "noncanonical"):
+                    pixels = bytes(value for i in range(size[0] * size[1])
+                                   for value in (i & 255, 29, 47,
+                                                 255 if storage == "opaque" else i & 255))
+                    image.paste(raw_view(image_type.frombytes("RGBA", size, pixels)))
+                other = image.copy() if shared else None
+                for xy, color in (((0, 0), 0x071103),
+                                  ((0, 0), (3, 17, 251)),
+                                  ((0, size[1] - 1), (7, 13, 29, 41)),
+                                  ((size[0] - 1, 0), -1),
+                                  ((size[0] - 1, size[1] - 1), (41, 0, 93))):
+                    image.putpixel(xy, color)
+                observed = image_type.new("CMYK", size)
+                observed.paste(raw_view(image))
+                results.append([size, storage, shared, image.tobytes().hex(),
+                                observed.tobytes().hex(),
+                                image.getprojection(), image.entropy(),
+                                other.tobytes().hex() if other is not None else None])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/rgb-write-ownership; parity=pending; benchmark=n/a
+def putpixel_rgb_ownership_oracle():
+    """Run the RGB storage contract against the isolated Pillow oracle."""
+    program = (inspect.getsource(putpixel_rgb_ownership_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(putpixel_rgb_ownership_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/rgb-write-ownership; parity=pending; benchmark=n/a
+def probe_putpixel_rgb_ownership(image_type, receipts, selector, expected):
+    """Exercise the non-instrumented write path while restoring telemetry."""
+    core = receipts.core
+    previous = core.set_pipeline_telemetry(False)
+    try:
+        actual = json.loads(json.dumps(putpixel_rgb_ownership_cases(image_type)))
+    finally:
+        core.set_pipeline_telemetry(previous)
+    failures = [(a[:3], b[:3]) for a, b in zip(actual, expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} RGB PutPixel storage differs in {len(failures)} cases: {failures[:5]}")
+    previous = core.set_pipeline_telemetry(True)
+    try:
+        core.take_pipeline_telemetry()
+        image = image_type.new("RGB", (9, 3))
+        image.putpixel((8, 2), (3, 17, 251))
+        receipt = receipts.take_pipeline_telemetry() or {}
+        if not any(op.get("operation") == "PutPixel" and op.get("strategy_selections")
+                   for op in receipt.get("operation_telemetry", ())):
+            raise RuntimeError(f"{selector} RGB PutPixel omitted its selected strategy")
+    finally:
+        core.set_pipeline_telemetry(previous)
+
+
 # VERIFY: source=reviewed@2027-01-02/putpixel-palette-callbacks; parity=pending; benchmark=n/a
 def putpixel_palette_cases(image_type):
     """Observe palette allocation and coordinate callbacks in public PutPixel."""

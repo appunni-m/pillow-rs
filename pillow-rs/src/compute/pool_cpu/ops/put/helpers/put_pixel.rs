@@ -292,8 +292,8 @@ where
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
-fn pixel_index(width: u32, x: u32, y: u32) -> Result<usize, PilError> {
+// VERIFY: source=reviewed@2027-01-02/owned-rgb-write; parity=pass@2027-01-02/native-arm64-putpixel; benchmark=pending
+pub(crate) fn pixel_index(width: u32, x: u32, y: u32) -> Result<usize, PilError> {
     usize::try_from(y)
         .ok()
         .and_then(|y| {
