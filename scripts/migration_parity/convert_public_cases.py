@@ -471,6 +471,62 @@ def probe_grayscale_rgb_blocks(image_type, receipts, selector, expected):
                 raise RuntimeError(f"{selector} {mode} Grayscale {count} omitted block proof")
 
 
+# VERIFY: source=reviewed@2027-01-02/grayscale-premultiplied-alpha; parity=pending; benchmark=n/a
+def grayscale_premultiplied_alpha_cases(image_type, receipts=None):
+    """Exercise every alpha with channel values around division boundaries."""
+    import hashlib
+    from PIL import ImageOps
+
+    raw = bytes(
+        value
+        for alpha in range(256)
+        for red in range(256)
+        for value in (red, (red + alpha) & 255, (red * 3 + 1) & 255, alpha)
+    )
+    image = image_type.frombytes("RGBa", (256, 256), raw)
+    if receipts is None:
+        output = ImageOps.grayscale(image)
+        receipt = None
+    else:
+        from pillow_rs import _core
+        receipts.take_pipeline_telemetry()
+        output = image._new(_core.ops_grayscale(image._rust_image))
+    digest = hashlib.sha256(output.tobytes()).hexdigest()
+    if receipts is not None:
+        receipt = receipts.take_pipeline_telemetry()
+    return [output.mode, list(output.size), digest, receipt]
+
+
+# VERIFY: source=reviewed@2027-01-02/grayscale-premultiplied-oracle; parity=pending; benchmark=n/a
+def grayscale_premultiplied_alpha_oracle():
+    """Collect the isolated Pillow premultiplied grayscale output."""
+    program = (inspect.getsource(grayscale_premultiplied_alpha_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(grayscale_premultiplied_alpha_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/grayscale-premultiplied-probe; parity=pending; benchmark=n/a
+def probe_grayscale_premultiplied_alpha(image_type, receipts, selector, expected):
+    """Check RGBa grayscale rounding and its selected implementation."""
+    actual = grayscale_premultiplied_alpha_cases(image_type, receipts)
+    if actual[:-1] != expected[:-1]:
+        raise RuntimeError(f"{selector} RGBa Grayscale differs from Pillow")
+    operations = [op for op in (actual[-1] or {}).get("operation_telemetry", ())
+                  if op.get("operation") == "Grayscale"]
+    selections = [s for op in operations for s in op.get("strategy_selections", ())]
+    if not selections or any(s.get("mode") != "RGBa" for s in selections):
+        raise RuntimeError(f"{selector} RGBa Grayscale omitted its selection")
+    if selector == "neon" and not any(
+        op.get("vector_block_count", 0) == 4096
+        and any(s.get("architecture") == "neon" for s in op.get("strategy_selections", ()))
+        for op in operations
+    ):
+        raise RuntimeError(f"{selector} RGBa Grayscale omitted NEON block proof")
+
+
 def convert_captured_route_cases(image_type, receipts=None, selector=None):
     """Compare eager and lazy Convert paths with a captured CPU route."""
     import hashlib
