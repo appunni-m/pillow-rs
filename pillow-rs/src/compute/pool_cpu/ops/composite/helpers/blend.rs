@@ -117,7 +117,7 @@ fn attach_hidden_lanes(
 }
 
 /// Mirrors the physical-row blend for bytes omitted from a compact carrier.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/blend-canonical-lanes; allocation=fallible; parity=pass@2027-01-02/native-arm64-blend; benchmark=pass@2027-01-02/blend-la-default
 fn blend_hidden_lanes(
     mode: Mode,
     left: Option<&HiddenPixelLanes>,
@@ -159,6 +159,14 @@ fn blend_hidden_lanes(
         return right.map(HiddenPixelLanes::try_clone).transpose();
     }
     if pixel_count == 0 || (left.is_none() && right.is_none()) {
+        return Ok(None);
+    }
+    // LA-family omitted lanes repeat the first logical sample. Blending
+    // canonical lanes therefore produces the output's first sample again.
+    if lane_count == 2
+        && left.is_none_or(|lanes| lanes.repeats_first_sample(left_bytes))
+        && right.is_none_or(|lanes| lanes.repeats_first_sample(right_bytes))
+    {
         return Ok(None);
     }
     let left_fallback = if left.is_none() {

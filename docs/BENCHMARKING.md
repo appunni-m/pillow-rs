@@ -3937,3 +3937,11 @@ unrounded LUT processing. The 52 public host-protocol observations and
 frozen Default Point workloads measured 0.0575 ms versus 0.0630 ms for
 Pillow at 16 × 16, and 0.0985 ms versus 0.3733 ms for the large affine L
 case. These measurements cover the selected workloads on this host.
+
+Blend now derives omitted LA/La lanes from the blended luma when both inputs
+have canonical physical lanes. Retained noncanonical lanes still use the
+physical blend. The 2,280 focused cases passed on ARM64 Default, AArch64
+and NEON, including public physical-byte observations. The frozen 1,024 × 768
+LA Default workload measured 0.5179 ms against Pillow's 0.6363 ms, compared
+with 3.0265 ms for the previous target. L and RGBA remain slower in this
+cohort, so their performance gates remain open.

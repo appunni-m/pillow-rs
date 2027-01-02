@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-# VERIFY: source=reviewed@2027-01-02/blend-vector-boundaries; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/blend-physical-lanes; parity=pass@2027-01-02/native-arm64-blend; benchmark=n/a
 def blend_boundary_cases(image_type, core=None, selector="oracle"):
     """Capture Blend outputs around vector boundaries and float32 endpoints."""
     import hashlib
@@ -56,6 +56,46 @@ def blend_boundary_cases(image_type, core=None, selector="oracle"):
                         if len(selections) != 1 or selections[0].get("mode") != first:
                             raise RuntimeError(f"{selector} Blend {first}/{second}/{width} omitted selection")
                 results.append([first, second, width, repr(alpha), result])
+    # Observe omitted physical lanes through an unconverted public paste.
+    class Unconverted(image_type.Image):
+        def convert(self, *args, **kwargs):
+            return self
+
+    def physical(image):
+        view = Unconverted()
+        view.__dict__.update(image.__dict__)
+        output = image_type.new("CMYK", image.size)
+        output.paste(view)
+        return output.tobytes()
+
+    for mode in ("LA", "La"):
+        for retained in (False, True):
+            size = (17, 3)
+            left = image_type.frombytes(mode, size, bytes((i * 37 + 11) & 255
+                                                         for i in range(102)))
+            right = image_type.frombytes(mode, size, bytes((i * 73 + 47) & 255
+                                                          for i in range(102)))
+            if retained:
+                view = Unconverted()
+                raw = image_type.frombytes("RGBA", size, bytes((i * 29 + 7) & 255
+                                                              for i in range(204)))
+                view.__dict__.update(raw.__dict__)
+                left.paste(view)
+            for alpha in (0.0, 0.37, 1.0):
+                if core is not None:
+                    getattr(core, "core", core).take_pipeline_telemetry()
+                output = image_type.blend(left, right, alpha)
+                if core is not None:
+                    receipt = core.take_pipeline_telemetry() or {}
+                    selections = [s for op in receipt.get("operation_telemetry", ())
+                                  if op.get("operation") == "BlendModule"
+                                  for s in op.get("strategy_selections", ())]
+                    if len(selections) != 1 or selections[0].get("mode") != mode:
+                        raise RuntimeError(f"{selector} Blend {mode} omitted selection")
+                result = hashlib.sha256(output.tobytes() + physical(output)).hexdigest()
+                if core is not None:
+                    getattr(core, "core", core).take_pipeline_telemetry()
+                results.append([mode, "physical", retained, repr(alpha), ["ok", result]])
     return results
 
 
