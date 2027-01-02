@@ -689,6 +689,116 @@ def probe_grayscale_palette(image_type, receipts, selector, expected):
             raise RuntimeError(f"{selector} {mode}/{palette}/{count} Grayscale differs from Pillow")
 
 
+# VERIFY: source=reviewed@2027-01-02/grayscale-mode-matrix; parity=pending; benchmark=n/a
+def grayscale_mode_cases(image_type, receipts=None):
+    """Capture direct grayscale and public Pillow outcomes across supported modes."""
+    import hashlib
+    from PIL import ImageOps
+
+    modes = {"1": 1, "L": 1, "LA": 2, "La": 2, "P": 1, "PA": 2,
+             "RGB": 3, "RGBA": 4, "RGBa": 4, "RGBX": 4, "CMYK": 4,
+             "YCbCr": 3, "LAB": 3, "HSV": 3, "I": 4, "F": 4,
+             "I;16": 2, "I;16L": 2, "I;16B": 2, "I;16N": 2}
+    results = []
+    for mode, channels in modes.items():
+        if mode == "LAB":
+            continue  # The native extension has its own target-only contract.
+        for count in (15, 16, 17, 257):
+            raw = bytes((i * 37 + i // 7 + 11) & 255 for i in range(count * channels))
+            if mode == "1":
+                raw = bytes((i * 37 + 11) & 255 for i in range((count + 7) // 8))
+            image = image_type.frombytes(mode, (count, 1), raw)
+            if mode in ("P", "PA"):
+                image.putpalette(bytes((i * 13 + 7) & 255 for i in range(768)))
+            if receipts is not None:
+                from pillow_rs import _core
+                image.load()
+                receipts.take_pipeline_telemetry()
+            try:
+                output = (ImageOps.grayscale(image) if receipts is None
+                          else image._new(_core.ops_grayscale(image._rust_image)))
+                outcome = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest()]
+            except ValueError as error:
+                outcome = [type(error).__name__, str(error)]
+            receipt = receipts.take_pipeline_telemetry() if receipts is not None else None
+            results.append([mode, count, outcome, receipt])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/grayscale-mode-oracle; parity=pending; benchmark=n/a
+def grayscale_mode_oracle():
+    """Collect the isolated public grayscale mode matrix."""
+    program = (inspect.getsource(grayscale_mode_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(grayscale_mode_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/grayscale-mode-probe; parity=pending; benchmark=n/a
+def probe_grayscale_modes(image_type, receipts, selector, expected):
+    """Compare grayscale outcomes and require the exact source-mode selection."""
+    for actual, reference in zip(grayscale_mode_cases(image_type, receipts), expected, strict=True):
+        mode, count, outcome, receipt = actual
+        if actual[:-1] != reference[:-1]:
+            raise RuntimeError(f"{selector} {mode}/{count} Grayscale differs from Pillow")
+        selections = [s for op in (receipt or {}).get("operation_telemetry", ())
+                      if op.get("operation") == "Grayscale" for s in op.get("strategy_selections", ())]
+        if outcome[0] == "ok" and (not selections or any(s.get("mode") != mode for s in selections)):
+            raise RuntimeError(f"{selector} {mode}/{count} Grayscale omitted its selection")
+
+
+# VERIFY: source=reviewed@2027-01-02/grayscale-native-matrix; parity=pending; benchmark=n/a
+def probe_grayscale_native(receipts, selector):
+    """Check Rust-only typed grayscale without converting the source raster."""
+    import math
+    import struct
+    from pillow_rs import _core
+
+    # NO_PILLOW_SUPPORT: These modes have no Pillow oracle.
+    for mode, channels, sample in (
+        ("ImageLumaA16", 2, "H"), ("ImageRgb16", 3, "H"),
+        ("ImageRgba16", 4, "H"), ("ImageRgb32F", 3, "f"),
+        ("ImageRgba32F", 4, "f"),
+    ):
+        values = ((0, 1, 127, 128, 129, 256, 257, 32767, 65534, 65535)
+                  if sample == "H" else
+                  (0.0, -1.0, 0.5, 1.0, 2.0, 0.003, 0.499, float("nan"),
+                   float("inf"), -float("inf")))
+        for count in (1, 15, 16, 17, 257):
+            pixels = [values[(i * 7 + i // 3) % len(values)] for i in range(count * channels)]
+            source = struct.pack(f"={len(pixels)}{sample}", *pixels)
+            pixels = struct.unpack(f"={len(pixels)}{sample}", source)
+
+            def byte(value):
+                if sample == "H":
+                    return (value + 128) // 257
+                if math.isnan(value):
+                    return 255
+                value = min(1.0, max(0.0, value))
+                scaled = struct.unpack("=f", struct.pack("=f", value * 255))[0]
+                return math.floor(scaled + 0.5)
+
+            expected = bytearray()
+            for i in range(0, len(pixels), channels):
+                if channels == 2:
+                    expected.append(byte(pixels[i]))
+                else:
+                    r, g, b = (byte(v) for v in pixels[i:i + 3])
+                    expected.append((19595 * r + 38470 * g + 7471 * b + 32768) >> 16)
+            image = _core.Image._migration_native_frombytes(mode, (count, 1), source)
+            receipts.take_pipeline_telemetry()
+            output = _core.ops_grayscale(image)
+            actual = output.tobytes()
+            receipt = receipts.take_pipeline_telemetry() or {}
+            selections = [s for op in receipt.get("operation_telemetry", ())
+                          if op.get("operation") == "Grayscale" for s in op.get("strategy_selections", ())]
+            if (output.mode != "L" or actual != expected or not selections
+                    or any(s.get("mode") != mode or s.get("architecture") != "default" for s in selections)):
+                raise RuntimeError(f"{selector} {mode}/{count} native Grayscale differs")
+
+
 def convert_captured_route_cases(image_type, receipts=None, selector=None):
     """Compare eager and lazy Convert paths with a captured CPU route."""
     import hashlib

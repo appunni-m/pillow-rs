@@ -65,6 +65,7 @@ from scripts.migration_parity.convert_public_cases import (
     probe_grayscale_lab_extension,
     probe_grayscale_float_nonfinite,
     grayscale_palette_oracle, probe_grayscale_palette,
+    grayscale_mode_oracle, probe_grayscale_modes, probe_grayscale_native,
 )
 from scripts.migration_parity.enhancement_public_cases import (
     lab_convert_cases, probe_lab_convert, probe_public_enhancement, public_enhancement_cases,
@@ -496,6 +497,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     grayscale_premultiplied_expected = grayscale_premultiplied_alpha_oracle()
     grayscale_la_expected = grayscale_la_block_oracle()
     grayscale_palette_expected = grayscale_palette_oracle()
+    grayscale_mode_expected = grayscale_mode_oracle()
     convert_transparency_expected = convert_transparency_oracle_cases()
     convert_copy_expected = convert_copy_override_oracle_cases()
     convert_matrix_expected = convert_matrix_oracle_cases()
@@ -648,6 +650,8 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_grayscale_la_blocks(Image, audited, selector, grayscale_la_expected)
             probe_grayscale_lab_extension(Image, audited, selector)
             probe_grayscale_palette(Image, audited, selector, grayscale_palette_expected)
+            probe_grayscale_modes(Image, audited, selector, grayscale_mode_expected)
+            probe_grayscale_native(audited, selector)
             probe_float_luma_nonfinite(Image, audited, selector)
             probe_convert_transparency(Image, audited, selector, convert_transparency_expected)
             probe_convert_copy_override(Image, selector, convert_copy_expected)

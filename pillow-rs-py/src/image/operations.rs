@@ -90,8 +90,42 @@ pub(super) fn register_adapter_functions(m: &Bound<'_, pyo3::types::PyModule>) -
     Ok(())
 }
 
+#[cfg(feature = "test-api")]
+// VERIFY: source=reviewed@2027-01-02/native-fixture-mode; parity=pending; benchmark=n/a
+fn migration_raster_mode(mode: &str) -> PyResult<pillow_rs::Mode> {
+    match mode {
+        "core-only-luma-a16" => Some(pillow_rs::Mode::ImageLumaA16),
+        "core-only-rgb16" => Some(pillow_rs::Mode::ImageRgb16),
+        "core-only-rgba16" => Some(pillow_rs::Mode::ImageRgba16),
+        "core-only-rgb32f" => Some(pillow_rs::Mode::ImageRgb32F),
+        "core-only-rgba32f" => Some(pillow_rs::Mode::ImageRgba32F),
+        _ => pillow_rs::Mode::from_pillow_name(mode)
+            .or_else(|| pillow_rs::Mode::from_rust_name(mode)),
+    }
+    .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("unsupported raster mode"))
+}
+
 #[pymethods]
 impl PyImage {
+    /// Construct an exact native raster for target-only parity fixtures.
+    ///
+    /// NO_PILLOW_SUPPORT: high-depth Rust modes have no Pillow mode spelling.
+    // VERIFY: source=reviewed@2027-01-02/native-fixture-source; parity=pending; benchmark=n/a
+    #[cfg(feature = "test-api")]
+    #[staticmethod]
+    fn _migration_native_frombytes(
+        mode: &str,
+        size: (u32, u32),
+        data: Vec<u8>,
+        py: Python<'_>,
+    ) -> PyResult<PyImage> {
+        let mode = migration_raster_mode(mode)?;
+        let inner = py
+            .detach(move || pillow_rs::image_frombytes(mode, size, &data, "raw"))
+            .map_err(map_error)?;
+        Ok(PyImage { inner })
+    }
+
     /// Exercise the Rust CompositeModule contract independently of Pillow's
     /// public copy-and-paste wrapper in parity builds.
     // VERIFY: source=reviewed@2027-01-02/composite-module-probe; parity=pending; benchmark=n/a
@@ -321,7 +355,7 @@ impl PyImage {
     ///
     /// NO_PILLOW_SUPPORT: Rust-only high-depth modes are accepted here so the
     /// target-output contract can exercise their native sample strategies.
-    // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/invert-fixture-mode; parity=pending; benchmark=n/a
     #[cfg(feature = "test-api")]
     fn _migration_direct_invert(
         slf: Py<Self>,
@@ -333,16 +367,7 @@ impl PyImage {
         let _keep_self_alive = slf;
         // These stable fixture IDs name the Rust-only raster variants used by
         // the target-output matrix. Resolve them at this test-only boundary.
-        let mode = match mode.as_str() {
-            "core-only-luma-a16" => Some(pillow_rs::Mode::ImageLumaA16),
-            "core-only-rgb16" => Some(pillow_rs::Mode::ImageRgb16),
-            "core-only-rgba16" => Some(pillow_rs::Mode::ImageRgba16),
-            "core-only-rgb32f" => Some(pillow_rs::Mode::ImageRgb32F),
-            "core-only-rgba32f" => Some(pillow_rs::Mode::ImageRgba32F),
-            _ => pillow_rs::Mode::from_pillow_name(&mode)
-                .or_else(|| pillow_rs::Mode::from_rust_name(&mode)),
-        }
-        .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("unsupported raster mode"))?;
+        let mode = migration_raster_mode(&mode)?;
         let size = size.extract::<(u32, u32)>()?;
         let route = route_from_context(None, py);
         let source = py
