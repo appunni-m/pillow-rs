@@ -3822,3 +3822,12 @@ The signed conversion now preserves the pinned x86 Pillow NaN result, with
 scalar, AVX2 and AVX-512F paths aligned. ARM64's 1,164 integer-kernel cases
 pass per selector, and x86_64/AVX2-FMA type checks pass. Native x86 execution
 requires the next CI run.
+
+The direct AlphaComposite CPU route now executes the existing prepared strategy
+for loaded LA/RGBA operands. The 542-case ARM parity matrix passed for Default,
+AArch64 and NEON, including all alpha pairs. The standard RGBA full-call median
+was 0.0289–0.0296 ms versus 0.0332 ms before this change. Pillow measured
+0.0182–0.0184 ms, so this workload remains below the performance target.
+The direct LAB Merge probe now ignores only the generated ICC creation time;
+the native x86 and ARM Pillow profiles differed in that field while their
+pixels and remaining profile bytes matched.

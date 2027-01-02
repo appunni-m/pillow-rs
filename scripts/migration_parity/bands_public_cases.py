@@ -103,7 +103,7 @@ def probe_getdata_native_bands(image_type, core, selector):
                     raise RuntimeError(f"{selector} {mode} accepted invalid band {band}")
 
 
-# VERIFY: source=reviewed@2027-01-02/merge-strategy-receipts; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/generated-icc-time; parity=pending; benchmark=n/a
 def bands_public_cases(image_type, core=None, selector="oracle"):
     """Capture split bands and their reconstruction across native modes."""
     import hashlib
@@ -121,11 +121,18 @@ def bands_public_cases(image_type, core=None, selector="oracle"):
         image.info["comment"] = b"bands"
         return image
 
-    def observe(image):
+    def observe(image, generated_profile=False):
         palette = image.getpalette()
+        info = dict(image.info)
+        if generated_profile and isinstance(info.get("icc_profile"), bytes):
+            # LittleCMS writes the creation time into bytes 24..35. Oracle
+            # and target run separately, so compare the remaining profile.
+            profile = info["icc_profile"]
+            if len(profile) > 36:
+                info["icc_profile"] = profile[:24] + bytes(12) + profile[36:]
         return [image.mode, list(image.size), hashlib.sha256(image.tobytes()).hexdigest(),
                 hashlib.sha256(bytes(palette)).hexdigest() if palette else None,
-                repr(sorted(image.info.items()))]
+                repr(sorted(info.items()))]
 
     results = []
     for mode in modes:
@@ -188,7 +195,8 @@ def bands_public_cases(image_type, core=None, selector="oracle"):
             raw_view.__dict__.update(output.__dict__)
             physical = image_type.new("CMYK", output.size)
             physical.paste(raw_view)
-            result = [observe(output), observe(output.convert("RGB")), observe(physical)]
+            result = [observe(output), observe(output.convert("RGB"), generated_profile=True),
+                      observe(physical)]
             results.append(["direct-merge", "LAB", width, pattern, result])
     return results
 

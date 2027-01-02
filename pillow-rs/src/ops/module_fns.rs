@@ -104,7 +104,7 @@ pub fn alpha_composite(im1: &Image, im2: &Image) -> Result<Image, PilError> {
 }
 
 /// Composites under a route captured by a composed public caller.
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/alpha-composite-eager; parity=pending; benchmark=pending
 #[doc(hidden)]
 pub fn alpha_composite_with_execution_context(
     im1: &Image,
@@ -115,10 +115,64 @@ pub fn alpha_composite_with_execution_context(
     background.load()?;
     let mut overlay = im2.clone().with_execution_context(context);
     overlay.load()?;
+    if let Some(result) = try_eager_cpu_alpha_composite(&background, &overlay, context)? {
+        return Ok(result);
+    }
     let mut result = background.copy();
     result.alpha_composite_full_frame(&overlay)?;
     result.load_with_execution_context(context)?;
     Ok(result.with_execution_context(context))
+}
+
+/// Executes the same full-frame CPU strategy without constructing a second
+/// lazy graph for the already loaded operands. Other routes retain normal
+/// pipeline admission and error ordering.
+// VERIFY: source=reviewed@2027-01-02/alpha-composite-eager; parity=pending; benchmark=pending
+fn try_eager_cpu_alpha_composite(
+    background: &Image,
+    overlay: &Image,
+    context: ExecutionContext,
+) -> Result<Option<Image>, PilError> {
+    use crate::compute::registry::support::OperationInputs;
+    use crate::compute::{Backend, preferred_active_backend};
+
+    if context.backend() != Backend::Cpu
+        || !matches!(
+            preferred_active_backend(),
+            Ok(Some((Backend::Cpu | Backend::Simd, _)))
+        )
+    {
+        return Ok(None);
+    }
+    let mode = background.mode_identity()?;
+    if !matches!(mode, Mode::ImageLumaA8 | Mode::ImageRgba8) || overlay.mode_identity()? != mode {
+        return Ok(None);
+    }
+    let destination = background.materialized_shared_for_ops()?;
+    let source = overlay.materialized_shared_for_ops()?;
+    let input = OperationInputs {
+        image: destination.as_ref(),
+        palette: background.palette_input(),
+    };
+    let output = crate::compute::execute_eager_cpu_arch_image_operation_with_context(
+        "AlphaComposite",
+        destination.as_ref(),
+        context,
+        None,
+        None,
+        |context| {
+            let prepared = crate::compute::pool_cpu::ops::composite::ops::prepare(
+                input,
+                source,
+                (0, 0),
+                (0, 0),
+                context,
+            )?;
+            let selection = *prepared.selection();
+            Ok((prepared.execute()?, selection))
+        },
+    )?;
+    background.from_derived_dynamic(output).map(Some)
 }
 
 type MergeLayoutContract = (
