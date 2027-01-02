@@ -1327,3 +1327,61 @@ def putalpha_oracle_cases() -> list:
     result = subprocess.run([sys.executable, "-I", "-c", program],
                             capture_output=True, text=True, check=True)
     return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/putalpha-constant-blocks; parity=pending; benchmark=n/a
+def putalpha_constant_block_cases(image_type, core=None):
+    """Capture native alpha replacement at vector boundaries."""
+    import hashlib
+
+    results = []
+    for mode, channels in (("LA", 2), ("PA", 2), ("RGB", 3), ("RGBA", 4)):
+        for width in (1, 3, 4, 15, 16, 17, 31, 32, 33, 65, 4097):
+            raw = bytes((i * 37 + 11) & 255 for i in range(width * channels))
+            for alpha in (0, 127, 255):
+                image = image_type.frombytes(mode, (width, 1), raw)
+                if mode == "PA":
+                    image.putpalette(bytes((i * 13 + 7) & 255 for i in range(768)))
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                image.putalpha(alpha)
+                output = hashlib.sha256(image.tobytes()).hexdigest()
+                receipt = core.take_pipeline_telemetry() if core is not None else None
+                palette = image.getpalette() if mode == "PA" else None
+                results.append([mode, width, alpha, image.mode, output, palette, receipt])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/putalpha-constant-block-oracle; parity=pending; benchmark=n/a
+def putalpha_constant_block_oracle():
+    """Collect the isolated Pillow reference for constant-alpha blocks."""
+    program = (inspect.getsource(putalpha_constant_block_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(putalpha_constant_block_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/putalpha-constant-block-probe; parity=pending; benchmark=n/a
+def probe_putalpha_constant_blocks(image_type, core, selector, expected):
+    """Check output, selected mode and NEON block and tail counts."""
+    for actual, reference in zip(putalpha_constant_block_cases(image_type, core), expected,
+                                 strict=True):
+        mode, width, alpha = actual[:3]
+        if actual[:-1] != reference[:-1]:
+            raise RuntimeError(f"{selector} PutAlpha {mode}/{width}/{alpha} differs from Pillow")
+        operations = [op for op in (actual[-1] or {}).get("operation_telemetry", ())
+                      if op.get("operation") == "PutAlpha"]
+        selections = [s for op in operations for s in op.get("strategy_selections", ())]
+        if len(selections) != 1 or selections[0].get("mode") != mode:
+            raise RuntimeError(f"{selector} PutAlpha {mode}/{width} omitted its selection")
+        if selector == "neon" and core.has_declared_architecture("PutAlpha", mode):
+            minimum = 4 if mode == "RGBA" else 16
+            expected_arch = "neon" if width >= minimum else "default"
+            if selections[0].get("architecture") != expected_arch:
+                raise RuntimeError(f"{selector} PutAlpha {mode}/{width} expected {expected_arch}")
+        if selections[0].get("architecture") == "neon" and mode != "RGBA":
+            if not any(op.get("vector_block_count", 0) == width // 16
+                       and op.get("scalar_tail_count", 0) == width % 16 for op in operations):
+                raise RuntimeError(f"{selector} PutAlpha {mode}/{width} omitted block/tail proof")

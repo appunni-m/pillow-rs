@@ -47,11 +47,12 @@ declare_data_strategies! {
 
 use super::super::helpers::put_alpha_strategy::declare_strategies as declare_alpha_strategies;
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/neon-putalpha; parity=pass@native-arm64-putalpha-blocks; benchmark=pass@native-arm64-putalpha-1024x768
 declare_alpha_strategies! {
     ImageLumaA8, ImageLumaA8, 2, 8;
     Avx512F, avx512f, any(target_arch = "x86", target_arch = "x86_64"),
         &[crate::compute::Architecture::Avx512F], 32;
+    Neon, neon, all(target_arch = "aarch64", target_feature = "neon"), &[crate::compute::Architecture::Neon], 16;
 }
 
 use super::super::helpers::put_alpha_data_strategy::declare_strategies as declare_alpha_data_strategies;

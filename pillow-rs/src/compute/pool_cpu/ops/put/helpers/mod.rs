@@ -41,6 +41,8 @@ pub(crate) mod put_alpha_data_strategy;
     all(target_arch = "aarch64", target_feature = "neon"),
 ))]
 pub(crate) mod put_alpha_data_vector;
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+pub(crate) mod put_alpha_neon;
 pub(crate) mod put_alpha_strategy;
 #[cfg(any(
     all(

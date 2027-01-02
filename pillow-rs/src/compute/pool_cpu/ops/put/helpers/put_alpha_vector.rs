@@ -5,10 +5,18 @@
 
 use super::put_alpha::AlphaInput;
 use crate::checked_dims::CheckedDims;
-use crate::compute::pool_cpu::helpers::allocation::{try_buffer_with_capacity, try_filled_buffer};
+#[cfg(any(
+    all(
+        any(target_arch = "x86", target_arch = "x86_64"),
+        target_feature = "sse2"
+    ),
+    all(target_arch = "wasm32", target_feature = "simd128")
+))]
+use crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity;
+use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::compute::pool_cpu::helpers::channel::wide::simd_pack_u16x16;
 use crate::error::PilError;
-use crate::raster::{ImageBuffer, Pixel, Rgb, Rgba, RgbaImage};
+use crate::raster::{ImageBuffer, Pixel, Rgba, RgbaImage};
 use wide::{u8x16, u16x16};
 
 const NATIVE_BYTE_RGBA_MASK: [u8; 16] = [
@@ -193,7 +201,14 @@ pub(crate) fn simd_put_alpha_rgba_constant_bytes(
     Ok(Some((output, vector_blocks)))
 }
 
-// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/architecture-gating; parity=pending; benchmark=pending
+#[cfg(any(
+    all(
+        any(target_arch = "x86", target_arch = "x86_64"),
+        target_feature = "sse2"
+    ),
+    all(target_arch = "wasm32", target_feature = "simd128")
+))]
 pub(crate) fn simd_put_alpha_rgb_constant_bytes(
     source: &[u8],
     width: u32,
@@ -303,8 +318,17 @@ fn finish<P: Pixel<Subpixel = u8>>(
     crate::image_utils::typed_bytes_to_buffer(dimensions, bytes)
 }
 
-// VERIFY: source=reviewed@2026-12-14; allocation=fallible-propagated; parity=pending; benchmark=pending
-pub(crate) fn rgb_constant(input: AlphaInput<'_, Rgb<u8>>) -> Result<RgbaImage, PilError> {
+// VERIFY: source=reviewed@2027-01-02/architecture-gating; parity=pending; benchmark=pending
+#[cfg(any(
+    all(
+        any(target_arch = "x86", target_arch = "x86_64"),
+        target_feature = "sse2"
+    ),
+    all(target_arch = "wasm32", target_feature = "simd128")
+))]
+pub(crate) fn rgb_constant(
+    input: AlphaInput<'_, crate::raster::Rgb<u8>>,
+) -> Result<RgbaImage, PilError> {
     let source = input.image;
     let Some((output, vectors, tail)) = simd_put_alpha_rgb_constant_bytes(
         source.as_raw(),

@@ -39,6 +39,7 @@ from scripts.migration_parity.native_strategy_cases import (
     point_oracle_cases, projection_oracle_cases,
     probe_rotate, probe_transpose, rotate_oracle_cases, transpose_oracle_cases,
     probe_resize_boxes, resize_box_oracle_cases, probe_putalpha, putalpha_oracle_cases,
+    probe_putalpha_constant_blocks, putalpha_constant_block_oracle,
 )
 from scripts.migration_parity.point_host_cases import point_host_oracle_cases, probe_point_host
 from scripts.migration_parity.convert_public_cases import (
@@ -515,6 +516,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     putpixel_rgb_ownership_expected = putpixel_rgb_ownership_oracle()
     putpixel_palette_expected = putpixel_palette_oracle()
     putalpha_mask_expected = putalpha_mask_boundary_oracle()
+    putalpha_constant_blocks_expected = putalpha_constant_block_oracle()
     putalpha_bilevel_expected = putalpha_bilevel_oracle()
     blend_boundary_expected = blend_boundary_oracle_cases()
     generator_expected = generator_oracle_cases()
@@ -661,6 +663,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_putpixel_rgb_ownership(Image, audited, selector, putpixel_rgb_ownership_expected)
             probe_putpixel_palette(Image, selector, putpixel_palette_expected)
             probe_putalpha_mask_boundaries(Image, audited, selector, putalpha_mask_expected)
+            probe_putalpha_constant_blocks(Image, audited, selector, putalpha_constant_blocks_expected)
             probe_putalpha_bilevel(Image, audited, selector, putalpha_bilevel_expected)
             probe_blend_boundaries(Image, audited, selector, blend_boundary_expected)
             probe_direct_composite(Image, audited, selector)

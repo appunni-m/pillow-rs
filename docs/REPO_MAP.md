@@ -5585,6 +5585,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- put_alpha_data_avx512f.rs
 |   |   |   |       |   |   |-- put_alpha_data_strategy.rs
 |   |   |   |       |   |   |-- put_alpha_data_vector.rs
+|   |   |   |       |   |   |-- put_alpha_neon.rs
 |   |   |   |       |   |   |-- put_alpha_strategy.rs
 |   |   |   |       |   |   |-- put_alpha_vector.rs
 |   |   |   |       |   |   |-- put_data.rs
@@ -5830,6 +5831,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   |-- put_alpha_impl.rs
 |   |   |   |       |   |   |   |-- put_data_impl.rs
 |   |   |   |       |   |   |   `-- put_pixel_impl.rs
 |   |   |   |       |   |   |-- ops.rs
@@ -5929,6 +5931,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   |-- extract_band_impl.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   |-- put_alpha_data_impl.rs
+|   |   |   |       |   |   |   |-- put_alpha_impl.rs
 |   |   |   |       |   |   |   |-- put_data_impl.rs
 |   |   |   |       |   |   |   `-- put_pixel_impl.rs
 |   |   |   |       |   |   |-- ops.rs
