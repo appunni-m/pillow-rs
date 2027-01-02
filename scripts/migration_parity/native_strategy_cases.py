@@ -1336,7 +1336,7 @@ def putalpha_constant_block_cases(image_type, core=None):
 
     results = []
     for mode, channels in (("LA", 2), ("PA", 2), ("RGB", 3), ("RGBA", 4)):
-        for width in (1, 3, 4, 15, 16, 17, 31, 32, 33, 65, 4097):
+        for width in (0, 1, 3, 4, 15, 16, 17, 31, 32, 33, 65, 4097):
             raw = bytes((i * 37 + 11) & 255 for i in range(width * channels))
             for alpha in (0, 127, 255):
                 image = image_type.frombytes(mode, (width, 1), raw)

@@ -83,18 +83,21 @@ pub(crate) fn replace_luma_alpha(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/default-rgb-putalpha; parity=pass@native-arm64-putalpha-blocks; benchmark=pass@native-arm64-putalpha-1024x768
 pub(crate) fn rgb_constant(rgb: &RgbImage, alpha: u8) -> Result<RgbaImage, PilError> {
-    let mut output = RgbaImage::try_new(rgb.width(), rgb.height())?;
-    for (destination, source) in output
-        .as_mut()
-        .chunks_exact_mut(4)
-        .zip(rgb.as_raw().chunks_exact(3))
-    {
-        destination[..3].copy_from_slice(source);
-        destination[3] = alpha;
-    }
-    Ok(output)
+    let dimensions =
+        crate::checked_dims::CheckedDims::new_allow_empty(rgb.width(), rgb.height(), 4)?;
+    let mut output = crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity(
+        dimensions.total_bytes(),
+    )?;
+    output.extend(
+        rgb.as_raw()
+            .chunks_exact(3)
+            .take(dimensions.total_pixels())
+            .flat_map(|source| [source[0], source[1], source[2], alpha]),
+    );
+    RgbaImage::from_raw(rgb.width(), rgb.height(), output)
+        .ok_or_else(|| PilError::InternalError("RGB PutAlpha output shape mismatch".into()))
 }
 
 // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
