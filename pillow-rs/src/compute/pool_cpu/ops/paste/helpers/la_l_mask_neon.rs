@@ -1,4 +1,4 @@
-//! NEON implementation of native LA Paste with an L mask.
+//! Shared NEON row kernel for native two-channel Paste with an L mask.
 
 use crate::compute::pool_cpu::ops::paste::helpers::{
     layout::SourceLayout, plan::BytePlan, region::checked_row_range, vector::blend_l_masked_block8,
@@ -6,20 +6,22 @@ use crate::compute::pool_cpu::ops::paste::helpers::{
 use crate::error::PilError;
 use crate::raster::{GrayAlphaImage, GrayImage, Mode};
 
-// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
-pub(super) fn try_execute<I>(
+// VERIFY: source=reviewed@2027-01-02; parity=pending; benchmark=pending
+pub(crate) fn try_execute<I>(
     plan: &BytePlan<'_, I>,
     source: &GrayAlphaImage,
     mask: &GrayImage,
+    mode: Mode,
+    minimum_clipped_width: u32,
 ) -> Result<Option<Vec<u8>>, PilError>
 where
     I: std::ops::Deref<Target = crate::raster::DynamicImage>,
 {
     if !crate::compute::pool_cpu::ops::paste::helpers::strategy::l_mask_neon_selected(
         &plan.selection,
-        Mode::ImageLumaA8,
+        mode,
         2,
-        8,
+        minimum_clipped_width,
     ) {
         return Ok(None);
     }
@@ -101,7 +103,11 @@ where
         plan.region.width,
         plan.region.height,
         2,
-        "neon-la-l-blend",
+        if mode == Mode::ImagePaletteAlpha8 {
+            "neon-pa-l-blend"
+        } else {
+            "neon-la-l-blend"
+        },
         false,
     );
     Ok(Some(output))
@@ -159,9 +165,9 @@ fn blend_row(source: &[u8], destination: &mut [u8], mask: &[u8]) {
             .checked_add(8)
             .expect("a complete eight-byte group fits the source row");
         let source_block = <[u8; 8]>::try_from(&source[start..end])
-            .expect("validated LA Paste row has a complete 8-byte block");
+            .expect("validated two-channel Paste row has a complete 8-byte block");
         let destination_block = <[u8; 8]>::try_from(&destination[start..end])
-            .expect("validated LA Paste row has a complete 8-byte destination block");
+            .expect("validated two-channel Paste row has a complete 8-byte destination block");
         #[expect(
             clippy::arithmetic_side_effects,
             reason = "the complete LA block maps within its validated L-mask row"
@@ -213,7 +219,7 @@ fn blend_neon_block(source: &[u8], destination: &mut [u8], mask: &[u8], start: u
     }
 
     let mask_start = start / 2;
-    // SAFETY: the caller bounds `start` to a complete 16-byte LA source and
+    // SAFETY: the caller bounds `start` to a complete 16-byte two-channel source and
     // destination block, corresponding to eight L-mask bytes. NEON's
     // interleaved byte loads/stores permit unaligned pointers; the mutable
     // destination is disjoint from the immutable source and mask.

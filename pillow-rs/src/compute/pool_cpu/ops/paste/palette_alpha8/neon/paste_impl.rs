@@ -6,7 +6,7 @@ use crate::compute::pool_cpu::ops::paste::helpers::{
 use crate::error::PilError;
 use crate::raster::{DynamicImage, GrayAlphaImage, Mode};
 
-// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02; parity=pending; benchmark=pending
 pub(crate) fn execute<I>(strategy: BytePlan<'_, I>) -> Result<DynamicImage, PilError>
 where
     I: Deref<Target = DynamicImage>,
@@ -15,6 +15,22 @@ where
     let bytes = if l_mask_neon_selected(&strategy.selection, Mode::ImagePaletteAlpha8, 2, 1) {
         match (&*strategy.source, strategy.mask.as_deref()) {
             (DynamicImage::ImagePaletteAlpha8(source), Some(DynamicImage::ImageLuma8(mask))) => {
+                #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+                let bytes =
+                    crate::compute::pool_cpu::ops::paste::helpers::la_l_mask_neon::try_execute(
+                        &strategy,
+                        source,
+                        mask,
+                        Mode::ImagePaletteAlpha8,
+                        1,
+                    )?;
+                #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+                if let Some(bytes) = bytes {
+                    bytes
+                } else {
+                    super::pa_row::execute(&strategy, source, mask)?
+                }
+                #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
                 super::pa_row::execute(&strategy, source, mask)?
             }
             _ => {

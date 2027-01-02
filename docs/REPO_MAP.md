@@ -5177,6 +5177,7 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |-- contracts.rs
 |   |   |   |       |   |   |-- i16.rs
 |   |   |   |       |   |   |-- i16_vector.rs
+|   |   |   |       |   |   |-- la_l_mask_neon.rs
 |   |   |   |       |   |   |-- layout.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- plan.rs
@@ -5334,7 +5335,6 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |   |   `-- paste_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   |-- neon/
-|   |   |   |       |   |   |   |-- la_row.rs
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- paste_impl.rs
 |   |   |   |       |   |   |-- ops.rs
