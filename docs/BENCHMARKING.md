@@ -3952,3 +3952,9 @@ byte pairs and large extrapolation factors. The selected NEON 1,024 × 768
 L/LA/RGB/RGBA workloads measured 0.1770/0.4353/0.5495/0.7215 ms against
 Pillow's 0.1906/0.6105/0.7621/0.7403 ms. These results cover this host and
 the selected workloads only.
+
+The scalar Blend byte conversion now relies on Rust's saturating float-to-u8
+cast. The 2,288 focused ARM comparisons passed, including extreme finite
+factors. The selected large Default L/LA/RGB/RGBA workloads measured
+0.1829/0.4103/0.4978/0.6634 ms against Pillow's 0.1621/0.6094/0.7287/0.6798 ms.
+The L workload remains above the performance target in this cohort.

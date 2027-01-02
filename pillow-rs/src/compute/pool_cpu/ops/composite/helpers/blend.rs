@@ -227,16 +227,17 @@ fn blend_bytes(
     )
 }
 
-// VERIFY: source=reviewed@2027-01-01/blend-boundaries; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/blend-saturating-cast; parity=pass@2027-01-02/native-arm64-blend; benchmark=pass@2027-01-02/blend-scalar-workloads
 #[inline]
 pub(super) fn blend_raw_sample(left: u8, right: u8, alpha: f32) -> u8 {
     let left = f32::from(left);
+    // Rust's float-to-u8 conversion saturates at the byte bounds and maps
+    // NaN to zero, matching the preceding clamp and conversion.
     crate::compute::pool_cpu::helpers::bytes::blend::blend_float(
         left,
         f32::from(right) - left,
         alpha,
-    )
-    .clamp(0.0, 255.0) as u8
+    ) as u8
 }
 
 /// Executes the archived sixteen-byte FMA loop with the selected arch kernel.
