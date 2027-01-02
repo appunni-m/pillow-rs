@@ -85,6 +85,8 @@ from scripts.migration_parity.putdata_inputs import (
 )
 from scripts.migration_parity.pixel_public_cases import (
     probe_putpixel_public, putpixel_public_oracle, probe_putpixel_palette, putpixel_palette_oracle,
+    probe_putalpha_mask_boundaries, putalpha_mask_boundary_oracle,
+    probe_putalpha_bilevel, putalpha_bilevel_oracle,
 )
 from scripts.migration_parity.chops_public_cases import (
     chops_public_oracle_cases, probe_chops_public,
@@ -496,6 +498,8 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     putdata_sequence_mutation_expected = putdata_sequence_mutation_oracle()
     putpixel_public_expected = putpixel_public_oracle()
     putpixel_palette_expected = putpixel_palette_oracle()
+    putalpha_mask_expected = putalpha_mask_boundary_oracle()
+    putalpha_bilevel_expected = putalpha_bilevel_oracle()
     blend_boundary_expected = blend_boundary_oracle_cases()
     generator_expected = generator_oracle_cases()
     chops_public_expected = chops_public_oracle_cases()
@@ -630,6 +634,8 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_putdata_sequence_mutations(Image, selector, putdata_sequence_mutation_expected)
             probe_putpixel_public(Image, selector, putpixel_public_expected)
             probe_putpixel_palette(Image, selector, putpixel_palette_expected)
+            probe_putalpha_mask_boundaries(Image, audited, selector, putalpha_mask_expected)
+            probe_putalpha_bilevel(Image, audited, selector, putalpha_bilevel_expected)
             probe_blend_boundaries(Image, audited, selector, blend_boundary_expected)
             probe_direct_composite(Image, audited, selector)
             probe_generators_public(Image, audited, selector, generator_expected)
@@ -764,7 +770,10 @@ def main() -> int:
     expected = min(SHARD_SIZE, count - args.shard * SHARD_SIZE)
     if expected <= 0:
         raise ValueError("CPU shard size does not match the frozen plan")
-    probe_native_strategy(host, SELECTOR_GROUPS[args.group])
+    # Hosted native-strategy jobs run these probes once per build profile.
+    # The opt-in self-hosted AVX-512F profile has no separate hosted job.
+    if args.group == "native-avx512f" and args.shard == 0:
+        probe_native_strategy(host, SELECTOR_GROUPS[args.group])
     failed = False
     for selector in SELECTOR_GROUPS[args.group]:
         env = dict(os.environ, MIGRATION_TARGET_BACKEND="cpu",
