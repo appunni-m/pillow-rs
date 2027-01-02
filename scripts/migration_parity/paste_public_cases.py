@@ -135,6 +135,29 @@ def paste_follow_on_cases(image_type):
                     except (ValueError, TypeError, OSError, OverflowError) as error:
                         result = [type(error).__name__, str(error)]
                     results.append([mode, width, [mask_name, list(offset)], result])
+    for mode in ("RGB", "LA", "La", "PA", "YCbCr", "LAB", "HSV"):
+        size = (19, 4)
+        channels = 2 if mode in ("LA", "La", "PA") else 3
+        source = image_type.frombytes(mode, size, bytes(
+            (i * 43 + 17) & 255 for i in range(size[0] * size[1] * channels)))
+        destination = image_type.new(mode, size)
+        if mode == "PA":
+            source.putpalette(bytes(range(256)) * 3)
+            destination.putpalette(bytes(range(256)) * 3)
+        altered = destination.copy()
+        altered.paste(raw_view(image_type.frombytes("RGBA", size, bytes(
+            (i * 29 + 7) & 255 for i in range(size[0] * size[1] * 4)))))
+        for label, base in (("canonical", destination), ("retained", altered)):
+            for weight in (0, 1, 127, 128, 254, 255):
+                try:
+                    output = base.copy()
+                    output.paste(source, (-1, 1), image_type.new("L", size, weight))
+                    observed = image_type.new("CMYK", size)
+                    observed.paste(raw_view(output))
+                    result = ["ok", hashlib.sha256(observed.tobytes()).hexdigest()]
+                except (ValueError, TypeError, OSError, OverflowError) as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([mode, label, weight, result])
     return results
 
 
