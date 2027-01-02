@@ -26,7 +26,7 @@ fn update_core_image<T: Send>(
 
 // TODO(pillow-rs#3ptb): verify scalar and image PutAlpha outputs, promotion and
 // callback fault order, and pinned/selected route receipts across mode pairs.
-// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/scalar-alpha-route; parity=pass@native-arm64-alpha-callbacks; benchmark=fail@native-arm64-public-call
 fn putalpha_input_impl(
     slf: Py<PyImage>,
     alpha: &Bound<'_, PyAny>,
@@ -86,17 +86,20 @@ fn putalpha_input_impl(
         }
     };
 
-    // `__index__` conversion above may re-enter this image; borrow it only
-    // once host-language coercion has finished.
-    update_core_image(&slf, py, route, move |image, route| match route {
-        Some(route) => image.putalpha_with_input_and_execution_route(
+    // Coercion may re-enter this image. Once it has finished, the integer
+    // operation only validates and queues work, so it can borrow the current
+    // handle directly without cloning it or releasing the GIL.
+    let mut image = slf.bind(py).try_borrow_mut()?;
+    match route {
+        Some(route) => image.inner.putalpha_with_input_and_execution_route(
             input,
             route.pinned_backend,
             route.context,
         ),
-        None => image.putalpha_with_input(input),
-    })
+        None => image.inner.putalpha_with_input(input),
+    }
     .map(|_| true)
+    .map_err(map_error)
 }
 
 #[pymethods]

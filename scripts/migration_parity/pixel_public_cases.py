@@ -802,6 +802,51 @@ def probe_putdata_packed_rgb(image_type, core, selector, expected):
         raise RuntimeError(f"{selector} packed RGB PutData differs in {len(failures)} cases: {failures[:3]}")
 
 
+# VERIFY: source=reviewed@2027-01-02/scalar-alpha-callback; parity=pending; benchmark=n/a
+def putalpha_scalar_callback_cases(image_type):
+    """Capture scalar coercion, reentrant writes, and faults after promotion."""
+    results = []
+    for mode in ("L", "LA", "RGB", "RGBA", "RGBX", "RGBa", "P", "PA"):
+        for outcome in ("value", "overflow", "raise"):
+            image = image_type.new(mode, (3, 2))
+            events = []
+
+            class Alpha:
+                def __index__(self):
+                    events.append([image.mode, image.tobytes().hex()])
+                    image.putpixel((0, 0), 1)
+                    if outcome == "raise":
+                        raise TypeError("alpha callback")
+                    return 2**80 if outcome == "overflow" else 73
+
+            try:
+                image.putalpha(Alpha())
+                result = ["ok"]
+            except (ValueError, TypeError, OverflowError, OSError) as error:
+                result = [type(error).__name__, str(error)]
+            results.append([mode, outcome, events, result, image.mode, image.tobytes().hex()])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/scalar-alpha-callback-oracle; parity=pending; benchmark=n/a
+def putalpha_scalar_callback_oracle():
+    """Collect scalar callback outcomes from the isolated Pillow process."""
+    program = (inspect.getsource(putalpha_scalar_callback_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(putalpha_scalar_callback_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/scalar-alpha-callback-probe; parity=pending; benchmark=n/a
+def probe_putalpha_scalar_callbacks(image_type, selector, expected):
+    """Compare public scalar callback order and resulting pixels."""
+    actual = putalpha_scalar_callback_cases(image_type)
+    failures = [(a[:2], a[3:5], b[3:5]) for a, b in zip(actual, expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} PutAlpha callbacks differ in {len(failures)} cases: {failures[:5]}")
+
+
 # VERIFY: source=reviewed@2027-01-02/putdata-sequence-mutation-oracle; parity=pending; benchmark=n/a
 def putdata_sequence_mutation_oracle():
     """Run sequence mutation inputs in the isolated Pillow process."""
