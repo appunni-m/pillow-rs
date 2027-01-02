@@ -124,20 +124,22 @@ pub(crate) fn execute<const PREMULTIPLIED: bool>(
 }
 
 /// Extracts native luma from two-byte LA pixels.
-// VERIFY: source=reviewed@2026-12-31; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/neon-direct-la; parity=pending; benchmark=pending
 #[allow(unsafe_code)]
 pub(crate) fn execute_la(source: &[u8]) -> Result<(Vec<u8>, u64, u64), PilError> {
     let mut output = output_for(source, 2)?;
     let mut blocks = source.chunks_exact(32);
-    for input in blocks.by_ref() {
-        // SAFETY: each block has 32 initialized bytes and NEON is guaranteed.
+    let full_pixels = source.len() / 32 * 16;
+    for (index, input) in blocks.by_ref().enumerate() {
+        // SAFETY: each input block has 32 initialized bytes; the reserved
+        // output covers 16 bytes per complete block.
         unsafe {
             let channels = vld2q_u8(input.as_ptr());
-            let mut bytes = [0u8; 16];
-            vst1q_u8(bytes.as_mut_ptr(), channels.0);
-            output.extend_from_slice(&bytes);
+            vst1q_u8(output.as_mut_ptr().add(index * 16), channels.0);
         }
     }
+    // SAFETY: all bytes in the full-block prefix have been initialized.
+    unsafe { output.set_len(full_pixels) };
     let tail = blocks.remainder();
     output.extend(tail.chunks_exact(2).map(|pixel| pixel[0]));
     Ok((output, (source.len() / 32) as u64, (tail.len() / 2) as u64))
