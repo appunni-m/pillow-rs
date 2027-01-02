@@ -94,13 +94,13 @@
   they resolve a specific uncertainty. Routine verification belongs at Git push,
   not after each edit or local commit.
 - Defer remote agent runs and full pipeline verification as long as practical.
-  Keep verification that can run locally on the native architecture local,
+  Keep all verification that can run locally on the native architecture local,
   including focused cases, workloads, and regression guards. Reserve GitHub
   Actions for full pipeline runs and reruns, using native runners and requiring
   strategy-selection evidence for other architectures. Batch related changes
-  and long-running verification at checkpoints to avoid delaying development.
-  Continue independent work while verification runs, track the results, and
-  address failures before treating the batch as verified.
+  and long-running verification at checkpoints instead of starting a remote run
+  after each change. Continue independent development while verification runs,
+  track the results, and address failures before treating the batch as verified.
 - Before parity or benchmark execution, freeze the affected case/workload IDs,
   backend profiles, and necessary guards. Reuse passing evidence for unchanged
   inputs, source/build, producer, oracle, and executed paths. Retry only failures
