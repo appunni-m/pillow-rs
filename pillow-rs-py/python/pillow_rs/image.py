@@ -639,27 +639,33 @@ class Image:
 
     # TODO(pillow-rs#3ptb): parity-check callback-derived P/PA palette copy,
     # empty-default, mutation, and aliasing through public Filter cases.
-    # VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-    def _new(self, rust_image):
+    # VERIFY: source=reviewed@2027-01-02/loaded-composite-wrapper; parity=pass@2027-01-02/native-arm64-compositing; benchmark=fail@2027-01-02/native-arm64-compositing-latency
+    def _new(self, rust_image, *, _loaded_nonindexed=False):
         """Wrap a derived image with Pillow's shallow metadata-copy semantics."""
         if (
             isinstance(rust_image, RustImage)
+            and (not _loaded_nonindexed or self._transpose_loads_info)
             and _IMAGE_EXECUTION_CONTEXT.get() is None
         ):
             with _execution_context_scope(self):
-                return Image._new(self, rust_image)
+                return Image._new(self, rust_image, _loaded_nonindexed=_loaded_nonindexed)
         # Pillow's _new reads the returned core's mode and size before palette
         # and info handling. Its P/PA branch reads mode again and copies the
         # source wrapper palette instead of trusting result storage.
-        rust_image.mode
-        rust_image.size
-        output_mode = rust_image.mode
+        if _loaded_nonindexed:
+            # The caller has already produced a loaded, nonindexed core image.
+            output_mode = None
+        else:
+            rust_image.mode
+            rust_image.size
+            output_mode = rust_image.mode
         source_palette = self.palette if output_mode in ("P", "PA") else None
         palette = _new_image_palette(output_mode, source_palette)
         if self._transpose_loads_info:
             self.load()
             self.info
-        if isinstance(rust_image, RustImage):
+        # A freshly produced loaded raster has no pending graph to bind.
+        if not _loaded_nonindexed and isinstance(rust_image, RustImage):
             rust_image = self._bind_current_execution_context(rust_image)
         result = Image(rust_image)
         if output_mode in ("P", "PA"):
@@ -2941,6 +2947,7 @@ _BASE_IMAGE_SAFE_BOX_METHOD = Image._get_safe_box
 _BASE_IMAGE_REDUCE_METHOD = Image.reduce
 _BASE_IMAGE_RESIZE_METHOD = Image.resize
 _BASE_IMAGE_TRANSFORM_METHOD = Image.transform
+_BASE_IMAGE_NEW_METHOD = Image._new
 _BASE_COMPOSITE_METHODS = (Image.load, Image.copy, Image.paste, Image._new)
 # ImageEnhance uses these identities to bypass wrapper calls only for the base route.
 _BASE_IMAGE_COLOR_METHODS = (

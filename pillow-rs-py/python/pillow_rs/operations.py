@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional, Tuple, Union
 
 from .enums import Resampling
-from .image import Image, _BASE_COMPOSITE_METHODS, _execution_context_scope
+from .image import Image, _BASE_COMPOSITE_METHODS, _BASE_IMAGE_NEW_METHOD, _execution_context_scope
 from . import _core
 
 
@@ -54,7 +54,7 @@ def convert(image: Image, mode: str) -> Image:
 
 # TODO(pillow-rs#3ptb): verify merge output, ordered faults, and route receipts
 # for supported targets and custom filter callback results.
-# VERIFY: source=reviewed@2026-12-07; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2027-01-02/loaded-merge-wrapper; parity=pass@2027-01-02/native-arm64-bands; benchmark=fail@2027-01-02/native-arm64-merge-latency
 def merge(mode: str, bands):
     """Merge single-band images into a multi-band image."""
     (
@@ -79,6 +79,12 @@ def merge(mode: str, bands):
             band.load()
         execution_context = bands[0]._current_execution_context()
         merged = _core.image_merge(mode, bands, execution_context)
+        if (
+            type(bands[0]) is Image and Image._new is _BASE_IMAGE_NEW_METHOD
+            and "_new" not in bands[0].__dict__ and type(mode) is str
+            and mode in ("LA", "RGB", "RGBA", "CMYK")
+        ):
+            return bands[0]._new(merged, _loaded_nonindexed=True)
         return bands[0]._new(merged)
 
 
@@ -95,17 +101,19 @@ def _image_blend_with_context(im1, im2, alpha, context_owner):
 
 # TODO(pillow-rs#3ptb): verify eager Blend pixels, mode/size error order, and
 # selected/fallback receipts across supported mode pairs and endpoints.
-# VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2027-01-02/loaded-blend-wrapper; parity=pass@2027-01-02/native-arm64-blend-boundaries; benchmark=fail@2027-01-02/native-arm64-blend-latency
 def blend(im1: Image, im2: Image, alpha: float) -> Image:
     """Linear interpolation between two images."""
     rust_result = _image_blend_with_context(im1, im2, alpha, im1)
+    if type(im1) is Image and Image._new is _BASE_IMAGE_NEW_METHOD and "_new" not in im1.__dict__:
+        return im1._new(rust_result, _loaded_nonindexed=True)
     return im1._new(rust_result)
 
 
 # TODO(pillow-rs#3ptb): verify composite output, source/paste callback order,
 # metadata, and route receipts across destination/source/mask mode combinations.
 # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
-# VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2027-01-02/loaded-composite-wrapper; parity=pass@2027-01-02/native-arm64-composite; benchmark=fail@2027-01-02/native-arm64-composite-latency
 def composite(image1: Image, image2: Image, mask: Image) -> Image:
     """Composite image1 over image2 using mask."""
     # Pillow composes this from destination copy plus public Paste callbacks.
@@ -133,7 +141,7 @@ def composite(image1: Image, image2: Image, mask: Image) -> Image:
                     image1._native_info_known_empty = False
                     image2._native_info_known_empty = False
                     mask._native_info_known_empty = False
-                    return image2._new(result)
+                    return image2._new(result, _loaded_nonindexed=True)
         result = image2.copy()
         result.paste(image1, None, mask)
         return result
@@ -141,7 +149,7 @@ def composite(image1: Image, image2: Image, mask: Image) -> Image:
 
 # TODO(pillow-rs#3ptb): expand native architecture execution and full-call
 # latency evidence for the checked LA/RGBA paths.
-# VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
+# VERIFY: source=reviewed@2027-01-02/loaded-alpha-wrapper; parity=pass@2027-01-02/native-arm64-alpha-composite; benchmark=fail@2027-01-02/native-arm64-alpha-composite-latency
 def alpha_composite(im1: Image, im2: Image) -> Image:
     """Alpha composite im2 over im1, returning a new image.
 
@@ -160,6 +168,8 @@ def alpha_composite(im1: Image, im2: Image) -> Image:
             result = _core.image_alpha_composite(
                 im1._rust_image, im2._rust_image, execution_context
             )
+        if type(im1) is Image and Image._new is _BASE_IMAGE_NEW_METHOD and "_new" not in im1.__dict__:
+            return im1._new(result, _loaded_nonindexed=True)
         return im1._new(result)
 
 

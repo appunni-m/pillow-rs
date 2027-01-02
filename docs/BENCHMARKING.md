@@ -3854,3 +3854,10 @@ Default, AArch64 and NEON routes passed 15,600 compositing, 192 callback and
 2,544 band cases each. The standard 16×16 L Composite median was
 0.0347–0.0357 ms, compared with 0.0400–0.0410 ms before the change and
 0.0244–0.0264 ms for Pillow. The performance target remains open.
+
+The loaded nonindexed result wrapper now skips redundant core property reads
+and graph binding for the four compositing module functions. The native ARM64
+focused boundary, band, callback and instance comparisons passed on Default,
+AArch64 and NEON. The same four standard workloads measured 0.0278–0.0282 ms
+for AlphaComposite, 0.0302–0.0312 ms for Blend, 0.0344–0.0348 ms for Composite,
+and 0.0457–0.0467 ms for Merge. Pillow remained faster in each case.
