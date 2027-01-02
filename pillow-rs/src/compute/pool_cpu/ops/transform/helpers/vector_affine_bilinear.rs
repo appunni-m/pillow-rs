@@ -22,6 +22,15 @@ pub(crate) trait AffineBilinearKernel {
         count: usize,
     ) -> [RotateSample; LANES];
 
+    fn sample_pixel(
+        &self,
+        affine: [f64; 6],
+        width: usize,
+        height: usize,
+        x: usize,
+        y: usize,
+    ) -> RotateSample;
+
     fn interpolate(&self, neighbors: [f64x8; 4], fx: f64x8, fy: f64x8) -> [u8; LANES];
 
     fn interpolate_unpremultiplied(
@@ -34,12 +43,24 @@ pub(crate) trait AffineBilinearKernel {
 }
 
 #[derive(Clone, Copy, Default)]
-pub(crate) struct WideKernel;
+pub(crate) struct WideKernel<const FUSED: bool>;
 
-impl AffineBilinearKernel for WideKernel {
+impl<const FUSED: bool> AffineBilinearKernel for WideKernel<FUSED> {
     const PATH: &'static str = "vector";
 
-    // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+    fn sample_pixel(
+        &self,
+        affine: [f64; 6],
+        width: usize,
+        height: usize,
+        x: usize,
+        y: usize,
+    ) -> RotateSample {
+        vector_interpolation::sample_coordinates_with::<FUSED>(affine, width, height, x, y)
+    }
+
+    // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
     fn sample_block(
         &self,
         affine: [f64; 6],
@@ -51,7 +72,7 @@ impl AffineBilinearKernel for WideKernel {
     ) -> [RotateSample; LANES] {
         std::array::from_fn(|lane| {
             if lane < count {
-                vector_interpolation::sample_coordinates(
+                vector_interpolation::sample_coordinates_with::<FUSED>(
                     affine,
                     source_width,
                     source_height,
@@ -86,13 +107,18 @@ impl AffineBilinearKernel for WideKernel {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
-pub(crate) fn execute<const CHANNELS: usize, const ALPHA: bool>(
+// VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+pub(crate) fn execute<const CHANNELS: usize, const ALPHA: bool, const FUSED: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
     request: TransformRequest<'_>,
 ) -> Result<Vec<u8>, PilError> {
-    execute_owned::<CHANNELS, ALPHA, WideKernel>(source, source_dimensions, request, &WideKernel)
+    execute_owned::<CHANNELS, ALPHA, WideKernel<FUSED>>(
+        source,
+        source_dimensions,
+        request,
+        &WideKernel::<FUSED>,
+    )
 }
 
 // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
@@ -135,18 +161,18 @@ fn execute_owned<const CHANNELS: usize, const ALPHA: bool, K: AffineBilinearKern
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
-pub(crate) fn execute_into<const CHANNELS: usize, const ALPHA: bool>(
+// VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+pub(crate) fn execute_into<const CHANNELS: usize, const ALPHA: bool, const FUSED: bool>(
     source: &[u8],
     source_dimensions: (u32, u32),
     request: TransformRequest<'_>,
     output: &mut [u8],
 ) -> Result<(), PilError> {
-    execute_into_impl::<CHANNELS, ALPHA, false, WideKernel>(
+    execute_into_impl::<CHANNELS, ALPHA, false, WideKernel<FUSED>>(
         source,
         source_dimensions,
         request,
-        &WideKernel,
+        &WideKernel::<FUSED>,
         output,
         &mut [],
     )
@@ -172,19 +198,23 @@ pub(crate) fn execute_into_avx512f<const CHANNELS: usize, const ALPHA: bool>(
     )
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
-pub(crate) fn execute_into_with_validity<const CHANNELS: usize, const ALPHA: bool>(
+// VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+pub(crate) fn execute_into_with_validity<
+    const CHANNELS: usize,
+    const ALPHA: bool,
+    const FUSED: bool,
+>(
     source: &[u8],
     source_dimensions: (u32, u32),
     request: TransformRequest<'_>,
     output: &mut [u8],
     validity: &mut [u8],
 ) -> Result<(), PilError> {
-    execute_into_impl::<CHANNELS, ALPHA, true, WideKernel>(
+    execute_into_impl::<CHANNELS, ALPHA, true, WideKernel<FUSED>>(
         source,
         source_dimensions,
         request,
-        &WideKernel,
+        &WideKernel::<FUSED>,
         output,
         validity,
     )
@@ -350,8 +380,7 @@ fn execute_pixels<
             x += count;
         }
         while x < width {
-            let sample =
-                vector_interpolation::sample_coordinates(affine, source_width, source_height, x, y);
+            let sample = kernel.sample_pixel(affine, source_width, source_height, x, y);
             let output_start = row_start + x * CHANNELS;
             sampler.scalar_pixel(&mut output[output_start..output_start + CHANNELS], sample);
             if TRACK_VALIDITY {

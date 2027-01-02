@@ -161,8 +161,8 @@ pub(crate) use byte_mode_nearest;
 
 macro_rules! byte_mode_vector {
     ($variant:ident, $image:ty, $channels:literal, $alpha:literal, $mode_name:literal, $shape_error:literal) => {
-        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
-        pub(crate) fn execute(
+        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute<const FUSED: bool>(
             source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
         ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {
@@ -172,6 +172,7 @@ macro_rules! byte_mode_vector {
                 $crate::compute::pool_cpu::ops::transform::helpers::vector_affine_bilinear::execute::<
                     $channels,
                     $alpha,
+                    FUSED,
                 >(source.as_raw(), source.dimensions(), request)?
             } else {
                 $crate::compute::pool_cpu::ops::transform::helpers::byte_nearest::execute::<
@@ -184,8 +185,8 @@ macro_rules! byte_mode_vector {
             Ok($crate::raster::DynamicImage::$variant(output))
         }
 
-        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
-        pub(crate) fn execute_into(
+        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into<const FUSED: bool>(
             source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
             destination: &mut $image,
@@ -196,6 +197,7 @@ macro_rules! byte_mode_vector {
                 $crate::compute::pool_cpu::ops::transform::helpers::vector_affine_bilinear::execute_into::<
                     $channels,
                     $alpha,
+                    FUSED,
                 >(
                     source.as_raw(),
                     source.dimensions(),
@@ -214,8 +216,8 @@ macro_rules! byte_mode_vector {
             }
         }
 
-        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
-        pub(crate) fn execute_into_with_validity(
+        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into_with_validity<const FUSED: bool>(
             source: &$image,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
             destination: &mut $image,
@@ -227,6 +229,7 @@ macro_rules! byte_mode_vector {
                 $crate::compute::pool_cpu::ops::transform::helpers::vector_affine_bilinear::execute_into_with_validity::<
                     $channels,
                     $alpha,
+                    FUSED,
                 >(
                     source.as_raw(),
                     source.dimensions(),
@@ -251,6 +254,46 @@ macro_rules! byte_mode_vector {
 }
 
 pub(crate) use byte_mode_vector;
+
+// Each architecture owner fixes the coordinate policy before entering the shared loop.
+macro_rules! byte_mode_vector_arch {
+    ($image:ty, $fused:literal) => {
+        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute(
+            source: &$image,
+            request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
+        ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {
+            super::super::helpers::transform_impl::execute::<$fused>(source, request)
+        }
+        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into(
+            source: &$image,
+            request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
+            destination: &mut $image,
+        ) -> Result<(), $crate::error::PilError> {
+            super::super::helpers::transform_impl::execute_into::<$fused>(
+                source,
+                request,
+                destination,
+            )
+        }
+        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into_with_validity(
+            source: &$image,
+            request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
+            destination: &mut $image,
+            validity: &mut [u8],
+        ) -> Result<(), $crate::error::PilError> {
+            super::super::helpers::transform_impl::execute_into_with_validity::<$fused>(
+                source,
+                request,
+                destination,
+                validity,
+            )
+        }
+    };
+}
+pub(crate) use byte_mode_vector_arch;
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 macro_rules! byte_mode_vector_avx512f {
@@ -356,13 +399,13 @@ pub(crate) use luma16_mode_default_into;
 
 macro_rules! luma16_mode_vector {
     ($variant:ident, $order:ident, $mode_name:literal, $shape_error:literal) => {
-        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
-        pub(crate) fn execute(
+        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute<const FUSED: bool>(
             input: &$crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
         ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {
             let samples =
-                $crate::compute::pool_cpu::ops::transform::helpers::vector_luma16::execute(
+                $crate::compute::pool_cpu::ops::transform::helpers::vector_luma16::execute::<FUSED>(
                     input.as_raw(),
                     input.dimensions(),
                     request,
@@ -374,13 +417,13 @@ macro_rules! luma16_mode_vector {
             Ok($crate::raster::DynamicImage::$variant(output))
         }
 
-        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
-        pub(crate) fn execute_into(
+        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into<const FUSED: bool>(
             source: &$crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
             destination: &mut $crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
         ) -> Result<(), $crate::error::PilError> {
-            $crate::compute::pool_cpu::ops::transform::helpers::vector_luma16::execute_into(
+            $crate::compute::pool_cpu::ops::transform::helpers::vector_luma16::execute_into::<FUSED>(
                 source.as_raw(),
                 source.dimensions(),
                 request,
@@ -389,14 +432,14 @@ macro_rules! luma16_mode_vector {
             )
         }
 
-        // VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
-        pub(crate) fn execute_into_with_validity(
+        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into_with_validity<const FUSED: bool>(
             source: &$crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
             request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
             destination: &mut $crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
             validity: &mut [u8],
         ) -> Result<(), $crate::error::PilError> {
-            $crate::compute::pool_cpu::ops::transform::helpers::vector_luma16::execute_into_with_validity(
+            $crate::compute::pool_cpu::ops::transform::helpers::vector_luma16::execute_into_with_validity::<FUSED>(
                 source.as_raw(),
                 source.dimensions(),
                 request,
@@ -409,3 +452,42 @@ macro_rules! luma16_mode_vector {
 }
 
 pub(crate) use luma16_mode_vector;
+
+macro_rules! luma16_mode_vector_arch {
+    ($fused:literal) => {
+        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute(
+            source: &$crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
+            request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
+        ) -> Result<$crate::raster::DynamicImage, $crate::error::PilError> {
+            super::super::helpers::transform_impl::execute::<$fused>(source, request)
+        }
+        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into(
+            source: &$crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
+            request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
+            destination: &mut $crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
+        ) -> Result<(), $crate::error::PilError> {
+            super::super::helpers::transform_impl::execute_into::<$fused>(
+                source,
+                request,
+                destination,
+            )
+        }
+        // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+        pub(crate) fn execute_into_with_validity(
+            source: &$crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
+            request: $crate::compute::pool_cpu::ops::transform::ops::TransformRequest<'_>,
+            destination: &mut $crate::raster::ImageBuffer<$crate::raster::Luma<u16>, Vec<u16>>,
+            validity: &mut [u8],
+        ) -> Result<(), $crate::error::PilError> {
+            super::super::helpers::transform_impl::execute_into_with_validity::<$fused>(
+                source,
+                request,
+                destination,
+                validity,
+            )
+        }
+    };
+}
+pub(crate) use luma16_mode_vector_arch;

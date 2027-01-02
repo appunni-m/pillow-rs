@@ -1,3 +1,4 @@
-//! LA Transform route selected by the NEON architecture strategy.
+//! Exact luma_a8 Transform coordinate policy for neon.
+use crate::compute::pool_cpu::ops::transform::helpers::byte_mode_vector_arch;
 
-pub(crate) use super::super::helpers::transform_impl::execute;
+byte_mode_vector_arch!(crate::raster::GrayAlphaImage, true);

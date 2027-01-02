@@ -1,3 +1,4 @@
-//! ImageRgba8 Transform route selected by the neon architecture strategy.
+//! Exact rgba8 Transform coordinate policy for neon.
+use crate::compute::pool_cpu::ops::transform::helpers::byte_mode_vector_arch;
 
-pub(crate) use super::super::helpers::transform_impl::execute;
+byte_mode_vector_arch!(crate::raster::RgbaImage, true);

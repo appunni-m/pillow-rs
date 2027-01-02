@@ -1,3 +1,4 @@
-//! I;16N Transform route selected by the neon architecture strategy.
+//! Exact i16n Transform coordinate policy for neon.
+use crate::compute::pool_cpu::ops::transform::helpers::luma16_mode_vector_arch;
 
-pub(crate) use super::super::helpers::transform_impl::execute;
+luma16_mode_vector_arch!(true);

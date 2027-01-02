@@ -1,3 +1,4 @@
-//! L Transform route selected by the SSE2 architecture strategy.
+//! Exact luma8 Transform coordinate policy for sse2.
+use crate::compute::pool_cpu::ops::transform::helpers::byte_mode_vector_arch;
 
-pub(crate) use super::super::helpers::transform_impl::execute;
+byte_mode_vector_arch!(crate::raster::GrayImage, false);

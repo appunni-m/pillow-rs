@@ -11,8 +11,8 @@ use crate::error::PilError;
 use crate::pipeline::{ResampleFilter, TransformMethod};
 use wide::{f64x8, u16x8};
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-pub(crate) fn execute(
+// VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+pub(crate) fn execute<const FUSED: bool>(
     source: &[u16],
     source_dimensions: (u32, u32),
     request: TransformRequest<'_>,
@@ -20,7 +20,7 @@ pub(crate) fn execute(
 ) -> Result<Vec<u16>, PilError> {
     let (source_layout, destination, fill) = prepare(source, source_dimensions, request)?;
     let mut output = try_filled_buffer(destination.total_pixels(), 0)?;
-    execute_prepared::<false>(
+    execute_prepared::<false, FUSED>(
         source,
         source_layout,
         destination,
@@ -33,8 +33,8 @@ pub(crate) fn execute(
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-pub(crate) fn execute_into(
+// VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+pub(crate) fn execute_into<const FUSED: bool>(
     source: &[u16],
     source_dimensions: (u32, u32),
     request: TransformRequest<'_>,
@@ -47,7 +47,7 @@ pub(crate) fn execute_into(
             "I;16 Transform destination buffer shape mismatch".into(),
         ));
     }
-    execute_prepared::<false>(
+    execute_prepared::<false, FUSED>(
         source,
         source_layout,
         destination,
@@ -59,8 +59,8 @@ pub(crate) fn execute_into(
     )
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-pub(crate) fn execute_into_with_validity(
+// VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+pub(crate) fn execute_into_with_validity<const FUSED: bool>(
     source: &[u16],
     source_dimensions: (u32, u32),
     request: TransformRequest<'_>,
@@ -74,7 +74,7 @@ pub(crate) fn execute_into_with_validity(
             "I;16 Transform output or validity shape mismatch".into(),
         ));
     }
-    execute_prepared::<true>(
+    execute_prepared::<true, FUSED>(
         source,
         source_layout,
         destination,
@@ -110,8 +110,8 @@ fn prepare(
     Ok((source_layout, destination, fill))
 }
 
-// VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
-fn execute_prepared<const TRACK_VALIDITY: bool>(
+// VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+fn execute_prepared<const TRACK_VALIDITY: bool, const FUSED: bool>(
     source: &[u16],
     source_layout: CheckedDims,
     destination: CheckedDims,
@@ -131,7 +131,7 @@ fn execute_prepared<const TRACK_VALIDITY: bool>(
             output,
             validity,
         ),
-        ResampleFilter::Bilinear => execute_bilinear_into::<TRACK_VALIDITY>(
+        ResampleFilter::Bilinear => execute_bilinear_into::<TRACK_VALIDITY, FUSED>(
             source,
             source_layout,
             destination,
@@ -218,8 +218,8 @@ fn execute_nearest_into<const TRACK_VALIDITY: bool>(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-fn execute_bilinear_into<const TRACK_VALIDITY: bool>(
+// VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+fn execute_bilinear_into<const TRACK_VALIDITY: bool, const FUSED: bool>(
     source: &[u16],
     source_layout: CheckedDims,
     destination: CheckedDims,
@@ -252,7 +252,7 @@ fn execute_bilinear_into<const TRACK_VALIDITY: bool>(
     let initial = if TRACK_VALIDITY { fill_bytes[0] } else { 0 };
     let mut output_plane = try_filled_buffer(destination.total_pixels(), initial)?;
     if TRACK_VALIDITY {
-        vector_affine_bilinear::execute_into_with_validity::<1, false>(
+        vector_affine_bilinear::execute_into_with_validity::<1, false, FUSED>(
             &source_plane,
             (source_layout.width, source_layout.height),
             byte_plane_request,
@@ -260,7 +260,7 @@ fn execute_bilinear_into<const TRACK_VALIDITY: bool>(
             validity,
         )?;
     } else {
-        vector_affine_bilinear::execute_into::<1, false>(
+        vector_affine_bilinear::execute_into::<1, false, FUSED>(
             &source_plane,
             (source_layout.width, source_layout.height),
             byte_plane_request,

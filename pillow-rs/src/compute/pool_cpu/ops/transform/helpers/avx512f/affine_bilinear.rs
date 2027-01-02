@@ -104,6 +104,18 @@ pub(crate) fn checked_kernel(selection: &StrategySelection) -> Result<Avx512FKer
 impl AffineBilinearKernel for Avx512FKernel {
     const PATH: &'static str = "avx512f";
 
+    // VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
+    fn sample_pixel(
+        &self,
+        affine: [f64; 6],
+        width: usize,
+        height: usize,
+        x: usize,
+        y: usize,
+    ) -> RotateSample {
+        vector_interpolation::sample_coordinates_with::<false>(affine, width, height, x, y)
+    }
+
     // VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
     fn sample_block(
         &self,

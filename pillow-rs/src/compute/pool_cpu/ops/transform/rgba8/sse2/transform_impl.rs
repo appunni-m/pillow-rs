@@ -1,3 +1,4 @@
-//! ImageRgba8 Transform route selected by the sse2 architecture strategy.
+//! Exact rgba8 Transform coordinate policy for sse2.
+use crate::compute::pool_cpu::ops::transform::helpers::byte_mode_vector_arch;
 
-pub(crate) use super::super::helpers::transform_impl::execute;
+byte_mode_vector_arch!(crate::raster::RgbaImage, false);

@@ -31,18 +31,6 @@ pub(crate) fn sample_coordinates_with<const FUSED: bool>(
     sample_coordinates_from_source(source_x, source_y, width, height)
 }
 
-// Compatibility entry for Transform until its architecture owners are migrated.
-// VERIFY: source=reviewed@2027-01-02/transform-coordinate-policy; parity=pending; benchmark=pending
-pub(crate) fn sample_coordinates(
-    affine: [f64; 6],
-    width: usize,
-    height: usize,
-    x: usize,
-    y: usize,
-) -> RotateSample {
-    sample_coordinates_with::<{ cfg!(target_arch = "aarch64") }>(affine, width, height, x, y)
-}
-
 // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
 #[inline(always)]
 pub(crate) fn sample_coordinates_from_source(

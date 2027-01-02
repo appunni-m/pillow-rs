@@ -1,3 +1,4 @@
-//! ImageCmyk8 Transform route selected by the wasm_simd128 architecture strategy.
+//! Exact cmyk8 Transform coordinate policy for wasm_simd128.
+use crate::compute::pool_cpu::ops::transform::helpers::byte_mode_vector_arch;
 
-pub(crate) use super::super::helpers::transform_impl::execute;
+byte_mode_vector_arch!(crate::raster::RgbaImage, false);

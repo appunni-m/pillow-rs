@@ -24,7 +24,7 @@ pub(crate) mod vector_samples;
 
 pub(crate) use byte_mode::{
     byte_mode_default, byte_mode_mesh_record, byte_mode_nearest, byte_mode_vector,
-    luma16_mode_default_into, luma16_mode_vector,
+    byte_mode_vector_arch, luma16_mode_default_into, luma16_mode_vector, luma16_mode_vector_arch,
 };
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
