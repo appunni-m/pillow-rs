@@ -9153,6 +9153,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- pillow_campaign.py
     |   |-- pillow_fixture_adapter.py
     |   |-- pipeline_contract.py
+    |   |-- pixel_public_cases.py
     |   |-- point_benchmark.py
     |   |-- point_host_cases.py
     |   |-- projection_inputs.py

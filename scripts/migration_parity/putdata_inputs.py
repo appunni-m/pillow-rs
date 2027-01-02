@@ -428,3 +428,74 @@ def probe_putdata_scale(image_type, core, selector, expected):
     failures = [(a[:4], a[4][:2], b[4][:2]) for a, b in zip(actual, expected, strict=True) if a != b]
     if failures:
         raise RuntimeError(f"{selector} scaled PutData differs in {len(failures)} cases: {failures[:5]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/putdata-sequence-mutation; parity=pending; benchmark=n/a
+def putdata_sequence_mutation_cases(image_type):
+    """Observe exact sequence mutation during per-pixel host coercion."""
+    results = []
+    for mode in ("L", "P", "I", "F", "LA", "RGB", "RGBA"):
+        # Pillow's native list path can read beyond the list after shrinking
+        # during coercion. Only exercise mutations that retain all entries.
+        for mutation in ("replace", "append"):
+            for container in ("list", "tuple"):
+                image = image_type.new(mode, (3, 1))
+                events = []
+                values = []
+
+                class Number:
+                    def change(self):
+                        events.append(["change", image.tobytes().hex()])
+                        if mutation == "replace":
+                            values[2] = pixel(99)
+                        elif mutation == "append":
+                            values.append(pixel(99))
+
+                    def __float__(self):
+                        self.change()
+                        return 7.0
+
+                    def __index__(self):
+                        self.change()
+                        return 7
+
+                def pixel(value):
+                    channels = {"LA": 2, "RGB": 3, "RGBA": 4}.get(mode)
+                    return (value,) * channels if channels else value
+
+                values[:] = [pixel(3), pixel(Number()), pixel(9)]
+                data = values if container == "list" else tuple(values)
+                try:
+                    image.putdata(data)
+                    result = ["ok"]
+                except (ValueError, TypeError, RuntimeError, OSError, OverflowError,
+                        SystemError, IndexError) as error:
+                    result = [type(error).__name__, str(error)]
+                results.append([mode, mutation, container, events, result, image.tobytes().hex()])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/putdata-sequence-mutation-oracle; parity=pending; benchmark=n/a
+def putdata_sequence_mutation_oracle():
+    """Run sequence mutation inputs in the isolated Pillow process."""
+    import inspect
+    import json
+    import subprocess
+    import sys
+
+    program = (inspect.getsource(putdata_sequence_mutation_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(putdata_sequence_mutation_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/putdata-sequence-mutation-probe; parity=pending; benchmark=n/a
+def probe_putdata_sequence_mutations(image_type, selector, expected):
+    """Compare sequence mutation and partial-write results."""
+    import json
+
+    actual = json.loads(json.dumps(putdata_sequence_mutation_cases(image_type)))
+    failures = [(a[:3], a[3:], b[3:]) for a, b in zip(actual, expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} PutData sequence mutations differ in {len(failures)} cases: {failures[:5]}")
