@@ -75,10 +75,9 @@ impl Geometry {
 // output 0 for a 4,097 × 4,096 L block filled with 1. Pillow 13.0 returns 1;
 // the rounded-division fallback preserves that observed public result. The
 // shared SIMD guard rejects this factor area, so requested vector strategies
-// fall back to Default for this case; matrix receipts remain pending.
-// TODO(pillow-rs#3ptb): Include the large-block case in focused Reduce
-// architecture-fallback and benchmark verification before the CPU gate.
-// VERIFY: source=reviewed@2026-12-14; parity=pass@migration-parity-4dd19d5ceb5944eeafa8a7131bb1b41e; benchmark=pending
+// fall back to Default for this case. The focused public probe checks the
+// selection and fallback alongside the output.
+// VERIFY: source=reviewed@2027-01-02/reduce-large-fallback; parity=pass@2027-01-02/native-arm64-reduce; benchmark=pass@2027-01-02/large-l-reduce-default
 fn rounding(divider: u64) -> Rounding {
     let divider = divider.max(1);
     Rounding {
@@ -88,7 +87,7 @@ fn rounding(divider: u64) -> Rounding {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pass@migration-parity-4dd19d5ceb5944eeafa8a7131bb1b41e; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/reduce-large-fallback; parity=pass@2027-01-02/native-arm64-reduce; benchmark=pass@2027-01-02/large-l-reduce-default
 #[inline(always)]
 fn average(sum: u64, rounding: Rounding) -> u8 {
     #[expect(

@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 
-# VERIFY: source=reviewed@2027-01-01/reduce-contract; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/reduce-large-fallback; parity=pass@2027-01-02/native-arm64-reduce; benchmark=n/a
 def reduce_cases(image_type, core=None, selector="oracle"):
     """Capture native samples, palette state, and errors at reduction boundaries."""
     import hashlib
@@ -59,6 +59,24 @@ def reduce_cases(image_type, core=None, selector="oracle"):
                                 or operations[0]["strategy_selections"][0]["mode"] != mode):
                             raise RuntimeError(f"{selector} Reduce {mode} omitted its strategy")
                 results.append([mode, box, factor, result])
+    # The reciprocal becomes zero above 2^24 samples. This also exercises
+    # the vector guard's serial fallback without retaining a large fixture.
+    if core is not None:
+        core.take_pipeline_telemetry()
+    image = image_type.new("L", (4097, 4096), 1)
+    output = image.reduce((4097, 4096))
+    result = ["ok", output.mode, list(output.size), output.tobytes().hex()]
+    if core is not None:
+        receipt = core.take_pipeline_telemetry() or {}
+        selections = [selection for operation in receipt.get("operation_telemetry", [])
+                      if operation.get("operation") == "Reduce"
+                      for selection in operation.get("strategy_selections", [])]
+        if (len(selections) != 1 or selections[0].get("mode") != "L"
+                or selections[0].get("architecture") != "default"
+                or selections[0].get("requested_architecture") != selector
+                or (selector != "default" and not selections[0].get("fallback"))):
+            raise RuntimeError(f"{selector} Reduce large-block fallback omitted its receipt")
+    results.append(["L", None, [4097, 4096], result])
     return results
 
 

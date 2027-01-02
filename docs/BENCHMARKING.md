@@ -3906,3 +3906,11 @@ cover the native ARM host and selected workloads only.
 
 The load lifecycle guard includes raw L construction and retained info
 at three sizes.
+
+2027-01-02 Reduce large-block follow-up. The focused native ARM probe now
+checks the 4,097 × 4,096 L result against Pillow and validates the actual
+Default selection and vector-request fallback receipts. All 577 Reduce
+cases passed for each of the 13 requested selectors on native ARM. The dedicated Default
+workload measured 0.2915 ms against Pillow's 1.8142 ms in the focused
+observed-steps cohort, using 100 iterations and discarding the first 20.
+Other architectures remain subject to their native CI verification.
