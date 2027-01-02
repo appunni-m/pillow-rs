@@ -636,14 +636,23 @@ def run_parity(
             chunk = backend_cases[start : start + MAX_CASES_PER_WINDOW]
             environment = os.environ.copy()
             environment.pop(TIMED_SOURCE_FLAG, None)
+            # The orchestrator builds the manifest using the installed Pillow
+            # oracle. Its side runner adds the checkout facade only to the
+            # target child, so do not shadow Pillow in the orchestrator.
+            target_python = str((ROOT / "pillow-rs-py" / "python").resolve())
+            retained_pythonpath = [
+                item for item in environment.get("PYTHONPATH", "").split(os.pathsep)
+                if item and str(Path(item).resolve()) != target_python
+            ]
+            if retained_pythonpath:
+                environment["PYTHONPATH"] = os.pathsep.join(retained_pythonpath)
+            else:
+                environment.pop("PYTHONPATH", None)
             environment.update(
                 {
                     "MIGRATION_PARITY_INPUT_STORE": "postgres",
                     "MIGRATION_TARGET_BACKEND": backend,
                     "MIGRATION_STRICT_TARGET_BACKEND": "1",
-                    "PYTHONPATH": str(ROOT / "pillow-rs-py" / "python")
-                    + os.pathsep
-                    + os.environ.get("PYTHONPATH", ""),
                 }
             )
             returncode, stdout, stderr = run_process(
