@@ -8,6 +8,39 @@ use crate::image::{Image, PipelinePaletteOutput};
 use crate::pipeline::PipelineOp;
 use crate::raster::{DynamicImage, Mode};
 
+/// Merge copies the first band's palette, including an empty indexed table.
+// VERIFY: source=reviewed@2027-01-02/merge-indexed-palette; parity=pending; benchmark=pending
+pub(in crate::image) fn indexed_merge_palette(
+    source: &Image,
+    op: &PipelineOp,
+) -> Option<(
+    Option<Vec<u8>>,
+    Option<Vec<u8>>,
+    Option<crate::image::PaletteData>,
+    bool,
+)> {
+    if !matches!(
+        op,
+        PipelineOp::Merge {
+            mode: Mode::ImagePalette8 | Mode::ImagePaletteAlpha8,
+            ..
+        }
+    ) {
+        return None;
+    }
+    let alpha = source.palette_alpha().unwrap_or_default();
+    let data = source
+        .palette_data()
+        .cloned()
+        .unwrap_or_else(|| crate::image::PaletteData::from_alpha(&alpha));
+    Some((
+        Some(source.palette().unwrap_or_default()),
+        Some(alpha),
+        Some(data),
+        true,
+    ))
+}
+
 // TODO(pillow-rs#3ptb): freeze direct lazy P/PA output, palette, wrapper
 // metadata, CPU architecture/fallback receipts, and fallible result Arc
 // ownership in the parity matrix.

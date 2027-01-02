@@ -724,3 +724,77 @@ def probe_kernel_host(image_type, filters, selector, expected):
         if actual != reference:
             raise RuntimeError(f"{selector} Kernel protocol differs for {actual[:3]} "
                                f"with {actual[3:]} versus {reference[3:]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/mode-filter-palette; parity=pending; benchmark=n/a
+def mode_filter_palette_cases(image_type, filters, core=None):
+    """Compare indexed ModeFilter indices, palettes and rendered colors."""
+    import hashlib
+
+    results = []
+    for mode in ("P", "PA"):
+        for width, height in ((1, 1), (3, 2), (7, 6), (17, 9), (33, 12)):
+            for pattern in ("ties", "dominant", "noise"):
+                indices = bytes(
+                    ((x + y) % 4 + 17 if pattern == "ties" else
+                     201 if pattern == "dominant" and (x + y) % 5 else
+                     (x * 37 + y * 19 + x * y * 7 + 11) & 255)
+                    for y in range(height) for x in range(width)
+                )
+                raw = indices if mode == "P" else bytes(
+                    value for index, pixel in enumerate(indices)
+                    for value in (pixel, (index * 71 + 13) & 255))
+                image = image_type.frombytes(mode, (width, height), raw)
+                for palette_mode in ("RGB", "RGBA"):
+                    channels = len(palette_mode)
+                    palette = bytes((i * 13 + i // channels * 7 + 11) & 255
+                                    for i in range(256 * channels))
+                    image.putpalette(palette, rawmode=palette_mode)
+                    for window in (-3, 0, 1, 2, 3, 4, 5, 7):
+                        if core is not None:
+                            core.take_pipeline_telemetry()
+                        try:
+                            output = image.filter(filters.ModeFilter(window))
+                            if core is not None:
+                                receipt = core.take_pipeline_telemetry() or {}
+                                operation = "ModeFilter" if mode == "P" else "Merge"
+                                selections = [s for op in receipt.get("operation_telemetry", ())
+                                              if op.get("operation") == operation
+                                              for s in op.get("strategy_selections", ())]
+                                if not selections or any(s.get("mode") != mode or
+                                                         s.get("architecture") != "default"
+                                                         for s in selections):
+                                    raise RuntimeError(f"{mode} {operation} selection missing")
+                            pixels = output.tobytes()
+                            colors = output.convert("RGBA").tobytes()
+                            table = output.getpalette("RGBA")
+                            result = ["ok", output.mode, hashlib.sha256(pixels).hexdigest(),
+                                      hashlib.sha256(colors).hexdigest(),
+                                      hashlib.sha256(bytes(table)).hexdigest() if table else None]
+                        except (ValueError, TypeError, OSError, OverflowError) as error:
+                            result = [type(error).__name__, str(error)]
+                        if core is not None:
+                            core.take_pipeline_telemetry()
+                        results.append([mode, width, height, pattern, palette_mode, window, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/mode-filter-palette-oracle; parity=pending; benchmark=n/a
+def mode_filter_palette_oracle():
+    """Collect indexed ModeFilter results from Pillow."""
+    program = (inspect.getsource(mode_filter_palette_cases)
+               + "\nimport json\nfrom PIL import Image, ImageFilter\n"
+               + "print(json.dumps(mode_filter_palette_cases(Image, ImageFilter)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/mode-filter-palette-probe; parity=pending; benchmark=n/a
+def probe_mode_filter_palette(image_type, filters, core, selector, expected):
+    """Compare indexed ModeFilter outputs against the public oracle."""
+    for actual, reference in zip(mode_filter_palette_cases(image_type, filters, core),
+                                 expected, strict=True):
+        if actual != reference:
+            raise RuntimeError(f"{selector} indexed ModeFilter differs for {actual[:-1]} "
+                               f"with {actual[-1]} versus {reference[-1]}")

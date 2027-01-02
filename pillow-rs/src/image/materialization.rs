@@ -16,6 +16,8 @@ mod evaluation;
 mod palette_output;
 mod receipts;
 
+pub(super) use palette_output::indexed_merge_palette;
+
 use super::{
     Image, LoadedData, PaletteData, PalettedData, PipelinePaletteOutput, declared_pipeline_mode,
     expand_palette, expand_palette_alpha, materialization_cache, padded_palette,

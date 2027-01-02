@@ -109,7 +109,7 @@ impl Image {
     /// operation-created images do not retain the encoded source format.
     // TODO(pillow-rs#3ptb): wrapping newly owned raster storage allocates an
     // infallible Arc control block.
-    // VERIFY: source=reviewed@2026-12-07; allocation=TODO; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/indexed-derived-alpha; allocation=TODO; parity=pending; benchmark=pending
     pub(crate) fn from_mode_changed_dynamic(&self, image: DynamicImage) -> Result<Image, PilError> {
         let mode = image.mode();
         let info = self.image_info();
@@ -121,8 +121,13 @@ impl Image {
             None
         };
         let palette_attached = palette.is_some();
-        let palette_alpha = (mode == Mode::ImagePaletteAlpha8 && palette_attached)
-            .then(|| self.palette_alpha().unwrap_or_default());
+        // Indexed P results retain the source palette's alpha just as PA does.
+        let palette_alpha =
+            if matches!(mode, Mode::ImagePalette8 | Mode::ImagePaletteAlpha8) && palette_attached {
+                Some(self.try_palette_alpha()?.unwrap_or_default())
+            } else {
+                None
+            };
         if mode == Mode::ImagePalette8 {
             let DynamicImage::ImagePalette8(_) = &image else {
                 return Err(PilError::InternalError(

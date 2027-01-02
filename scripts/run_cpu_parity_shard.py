@@ -128,6 +128,7 @@ from scripts.migration_parity.filter_i16_cases import (
     filter_one_native_oracle, probe_filter_one_native,
     filter_protocol_oracle, probe_filter_protocol,
     kernel_host_oracle, probe_kernel_host,
+    mode_filter_palette_oracle, probe_mode_filter_palette,
     probe_blur_boundaries, probe_blur_modes, probe_filter_i16, probe_rank_boundaries,
     rank_boundary_oracle_cases, rank_host_oracle_cases, probe_rank_host,
 )
@@ -574,6 +575,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     filter_one_expected = filter_one_native_oracle()
     filter_protocol_expected = filter_protocol_oracle()
     kernel_host_expected = kernel_host_oracle()
+    mode_filter_palette_expected = mode_filter_palette_oracle()
     blur_mode_expected = blur_mode_oracle_cases()
     blur_boundary_expected = blur_boundary_oracle_cases()
     rank_boundary_expected = rank_boundary_oracle_cases()
@@ -747,6 +749,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_filter_one_native(Image, ImageFilter, audited, selector, filter_one_expected)
             probe_filter_protocol(Image, ImageFilter, selector, filter_protocol_expected)
             probe_kernel_host(Image, ImageFilter, selector, kernel_host_expected)
+            probe_mode_filter_palette(Image, ImageFilter, audited, selector, mode_filter_palette_expected)
             probe_blur_modes(Image, ImageFilter, audited, selector, blur_mode_expected)
             probe_blur_boundaries(Image, ImageFilter, selector, blur_boundary_expected)
             probe_rank_boundaries(Image, ImageFilter, selector, rank_boundary_expected)

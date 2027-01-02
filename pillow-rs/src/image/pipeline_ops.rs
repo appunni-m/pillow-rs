@@ -704,12 +704,15 @@ fn pipeline_output_mode(
 
 // TODO(pillow-rs#3ptb): parity-check P/PA PutAlpha palette and wrapper
 // metadata retention, including errors after Python promotion.
-// VERIFY: source=reviewed@2027-01-01/reduce-pa-palette; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/merge-indexed-palette; parity=pending; benchmark=pending
 fn pipeline_output_palette(
     source: &Image,
     op: &PipelineOp,
     palette_safe: bool,
 ) -> (Option<Vec<u8>>, Option<Vec<u8>>, Option<PaletteData>, bool) {
+    if let Some(palette) = super::materialization::indexed_merge_palette(source, op) {
+        return palette;
+    }
     let palette_chop = matches!(
         op,
         PipelineOp::Add { .. }

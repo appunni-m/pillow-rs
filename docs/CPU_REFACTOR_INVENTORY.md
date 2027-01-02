@@ -35194,3 +35194,10 @@ Kernel argument verification now includes malformed size sequences and public
 numeric protocols. The binding reports Pillow's sequence-specific errors for
 invalid lengths and non-sequences, including None. All 72 observations passed
 on the native ARM selectors after rebuilding.
+
+Indexed ModeFilter and Merge now retain the first band's palette, including
+an attached empty table and RGBA entries. This keeps PA results convertible
+and preserves P palette alpha through derived images. The focused 480-case
+ModeFilter and 2,520-case Split/Merge comparisons passed on ARM64 Default,
+AArch64 and NEON, alongside the indexed Convert and Grayscale guards.
+Native x86 verification and latency remain pending.
