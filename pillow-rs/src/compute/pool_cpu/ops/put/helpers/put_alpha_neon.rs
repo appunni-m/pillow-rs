@@ -2,7 +2,7 @@
 
 use crate::checked_dims::CheckedDims;
 use crate::error::PilError;
-use crate::raster::{GrayAlphaImage, RgbaImage};
+use crate::raster::{GrayAlphaImage, GrayImage, Luma, LumaA, RgbaImage};
 
 /// Replaces the fourth byte in each packed pixel, writing directly to output.
 // VERIFY: source=reviewed@2027-01-02/neon-rgba-putalpha; parity=pass@native-arm64-putalpha-blocks; benchmark=pass@native-arm64-putalpha-1024x768
@@ -268,6 +268,146 @@ unsafe fn rgba_mask_blocks<const ONE: bool>(bytes: &mut [u8], mask: &[u8], pixel
                 let color = neon::vld1q_u8(destination);
                 let result = neon::vorrq_u8(neon::vandq_u8(color, keep), alpha_block);
                 neon::vst1q_u8(destination, result);
+            }
+        }
+    }
+}
+
+/// Inserts alpha beside luma or palette indices in compact storage.
+// VERIFY: source=reviewed@2027-01-02/neon-luma-mask; parity=pass@native-arm64-putalpha-luma-mask-boundaries; benchmark=pending
+pub(crate) fn luma_mask(
+    input: super::put_alpha_data_vector::NativeInput<'_, Luma<u8>>,
+) -> Result<GrayAlphaImage, PilError> {
+    let dimensions = CheckedDims::new(input.image.width(), input.image.height(), 2)?;
+    input.mask.with_samples(
+        |mask| luma_mask_samples::<true>(input.image, mask, dimensions.total_bytes()),
+        |mask| luma_mask_samples::<false>(input.image, mask, dimensions.total_bytes()),
+    )
+}
+
+// VERIFY: source=reviewed@2027-01-02/neon-luma-mask; parity=pass@native-arm64-putalpha-luma-mask-boundaries; benchmark=pending
+#[allow(unsafe_code, reason = "the module is linked only for AArch64 NEON")]
+fn luma_mask_samples<const ONE: bool>(
+    source: &GrayImage,
+    mask: &[u8],
+    output_bytes: usize,
+) -> Result<GrayAlphaImage, PilError> {
+    let pixels = output_bytes / 2;
+    let blocks = pixels / 16 * 16;
+    let mut output =
+        crate::compute::pool_cpu::helpers::allocation::try_buffer_with_capacity(output_bytes)?;
+    // SAFETY: NativeInput validates both inputs and the output reserves two
+    // bytes per pixel. The leaf initializes all complete blocks.
+    unsafe { luma_mask_blocks::<ONE>(source.as_raw(), mask, blocks, &mut output) };
+    output.extend(
+        source.as_raw()[blocks..]
+            .iter()
+            .zip(&mask[blocks..])
+            .flat_map(|(luma, alpha)| [*luma, super::alpha_mask::normalize_sample::<ONE>(*alpha)]),
+    );
+    crate::compute::record_pipeline_operation_vector_blocks((blocks / 16) as u64);
+    crate::compute::record_pipeline_operation_scalar_tail((pixels - blocks) as u64);
+    GrayAlphaImage::from_raw(source.width(), source.height(), output)
+        .ok_or_else(|| PilError::InternalError("Luma PutAlphaData output shape mismatch".into()))
+}
+
+#[target_feature(enable = "neon")]
+#[allow(unsafe_code)]
+// VERIFY: source=reviewed@2027-01-02/neon-luma-mask; parity=pass@native-arm64-putalpha-luma-mask-boundaries; benchmark=pending
+unsafe fn luma_mask_blocks<const ONE: bool>(
+    source: &[u8],
+    mask: &[u8],
+    pixels: usize,
+    output: &mut Vec<u8>,
+) {
+    use core::arch::aarch64 as neon;
+
+    // SAFETY: each block reads 16 bytes from each input and writes 32
+    // initialized bytes into the reserved output.
+    unsafe {
+        let zero = neon::vdupq_n_u8(0);
+        let destination = output.as_mut_ptr();
+        for pixel in (0..pixels).step_by(16) {
+            let luma = neon::vld1q_u8(source.as_ptr().add(pixel));
+            let mut alpha = neon::vld1q_u8(mask.as_ptr().add(pixel));
+            if ONE {
+                alpha = neon::vcgtq_u8(alpha, zero);
+            }
+            neon::vst1q_u8(destination.add(pixel * 2), neon::vzip1q_u8(luma, alpha));
+            neon::vst1q_u8(
+                destination.add(pixel * 2 + 16),
+                neon::vzip2q_u8(luma, alpha),
+            );
+        }
+        output.set_len(pixels * 2);
+    }
+}
+
+/// Updates compact LA or PA while retaining its omitted physical lanes.
+// VERIFY: source=reviewed@2027-01-02/neon-la-mask; parity=pass@native-arm64-putalpha-luma-mask-boundaries; benchmark=pending
+pub(crate) fn luma_alpha_mask(
+    input: super::put_alpha_data_vector::NativeInput<'_, LumaA<u8>>,
+) -> Result<GrayAlphaImage, PilError> {
+    input.mask.with_samples(
+        |mask| luma_alpha_mask_samples::<true>(input.image, mask),
+        |mask| luma_alpha_mask_samples::<false>(input.image, mask),
+    )
+}
+
+// VERIFY: source=reviewed@2027-01-02/neon-la-mask; parity=pass@native-arm64-putalpha-luma-mask-boundaries; benchmark=pending
+#[allow(unsafe_code, reason = "the module is linked only for AArch64 NEON")]
+fn luma_alpha_mask_samples<const ONE: bool>(
+    source: &GrayAlphaImage,
+    mask: &[u8],
+) -> Result<GrayAlphaImage, PilError> {
+    let dimensions = CheckedDims::new(source.width(), source.height(), 2)?;
+    let pixels = dimensions.total_pixels();
+    let blocks = pixels / 16 * 16;
+    let mut output = source.try_clone_owned()?;
+    let hidden = output.take_hidden_pixel_lanes();
+    let bytes = output.as_mut();
+    // SAFETY: NativeInput checked exact extents and the clone covers every
+    // complete block. The sidecar is restored after writing logical samples.
+    unsafe { luma_alpha_mask_blocks::<ONE>(bytes, mask, blocks) };
+    for (pixel, alpha) in bytes[blocks * 2..].chunks_exact_mut(2).zip(&mask[blocks..]) {
+        pixel[1] = super::alpha_mask::normalize_sample::<ONE>(*alpha);
+    }
+    if !output.replace_hidden_pixel_lanes(hidden) {
+        return Err(PilError::InternalError(
+            "PutAlphaData hidden lanes mismatch".into(),
+        ));
+    }
+    crate::compute::record_pipeline_operation_vector_blocks((blocks / 16) as u64);
+    crate::compute::record_pipeline_operation_scalar_tail((pixels - blocks) as u64);
+    Ok(output)
+}
+
+#[target_feature(enable = "neon")]
+#[allow(unsafe_code)]
+// VERIFY: source=reviewed@2027-01-02/neon-la-mask; parity=pass@native-arm64-putalpha-luma-mask-boundaries; benchmark=pending
+unsafe fn luma_alpha_mask_blocks<const ONE: bool>(bytes: &mut [u8], mask: &[u8], pixels: usize) {
+    use core::arch::aarch64 as neon;
+
+    // SAFETY: the caller supplies complete writable blocks and matching masks.
+    unsafe {
+        let zero = neon::vdupq_n_u8(0);
+        let keep = neon::vreinterpretq_u8_u16(neon::vdupq_n_u16(u16::from_ne_bytes([255, 0])));
+        for pixel in (0..pixels).step_by(16) {
+            let block = bytes.as_mut_ptr().add(pixel * 2);
+            let mut alpha = neon::vld1q_u8(mask.as_ptr().add(pixel));
+            if ONE {
+                alpha = neon::vcgtq_u8(alpha, zero);
+            }
+            for (offset, expanded) in [neon::vzip1q_u8(zero, alpha), neon::vzip2q_u8(zero, alpha)]
+                .into_iter()
+                .enumerate()
+            {
+                let destination = block.add(offset * 16);
+                let color = neon::vld1q_u8(destination);
+                neon::vst1q_u8(
+                    destination,
+                    neon::vorrq_u8(neon::vandq_u8(color, keep), expanded),
+                );
             }
         }
     }

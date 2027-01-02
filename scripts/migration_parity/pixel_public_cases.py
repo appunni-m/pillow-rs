@@ -320,13 +320,13 @@ def putalpha_mask_boundary_cases(image_type, core=None, selector="oracle"):
                         for op in operations
                     ):
                         raise RuntimeError(f"{selector} PutAlpha {mode}/{width}/{mask_mode} omitted strategy")
-                    if selector == "neon" and mode in ("RGB", "RGBA", "RGBX") and result[0] == "ok":
+                    if selector == "neon" and mode in ("L", "P", "LA", "PA", "RGB", "RGBA", "RGBX") and result[0] == "ok":
                         for op in operations:
                             if op.get("operation") != "PutAlphaData":
                                 continue
                             for selection in op.get("strategy_selections", ()):
                                 selected_mode = selection.get("mode")
-                                if selected_mode not in ("RGB", "RGBA", "RGBX"):
+                                if selected_mode not in ("LA", "PA", "RGB", "RGBA", "RGBX"):
                                     continue
                                 pixels = width * 2
                                 arch = "neon" if pixels >= 16 else "default"
