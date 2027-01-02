@@ -35183,3 +35183,9 @@ this radius range. After the change, the same selected workload measured
 physical-lane filter outputs passed on ARM64 Default, AArch64 and NEON.
 The threshold is conservative and requires broader workload measurements
 before further tuning. Native x86 evidence remains pending.
+
+The public filter protocol now has 55 focused observations covering class and
+factory construction, duck-typed callbacks, source mutation between bands,
+invalid results, and load/callback errors. The noncanonical mode 1 filter check
+observes the native bytes through a compatible paste after convolution and rank
+operations. Both match the pinned Pillow oracle on the native ARM selectors.

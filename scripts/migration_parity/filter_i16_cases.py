@@ -466,3 +466,165 @@ def probe_la_gaussian_guard(image_type, filters, core, selector, expected):
     actual = la_gaussian_guard_cases(image_type, filters, core, selector)
     if actual != expected:
         raise RuntimeError(f"{selector} LA GaussianBlur differs at the admission boundary")
+
+
+# VERIFY: source=reviewed@2027-01-02/filter-one-native; parity=pending; benchmark=n/a
+def filter_one_native_cases(image_type, filters, core=None):
+    """Observe noncanonical mode 1 storage after convolution and rank filters."""
+    import hashlib
+
+    class Unconverted(image_type.Image):
+        def convert(self, *args, **kwargs):
+            return self
+
+    def raw_view(image):
+        wrapper = Unconverted()
+        wrapper.__dict__.update(image.__dict__)
+        return wrapper
+
+    results = []
+    for size in ((2, 3), (3, 3), (5, 5), (17, 9), (33, 12)):
+        width, height = size
+        image = image_type.new("1", size)
+        source = image_type.frombytes("L", size, bytes(
+            (i * 37 + i // 5 + 11) & 255 for i in range(width * height)))
+        image.paste(raw_view(source))
+        for name, operation in (
+            ("kernel3", filters.Kernel((3, 3), [1] * 9, 9)),
+            ("kernel5", filters.Kernel((5, 5), [1] * 25, 25)),
+            ("min", filters.MinFilter(3)), ("max", filters.MaxFilter(3)),
+            ("median", filters.MedianFilter(3)), ("mode", filters.ModeFilter(3)),
+        ):
+            if core is not None:
+                core.take_pipeline_telemetry()
+            output = image.filter(operation)
+            output.tobytes()
+            receipt = core.take_pipeline_telemetry() if core is not None else None
+            observed = image_type.new("L", size)
+            observed.paste(raw_view(output))
+            results.append([size, name, output.mode, hashlib.sha256(observed.tobytes()).hexdigest()])
+            if core is not None and (name != "kernel5" or min(size) >= 5) and min(size) >= 3:
+                selections = [s for op in (receipt or {}).get("operation_telemetry", ())
+                              for s in op.get("strategy_selections", ())]
+                if not selections or any(s.get("mode") != "1" for s in selections):
+                    raise RuntimeError(f"One {size} {name} omitted its mode selection")
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/filter-one-oracle; parity=pending; benchmark=n/a
+def filter_one_native_oracle():
+    """Collect noncanonical mode 1 filter results from Pillow."""
+    program = (inspect.getsource(filter_one_native_cases)
+               + "\nimport json\nfrom PIL import Image, ImageFilter\n"
+               + "print(json.dumps(filter_one_native_cases(Image, ImageFilter)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/filter-one-probe; parity=pending; benchmark=n/a
+def probe_filter_one_native(image_type, filters, core, selector, expected):
+    """Check native mode 1 filter bytes and selected strategies."""
+    actual = filter_one_native_cases(image_type, filters, core)
+    for observed, reference in zip(actual, expected, strict=True):
+        if [list(observed[0]), *observed[1:]] != reference:
+            raise RuntimeError(f"{selector} noncanonical One Filter differs for {observed[:2]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/filter-band-mutation; parity=pending; benchmark=n/a
+def filter_protocol_cases(image_type, filters):
+    """Observe public filter construction, callbacks, mutations and errors."""
+    import hashlib
+
+    results = []
+    for mode in ("L", "LA", "RGB", "RGBA", "P"):
+        for kind in ("instance", "class", "factory", "duck", "missing",
+                     "constructor-error", "callback-error", "invalid-result", "mutate",
+                     "band-mutate", "load-error"):
+            events = []
+            image = image_type.new(mode, (5, 4))
+
+            class Callback:
+                def __call__(self):
+                    events.append("construct")
+                    return self
+
+                def filter(self, core):
+                    events.append(["filter", core.mode, list(core.size), core.getpixel((0, 0))])
+                    if kind == "callback-error":
+                        raise ValueError("callback failed")
+                    if kind == "invalid-result":
+                        return None
+                    if kind == "mutate":
+                        bands = {"L": 1, "P": 1, "LA": 2, "RGB": 3, "RGBA": 4}[core.mode]
+                        core.putpixel((0, 0), 73 if bands == 1 else (73,) * bands)
+                    return core.copy()
+
+            class Multiband(filters.MultibandFilter):
+                def filter(self, core):
+                    return Callback().filter(core)
+
+            class Factory:
+                def __init__(self):
+                    events.append("construct")
+                    if kind == "constructor-error":
+                        raise ValueError("constructor failed")
+
+                def filter(self, core):
+                    return Callback().filter(core)
+
+            class Bands(filters.Filter):
+                def filter(self, core):
+                    events.append(["band", core.mode, core.getpixel((0, 0))])
+                    image.im.putpixel((0, 0), (19, 37, 59, 83)[:len(mode)]
+                                      if mode in ("RGB", "RGBA") else
+                                      (19, 37) if mode == "LA" else 19)
+                    return core.copy()
+
+            class FailingLoad(image_type.Image):
+                def load(self):
+                    events.append("load")
+                    raise OSError("load failed")
+
+            argument = {
+                "instance": Multiband(), "class": Multiband, "factory": Factory,
+                "duck": Callback(), "missing": object(), "constructor-error": Factory,
+                "callback-error": Multiband(), "invalid-result": Multiband(),
+                "mutate": Callback(),
+                "band-mutate": Bands(), "load-error": Factory,
+            }[kind]
+            if kind == "load-error":
+                failing = FailingLoad()
+                failing.__dict__.update(image.__dict__)
+                image = failing
+            try:
+                output = image.filter(argument)
+                outcome = ["ok", output.mode, hashlib.sha256(output.tobytes()).hexdigest()]
+            except (ValueError, TypeError, AttributeError, OSError) as error:
+                outcome = [type(error).__name__, str(error)]
+            digest = None if kind == "load-error" else hashlib.sha256(image.tobytes()).hexdigest()
+            results.append([mode, kind, events, outcome, digest])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/filter-public-protocol-oracle; parity=pending; benchmark=n/a
+def filter_protocol_oracle():
+    """Collect public filter protocol observations from Pillow."""
+    program = (inspect.getsource(filter_protocol_cases)
+               + "\nimport json\nfrom PIL import Image, ImageFilter\n"
+               + "print(json.dumps(filter_protocol_cases(Image, ImageFilter)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/filter-public-protocol-probe; parity=pending; benchmark=n/a
+def probe_filter_protocol(image_type, filters, selector, expected):
+    """Compare public callback order, results and source mutation."""
+    import json
+
+    actual = json.loads(json.dumps(filter_protocol_cases(image_type, filters)))
+    for observed, reference in zip(actual, expected, strict=True):
+        if observed != reference:
+            raise RuntimeError(f"{selector} Image.filter protocol differs for {observed[:2]} "
+                               f"with {observed[2:4]} versus {reference[2:4]}")

@@ -42,8 +42,7 @@ crate::compute::pool_cpu::ops::filter::helpers::native_filter5x5_arch_leaf!(One,
 
 // Pillow's Filter.c accepts mode 1 as single-band byte storage and constructs
 // the output in the same mode; its convolution does not re-binarize samples.
-// TODO(pillow-rs#3ptb): freeze noncanonical One Filter output and
-// Default/vector selection receipts in CPU parity.
+// Focused CPU parity covers noncanonical output and strategy selection.
 
 // VERIFY: source=reviewed@2027-01-01/blur-mode-contract; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter) fn support(operation: OperationId) -> ModeSupport {
