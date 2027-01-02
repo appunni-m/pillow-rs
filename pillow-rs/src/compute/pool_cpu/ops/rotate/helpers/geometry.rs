@@ -9,16 +9,30 @@ pub(crate) struct Geometry {
     pub(crate) affine: [f64; 6],
 }
 
-/// Evaluate the affine coordinate with the reference platform's contraction
-/// behavior. The native AArch64 build contracts the first product and sum.
-// VERIFY: source=reviewed@2027-01-01/affine-coordinate-order; parity=pending; benchmark=pending
+/// Evaluate the affine coordinate using the selected contraction policy.
+// VERIFY: source=reviewed@2027-01-02/rotate-i16-architecture; parity=pending; benchmark=pending
+#[inline(always)]
+pub(crate) fn affine_coordinate_with<const FUSED: bool>(
+    a: f64,
+    x: f64,
+    b: f64,
+    y: f64,
+    c: f64,
+) -> f64 {
+    let value = if FUSED {
+        a.mul_add(x, b * y)
+    } else {
+        a * x + b * y
+    };
+    value + c
+}
+
+/// Existing byte and numeric routes retain the native reference sequence until
+/// their architecture owners are migrated.
+// VERIFY: source=reviewed@2027-01-02/rotate-i16-architecture; parity=pending; benchmark=pending
 #[inline(always)]
 pub(crate) fn affine_coordinate(a: f64, x: f64, b: f64, y: f64, c: f64) -> f64 {
-    #[cfg(target_arch = "aarch64")]
-    let value = a.mul_add(x, b * y);
-    #[cfg(not(target_arch = "aarch64"))]
-    let value = a * x + b * y;
-    value + c
+    affine_coordinate_with::<{ cfg!(target_arch = "aarch64") }>(a, x, b, y, c)
 }
 
 // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending

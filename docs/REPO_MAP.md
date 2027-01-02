@@ -6945,24 +6945,36 @@ It is a navigation aid, not an API-support or coverage claim.
 |   |   |   |       |   |       |-- mod.rs
 |   |   |   |       |   |       `-- rotate_impl.rs
 |   |   |   |       |   |-- i16/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i16b/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i16l/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- mod.rs
 |   |   |   |       |   |   `-- ops.rs
 |   |   |   |       |   |-- i16n/
+|   |   |   |       |   |   |-- aarch64/
+|   |   |   |       |   |   |   |-- mod.rs
+|   |   |   |       |   |   |   `-- rotate_impl.rs
 |   |   |   |       |   |   |-- default/
 |   |   |   |       |   |   |   |-- mod.rs
 |   |   |   |       |   |   |   `-- rotate_impl.rs
