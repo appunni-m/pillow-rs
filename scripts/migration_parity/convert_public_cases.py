@@ -582,6 +582,28 @@ def probe_grayscale_la_blocks(image_type, receipts, selector, expected):
             raise RuntimeError(f"{selector} LA Grayscale {count} omitted block proof")
 
 
+# VERIFY: source=reviewed@2027-01-02/grayscale-lab-extension; parity=pending; benchmark=n/a
+def probe_grayscale_lab_extension(image_type, receipts, selector):
+    """Check the Rust-only LAB route against RGB projection and fixed-point luma."""
+    from pillow_rs import _core
+
+    for count in (1, 15, 16, 17, 257, 4097):
+        raw = bytes((i * 37 + i // 7 + 11) & 255 for i in range(count * 3))
+        image = image_type.frombytes("LAB", (count, 1), raw)
+        rgb = image.convert("RGB").tobytes()
+        expected = bytes((19595 * rgb[i] + 38470 * rgb[i + 1] + 7471 * rgb[i + 2] + 32768) >> 16
+                         for i in range(0, len(rgb), 3))
+        receipts.take_pipeline_telemetry()
+        output = image._new(_core.ops_grayscale(image._rust_image))
+        actual = output.tobytes()
+        receipt = receipts.take_pipeline_telemetry() or {}
+        selections = [s for op in receipt.get("operation_telemetry", ())
+                      if op.get("operation") == "Grayscale" for s in op.get("strategy_selections", ())]
+        if (output.mode != "L" or actual != expected or not selections
+                or any(s.get("mode") != "LAB" or s.get("architecture") != "default" for s in selections)):
+            raise RuntimeError(f"{selector} LAB Grayscale {count} differs from native extension contract")
+
+
 def convert_captured_route_cases(image_type, receipts=None, selector=None):
     """Compare eager and lazy Convert paths with a captured CPU route."""
     import hashlib

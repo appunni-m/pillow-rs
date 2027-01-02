@@ -2,8 +2,8 @@
 
 // NO_PILLOW_SUPPORT: Pillow 12.2 raises `conversion from LAB to RGB not supported`
 // for ImageOps.grayscale(LAB). This native LAB-to-L route is a Rust extension.
-// TODO(pillow-rs#3ptb): add target-only output and Architecture receipt evidence;
-// Pillow parity cannot validate a route that the reference rejects.
+// The target-only probe checks output against the native RGB projection and
+// verifies the same-mode Default selection for every requested architecture.
 
 use super::default::grayscale_impl;
 use crate::compute::pool_cpu::helpers::execution::prepared::Prepared;
