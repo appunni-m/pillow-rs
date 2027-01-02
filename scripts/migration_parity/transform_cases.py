@@ -280,3 +280,89 @@ def probe_transform_wide(image_type, core, selector, expected):
                 if actual != reference]
     if failures:
         raise RuntimeError(f"{selector} wide Transform differs in {len(failures)} cases: {failures[:5]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/transform-palette; parity=pending; benchmark=n/a
+def transform_palette_cases(image_type, core=None, selector="oracle"):
+    """Observe indexed Transform palette copies, realization, and callback order."""
+    import hashlib
+    from PIL import ImagePalette
+
+    results = []
+    for mode in ("P", "PA"):
+        for state in ("absent", "empty", "clean", "dirty", "false", "copy-error"):
+            for method, data in (
+                ("affine", (1, 0, -1, 0, 1, 0)),
+                ("mesh", []),
+                ("mesh", [((0, 0, 2, 1), (0, 0, 0, 1, 2, 1, 2, 0))]),
+            ):
+                events = []
+
+                class ObservedPalette(ImagePalette.ImagePalette):
+                    def __bool__(self):
+                        events.append("bool")
+                        return state != "false"
+
+                    def copy(self):
+                        events.append("copy")
+                        if state == "copy-error":
+                            raise ValueError("palette copy failed")
+                        return super().copy()
+
+                    def getdata(self):
+                        events.append("getdata")
+                        return super().getdata()
+
+                raw = bytes((1, 2)) if mode == "P" else bytes((1, 255, 2, 128))
+                image = image_type.frombytes(mode, (2, 1), raw)
+                if state == "absent":
+                    image.palette = None
+                else:
+                    palette = ObservedPalette(
+                        palette=bytearray() if state == "empty" else bytearray((10, 20, 30, 40, 50, 60))
+                    )
+                    palette.dirty = int(state == "dirty")
+                    image.palette = palette
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                events.clear()
+                try:
+                    output = image.transform(
+                        (3, 2), getattr(image_type.Transform, method.upper()), data,
+                        fillcolor=(17, 29, 43),
+                    )
+                    before_load = list(events)
+                    pixels = output.tobytes()
+                    palette_data = output.getpalette()
+                    result = [
+                        "ok", output.mode, hashlib.sha256(pixels).hexdigest(),
+                        hashlib.sha256(bytes(palette_data)).hexdigest() if palette_data is not None else None,
+                        before_load, list(events),
+                    ]
+                except (ValueError, TypeError, OverflowError) as error:
+                    result = [type(error).__name__, str(error), list(events)]
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                results.append([mode, state, method, bool(data), result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/transform-palette-oracle; parity=pending; benchmark=n/a
+def transform_palette_oracle_cases():
+    """Capture indexed Transform behavior in isolated Pillow."""
+    program = (inspect.getsource(transform_palette_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(transform_palette_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/transform-palette-probe; parity=pending; benchmark=n/a
+def probe_transform_palette(image_type, core, selector, expected):
+    """Compare indexed Transform palette state and callback ordering."""
+    failures = [(actual[:4], actual[4], reference[4])
+                for actual, reference in zip(transform_palette_cases(image_type, core, selector),
+                                             expected, strict=True)
+                if actual != reference]
+    if failures:
+        raise RuntimeError(f"{selector} Transform palettes differ in {len(failures)} cases: {failures[:8]}")
