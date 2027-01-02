@@ -3846,3 +3846,11 @@ each passed 2,544 band cases and 192 module callback cases. The standard
 16×16 RGB Merge median was 0.0461–0.0475 ms, compared with 0.0497–0.0506 ms
 in the preceding batch and 0.0356–0.0358 ms for Pillow. The performance
 target remains open.
+
+The public Composite wrapper now uses the prepared CPU strategy for loaded,
+same-mode L/LA/RGB/RGBA images with an L mask when the public methods are
+unmodified. Other requests retain the copy-and-paste callbacks. The ARM64
+Default, AArch64 and NEON routes passed 15,600 compositing, 192 callback and
+2,544 band cases each. The standard 16×16 L Composite median was
+0.0347–0.0357 ms, compared with 0.0400–0.0410 ms before the change and
+0.0244–0.0264 ms for Pillow. The performance target remains open.

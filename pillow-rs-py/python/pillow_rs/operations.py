@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional, Tuple, Union
 
 from .enums import Resampling
-from .image import Image, _execution_context_scope
+from .image import Image, _BASE_COMPOSITE_METHODS, _execution_context_scope
 from . import _core
 
 
@@ -111,6 +111,29 @@ def composite(image1: Image, image2: Image, mask: Image) -> Image:
     # Pillow composes this from destination copy plus public Paste callbacks.
     # Keep those callbacks on the destination's route after wrapper validation.
     with _execution_context_scope(image2):
+        # Preserve public callbacks for subclasses, instance overrides and
+        # observed metadata. Rust admits only loaded, same-mode CPU operands.
+        if (
+            type(image1) is Image and type(image2) is Image and type(mask) is Image
+            and (Image.load, Image.copy, Image.paste, Image._new) == _BASE_COMPOSITE_METHODS
+            and all(
+                image._native_info is None and not image._transpose_loads_info
+                and not image.readonly
+                and not any(name in image.__dict__ for name in ("load", "copy", "paste", "_new"))
+                for image in (image1, image2, mask)
+            )
+        ):
+            context = image2._current_execution_context()
+            if context is not None:
+                result = _core.image_try_composite_eager(
+                    image1._rust_image, image2._rust_image, mask._rust_image, context
+                )
+                if result is not None:
+                    # Match the load lifecycle of copy, source and mask.
+                    image1._native_info_known_empty = False
+                    image2._native_info_known_empty = False
+                    mask._native_info_known_empty = False
+                    return image2._new(result)
         result = image2.copy()
         result.paste(image1, None, mask)
         return result

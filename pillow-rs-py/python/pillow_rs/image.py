@@ -2941,6 +2941,7 @@ _BASE_IMAGE_SAFE_BOX_METHOD = Image._get_safe_box
 _BASE_IMAGE_REDUCE_METHOD = Image.reduce
 _BASE_IMAGE_RESIZE_METHOD = Image.resize
 _BASE_IMAGE_TRANSFORM_METHOD = Image.transform
+_BASE_COMPOSITE_METHODS = (Image.load, Image.copy, Image.paste, Image._new)
 # ImageEnhance uses these identities to bypass wrapper calls only for the base route.
 _BASE_IMAGE_COLOR_METHODS = (
     ("getbands", Image.getbands),

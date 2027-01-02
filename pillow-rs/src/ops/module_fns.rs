@@ -595,6 +595,69 @@ pub fn composite(image1: &Image, image2: &Image, mask: &Image) -> Result<Image, 
     composite_with_execution_context(image1, image2, mask, context)
 }
 
+/// Runs the same prepared CPU Composite strategy for already loaded operands.
+/// Returns `None` when the public copy-and-paste path must handle the request.
+// VERIFY: source=reviewed@2027-01-02/composite-eager-boundary; parity=pending; benchmark=pending
+#[doc(hidden)]
+pub fn try_composite_eager(
+    source: &Image,
+    destination: &Image,
+    mask: &Image,
+    route: crate::compute::CpuExecutionRoute,
+) -> Result<Option<Image>, PilError> {
+    use crate::compute::registry::support::OperationInputs;
+    use crate::compute::{Backend, preferred_active_backend};
+
+    let context = route.context();
+    if context.backend() != Backend::Cpu
+        || matches!(route.requested_backend(), Some(Backend::Gpu))
+        || matches!(route.pinned_backend(), Some(Backend::Gpu))
+        || !matches!(
+            preferred_active_backend(),
+            Ok(Some((Backend::Cpu | Backend::Simd, _)))
+        )
+        || !matches!(
+            (source, destination, mask),
+            (Image::Loaded(_), Image::Loaded(_), Image::Loaded(_))
+        )
+        || !matches!(
+            destination.known_mode_identity(),
+            Some(Mode::ImageLuma8 | Mode::ImageLumaA8 | Mode::ImageRgb8 | Mode::ImageRgba8)
+        )
+        || source.known_mode_identity() != destination.known_mode_identity()
+        || mask.known_mode_identity() != Some(Mode::ImageLuma8)
+        || source.size()? != mask.size()?
+    {
+        return Ok(None);
+    }
+    let source_pixels = source.materialized_shared_for_ops()?;
+    let destination_pixels = destination.materialized_shared_for_ops()?;
+    let mask_pixels = mask.materialized_shared_for_ops()?;
+    let input = OperationInputs {
+        image: source_pixels.as_ref(),
+        palette: source.palette_input(),
+    };
+    let output = crate::compute::execute_eager_cpu_arch_image_operation_with_context(
+        "CompositeModule",
+        source_pixels.as_ref(),
+        context,
+        route.requested_backend(),
+        None,
+        |context| {
+            let prepared = crate::compute::pool_cpu::ops::composite::ops::prepare_composite_module(
+                input,
+                destination_pixels,
+                mask_pixels,
+                false,
+                context,
+            )?;
+            let selection = *prepared.selection();
+            Ok((prepared.execute()?, selection))
+        },
+    )?;
+    destination.from_derived_dynamic(output).map(Some)
+}
+
 /// Composites with the context selected by the public caller.
 // TODO(pillow-rs#3ptb): verify CompositeModule pixels, palette metadata,
 // context propagation, fault/route receipts, and retained Arc allocations.

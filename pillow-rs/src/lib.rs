@@ -764,6 +764,8 @@ pub use crate::ops::module_fns::merge_inputs as image_merge_inputs;
 #[doc(hidden)]
 pub use crate::ops::module_fns::merge_inputs_eager as image_merge_inputs_eager;
 pub use crate::ops::module_fns::radial_gradient as image_radial_gradient;
+#[doc(hidden)]
+pub use crate::ops::module_fns::try_composite_eager as image_try_composite_eager;
 pub use crate::ops::module_fns::validate_eval_input;
 #[doc(hidden)]
 pub use crate::ops::module_fns::validate_point_lut_length;

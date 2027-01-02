@@ -175,8 +175,8 @@ impl PreparedCompositeModule<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
-fn prepare_composite_module<'a>(
+// VERIFY: source=reviewed@2027-01-02/composite-eager-boundary; parity=pending; benchmark=pending
+pub(crate) fn prepare_composite_module<'a>(
     input: OperationInputs<'a>,
     destination: Arc<DynamicImage>,
     mask: Arc<DynamicImage>,

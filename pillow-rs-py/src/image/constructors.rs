@@ -91,6 +91,29 @@ fn image_composite(
     Ok(PyImage { inner: result })
 }
 
+// VERIFY: source=reviewed@2027-01-02/composite-eager-boundary; parity=pending; benchmark=pending
+#[pyfunction]
+fn image_try_composite_eager(
+    source: &Bound<'_, PyImage>,
+    destination: &Bound<'_, PyImage>,
+    mask: &Bound<'_, PyImage>,
+    execution_context: pyo3::PyRef<'_, PyExecutionContext>,
+) -> PyResult<Option<PyImage>> {
+    let route = pillow_rs::CpuExecutionRoute::new(
+        execution_context.requested_backend,
+        execution_context.inner,
+    )
+    .with_pinned_backend(execution_context.pinned_backend);
+    pillow_rs::image_try_composite_eager(
+        &source.borrow().inner,
+        &destination.borrow().inner,
+        &mask.borrow().inner,
+        route,
+    )
+    .map(|result| result.map(|inner| PyImage { inner }))
+    .map_err(map_error)
+}
+
 // VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
 #[pyfunction]
 #[pyo3(signature = (image1, image2, execution_context=None))]
@@ -155,11 +178,13 @@ fn image_effect_mandelbrot(
     Ok(PyImage { inner: rs })
 }
 
+// VERIFY: source=reviewed@2027-01-02/composite-eager-boundary; parity=pending; benchmark=n/a
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(image_merge, m)?)?;
     m.add_function(wrap_pyfunction!(image_merge_callback_contract, m)?)?;
     m.add_function(wrap_pyfunction!(image_blend, m)?)?;
     m.add_function(wrap_pyfunction!(image_composite, m)?)?;
+    m.add_function(wrap_pyfunction!(image_try_composite_eager, m)?)?;
     m.add_function(wrap_pyfunction!(image_alpha_composite, m)?)?;
     m.add_function(wrap_pyfunction!(image_linear_gradient, m)?)?;
     m.add_function(wrap_pyfunction!(image_radial_gradient, m)?)?;
