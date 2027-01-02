@@ -69,7 +69,7 @@ from scripts.migration_parity.paste_public_cases import (
     paste_public_oracle_cases, probe_paste_public,
 )
 from scripts.migration_parity.composite_public_cases import (
-    composite_public_oracle_cases, probe_composite_public,
+    composite_public_oracle_cases, probe_composite_public, probe_direct_composite,
 )
 from scripts.migration_parity.chops_public_cases import (
     chops_public_oracle_cases, probe_chops_public,
@@ -597,10 +597,11 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_imageops_public(Image, ImageOps, selector, imageops_public_expected)
             probe_paste_public(Image, selector, paste_public_expected)
             probe_composite_public(Image, audited, selector, composite_public_expected)
+            probe_direct_composite(Image, audited, selector)
             probe_chops_public(Image, ImageChops, selector, chops_public_expected)
             probe_quantize_public(Image, selector, quantize_public_expected)
             probe_rgba_palette(Image, selector, rgba_palette_expected)
-            probe_bands_public(Image, selector, bands_public_expected)
+            probe_bands_public(Image, selector, bands_public_expected, audited)
             probe_getdata_bands(Image, audited, selector, getdata_band_expected)
             probe_getdata_native_bands(Image, audited, selector)
             probe_stat_public(Image, ImageStat, selector, stat_public_expected)

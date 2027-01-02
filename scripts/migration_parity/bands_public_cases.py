@@ -103,7 +103,8 @@ def probe_getdata_native_bands(image_type, core, selector):
                     raise RuntimeError(f"{selector} {mode} accepted invalid band {band}")
 
 
-def bands_public_cases(image_type):
+# VERIFY: source=reviewed@2027-01-02/merge-strategy-receipts; parity=pending; benchmark=n/a
+def bands_public_cases(image_type, core=None, selector="oracle"):
     """Capture split bands and their reconstruction across native modes."""
     import hashlib
 
@@ -128,7 +129,7 @@ def bands_public_cases(image_type):
 
     results = []
     for mode in modes:
-        for size in ((7, 3), (0, 3)):
+        for size in ((7, 3), (15, 2), (16, 2), (17, 2), (33, 2), (0, 3)):
             image = source(mode, size) if size[0] else image_type.new(mode, size)
             try:
                 bands = image.split()
@@ -138,10 +139,20 @@ def bands_public_cases(image_type):
                 result = [type(error).__name__, str(error)]
             results.append(["split", mode, size, result])
             for target in modes:
+                if core is not None:
+                    core.take_pipeline_telemetry()
                 try:
                     result = ["ok", observe(image_type.merge(target, bands))]
                 except (ValueError, TypeError, OSError, OverflowError) as error:
                     result = [type(error).__name__, str(error)]
+                if core is not None:
+                    receipt = core.take_pipeline_telemetry() or {}
+                    if result[0] == "ok":
+                        selections = [s for op in receipt.get("operation_telemetry", ())
+                                      if op.get("operation") == "Merge"
+                                      for s in op.get("strategy_selections", ())]
+                        if len(selections) != 1 or selections[0].get("mode") != target:
+                            raise RuntimeError(f"{selector} Merge {mode}/{target}/{size} omitted its strategy")
                 results.append(["merge", mode, size, target, result])
     return results
 
@@ -156,9 +167,10 @@ def bands_public_oracle_cases():
     return json.loads(result.stdout)
 
 
-def probe_bands_public(image_type, selector, expected):
+# VERIFY: source=reviewed@2027-01-02/merge-strategy-receipts; parity=pending; benchmark=n/a
+def probe_bands_public(image_type, selector, expected, core=None):
     """Compare Split and Merge outputs and public exceptions."""
-    actual = json.loads(json.dumps(bands_public_cases(image_type)))
+    actual = json.loads(json.dumps(bands_public_cases(image_type, core, selector)))
     failures = [(observed[:-1], observed[-1][:1], reference[-1][:1])
                 for observed, reference in zip(actual, expected, strict=True)
                 if observed != reference]

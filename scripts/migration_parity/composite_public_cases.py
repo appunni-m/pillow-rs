@@ -6,6 +6,54 @@ import subprocess
 import sys
 
 
+# VERIFY: source=reviewed@2027-01-02/composite-module-receipt; parity=pending; benchmark=n/a
+def probe_direct_composite(image_type, core, selector):
+    """Check the native CompositeModule against the public composite result."""
+    import hashlib
+
+    modes = {"1": 1, "L": 1, "LA": 2, "La": 2, "P": 1, "PA": 2,
+             "RGB": 3, "RGBA": 4, "RGBa": 4, "RGBX": 4, "CMYK": 4,
+             "YCbCr": 3, "LAB": 3, "HSV": 3, "I": 4, "F": 4,
+             "I;16": 2, "I;16L": 2, "I;16B": 2, "I;16N": 2}
+
+    def source(mode, size, seed):
+        raw = bytes((i * 37 + seed) & 255 for i in range(size[0] * size[1] * modes[mode]))
+        image = image_type.frombytes(mode, size, raw)
+        if mode in ("P", "PA"):
+            image.putpalette(bytes((i * 13 + seed) & 255 for i in range(768)))
+        return image
+
+    def observe(action):
+        try:
+            output = action()
+            palette = output.getpalette() if output.mode in ("P", "PA") else None
+            return ("ok", output.mode, output.size, hashlib.sha256(output.tobytes()).digest(),
+                    bytes(palette) if palette is not None else None)
+        except (ValueError, TypeError, OSError, OverflowError, NotImplementedError) as error:
+            return type(error).__name__, str(error)
+
+    for mode in modes:
+        for width in (1, 15, 16, 17, 33):
+            size = (width, 2)
+            foreground = source(mode, size, 11)
+            destination = source(mode, size, 37)
+            for mask_mode in ("1", "L", "LA", "RGBA"):
+                mask = source(mask_mode, size, 71)
+                expected = observe(lambda: image_type.composite(foreground, destination, mask))
+                core.take_pipeline_telemetry()
+                actual = observe(lambda: foreground.im._migration_direct_composite(
+                    destination.im, mask.im))
+                receipt = core.take_pipeline_telemetry() or {}
+                if actual != expected:
+                    raise RuntimeError(f"{selector} native CompositeModule {mode}/{mask_mode}/{size} differs")
+                if actual[0] == "ok":
+                    selections = [s for op in receipt.get("operation_telemetry", ())
+                                  if op.get("operation") == "CompositeModule"
+                                  for s in op.get("strategy_selections", ())]
+                    if len(selections) != 1 or selections[0].get("mode") != mode:
+                        raise RuntimeError(f"{selector} native CompositeModule {mode} omitted selection")
+
+
 # VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=n/a
 def composite_public_cases(image_type, core=None, selector="oracle"):
     """Capture public pixel, palette, metadata and exception contracts."""

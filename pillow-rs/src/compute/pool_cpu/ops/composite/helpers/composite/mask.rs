@@ -10,9 +10,20 @@ pub(super) struct Samples<'a> {
     channels: usize,
     sample: usize,
     binary: bool,
+    premultiplied: bool,
 }
 
 impl Samples<'_> {
+    // VERIFY: source=reviewed@2027-01-02/composite-i16-mask; parity=pending; benchmark=pending
+    pub(super) fn is_binary(self) -> bool {
+        self.binary
+    }
+
+    // VERIFY: source=reviewed@2027-01-02/composite-i16-mask; parity=pending; benchmark=pending
+    pub(super) fn is_premultiplied(self) -> bool {
+        self.premultiplied
+    }
+
     // VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
     pub(super) fn len(self) -> usize {
         self.bytes.len() / self.channels
@@ -30,7 +41,7 @@ impl Samples<'_> {
     }
 }
 
-// VERIFY: source=reviewed@2026-11-30; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/composite-i16-mask; parity=pending; benchmark=pending
 pub(super) fn samples(mask: &DynamicImage, mask_alpha: bool) -> Result<Samples<'_>, PilError> {
     let (channels, sample, binary) = match (mask.mode(), mask_alpha) {
         (Mode::One, false) => (1usize, 0usize, true),
@@ -49,5 +60,6 @@ pub(super) fn samples(mask: &DynamicImage, mask_alpha: bool) -> Result<Samples<'
         channels,
         sample,
         binary,
+        premultiplied: mask.mode() == Mode::ImageRgbPremultiplied8,
     })
 }

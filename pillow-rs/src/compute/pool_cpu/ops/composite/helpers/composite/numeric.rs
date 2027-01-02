@@ -25,7 +25,7 @@ pub(super) fn execute_u16(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/composite-i16-mask; allocation=fallible; parity=pending; benchmark=pending
 fn execute_u16_channels<const CHANNELS: usize>(
     source: &DynamicImage,
     destination: &DynamicImage,
@@ -50,6 +50,28 @@ fn execute_u16_channels<const CHANNELS: usize>(
         ));
     }
     let mut output = try_copy_bytes(&destination_bytes[..destination_dims.total_bytes()])?;
+    if matches!(
+        mode,
+        Mode::ImageI16 | Mode::ImageI16L | Mode::ImageI16B | Mode::ImageI16N
+    ) {
+        blend_pillow_i16_bytes(
+            source_bytes,
+            &mut output,
+            mask,
+            mode,
+            source.width() as usize,
+            destination.width() as usize,
+            source.width().min(destination.width()) as usize,
+            source.height().min(destination.height()) as usize,
+        );
+        return super::output::u16_image(
+            destination.width(),
+            destination.height(),
+            mode,
+            output,
+            1,
+        );
+    }
     blend_u16_samples::<CHANNELS>(
         source_bytes,
         &mut output,
@@ -66,6 +88,51 @@ fn execute_u16_channels<const CHANNELS: usize>(
         output,
         CHANNELS as u8,
     )
+}
+
+/// Pillow's I;16 masked paste walks one byte per pixel for nonbinary masks.
+/// Keep the untouched half of each row and the mode's byte order intact.
+// VERIFY: source=reviewed@2027-01-02/composite-i16-mask; parity=pending; benchmark=pending
+fn blend_pillow_i16_bytes(
+    source: &[u8],
+    destination: &mut [u8],
+    mask: Samples<'_>,
+    mode: Mode,
+    source_width: usize,
+    destination_width: usize,
+    overlap_width: usize,
+    overlap_height: usize,
+) {
+    use crate::compute::pool_cpu::ops::paste::helpers::i16::{
+        blend_byte, byte_shift, high_byte_first,
+    };
+
+    for y in 0..overlap_height {
+        for x in 0..overlap_width {
+            let weight = mask.get(y * source_width + x);
+            if mask.is_binary() {
+                if weight != 0 {
+                    let from = (y * source_width + x) * 2;
+                    let to = (y * destination_width + x) * 2;
+                    destination[to..to + 2].copy_from_slice(&source[from..from + 2]);
+                }
+                continue;
+            }
+            let from = (y * source_width + x / 2) * 2;
+            let to = (y * destination_width + x / 2) * 2;
+            let shift = byte_shift(high_byte_first(mode), x);
+            let source_sample = u16::from_ne_bytes([source[from], source[from + 1]]);
+            let destination_sample = u16::from_ne_bytes([destination[to], destination[to + 1]]);
+            let blended = blend_byte(
+                (source_sample >> shift) as u8,
+                (destination_sample >> shift) as u8,
+                weight,
+                mask.is_premultiplied(),
+            );
+            let updated = (destination_sample & !(0xff << shift)) | (u16::from(blended) << shift);
+            destination[to..to + 2].copy_from_slice(&updated.to_ne_bytes());
+        }
+    }
 }
 
 // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending

@@ -133,7 +133,7 @@ pub(crate) fn execute(plan: Luma16Plan<'_>, source: &[u16]) -> Result<Vec<u16>, 
     Ok(output)
 }
 
-// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/composite-i16-mask; parity=pending; benchmark=pending
 #[expect(
     clippy::arithmetic_side_effects,
     reason = "the mask is a byte and the byte blend intermediates are bounded"
@@ -142,7 +142,7 @@ pub(crate) fn execute(plan: Luma16Plan<'_>, source: &[u16]) -> Result<Vec<u16>, 
     clippy::cast_possible_truncation,
     reason = "Pillow stores the blended byte and selected byte lane only"
 )]
-fn blend_byte(source: u8, destination: u8, mask: u8, premultiplied: bool) -> u8 {
+pub(crate) fn blend_byte(source: u8, destination: u8, mask: u8, premultiplied: bool) -> u8 {
     if premultiplied {
         preblend::apply(source, destination, mask)
     } else {
@@ -151,8 +151,8 @@ fn blend_byte(source: u8, destination: u8, mask: u8, premultiplied: bool) -> u8 
     }
 }
 
-// VERIFY: source=reviewed@2026-12-11; parity=pending; benchmark=pending
-fn byte_shift(high_byte_first: bool, byte_offset: usize) -> u32 {
+// VERIFY: source=reviewed@2027-01-02/composite-i16-mask; parity=pending; benchmark=pending
+pub(crate) fn byte_shift(high_byte_first: bool, byte_offset: usize) -> u32 {
     match (high_byte_first, byte_offset % 2) {
         (false, 0) | (true, 1) => 0,
         (true, 0) | (false, 1) => 8,

@@ -92,6 +92,35 @@ pub(super) fn register_adapter_functions(m: &Bound<'_, pyo3::types::PyModule>) -
 
 #[pymethods]
 impl PyImage {
+    /// Exercise the Rust CompositeModule contract independently of Pillow's
+    /// public copy-and-paste wrapper in parity builds.
+    // VERIFY: source=reviewed@2027-01-02/composite-module-probe; parity=pending; benchmark=n/a
+    #[cfg(feature = "test-api")]
+    #[pyo3(signature = (destination, mask, execution_context=None))]
+    fn _migration_direct_composite(
+        &self,
+        destination: &Bound<'_, PyImage>,
+        mask: &Bound<'_, PyImage>,
+        execution_context: Option<pyo3::PyRef<'_, PyExecutionContext>>,
+        py: Python<'_>,
+    ) -> PyResult<PyImage> {
+        let route = route_from_context(execution_context, py);
+        let context = route.map(|route| route.context);
+        let source = self.inner.clone();
+        let destination = destination.borrow().inner.clone();
+        let mask = mask.borrow().inner.clone();
+        let result = py.detach(move || match context {
+            Some(context) => pillow_rs::image_composite_with_execution_context(
+                &source,
+                &destination,
+                &mask,
+                context,
+            ),
+            None => pillow_rs::image_composite(&source, &destination, &mask),
+        });
+        Ok(pyimage_from_active_route(result.map_err(map_error)?, py))
+    }
+
     // VERIFY: source=reviewed@2026-11-27; parity=pass@cpu-default-closure-2026-11-27; benchmark=pending
     fn _resize_filter_code(slf: Py<Self>, resample: Option<&Bound<'_, PyAny>>) -> PyResult<i32> {
         let _keep_self_alive = slf;
