@@ -65,7 +65,7 @@ pub(crate) fn set_default_alpha_output_hidden_lanes(
     Ok(())
 }
 
-// VERIFY: source=reviewed@2026-12-14; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/packed-la-putalpha; allocation=fallible; parity=pass@native-arm64-putalpha-blocks; benchmark=pass@native-arm64-putalpha-1024x768
 pub(crate) fn replace_luma_alpha(
     source: &GrayAlphaImage,
     alpha: u8,
@@ -73,7 +73,15 @@ pub(crate) fn replace_luma_alpha(
     let mut output = source.try_clone_owned()?;
     let hidden_lanes = output.take_hidden_pixel_lanes();
     let pixel_count = logical_pixel_count(output.width(), output.height());
-    for pixel in output.as_mut().chunks_exact_mut(2).take(pixel_count) {
+    let bytes = output.as_mut();
+    let alpha_word = u64::from_ne_bytes([0, alpha, 0, alpha, 0, alpha, 0, alpha]);
+    let luma_mask = u64::from_ne_bytes([255, 0, 255, 0, 255, 0, 255, 0]);
+    let mut blocks = bytes[..pixel_count * 2].chunks_exact_mut(8);
+    for block in &mut blocks {
+        let value = u64::from_ne_bytes((&*block).try_into().expect("eight-byte block"));
+        block.copy_from_slice(&((value & luma_mask) | alpha_word).to_ne_bytes());
+    }
+    for pixel in blocks.into_remainder().chunks_exact_mut(2) {
         pixel[1] = alpha;
     }
     // Pillow updates only the alpha band in its four-byte LA-family storage.
