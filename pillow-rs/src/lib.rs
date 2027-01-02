@@ -715,6 +715,8 @@ pub use crate::ops::module_fns::MergeInput;
 pub use crate::ops::module_fns::alpha_composite as image_alpha_composite;
 pub use crate::ops::module_fns::alpha_composite_with_execution_context as image_alpha_composite_with_execution_context;
 pub use crate::ops::module_fns::blend as image_blend;
+#[doc(hidden)]
+pub use crate::ops::module_fns::blend_eager as image_blend_eager;
 pub use crate::ops::module_fns::composite as image_composite;
 pub use crate::ops::module_fns::composite_with_execution_context as image_composite_with_execution_context;
 pub use crate::ops::module_fns::effect_mandelbrot as image_effect_mandelbrot;

@@ -469,9 +469,13 @@ def la_gaussian_guard_cases(image_type, filters, core=None, selector=None):
             selections = [s for op in receipt.get("operation_telemetry", ())
                           for s in op.get("strategy_selections", ())
                           if s.get("operation") == "GaussianBlur"]
-            import platform
-            neon = selector == "neon" and platform.machine().lower() in ("arm64", "aarch64")
-            selected = "neon" if neon and width * height < 1024 * 768 else "default"
+            from scripts.migration_parity.cpu_strategy_receipts import declared_strategies
+            # The build may admit SSE2, AVX, AVX2 or NEON under a wider policy.
+            # Declarations are in the same preference order as the Rust registry.
+            available = declared_strategies(core.core, "GaussianBlur", "LA", selector)
+            selected = next((arch for arch, _ in available if arch != "default"), "default")
+            if selected == "neon" and width * height >= 1024 * 768:
+                selected = "default"
             if not selections or any(s.get("mode") != "LA" or s.get("architecture") != selected
                                      for s in selections):
                 raise RuntimeError(f"{selector} LA GaussianBlur {width}x{height} selected incorrectly")

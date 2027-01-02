@@ -489,7 +489,7 @@ def probe_grayscale_rgb_blocks(image_type, receipts, selector, expected):
         selections = [s for op in operations for s in op.get("strategy_selections", ())]
         if not selections or any(s.get("mode") != mode for s in selections):
             raise RuntimeError(f"{selector} {mode} Grayscale {count} omitted its mode")
-        if selector == "neon":
+        if selector == "neon" and receipts.has_declared_architecture("Grayscale", mode):
             blocks = (count + 15) // 16 if mode == "RGB" else count // 16
             tail = 0 if mode == "RGB" else count % 16
             if (any(s.get("architecture") != "neon" for s in selections)
@@ -546,7 +546,7 @@ def probe_grayscale_premultiplied_alpha(image_type, receipts, selector, expected
     selections = [s for op in operations for s in op.get("strategy_selections", ())]
     if not selections or any(s.get("mode") != "RGBa" for s in selections):
         raise RuntimeError(f"{selector} RGBa Grayscale omitted its selection")
-    if selector == "neon" and not any(
+    if selector == "neon" and receipts.has_declared_architecture("Grayscale", "RGBa") and not any(
         op.get("vector_block_count", 0) == 4096
         and any(s.get("architecture") == "neon" for s in op.get("strategy_selections", ()))
         for op in operations
@@ -601,7 +601,7 @@ def probe_grayscale_la_blocks(image_type, receipts, selector, expected):
         selections = [s for op in operations for s in op.get("strategy_selections", ())]
         if not selections or any(s.get("mode") != "LA" for s in selections):
             raise RuntimeError(f"{selector} LA Grayscale {count} omitted its selection")
-        if selector == "neon" and (
+        if selector == "neon" and receipts.has_declared_architecture("Grayscale", "LA") and (
             any(s.get("architecture") != "neon" for s in selections)
             or not any(op.get("vector_block_count", 0) == count // 16
                        and op.get("scalar_tail_count", 0) == count % 16 for op in operations)

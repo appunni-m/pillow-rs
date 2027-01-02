@@ -92,10 +92,9 @@ def _image_blend_with_context(im1, im2, alpha, context_owner):
     with _execution_context_scope(context_owner):
         im1.load()
         im2.load()
-        result = _core.image_blend(im1._rust_image, im2._rust_image, alpha)
-        result = context_owner._bind_current_execution_context(result)
-        result.load(context_owner._current_execution_context())
-        return result
+        return _core.image_blend(
+            im1._rust_image, im2._rust_image, alpha, context_owner._current_execution_context()
+        )
 
 
 # TODO(pillow-rs#3ptb): verify eager Blend pixels, mode/size error order, and

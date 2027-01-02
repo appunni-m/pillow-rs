@@ -3831,3 +3831,11 @@ was 0.0289–0.0296 ms versus 0.0332 ms before this change. Pillow measured
 The direct LAB Merge probe now ignores only the generated ICC creation time;
 the native x86 and ARM Pillow profiles differed in that field while their
 pixels and remaining profile bytes matched.
+
+The eager Blend boundary now reuses the prepared CPU strategy for loaded
+L/LA/RGB/RGBA operands. Native ARM64 Default, AArch64 and NEON each passed
+2,268 Blend boundary cases, 15,600 Composite cases and 192 module callback
+cases. The standard 16×16 Blend median was 0.0318–0.0323 ms, compared with
+0.0352 ms in the previous Default run and 0.0232–0.0236 ms for Pillow. The
+performance target remains open. The x86 GaussianBlur and grayscale probes
+now account for the strategies compiled into each build profile.

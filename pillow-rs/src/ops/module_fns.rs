@@ -378,11 +378,35 @@ pub fn merge_inputs(mode: Mode, bands: &[MergeInput]) -> Result<Image, PilError>
 /// another [`PilError`] when metadata lookup fails.
 // TODO(pillow-rs#3ptb): verify direct Blend outputs, same-object alias behavior,
 // mode/size fault order, route receipts, and retained Arc allocation failure.
-// VERIFY: source=reviewed@2026-12-08; allocation=TODO; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/blend-eager-boundary; allocation=TODO; parity=pending; benchmark=pending
 pub fn blend(image1: &Image, image2: &Image, alpha: f64) -> Result<Image, PilError> {
+    validate_blend(image1, image2, alpha)?;
+    // Pillow Blend copies the source when both Imaging operands are identical,
+    // before evaluating alpha. Preserve that result for an aliased Rust input.
+    if std::ptr::eq(image1, image2) {
+        return Ok(image1.clone());
+    }
+    let backend = image1.backend().or(image2.backend());
+    let output = Image::push_op(
+        image1,
+        PipelineOp::BlendModule {
+            other: Arc::new(image2.clone()),
+            alpha,
+        },
+    );
+    // Stateful enhancers can materialize their base before blending. In that
+    // case the original source is the only operand that still carries the
+    // caller's explicit backend selection.
+    Ok(match backend {
+        Some(backend) => output.use_backend(backend),
+        None => output,
+    })
+}
+
+// VERIFY: source=reviewed@2027-01-02/blend-eager-boundary; parity=pending; benchmark=pending
+fn validate_blend(image1: &Image, image2: &Image, alpha: f64) -> Result<(), PilError> {
     let mode1 = image1.mode_identity()?;
     let mode2 = image2.mode_identity()?;
-    let backend = image1.backend().or(image2.backend());
     let support = OperationId::BlendModule.support();
     let mode_support = support.for_mode(mode1);
     mode_support.validate_blend_input_mode(mode2)?;
@@ -409,25 +433,76 @@ pub fn blend(image1: &Image, image2: &Image, alpha: f64) -> Result<Image, PilErr
             "Blend wrapper did not resolve all declared input facts".into(),
         ));
     }
-    // Pillow Blend copies the source when both Imaging operands are identical,
-    // before evaluating alpha. Preserve that result for an aliased Rust input.
-    if std::ptr::eq(image1, image2) {
-        return Ok(image1.clone());
+    Ok(())
+}
+
+/// Executes the public eager Blend boundary while keeping [`blend`] lazy.
+/// Loaded CPU operands use the same prepared strategy as pipeline execution.
+// VERIFY: source=reviewed@2027-01-02/blend-eager-boundary; parity=pending; benchmark=pending
+#[doc(hidden)]
+pub fn blend_eager(
+    image1: &Image,
+    image2: &Image,
+    alpha: f64,
+    route: Option<crate::compute::CpuExecutionRoute>,
+) -> Result<Image, PilError> {
+    use crate::compute::registry::support::OperationInputs;
+    use crate::compute::{Backend, preferred_active_backend};
+
+    let backend = route
+        .map(|route| route.requested_backend())
+        .unwrap_or_else(|| image1.backend().or(image2.backend()));
+    let context = route
+        .map(|route| route.context())
+        .unwrap_or_else(|| image1.cpu_arch_execution_route_advisory().1);
+    if !std::ptr::eq(image1, image2)
+        && matches!((image1, image2), (Image::Loaded(_), Image::Loaded(_)))
+        && image1.known_mode_identity() == image2.known_mode_identity()
+        && matches!(
+            image1.known_mode_identity(),
+            Some(Mode::ImageLuma8 | Mode::ImageLumaA8 | Mode::ImageRgb8 | Mode::ImageRgba8)
+        )
+        && image1.palette_input().rgb.is_none()
+        && context.backend() == Backend::Cpu
+        && !matches!(
+            route.and_then(|route| route.pinned_backend()),
+            Some(Backend::Gpu)
+        )
+        && !matches!(backend, Some(Backend::Gpu))
+        && matches!(
+            preferred_active_backend(),
+            Ok(Some((Backend::Cpu | Backend::Simd, _)))
+        )
+    {
+        validate_blend(image1, image2, alpha)?;
+        let source = image1.materialized_shared_for_ops()?;
+        let other = image2.materialized_shared_for_ops()?;
+        let input = OperationInputs {
+            image: source.as_ref(),
+            palette: image1.palette_input(),
+        };
+        let output = crate::compute::execute_eager_cpu_arch_image_operation_with_context(
+            "BlendModule",
+            source.as_ref(),
+            context,
+            backend,
+            None,
+            |context| {
+                let prepared = crate::compute::pool_cpu::ops::composite::ops::prepare_blend_module(
+                    input, other, alpha, context,
+                )?;
+                let selection = *prepared.selection();
+                Ok((prepared.execute()?, selection))
+            },
+        )?;
+        return image1.from_mode_changed_dynamic(output);
     }
-    let output = Image::push_op(
-        image1,
-        PipelineOp::BlendModule {
-            other: Arc::new(image2.clone()),
-            alpha,
-        },
-    );
-    // Stateful enhancers can materialize their base before blending. In that
-    // case the original source is the only operand that still carries the
-    // caller's explicit backend selection.
-    Ok(match backend {
-        Some(backend) => output.use_backend(backend),
-        None => output,
-    })
+    let mut result = blend(image1, image2, alpha)?;
+    if let Some(backend) = route.and_then(|route| route.pinned_backend()) {
+        result = result.use_backend(backend);
+    }
+    result.load_with_execution_context(context)?;
+    Ok(result)
 }
 
 /// Composites `image1` over `image2` using `mask`.

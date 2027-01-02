@@ -319,6 +319,12 @@ impl CpuExecutionRoute {
         self.requested_backend
     }
 
+    /// Returns the explicit image pin, if the caller supplied one.
+    // VERIFY: source=reviewed@2027-01-02/blend-eager-boundary; parity=pending; benchmark=pending
+    pub const fn pinned_backend(self) -> Option<Backend> {
+        self.pinned_backend
+    }
+
     /// Returns the already selected execution context.
     // VERIFY: source=reviewed@2026-11-24; parity=pending; benchmark=pending
     pub const fn context(self) -> ExecutionContext {

@@ -328,6 +328,8 @@ def putalpha_mask_boundary_cases(image_type, core=None, selector="oracle"):
                                 selected_mode = selection.get("mode")
                                 if selected_mode not in ("LA", "PA", "RGB", "RGBA", "RGBX"):
                                     continue
+                                if not core.has_declared_architecture("PutAlphaData", selected_mode):
+                                    continue
                                 pixels = width * 2
                                 arch = "neon" if pixels >= 16 else "default"
                                 if selection.get("architecture") != arch:

@@ -35,16 +35,27 @@ fn image_merge_callback_contract(
     ))
 }
 
-// VERIFY: source=reviewed@2026-12-08; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/blend-eager-boundary; parity=pending; benchmark=pending
 #[pyfunction]
+#[pyo3(signature = (image1, image2, alpha, execution_context=None))]
 fn image_blend(
     image1: &Bound<'_, PyImage>,
     image2: &Bound<'_, PyImage>,
     alpha: f64,
+    execution_context: Option<pyo3::PyRef<'_, PyExecutionContext>>,
 ) -> PyResult<PyImage> {
     let b1 = image1.borrow();
     let b2 = image2.borrow();
-    let rs = pillow_rs::image_blend(&b1.inner, &b2.inner, alpha).map_err(map_error)?;
+    let rs = pillow_rs::image_blend_eager(
+        &b1.inner,
+        &b2.inner,
+        alpha,
+        execution_context.map(|context| {
+            pillow_rs::CpuExecutionRoute::new(context.requested_backend, context.inner)
+                .with_pinned_backend(context.pinned_backend)
+        }),
+    )
+    .map_err(map_error)?;
     Ok(PyImage { inner: rs })
 }
 
