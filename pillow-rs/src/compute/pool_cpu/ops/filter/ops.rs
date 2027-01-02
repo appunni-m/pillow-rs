@@ -5,8 +5,7 @@
 //! output/selection coverage for all fourteen Pillow-supported byte modes.
 //! Include the RGBA radius-seven small-shape
 //! architecture fallback; cover the exact-binomial I32 AVX/FMA route and ineligible-request
-//! Default fallback; freeze non-finite/out-of-i32-range I16 and non-finite I32
-//! kernel cast behavior; add parity cases for UnsharpMask(P), GaussianBlur(PA),
+//! Default fallback on native x86; add parity cases for UnsharpMask(P), GaussianBlur(PA),
 //! non-rank F32 rejection, Kernel mode-before-parameter
 //! errors, and include Python load, public filter-protocol, and mode-preflight
 //! outcomes in CPU parity. Pillow loads before constructing/checking the filter,
@@ -21,7 +20,7 @@
 //! lanes when no sidecar exists; BoxBlur filters all four bytes, and
 //! UnsharpMask applies the same blend to the filtered lanes. Native rank and
 //! ModeFilter kernels process omitted bytes independently.
-//! TODO(pillow-rs#3ptb): freeze these physical-lane cases in CPU parity.
+//! Focused CPU parity covers these physical-lane cases through public filters.
 //! Filter3x3/Filter5x5, blur, extrema, and rank mode/architecture paths and
 //! direct/eager callers have source crosswalks in the CPU inventory.
 //! TODO(pillow-rs#3ptb): verify public filter callback/fault behavior and composed

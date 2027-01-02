@@ -644,11 +644,30 @@ impl StrategyGuard {
     }
 
     // VERIFY: source=reviewed@2026-12-12; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/la-gaussian-performance-guard; parity=pending; benchmark=pending
     pub(in crate::compute::registry::support) fn assess_for_mode(
         self,
         input: StrategyInputs,
         source_mode: Mode,
     ) -> GuardAssessment {
+        // NOTE: The LA radius-one vector implementation measured slower than
+        // the fused serial path on the 1024×768 public workload. Keep large
+        // requests on the same-mode Default strategy until it is optimized.
+        if cfg!(target_arch = "aarch64")
+            && source_mode == Mode::ImageLumaA8
+            && matches!(self, Self::FilterNativeByteBlur { channels: 2 })
+            && let crate::compute::registry::support::RequestFacts::GaussianBlur { sigma_bits } =
+                input.request
+        {
+            let sigma = f32::from_bits(sigma_bits).abs();
+            let radius = crate::compute::helpers::filters::gaussian_blur_three_pass_radius(sigma);
+            if sigma.is_finite()
+                && (1.0..2.0).contains(&radius)
+                && u64::from(input.width) * u64::from(input.height) >= 1024 * 768
+            {
+                return GuardAssessment::Ineligible;
+            }
+        }
         // Prepared Convert returns a typed source identity before reaching a
         // target kernel, so every target-specific route must reject identity.
         let convert_target = match self {

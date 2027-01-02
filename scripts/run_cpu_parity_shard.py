@@ -123,6 +123,8 @@ from scripts.migration_parity.draw_public_cases import (
 )
 from scripts.migration_parity.filter_i16_cases import (
     blur_boundary_oracle_cases, blur_mode_oracle_cases, filter_i16_oracle_cases,
+    filter_physical_lane_oracle, probe_filter_physical_lanes,
+    la_gaussian_guard_oracle, probe_la_gaussian_guard,
     probe_blur_boundaries, probe_blur_modes, probe_filter_i16, probe_rank_boundaries,
     rank_boundary_oracle_cases, rank_host_oracle_cases, probe_rank_host,
 )
@@ -564,6 +566,8 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     point_modes_expected = point_mode_oracle()
     point_host_expected = point_host_oracle_cases()
     filter_i16_expected = filter_i16_oracle_cases()
+    filter_physical_expected = filter_physical_lane_oracle()
+    la_gaussian_expected = la_gaussian_guard_oracle()
     blur_mode_expected = blur_mode_oracle_cases()
     blur_boundary_expected = blur_boundary_oracle_cases()
     rank_boundary_expected = rank_boundary_oracle_cases()
@@ -732,6 +736,8 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_point_integer_luma(Image, audited, selector, point_integer_luma_expected)
             probe_point_host(Image, selector, point_host_expected)
             probe_filter_i16(Image, ImageFilter, audited, selector, filter_i16_expected)
+            probe_filter_physical_lanes(Image, ImageFilter, audited, selector, filter_physical_expected)
+            probe_la_gaussian_guard(Image, ImageFilter, audited, selector, la_gaussian_expected)
             probe_blur_modes(Image, ImageFilter, audited, selector, blur_mode_expected)
             probe_blur_boundaries(Image, ImageFilter, selector, blur_boundary_expected)
             probe_rank_boundaries(Image, ImageFilter, selector, rank_boundary_expected)

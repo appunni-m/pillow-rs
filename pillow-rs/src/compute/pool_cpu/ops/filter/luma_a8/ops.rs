@@ -12,8 +12,9 @@ pub(super) const MODE: Mode = Mode::ImageLumaA8;
 
 // Keep the archived LA radius-one Gaussian path's six byte-rounded passes
 // and row-sized horizontal scratch layout intact during this refactor.
-// TODO(pillow-rs#3ptb): freeze LA GaussianBlur output/receipts and remeasure
-// the known ARM64 vector-latency regression in the CPU benchmark phase.
+// NOTE: Large ARM64 radius-one GaussianBlur requests retain Default after
+// full-call measurements found the NEON path slower. Small requests retain
+// the existing NEON strategy and its parity contract.
 
 static MAX_FILTER_ARCHITECTURES: [crate::compute::registry::support::ImplementationSupport; 5] =
     super::super::helpers::native_byte_filter_architectures(

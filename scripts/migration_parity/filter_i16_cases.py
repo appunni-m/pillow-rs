@@ -1,4 +1,4 @@
-"""Focused public I;16 Kernel comparisons with the pinned Pillow oracle."""
+"""Focused public integer Kernel comparisons with the pinned Pillow oracle."""
 
 import inspect
 import json
@@ -6,17 +6,23 @@ import subprocess
 import sys
 
 
-# VERIFY: source=reviewed@2027-01-01/i16-filter-contract; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/i16-filter-nonfinite; parity=pending; benchmark=n/a
 def filter_i16_cases(image_type, filters, core=None):
     """Exercise native 16-bit clipping, rounding, row order and borders."""
     import hashlib
     import struct
 
     results = []
-    samples = (0, 1, 127, 128, 254, 255, 256, 257, 511, 512, 32767, 32768, 65534, 65535)
-    for mode, endian in (("I;16", "<"), ("I;16L", "<"), ("I;16B", ">"), ("I;16N", "=")):
+    u16_samples = (0, 1, 127, 128, 254, 255, 256, 257, 511, 512, 32767, 32768, 65534, 65535)
+    i32_samples = (-2147483648, -100000, -1, 0, 1, 127, 255, 65535, 16777215,
+                   16777216, 2147483520, 2147483647)
+    for mode, endian, sample_type, samples in (
+        ("I;16", "<", "H", u16_samples), ("I;16L", "<", "H", u16_samples),
+        ("I;16B", ">", "H", u16_samples), ("I;16N", "=", "H", u16_samples),
+        ("I", "<", "i", i32_samples),
+    ):
         for width, height in ((2, 3), (3, 3), (5, 5), (7, 8), (16, 9)):
-            data = struct.pack(endian + str(width * height) + "H",
+            data = struct.pack(endian + str(width * height) + sample_type,
                                *(samples[(i * 7 + i // width * 3) % len(samples)]
                                  for i in range(width * height)))
             image = image_type.frombytes(mode, (width, height), data)
@@ -25,7 +31,7 @@ def filter_i16_cases(image_type, filters, core=None):
                 identity = [0] * count
                 identity[count // 2] = 1
                 asymmetric = [((i * 7) % 11 - 5) / 4 for i in range(count)]
-                for name, kernel, scale, offset in (
+                cases = [
                     ("identity", identity, 1, 0),
                     ("half", identity, 2, 0),
                     ("positive", [1] * count, 3, 0.5),
@@ -33,7 +39,23 @@ def filter_i16_cases(image_type, filters, core=None):
                     ("offset", [0] * count, 1, 255.5),
                     ("asymmetric", asymmetric, 2.5, 17.25),
                     ("zero-scale", identity, 0, 0),
-                ):
+                ]
+                # Freeze the pinned oracle's observed nonfinite output, including
+                # zero taps multiplied by infinity and signed infinite scales.
+                for label, value in (("nan", float("nan")), ("inf", float("inf")),
+                                     ("negative-inf", -float("inf"))):
+                    special = identity.copy()
+                    special[count // 2] = value
+                    cases.extend(((f"kernel-{label}", special, 1, 0),
+                                  (f"scale-{label}", identity, value, 0),
+                                  (f"offset-{label}", identity, 1, value)))
+                for label, value in (("large", 1e30), ("negative-large", -1e30)):
+                    special = identity.copy()
+                    special[count // 2] = value
+                    cases.extend(((f"kernel-{label}", special, 1, 0),
+                                  (f"scale-{label}", identity, value, 0),
+                                  (f"offset-{label}", identity, 1, value)))
+                for name, kernel, scale, offset in cases:
                     if core is not None:
                         core.take_pipeline_telemetry()
                     try:
@@ -67,6 +89,11 @@ def filter_i16_cases(image_type, filters, core=None):
             image = image_type.frombytes("I;16", (7, 7), raw)
             output = image.filter(filters.Kernel((size, size), kernel, scale, offset))
             results.append(["I;16", size, index, hashlib.sha256(output.tobytes()).hexdigest()])
+            if core is not None:
+                receipt = core.take_pipeline_telemetry() or {}
+                if not any(op.get("operation") == f"Filter{size}x{size}"
+                           for op in receipt.get("operation_telemetry", ())):
+                    raise RuntimeError(f"I;16 {size}x{size} Kernel omitted its strategy")
     return results
 
 
@@ -316,3 +343,126 @@ def probe_rank_host(image_type, filters, selector, expected):
         if observed != reference:
             raise RuntimeError(f"{selector} rank host differs for {observed[:-1]} "
                                f"with {observed[-1]} versus {reference[-1]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/filter-physical-lanes; parity=pending; benchmark=n/a
+def filter_physical_lane_cases(image_type, filters, core=None):
+    """Observe retained padding through public filters and a compatible paste."""
+    import hashlib
+
+    class Unconverted(image_type.Image):
+        def convert(self, *args, **kwargs):
+            return self
+
+    def raw_view(image):
+        wrapper = Unconverted()
+        wrapper.__dict__.update(image.__dict__)
+        return wrapper
+
+    results = []
+    for mode in ("RGB", "RGBA", "RGBa", "RGBX", "LA", "La", "PA", "CMYK", "YCbCr", "LAB", "HSV"):
+        for width, height in ((3, 3), (7, 6), (17, 9), (33, 12)):
+            size = (width, height)
+            canonical = image_type.new(mode, size)
+            if mode == "PA":
+                canonical.putpalette(bytes(range(256)) * 3)
+            retained = canonical.copy()
+            raw = bytes((i * 37 + i // 5 + 11) & 255 for i in range(width * height * 4))
+            retained.paste(raw_view(image_type.frombytes("RGBA", size, raw)))
+            for label, image in (("canonical", canonical), ("retained", retained)):
+                for name, operation in (
+                    ("kernel3", filters.Kernel((3, 3), [1, 2, 3, 4, 5, 6, 7, 8, 9], 45, 1)),
+                    ("kernel5", filters.Kernel((5, 5), list(range(25)), 300, 2)),
+                    ("box", filters.BoxBlur(1)), ("gaussian", filters.GaussianBlur(1)),
+                    ("unsharp", filters.UnsharpMask(1, 150, 3)),
+                    ("min", filters.MinFilter(3)), ("max", filters.MaxFilter(3)),
+                    ("median", filters.MedianFilter(3)), ("mode", filters.ModeFilter(3)),
+                ):
+                    if core is not None:
+                        core.take_pipeline_telemetry()
+                    try:
+                        output = image.filter(operation)
+                        output.tobytes()
+                        receipt = core.take_pipeline_telemetry() if core is not None else None
+                        observed = image_type.new("CMYK", size)
+                        observed.paste(raw_view(output))
+                        result = ["ok", output.mode, hashlib.sha256(observed.tobytes()).hexdigest()]
+                    except (ValueError, TypeError, OSError, OverflowError) as error:
+                        receipt = None
+                        result = [type(error).__name__, str(error)]
+                    if core is not None:
+                        core.take_pipeline_telemetry()
+                        if result[0] == "ok" and (name != "kernel5" or min(size) >= 5):
+                            selections = [s for op in (receipt or {}).get("operation_telemetry", ())
+                                          for s in op.get("strategy_selections", ())]
+                            if not selections or any(s.get("mode") != mode for s in selections):
+                                raise RuntimeError(f"{mode} {size} {name} omitted its mode selection")
+                    results.append([mode, width, height, label, name, result])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/filter-physical-oracle; parity=pending; benchmark=n/a
+def filter_physical_lane_oracle():
+    """Collect physical-lane observations from the isolated Pillow oracle."""
+    program = (inspect.getsource(filter_physical_lane_cases)
+               + "\nimport json\nfrom PIL import Image, ImageFilter\n"
+               + "print(json.dumps(filter_physical_lane_cases(Image, ImageFilter)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/filter-physical-probe; parity=pending; benchmark=n/a
+def probe_filter_physical_lanes(image_type, filters, core, selector, expected):
+    """Compare the physical output and validate the selected CPU strategies."""
+    for actual, reference in zip(filter_physical_lane_cases(image_type, filters, core),
+                                 expected, strict=True):
+        if actual != reference:
+            raise RuntimeError(f"{selector} Filter differs for {actual[:-1]} "
+                               f"with {actual[-1]} versus {reference[-1]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/la-gaussian-guard; parity=pending; benchmark=n/a
+def la_gaussian_guard_cases(image_type, filters, core=None, selector=None):
+    """Check both sides of the ARM LA GaussianBlur admission boundary."""
+    import hashlib
+
+    results = []
+    for width, height in ((33, 12), (1023, 768), (1024, 768), (1536, 512)):
+        raw = bytes(range(256)) * ((width * height * 2 + 255) // 256)
+        image = image_type.frombytes("LA", (width, height), raw[:width * height * 2])
+        if core is not None:
+            core.take_pipeline_telemetry()
+        output = image.filter(filters.GaussianBlur(2))
+        results.append([width, height, output.mode, hashlib.sha256(output.tobytes()).hexdigest()])
+        if core is not None:
+            receipt = core.take_pipeline_telemetry() or {}
+            selections = [s for op in receipt.get("operation_telemetry", ())
+                          for s in op.get("strategy_selections", ())
+                          if s.get("operation") == "GaussianBlur"]
+            import platform
+            neon = selector == "neon" and platform.machine().lower() in ("arm64", "aarch64")
+            selected = "neon" if neon and width * height < 1024 * 768 else "default"
+            if not selections or any(s.get("mode") != "LA" or s.get("architecture") != selected
+                                     for s in selections):
+                raise RuntimeError(f"{selector} LA GaussianBlur {width}x{height} selected incorrectly")
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/la-gaussian-guard-oracle; parity=pending; benchmark=n/a
+def la_gaussian_guard_oracle():
+    """Collect the public LA GaussianBlur boundary outputs from Pillow."""
+    program = (inspect.getsource(la_gaussian_guard_cases)
+               + "\nimport json\nfrom PIL import Image, ImageFilter\n"
+               + "print(json.dumps(la_gaussian_guard_cases(Image, ImageFilter)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/la-gaussian-guard-probe; parity=pending; benchmark=n/a
+def probe_la_gaussian_guard(image_type, filters, core, selector, expected):
+    """Verify the guarded output against the public Pillow result."""
+    actual = la_gaussian_guard_cases(image_type, filters, core, selector)
+    if actual != expected:
+        raise RuntimeError(f"{selector} LA GaussianBlur differs at the admission boundary")

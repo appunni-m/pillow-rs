@@ -40,12 +40,12 @@ fn kernel_row<const SIZE: usize>(samples: [u16; SIZE], kernel: &[f32]) -> f32 {
     sum
 }
 
-// VERIFY: source=reviewed@2027-01-01/i16-filter-clip; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i16-filter-nonfinite; parity=pending; benchmark=pending
 #[inline]
 fn result_to_sample(result: f32) -> u16 {
     // Pillow adds the 0.5 bias before accumulating and clips the entire
-    // sample before truncation. NaN has no defined C integer conversion.
-    // TODO(pillow-rs#3ptb): record the observed NaN filter contract separately.
+    // sample before truncation. The pinned Pillow build produces zero for
+    // NaN and negative infinity, and 65535 for positive infinity.
     result.clamp(0.0, 65535.0) as u16
 }
 

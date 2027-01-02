@@ -35166,3 +35166,20 @@ five warmups and 100 measured calls, Pillow's median was 0.9719 ms and CPU's
 was 0.9474 ms. This is one local measurement, and native x86 and AVX-512F
 latency remain unverified. Full PostgreSQL-backed CI requires the configured
 `PARITY_STORE_DSN` secret.
+
+2027-01-02 Integer Filter parity follow-through (`pillow-rs#3ptb`): the
+public Kernel matrix now covers I32 and all four I;16 byte orders with NaN,
+both infinities, and large finite coefficients, scales and offsets, for both
+3×3 and 5×5 kernels. The pinned Pillow outputs and selected/fallback receipts
+passed on ARM64 Default, AArch64 and NEON for 1,114 cases per selector.
+This records observed behavior on the pinned oracle. Native x86 verification
+and complete-call performance remain pending.
+
+The ARM64 LA GaussianBlur radius-one workload at 1024×768 measured 7.55/7.53 ms
+on the NEON route versus 4.52/4.55 ms on Default, with Pillow at 10.60 ms.
+The shared admission check now retains Default for large ARM64 LA requests in
+this radius range. After the change, the same selected workload measured
+4.70/4.73 ms for requested NEON/Default. Focused boundary comparisons and
+physical-lane filter outputs passed on ARM64 Default, AArch64 and NEON.
+The threshold is conservative and requires broader workload measurements
+before further tuning. Native x86 evidence remains pending.
