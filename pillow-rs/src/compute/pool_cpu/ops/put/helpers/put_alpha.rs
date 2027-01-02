@@ -108,10 +108,18 @@ pub(crate) fn rgb_constant(rgb: &RgbImage, alpha: u8) -> Result<RgbaImage, PilEr
         .ok_or_else(|| PilError::InternalError("RGB PutAlpha output shape mismatch".into()))
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/packed-rgba-putalpha; parity=pass@native-arm64-putalpha-blocks; benchmark=pass@native-arm64-putalpha-1024x768
 pub(crate) fn replace_rgba_alpha(mut rgba: RgbaImage, alpha: u8) -> RgbaImage {
     let pixel_count = logical_pixel_count(rgba.width(), rgba.height());
-    for pixel in rgba.pixels_mut().take(pixel_count) {
+    let bytes = rgba.as_mut();
+    let alpha_word = u64::from_ne_bytes([0, 0, 0, alpha, 0, 0, 0, alpha]);
+    let color_mask = u64::from_ne_bytes([255, 255, 255, 0, 255, 255, 255, 0]);
+    let mut blocks = bytes[..pixel_count * 4].chunks_exact_mut(8);
+    for block in &mut blocks {
+        let value = u64::from_ne_bytes((&*block).try_into().expect("eight-byte block"));
+        block.copy_from_slice(&((value & color_mask) | alpha_word).to_ne_bytes());
+    }
+    for pixel in blocks.into_remainder().chunks_exact_mut(4) {
         pixel[3] = alpha;
     }
     rgba
