@@ -137,6 +137,9 @@ def composite_public_cases(image_type, core=None, selector="oracle"):
             b = source(first, (5, 3), 37)
             results.append(["mask", first, mask_mode, (5, 3), None,
                             observe(lambda: image_type.composite(a, b, mask))])
+    if core is not None:
+        # Validate the final case under its own selector before switching routes.
+        core.take_pipeline_telemetry()
     return results
 
 
