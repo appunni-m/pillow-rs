@@ -70,6 +70,7 @@ from scripts.migration_parity.paste_public_cases import (
     paste_public_oracle_cases, probe_paste_public, paste_follow_on_oracle,
     probe_paste_follow_on,
 )
+from scripts.migration_parity.crop_public_cases import crop_physical_oracle, probe_crop_physical
 from scripts.migration_parity.composite_public_cases import (
     blend_boundary_oracle_cases, composite_public_oracle_cases, probe_blend_boundaries,
     module_callback_oracle, probe_composite_public, probe_direct_composite, probe_module_callbacks,
@@ -514,6 +515,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     draw_public_expected = draw_public_oracle_cases()
     color3dlut_cases = color3dlut_oracle_cases()
     crop_expected = crop_oracle_cases()
+    crop_physical_expected = crop_physical_oracle()
     crop_i16_rows_expected = crop_i16_row_oracle_cases()
     crop_coordinates_expected = crop_coordinate_oracle_cases()
     paste_i16_expected = paste_i16_oracle_cases()
@@ -655,6 +657,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_color3dlut_modes(Image, ImageFilter, audited, selector, color3dlut_cases)
             probe_color3dlut_channels(Image, ImageFilter, selector)
             probe_crop_modes(Image, audited, selector, crop_expected)
+            probe_crop_physical(Image, audited, selector, crop_physical_expected)
             probe_crop_i16_rows(Image, audited, selector, crop_i16_rows_expected)
             probe_crop_coordinates(Image, selector, crop_coordinates_expected)
             probe_paste_i16(Image, audited, selector, paste_i16_expected)

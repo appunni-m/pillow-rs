@@ -9131,6 +9131,7 @@ It is a navigation aid, not an API-support or coverage claim.
     |   |-- composite_public_cases.py
     |   |-- convert_public_cases.py
     |   |-- cpu_strategy_receipts.py
+    |   |-- crop_public_cases.py
     |   |-- display.py
     |   |-- display_inputs.py
     |   |-- draw_public_cases.py
