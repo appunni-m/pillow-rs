@@ -395,7 +395,6 @@ pub(crate) struct PreparedChopsFusion<'a> {
     mode: Mode,
     other: Arc<DynamicImage>,
     selection: StrategySelection,
-    screen_selection: StrategySelection,
 }
 
 impl PreparedChopsFusion<'_> {
@@ -404,12 +403,7 @@ impl PreparedChopsFusion<'_> {
         &self.selection
     }
 
-    // VERIFY: source=reviewed@2027-01-02/chops-fusion-receipts; parity=pending; benchmark=n/a
-    pub(crate) fn screen_selection(&self) -> &StrategySelection {
-        &self.screen_selection
-    }
-
-    // VERIFY: source=reviewed@2027-01-02/chops-fusion-receipts; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/chops-fusion-attribution; parity=pending; benchmark=pending
     pub(crate) fn execute(self) -> Result<super::helpers::fusion::FusedChopsOutput, PilError> {
         let mut output =
             execute_fused_multiply_screen(self.image, &self.other, self.mode, &self.selection)?;
@@ -675,7 +669,7 @@ fn fused_multiply_screen_channels(mode: Mode) -> Option<u8> {
 
 /// Prepares the archived fused Multiply-then-Screen formula when both steps
 /// share an operand and admit the same exact mode and architecture strategy.
-// VERIFY: source=reviewed@2027-01-02/chops-fusion-receipts; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/chops-fusion-attribution; parity=pending; benchmark=pending
 pub(crate) fn prepare_fused_multiply_screen<'a>(
     image: &'a DynamicImage,
     multiply: &PipelineOp,
@@ -761,8 +755,9 @@ pub(crate) fn prepare_fused_multiply_screen<'a>(
         image,
         mode,
         other,
-        selection: multiply_selection,
-        screen_selection,
+        // The final operation owns the one fused kernel. Multiply was
+        // independently admitted above and selected the same architecture.
+        selection: screen_selection,
     }))
 }
 

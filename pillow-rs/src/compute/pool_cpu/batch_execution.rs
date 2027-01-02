@@ -595,7 +595,7 @@ fn record_fused_operation_telemetry(
     finish_pipeline_operation_telemetry();
 }
 
-// VERIFY: source=reviewed@2027-01-02/chops-fusion-receipts; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/chops-fusion-attribution; parity=pending; benchmark=pending
 fn execute_chops_multiply_screen_run(
     ops: &[PipelineOp],
     start: usize,
@@ -618,37 +618,24 @@ fn execute_chops_multiply_screen_run(
     };
 
     let fused_ops = &ops[start..start + 2];
-    let selections = [*prepared.selection(), *prepared.screen_selection()];
+    let selection = *prepared.selection();
+    for op in fused_ops {
+        begin_pipeline_operation_telemetry(crate::compute::registry::variant_key(op));
+    }
+    // The fused kernel executes once; its final logical operation owns the
+    // selection and measured blocks. Multiply's admission is control only.
+    crate::compute::record_pipeline_operation_selection(&selection);
     let output = match prepared.execute() {
         Ok(output) => output,
         Err(error) => {
-            for op in fused_ops {
-                begin_pipeline_operation_telemetry(crate::compute::registry::variant_key(op));
-            }
-            for selection in selections.iter().rev() {
-                crate::compute::record_pipeline_operation_selection(selection);
-                record_pipeline_operation_path(
-                    if selection.implementation.architecture == Architecture::Default {
-                        "cpu"
-                    } else {
-                        "vector"
-                    },
-                );
-                finish_pipeline_operation_telemetry();
-            }
-            crate::compute::restore_pipeline_operation_telemetry_order(fused_ops.len());
+            finish_fused_run_receipts(fused_ops.len());
             return Err(error);
         }
     };
-    for (op, selection) in fused_ops.iter().zip(&selections) {
-        record_fused_operation_telemetry(
-            op,
-            selection,
-            output.path,
-            output.vector_blocks,
-            output.scalar_tail,
-        );
-    }
+    record_pipeline_operation_path(output.path);
+    crate::compute::record_pipeline_operation_vector_blocks(output.vector_blocks);
+    crate::compute::record_pipeline_operation_scalar_tail(output.scalar_tail);
+    finish_fused_run_receipts(fused_ops.len());
     Ok(Some(FusedStep {
         output: Some(output.image),
         next_index: start + 2,

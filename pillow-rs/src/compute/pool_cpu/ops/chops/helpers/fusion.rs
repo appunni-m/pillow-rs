@@ -57,7 +57,7 @@ where
     })
 }
 
-// VERIFY: source=reviewed@2026-12-07; allocation=fallible; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/chops-fusion-receipts; allocation=fallible; parity=pending; benchmark=pending
 pub(crate) fn execute_vector<P>(
     image: &ImageBuffer<P, Vec<u8>>,
     other: &ImageBuffer<P, Vec<u8>>,
@@ -90,7 +90,11 @@ where
         image,
         vector_blocks: u64::try_from(left_blocks.len()).unwrap_or(u64::MAX),
         scalar_tail: u64::try_from(left_tail.len()).unwrap_or(u64::MAX),
-        path: "vector",
+        path: if left_blocks.is_empty() {
+            "scalar-control"
+        } else {
+            "vector"
+        },
     })
 }
 

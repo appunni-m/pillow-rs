@@ -74,10 +74,23 @@ fn audit_thumbnail_fusion() -> Result<(), String> {
     Ok(())
 }
 
-// VERIFY: source=reviewed@2027-01-02/fused-strategy-receipts; parity=pending; benchmark=n/a
+// VERIFY: source=reviewed@2027-01-02/chops-fusion-attribution; parity=pass@2027-01-02/native-strategy-audit; benchmark=pending
 fn audit_chops_fusion() -> Result<(), String> {
-    let context = ExecutionContext::new(Backend::Cpu, Architecture::Default);
-    let image = Image::new(33, 17, Mode::ImageRgb8, (17, 31, 47, 255))
+    for architecture in [
+        Architecture::Default,
+        Architecture::Neon,
+        Architecture::Sse2,
+    ] {
+        audit_chops_fusion_architecture(architecture)?;
+    }
+    Ok(())
+}
+
+// VERIFY: source=reviewed@2027-01-02/chops-fusion-attribution; parity=pass@2027-01-02/native-strategy-audit; benchmark=pending
+fn audit_chops_fusion_architecture(architecture: Architecture) -> Result<(), String> {
+    let context = ExecutionContext::new(Backend::Cpu, architecture);
+    let bytes: Vec<u8> = (0..33 * 17 * 3).map(|i| (i * 37 + 11) as u8).collect();
+    let image = Image::frombytes(Mode::ImageRgb8, (33, 17), &bytes)
         .map_err(|error| error.to_string())?
         .use_backend(Backend::Cpu)
         .with_execution_context(context);
@@ -110,25 +123,34 @@ fn audit_chops_fusion() -> Result<(), String> {
         .with_execution_context(context);
     let reference = Image::push_op(&intermediate, PipelineOp::Screen { other });
     let expected = reference.materialize().map_err(|error| error.to_string())?;
-    let selections: Vec<_> = receipts
-        .iter()
-        .map(|receipt| {
-            receipt
-                .strategy_selections
-                .iter()
-                .map(|s| s.operation)
-                .collect::<Vec<_>>()
-        })
-        .collect();
-    if actual.as_bytes() != expected.as_bytes()
-        || selections
-            != [
-                vec![OperationId::ChopsMultiply],
-                vec![OperationId::ChopsScreen],
-            ]
-    {
+    if actual.as_bytes() != expected.as_bytes() || receipts.len() != 2 {
         return Err(format!(
-            "Chops fusion output or strategies differ: {receipts:?}"
+            "Chops fusion output or receipts differ: {receipts:?}"
+        ));
+    }
+    let first = &receipts[0];
+    let last = &receipts[1];
+    if first.operation != "Multiply"
+        || !first.strategy_selections.is_empty()
+        || first.vector_block_count != 0
+        || first.scalar_tail_count != 0
+        || last.operation != "Screen"
+        || last.strategy_selections.len() != 1
+        || last.strategy_selections[0].operation != OperationId::ChopsScreen
+    {
+        return Err(format!("Chops fusion misattributed work: {receipts:?}"));
+    }
+    let vector = last.strategy_selections[0].architecture != Architecture::Default;
+    if vector
+        && (last.vector_block_count != 33 * 17 * 3 / 16
+            || last.scalar_tail_count != 33 * 17 * 3 % 16
+            || last.path != "vector")
+    {
+        return Err(format!("Chops fusion omitted vector work: {receipts:?}"));
+    }
+    if !vector && (last.vector_block_count != 0 || last.scalar_tail_count != 0) {
+        return Err(format!(
+            "Chops fusion reported unused vector work: {receipts:?}"
         ));
     }
     Ok(())
