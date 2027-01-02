@@ -599,14 +599,14 @@ fn gather_block(
     (neighbors, fx, fy, valid)
 }
 
-// VERIFY: source=reviewed@2026-12-13; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-exceptional-coordinates; parity=pending; benchmark=pending
 fn sample_coordinates(
     source_x: f64,
     source_y: f64,
     width: usize,
     height: usize,
 ) -> Option<RotateSample> {
-    if !source_x.is_finite() || !source_y.is_finite() {
+    if width == 0 || height == 0 {
         return None;
     }
     let sample =

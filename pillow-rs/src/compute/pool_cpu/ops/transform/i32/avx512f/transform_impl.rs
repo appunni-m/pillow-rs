@@ -808,9 +808,9 @@ fn nearest_map_coordinates(
     }
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-exceptional-coordinates; parity=pending; benchmark=pending
 fn sample_coordinates(x: f64, y: f64, width: usize, height: usize) -> RotateSample {
-    if !x.is_finite() || !y.is_finite() {
+    if width == 0 || height == 0 {
         return RotateSample::default();
     }
     vector_interpolation::sample_coordinates_from_source(x, y, width, height)

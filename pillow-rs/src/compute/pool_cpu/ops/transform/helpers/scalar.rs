@@ -3,7 +3,7 @@ use crate::compute::pool_cpu::helpers::allocation::try_filled_buffer;
 use crate::error::PilError;
 use crate::pipeline::ResampleFilter;
 
-// VERIFY: source=reviewed@2027-01-02/transform-exceptional-coordinates; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/transform-nearest-policy; parity=pending; benchmark=pending
 #[inline(always)]
 fn transform_affine_f32_pixels<const TRACK_VALIDITY: bool, A: Arithmetic>(
     arithmetic: &A,
@@ -37,10 +37,8 @@ fn transform_affine_f32_pixels<const TRACK_VALIDITY: bool, A: Arithmetic>(
             let sy = d.mul_add(xin, e * yin) + f;
 
             if matches!(filter, ResampleFilter::Nearest) {
-                // Pillow's nearest affine coordinate conversion maps NaN to
-                // sample coordinate zero on the supported CPU targets.
-                let ix = sx as i64;
-                let iy = sy as i64;
+                let ix = arithmetic.nearest_coordinate(sx);
+                let iy = arithmetic.nearest_coordinate(sy);
                 let in_bounds = ix >= 0 && ix < src_w_i && iy >= 0 && iy < src_h_i;
                 if TRACK_VALIDITY {
                     validity[output_index] = u8::from(in_bounds);
