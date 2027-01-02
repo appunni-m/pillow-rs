@@ -76,6 +76,31 @@ def verify_requested_architecture_contract(receipt: dict, core, requested: str) 
             raise RuntimeError("CPU context contract accepted an altered selection")
 
 
+# VERIFY: source=reviewed@2027-01-02/receipt-schema; parity=pending; benchmark=n/a
+def verify_strategy_receipt_schema(receipt: dict) -> None:
+    """Validate a live receipt through the benchmark aggregator and result schema."""
+    from copy import deepcopy
+    from scripts.run_migration_benchmark import execution_result
+    from scripts.validate_migration_parity_result import execution_receipt
+
+    record = {**receipt, "status": "completed", "terminal_complete": True, "step_id": "probe"}
+    result = execution_result("target_profile", "python-cpu", [record], {"boundary": "whole_workflow"})
+    execution_receipt(result, "native CPU probe")
+    for replacement in (None, "unknown-architecture"):
+        altered = deepcopy(result)
+        selection = next(s for op in altered["operation_telemetry"]
+                         for s in op["strategy_selections"])
+        if replacement is None:
+            selection.pop("requested_architecture")
+        else:
+            selection["requested_architecture"] = replacement
+        try:
+            execution_receipt(altered, "altered CPU probe")
+        except ValueError:
+            continue
+        raise RuntimeError("CPU receipt schema accepted an invalid requested architecture")
+
+
 class AuditedCpuReceipts:
     """Validate each focused probe's telemetry as it is drained."""
 

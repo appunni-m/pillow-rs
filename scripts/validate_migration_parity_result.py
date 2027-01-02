@@ -389,11 +389,12 @@ def execution_receipt(
                     raise ValueError(f"{telemetry_label}.strategy_selections: expected array")
                 for selection in selections:
                     selection_label = f"{telemetry_label}.strategy_selections"
-                    exact(selection, {"operation", "mode", "architecture", "fallback"},
+                    exact(selection, {"operation", "mode", "requested_architecture", "architecture", "fallback"},
                           selection_label)
-                    for field in ("operation", "mode", "architecture"):
+                    for field in ("operation", "mode", "requested_architecture", "architecture"):
                         string(selection[field], f"{selection_label}.{field}")
-                    if selection["architecture"] not in ARCHITECTURE_NAMES:
+                    if any(selection[field] not in ARCHITECTURE_NAMES
+                           for field in ("requested_architecture", "architecture")):
                         raise ValueError(f"{selection_label}: unknown architecture")
                     if (selection["fallback"] is not None
                             and selection["fallback"] not in STRATEGY_FALLBACK_REASONS):

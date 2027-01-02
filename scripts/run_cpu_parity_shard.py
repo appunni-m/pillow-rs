@@ -15,6 +15,7 @@ import sys
 
 from scripts.migration_parity.cpu_strategy_receipts import (
     AuditedCpuReceipts, validate_cpu_strategy_receipts, verify_requested_architecture_contract,
+    verify_strategy_receipt_schema,
 )
 from scripts.migration_parity.histogram_public_cases import (
     histogram_public_oracle_cases, probe_entropy_children, probe_histogram_public,
@@ -612,6 +613,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             receipt = _core.take_pipeline_telemetry() or {}
             validate_cpu_strategy_receipts([receipt], _core, selector)
             verify_requested_architecture_contract(receipt, _core, selector)
+            verify_strategy_receipt_schema(receipt)
             operations = [
                 item for item in receipt.get("operation_telemetry", [])
                 if item.get("operation") == "Resize"
