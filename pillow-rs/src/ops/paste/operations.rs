@@ -239,7 +239,7 @@ impl Image {
 
     // TODO(pillow-rs#3ptb): the source and optional mask Arc allocations occur
     // inside an otherwise fallible prepared Paste route.
-    // VERIFY: source=reviewed@2027-01-02/paste-live-alias; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/paste-full-rgb; parity=pending; benchmark=pending
     fn paste_prepared_source(
         &mut self,
         plan: PasteSourcePlan,
@@ -302,6 +302,17 @@ impl Image {
             .map_err(|_| PilError::ValueError("images do not match".to_owned()))?;
         let h = i32::try_from(height)
             .map_err(|_| PilError::ValueError("images do not match".to_owned()))?;
+        if mask.is_none()
+            && (x, y) == (0, 0)
+            && destination_mode == Mode::ImageRgb8
+            && route.context().backend() == crate::compute::Backend::Cpu
+            && route.context().architecture() == crate::compute::Architecture::Default
+            && route.child_backend() != crate::compute::Backend::Gpu
+            && !crate::compute::pipeline_telemetry_enabled()
+            && share_full_rgb_paste(self, &source_image, (width, height))
+        {
+            return Ok(());
+        }
         let loaded_inputs = matches!(self, Image::Loaded(_) | Image::Paletted(_))
             && matches!(source_image, Image::Loaded(_) | Image::Paletted(_))
             && mask.is_none_or(|image| matches!(image, Image::Loaded(_) | Image::Paletted(_)));
@@ -765,6 +776,26 @@ impl Image {
         *self = new_self;
         Ok(())
     }
+}
+
+/// Shares an immutable full-canvas RGB source while retaining destination metadata.
+// VERIFY: source=reviewed@2027-01-02/paste-full-rgb; parity=pending; benchmark=pending
+fn share_full_rgb_paste(destination: &mut Image, source: &Image, size: (u32, u32)) -> bool {
+    let (Image::Loaded(destination), Image::Loaded(source)) = (destination, source) else {
+        return false;
+    };
+    if destination.image.mode() != Mode::ImageRgb8
+        || source.image.mode() != Mode::ImageRgb8
+        || (destination.image.width(), destination.image.height()) != size
+        || (source.image.width(), source.image.height()) != size
+    {
+        return false;
+    }
+    destination.image = Arc::clone(&source.image);
+    destination.known_zero_fill = source.known_zero_fill;
+    // A materialized Paste pipeline clears the source container format.
+    destination.source_format = None;
+    true
 }
 
 // VERIFY: source=reviewed@2026-12-01; parity=pending; benchmark=pending

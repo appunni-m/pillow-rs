@@ -45,6 +45,7 @@ mod telemetry;
 
 #[doc(hidden)]
 pub use telemetry::PipelineTelemetryOrigin;
+pub(crate) use telemetry::pipeline_telemetry_enabled;
 #[cfg(feature = "gpu")]
 pub(crate) use telemetry::record_pipeline_backend_fallback;
 pub use telemetry::{
@@ -70,9 +71,9 @@ pub(crate) use telemetry::{
     take_pipeline_operation_telemetry,
 };
 use telemetry::{
-    PipelineTelemetry, elapsed_ns, pipeline_telemetry_enabled, pipeline_timestamp,
-    record_pipeline_telemetry, set_gpu_shader_coverage_enabled, set_pipeline_telemetry_enabled,
-    take_gpu_shader_coverage, take_pipeline_backend_override, take_pipeline_dispatch_count,
+    PipelineTelemetry, elapsed_ns, pipeline_timestamp, record_pipeline_telemetry,
+    set_gpu_shader_coverage_enabled, set_pipeline_telemetry_enabled, take_gpu_shader_coverage,
+    take_pipeline_backend_override, take_pipeline_dispatch_count,
     take_pipeline_resize_coeff_cache_stats, take_pipeline_resource_telemetry,
     take_pipeline_telemetry,
 };

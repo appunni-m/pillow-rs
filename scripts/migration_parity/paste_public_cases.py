@@ -338,3 +338,52 @@ def probe_paste_alias(image_type, receipts, selector, expected):
     failures = [(a[:3], a[3], b[3]) for a, b in zip(actual, expected, strict=True) if a != b]
     if failures:
         raise RuntimeError(f"{selector} aliased Paste differs in {len(failures)} cases: {failures[:6]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/paste-shared-rgb; parity=pending; benchmark=n/a
+def paste_full_rgb_cases(image_type):
+    """Check full-canvas RGB Paste and subsequent independent mutations."""
+    import hashlib
+
+    def state(image):
+        return [image.mode, list(image.size), hashlib.sha256(image.tobytes()).hexdigest(),
+                repr(sorted(image.info.items())), image.format]
+
+    results = []
+    for size in ((1, 1), (16, 16), (37, 5)):
+        for source_first in (False, True):
+            for position in ((0, 0), (1, 0), (-1, 1)):
+                count = size[0] * size[1] * 3
+                source = image_type.frombytes("RGB", size, bytes((i * 53 + 91) & 255 for i in range(count)))
+                destination = image_type.frombytes("RGB", size, bytes((i * 37 + 11) & 255 for i in range(count)))
+                source.info["comment"] = b"source"
+                destination.info["comment"] = b"destination"
+                destination.paste(source, position)
+                before = (state(destination), state(source))
+                first, second = (source, destination) if source_first else (destination, source)
+                first.putpixel((0, 0), (7, 9, 13))
+                middle = (state(destination), state(source))
+                second.putpixel((0, 0), (19, 23, 29))
+                results.append([list(size), source_first, list(position), before, middle,
+                                (state(destination), state(source))])
+    return results
+
+
+def paste_full_rgb_oracle():
+    """Collect full-canvas RGB mutation results from isolated Pillow."""
+    program = (inspect.getsource(paste_full_rgb_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(paste_full_rgb_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_paste_full_rgb(image_type, core, selector, expected):
+    """Check the shared-pixel route with telemetry disabled."""
+    previous = core.set_pipeline_telemetry(False)
+    try:
+        actual = json.loads(json.dumps(paste_full_rgb_cases(image_type)))
+    finally:
+        core.set_pipeline_telemetry(previous)
+    if actual != expected:
+        raise RuntimeError(f"{selector} full RGB Paste mutation differs from Pillow")

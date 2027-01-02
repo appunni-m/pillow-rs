@@ -717,8 +717,8 @@ pub(crate) fn record_pipeline_allocation(bytes: usize) {
     });
 }
 
-// VERIFY: source=reviewed@2026-12-02; parity=pending; benchmark=pending
-pub(super) fn pipeline_telemetry_enabled() -> bool {
+// VERIFY: source=reviewed@2027-01-02/paste-full-rgb; parity=pending; benchmark=pending
+pub(crate) fn pipeline_telemetry_enabled() -> bool {
     PIPELINE_TELEMETRY_ENABLED.with(Cell::get)
 }
 
