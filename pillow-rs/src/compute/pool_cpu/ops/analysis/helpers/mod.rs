@@ -15,6 +15,7 @@ pub(crate) mod bbox_u16_avx512f;
 pub(crate) mod bbox_u16_packed_avx512f;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub(crate) mod bbox_u8_pair_avx512f;
+pub(crate) mod entropy_strategy;
 pub(crate) mod extrema;
 pub(crate) mod extrema_bytes;
 pub(crate) mod extrema_bytes_execution;

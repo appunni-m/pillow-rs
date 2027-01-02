@@ -1,5 +1,6 @@
 //! Pillow-compatible entropy methods for [`Image`].
 
+use crate::compute::pool_cpu::ops::analysis::helpers::entropy_strategy::EntropyStrategy;
 use crate::compute::pool_cpu::ops::analysis::helpers::histogram_execution::{
     prepare_entropy_histogram, prepare_entropy_histogram_with_extrema, prepare_entropy_mask,
 };
@@ -50,7 +51,7 @@ impl Image {
     }
 
     /// Computes entropy with a route captured by the Pillow wrapper.
-    // VERIFY: source=reviewed@2027-01-02/entropy-child-receipt; parity=pending; benchmark=pending
+    // VERIFY: source=reviewed@2027-01-02/entropy-strategy; parity=pending; benchmark=pending
     #[doc(hidden)]
     pub fn entropy_with_mask_and_extrema_with_context(
         &self,
@@ -120,15 +121,16 @@ impl Image {
             } else {
                 prepare_entropy_histogram(&image, mask_raw, &context)?
             };
+            let strategy = EntropyStrategy::select(selection, image.mode())?;
             let zero_fill_entropy =
                 (known_zero_fill && mask_raw.is_none() && image.width() > 0 && image.height() > 0)
-                    .then(|| entropy_for_equal_channel_bins(image.mode()))
+                    .then(|| strategy.equal_channel_bins(image.mode()))
                     .flatten();
             let entropy = match zero_fill_entropy {
                 Some(entropy) => entropy,
                 None => {
                     crate::compute::record_pipeline_operation_selection(prepared.selection());
-                    entropy_from_bins(&prepared.execute()?)
+                    strategy.from_bins(&prepared.execute()?)
                 }
             };
             Ok((entropy, selection))
@@ -153,56 +155,4 @@ impl Image {
             result.map(|(entropy, _)| entropy)
         }
     }
-}
-// NOTE: Native ARM public probes cover empty masks and multi-band distributions.
-// Native x86 accumulation remains subject to its own oracle comparison.
-// TODO(pillow-rs#3ptb): confirm the distribution probes on native x86.
-// TODO(pillow-rs#3ptb): handle per-bin count overflow if callers raise
-// MAX_PIXELS beyond the u32 Histogram representation.
-// VERIFY: source=reviewed@2027-01-02/entropy-distributions; parity=pass@2027-01-02/native-arm64-entropy-distributions; benchmark=pending
-fn entropy_from_bins(bins: &[u32]) -> f64 {
-    let total = bins.iter().map(|&count| u64::from(count)).sum::<u64>() as f64;
-    if total == 0.0 {
-        // Pillow divides zero bins by a zero total; NaN then survives its
-        // `p != 0` check and propagates through the logarithm.
-        return f64::NAN;
-    }
-    let mut entropy = 0.0f64;
-    for &count in bins {
-        if count > 0 {
-            let probability = f64::from(count) / total;
-            // Pillow's native ARM build contracts this update; the Linux x86
-            // build rounds the multiplication before the addition.
-            entropy = entropy_accumulate(probability * probability.ln(), entropy);
-        }
-    }
-    -entropy
-}
-
-// VERIFY: source=reviewed@2027-01-02/entropy-architecture; parity=pending; benchmark=pending
-fn entropy_accumulate(contribution: f64, entropy: f64) -> f64 {
-    #[cfg(target_arch = "aarch64")]
-    {
-        contribution.mul_add(std::f64::consts::LOG2_E, entropy)
-    }
-    #[cfg(not(target_arch = "aarch64"))]
-    {
-        contribution * std::f64::consts::LOG2_E + entropy
-    }
-}
-
-/// Computes the combined-histogram entropy of non-empty zero-filled RGB/CMYK.
-// VERIFY: source=reviewed@2027-01-02/entropy-equal-bands; parity=pass@2027-01-02/native-arm64-entropy-distributions; benchmark=pending
-fn entropy_for_equal_channel_bins(mode: crate::raster::Mode) -> Option<f64> {
-    let (band_count, probability): (u32, f64) = match mode {
-        crate::raster::Mode::ImageRgb8 => (3, 1.0 / 3.0),
-        crate::raster::Mode::ImageCmyk8 => (4, 0.25),
-        _ => return None,
-    };
-    let contribution = probability * probability.ln();
-    let mut entropy = 0.0f64;
-    for _ in 0..band_count {
-        entropy = entropy_accumulate(contribution, entropy);
-    }
-    Some(-entropy)
 }

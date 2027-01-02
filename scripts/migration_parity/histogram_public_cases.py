@@ -9,7 +9,10 @@ import sys
 # VERIFY: source=reviewed@2027-01-02/entropy-child-receipt; parity=pending; benchmark=n/a
 def probe_entropy_children(image_type, core, selector):
     """Check executed Histogram children and the zero-fill Entropy shortcut."""
+    import platform
     from scripts.migration_parity.target_output_contracts import DIRECT_STAT_MODES, _direct_stat_input
+
+    baseline = "aarch64" if platform.machine().lower() in ("arm64", "aarch64") else "default"
 
     def check(image, mask, mode, expected):
         core.take_pipeline_telemetry()
@@ -22,6 +25,8 @@ def probe_entropy_children(image_type, core, selector):
         if ([s["operation"] for s in selections] != expected
                 or any(s["mode"] != mode for s in selections)):
             raise RuntimeError(f"{selector} {mode} Entropy omitted its executed child")
+        if selections[-1]["architecture"] != baseline:
+            raise RuntimeError(f"{selector} {mode} Entropy omitted its target baseline")
 
     for mode, _mode_id in DIRECT_STAT_MODES:
         size, raw = _direct_stat_input(mode)

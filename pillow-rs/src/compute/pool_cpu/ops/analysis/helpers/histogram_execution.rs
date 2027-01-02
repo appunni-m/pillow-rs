@@ -26,11 +26,12 @@ pub(crate) fn selected_histogram_architecture(
 }
 
 /// Builds Histogram and Entropy mode support for one exact-mode owner.
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/entropy-strategy; parity=pending; benchmark=pending
 pub(crate) fn mode_support(
     mode: Mode,
     result_bands: usize,
     core_only: bool,
+    entropy_architectures: &'static [crate::compute::registry::support::ImplementationSupport],
 ) -> (
     crate::compute::registry::support::ModeSupport,
     crate::compute::registry::support::ModeSupport,
@@ -66,7 +67,7 @@ pub(crate) fn mode_support(
             mode,
             OutputModeRule::NoRasterResult,
             super::super::ops::ENTROPY_INPUTS,
-            &[],
+            entropy_architectures,
             "native high-depth Entropy extends Pillow's mode contract",
         )
     } else {
@@ -75,7 +76,7 @@ pub(crate) fn mode_support(
             mode,
             OutputModeRule::NoRasterResult,
             super::super::ops::ENTROPY_INPUTS,
-            &[],
+            entropy_architectures,
         )
     }
     .with_value_result(OperationValueResult::F64Scalar);
@@ -84,7 +85,7 @@ pub(crate) fn mode_support(
 
 macro_rules! declare_histogram_support {
     ($mode:ident, $bands:literal, pillow $(,)?) => {
-        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2027-01-02/entropy-strategy; parity=pending; benchmark=pending
         pub(crate) fn histogram_entropy_support() -> (
             $crate::compute::registry::support::ModeSupport,
             $crate::compute::registry::support::ModeSupport,
@@ -93,11 +94,12 @@ macro_rules! declare_histogram_support {
                 $crate::raster::Mode::$mode,
                 $bands,
                 false,
+                const { &[$crate::compute::pool_cpu::ops::analysis::helpers::entropy_strategy::architecture($crate::raster::Mode::$mode)] },
             )
         }
     };
     ($mode:ident, $bands:literal, core_only $(,)?) => {
-        // VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+        // VERIFY: source=reviewed@2027-01-02/entropy-strategy; parity=pending; benchmark=pending
         pub(crate) fn histogram_entropy_support() -> (
             $crate::compute::registry::support::ModeSupport,
             $crate::compute::registry::support::ModeSupport,
@@ -106,6 +108,7 @@ macro_rules! declare_histogram_support {
                 $crate::raster::Mode::$mode,
                 $bands,
                 true,
+                const { &[$crate::compute::pool_cpu::ops::analysis::helpers::entropy_strategy::architecture($crate::raster::Mode::$mode)] },
             )
         }
     };
