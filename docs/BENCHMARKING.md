@@ -3914,3 +3914,11 @@ cases passed for each of the 13 requested selectors on native ARM. The dedicated
 workload measured 0.2915 ms against Pillow's 1.8142 ms in the focused
 observed-steps cohort, using 100 iterations and discarding the first 20.
 Other architectures remain subject to their native CI verification.
+
+2027-01-02 Point L-to-RGB follow-up. Large Default calls now pack the
+channel-major LUT into three-byte entries before mapping. Smaller calls retain
+the direct lookup. The native ARM focused Point suite passed for Default,
+AArch64 and NEON, including the 4,095/4,096/4,097-pixel boundary. The frozen
+1,024 × 768 workload measured 0.6192 ms against Pillow's 0.7588 ms, compared
+with 0.8151 ms for the previous Default implementation. These are
+observed-steps medians from 100 iterations with the first 20 excluded.
