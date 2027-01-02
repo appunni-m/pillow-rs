@@ -11,7 +11,7 @@ use super::cubic::{
     horizontal_f32 as rotate_cubic_horizontal_f32, horizontal_i32 as rotate_cubic_horizontal_i32,
     vertical_f64 as rotate_cubic_vertical_f64, vertical_f64_fma as rotate_cubic_vertical_f64_fma,
 };
-// VERIFY: source=reviewed@2027-01-01/affine-coordinate-order; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-scalar-architecture; parity=pending; benchmark=pending
 
 /// Apply Pillow's bilinear/bicubic transform to native four-byte `I`/`F`
 /// samples.
@@ -20,7 +20,7 @@ use super::cubic::{
 /// transform kernel operates on one signed 32-bit or float32 sample. Pillow's
 /// scalar affine kernels accumulate the bilinear value in double precision;
 /// `F` then stores float32 and `I` truncates the result toward zero.
-pub(crate) fn rotate_arbitrary_scalar<const FLOAT: bool>(
+fn rotate_arbitrary_scalar<const FLOAT: bool, const FUSED: bool>(
     source: &[u8],
     source_size: (u32, u32),
     destination_size: (u32, u32),
@@ -57,10 +57,10 @@ pub(crate) fn rotate_arbitrary_scalar<const FLOAT: bool>(
         for dx in 0..destination_width {
             let xin = dx as f64 + 0.5;
             let yin = dy as f64 + 0.5;
-            // Preserve the reference platform's affine contraction. The
-            // filter subtracts 0.5 after the center-space bounds check.
-            let sx = super::geometry::affine_coordinate(a, xin, b, yin, c);
-            let sy = super::geometry::affine_coordinate(d, xin, e, yin, f);
+            // The selected baseline controls affine contraction. The filter
+            // subtracts 0.5 after the center-space bounds check.
+            let sx = super::geometry::affine_coordinate_with::<FUSED>(a, xin, b, yin, c);
+            let sy = super::geometry::affine_coordinate_with::<FUSED>(d, xin, e, yin, f);
             let output_index = (dy as usize * destination_width as usize + dx as usize) * channels;
 
             let value = rotate_scalar_sample::<FLOAT>(
@@ -84,7 +84,7 @@ pub(crate) fn rotate_arbitrary_scalar<const FLOAT: bool>(
     }
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/rotate-scalar-architecture; parity=pending; benchmark=pending
 #[inline(always)]
 fn rotate_scalar_sample<const FLOAT: bool>(
     source: &[u8],
@@ -246,8 +246,8 @@ fn rotate_scalar_bilinear_sample<const FLOAT: bool>(
     }
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
-pub(crate) fn execute<const FLOAT: bool>(
+// VERIFY: source=reviewed@2027-01-02/rotate-scalar-architecture; parity=pending; benchmark=pending
+pub(crate) fn execute<const FLOAT: bool, const FUSED: bool>(
     image: &RgbaImage,
     request: RotateRequest,
 ) -> Result<RgbaImage, crate::error::PilError> {
@@ -256,18 +256,18 @@ pub(crate) fn execute<const FLOAT: bool>(
     if request.nearest || identity_contract(request) || discrete {
         return super::byte::execute::<Rgba<u8>, 4, false, false>(image, request);
     }
-    execute_filtered::<FLOAT>(image, request)
+    execute_filtered::<FLOAT, FUSED>(image, request)
 }
 
-// VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
-fn execute_filtered<const FLOAT: bool>(
+// VERIFY: source=reviewed@2027-01-02/rotate-scalar-architecture; parity=pending; benchmark=pending
+fn execute_filtered<const FLOAT: bool, const FUSED: bool>(
     image: &RgbaImage,
     request: RotateRequest,
 ) -> Result<RgbaImage, crate::error::PilError> {
     let geometry = rotate_geometry(image.width(), image.height(), request);
     let dimensions = crate::checked_dims::CheckedDims::new(geometry.width, geometry.height, 4)?;
     let mut output = dimensions.try_alloc_buffer()?;
-    rotate_arbitrary_scalar::<FLOAT>(
+    rotate_arbitrary_scalar::<FLOAT, FUSED>(
         image.as_raw(),
         image.dimensions(),
         (geometry.width, geometry.height),
