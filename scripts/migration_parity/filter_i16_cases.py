@@ -71,6 +71,35 @@ def filter_i16_cases(image_type, filters, core=None):
                             if not operations:
                                 raise RuntimeError(f"{mode} {size}x{size} Kernel omitted its strategy")
                     results.append([mode, width, height, size, name, result])
+    # Cover scalar, vector and tail conversion of nonfinite I-mode results.
+    import hashlib
+
+    for width in (3, 6, 18, 19, 35):
+        height = 7
+        raw = struct.pack(f"<{width * height}i", *(
+            i32_samples[(i * 7 + i // width) % len(i32_samples)]
+            for i in range(width * height)))
+        image = image_type.frombytes("I", (width, height), raw)
+        for size in (3, 5):
+            for label, scale, offset in (("zero", 0, 0), ("negative-zero", -0.0, 0),
+                                         ("nan", 1, float("nan")),
+                                         ("positive-inf", 1, float("inf")),
+                                         ("negative-inf", 1, -float("inf"))):
+                kernel = [0.0] * (size * size)
+                kernel[size * size // 2] = 1
+                if core is not None:
+                    core.take_pipeline_telemetry()
+                output = image.filter(filters.Kernel((size, size), kernel, scale, offset))
+                digest = hashlib.sha256(output.tobytes()).hexdigest()
+                if core is not None:
+                    receipt = core.take_pipeline_telemetry() or {}
+                    selections = [s for op in receipt.get("operation_telemetry", ())
+                                  if op.get("operation") == f"Filter{size}x{size}"
+                                  for s in op.get("strategy_selections", ())]
+                    if width >= size and height >= size and (
+                            not selections or any(s.get("mode") != "I" for s in selections)):
+                        raise RuntimeError(f"I {size}x{size} nonfinite kernel omitted selection")
+                results.append(["I", width, height, size, label, digest])
     # Fractional coefficients expose architecture-dependent row contraction.
     # Keep a fixed set of inputs that distinguished fused and separate sums.
     import random

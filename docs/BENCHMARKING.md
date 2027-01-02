@@ -3804,3 +3804,21 @@ four-lane constant kernel, and the architecture-gated RGB return type is fully
 qualified. The x86_64 Apple target and the CI's Wasm SIMD128 JavaScript binding
 both type-check. Native execution and performance on those architectures
 remain pending.
+
+2027-01-02 compositing checkpoint (`pillow-rs#3ptb`): native ARM64
+Default, AArch64 and NEON passed 2,544 Split/Merge cases, including direct LAB
+interleaving and physical lanes, 15,600 public compositing cases, 2,268 Blend
+boundary cases, 542 AlphaComposite cases, and 360 instance callback cases per
+selector. The 192 module callback cases also passed.
+
+The four frozen standard 16×16 workloads passed live parity. Default CPU
+medians for AlphaComposite, Blend, Composite and Merge were 0.0332, 0.0352,
+0.0411 and 0.0505 ms respectively. Pillow measured 0.0186, 0.0237, 0.0252
+and 0.0365 ms in the same cohort. All four remain slower on this host.
+AArch64 and NEON were also slower. Performance work remains open.
+
+GitHub's native x86 probes exposed an I-mode Kernel zero-scale mismatch.
+The signed conversion now preserves the pinned x86 Pillow NaN result, with
+scalar, AVX2 and AVX-512F paths aligned. ARM64's 1,164 integer-kernel cases
+pass per selector, and x86_64/AVX2-FMA type checks pass. Native x86 execution
+requires the next CI run.

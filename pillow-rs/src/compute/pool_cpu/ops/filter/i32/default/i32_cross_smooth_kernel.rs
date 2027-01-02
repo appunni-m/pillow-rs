@@ -18,7 +18,7 @@ fn read_pixel(raw: &[u8], row_start: usize, x: usize) -> i32 {
     i32::from_le_bytes([raw[index], raw[index + 1], raw[index + 2], raw[index + 3]])
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; parity=pending; benchmark=pending
 #[inline(always)]
 fn filtered_pixel(top_center: i32, left: i32, center: i32, right: i32, bottom_center: i32) -> i32 {
     // The active weights are powers of two, so every product is exact for an
@@ -33,10 +33,10 @@ fn filtered_pixel(top_center: i32, left: i32, center: i32, right: i32, bottom_ce
     value += bottom;
     value += middle;
     value += top;
-    if value >= 0.0 { value as i32 } else { 0 }
+    super::super::super::helpers::clip_i32_filter(value)
 }
 
-// VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; parity=pending; benchmark=pending
 /// Apply the cross kernel. The checked typed view removes four byte-index
 /// bounds checks per sample on aligned little-endian images; unaligned or
 /// big-endian inputs use the exact byte decoding path.

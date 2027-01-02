@@ -7,9 +7,7 @@ use std::sync::Arc;
 
 const MODE: Mode = Mode::ImageLab8;
 
-// TODO(pillow-rs#3ptb): Rerun LAB Merge parity for interleaved direct band
-// values, including the omitted physical lane.
-// VERIFY: source=reviewed@2026-12-10; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/lab-direct-merge; parity=pass@lab-direct-merge-20270102-arm64; benchmark=pending
 pub(crate) fn merge(
     source: &GrayImage,
     remaining: &[Arc<DynamicImage>],

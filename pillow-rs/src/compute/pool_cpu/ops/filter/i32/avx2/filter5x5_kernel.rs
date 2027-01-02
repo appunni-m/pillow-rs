@@ -1,8 +1,9 @@
 //! Eight-lane I-mode 5x5 convolution used by the AVX2/FMA strategy.
 
+use super::super::helpers::clip_i32_filter;
 use wide::f32x8;
 
-// VERIFY: source=reviewed@2026-11-28; parity=pass@filter-architecture-closure-20261128; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; parity=pending; benchmark=pending
 #[inline]
 fn native_filter_5x5_i32_vector(
     raw: &[u8],
@@ -51,13 +52,7 @@ fn native_filter_5x5_i32_vector(
         total += row(-1, 15);
         total += row(-2, 20);
         let values = total.to_array();
-        return std::array::from_fn(|lane| {
-            if values[lane] >= 0.0 {
-                values[lane] as i32
-            } else {
-                0
-            }
-        });
+        return values.map(clip_i32_filter);
     }
 
     let row = |dy: isize, kernel_start: usize| -> f32x8 {
@@ -87,13 +82,7 @@ fn native_filter_5x5_i32_vector(
     total += row(-1, 15);
     total += row(-2, 20);
     let values = total.to_array();
-    std::array::from_fn(|lane| {
-        if values[lane] >= 0.0 {
-            values[lane] as i32
-        } else {
-            0
-        }
-    })
+    values.map(clip_i32_filter)
 }
 
 // VERIFY: source=reviewed@2027-01-01; parity=pending; benchmark=pending

@@ -377,11 +377,13 @@ unsafe fn filter_5x5_block(
 
 /// # Safety
 /// AVX-512F must be enabled.
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn truncate_nonnegative(value: arch::__m512) -> arch::__m512i {
     let zero = { arch::_mm512_setzero_ps() };
-    let nonnegative = { arch::_mm512_cmp_ps_mask(value, zero, arch::_CMP_GE_OQ) };
+    // x86 Pillow's clip32 converts NaN to INT_MIN. Preserve NaN for
+    // cvttps rather than replacing it with zero.
+    let nonnegative = { arch::_mm512_cmp_ps_mask(value, zero, arch::_CMP_NLT_UQ) };
     let value = { arch::_mm512_maskz_mov_ps(nonnegative, value) };
     let converted = { arch::_mm512_cvttps_epi32(value) };
     let upper_bound = { arch::_mm512_set1_ps(2_147_483_648.0) };
@@ -392,7 +394,7 @@ unsafe fn truncate_nonnegative(value: arch::__m512) -> arch::__m512i {
 /// # Safety
 /// AVX-512F must be enabled and `output` must contain sixteen writable
 /// four-byte pixels beginning at `first_pixel`.
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; parity=pending; benchmark=pending
 #[target_feature(enable = "avx512f")]
 unsafe fn store_i32x16(output: &mut [u8], first_pixel: usize, values: arch::__m512i) {
     let start = first_pixel * 4;

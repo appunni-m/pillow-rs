@@ -4,7 +4,20 @@ use crate::compute::pool_cpu::ops::filter::helpers::pillow_kernel_row_3;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 use crate::compute::pool_cpu::ops::filter::helpers::pillow_kernel_row_5;
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+/// Match Pillow's signed integer clipping at the float conversion boundary.
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; parity=pending; benchmark=pending
+#[inline]
+pub(in crate::compute::pool_cpu::ops::filter::i32) fn clip_i32_filter(value: f32) -> i32 {
+    // The pinned x86 Pillow build's float-to-int instruction returns INT_MIN
+    // for NaN. AArch64 converts NaN to zero.
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    if value.is_nan() {
+        return i32::MIN;
+    }
+    if value >= 0.0 { value as i32 } else { 0 }
+}
+
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::i32) fn filter_i32_3x3_scalar(
     raw: &[u8],
     width: usize,
@@ -28,10 +41,10 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) fn filter_i32_3x3_scalar(
     value += row(1, 0);
     value += row(0, 3);
     value += row(-1, 6);
-    if value >= 0.0 { value as i32 } else { 0 }
+    clip_i32_filter(value)
 }
 
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; parity=pending; benchmark=pending
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub(in crate::compute::pool_cpu::ops::filter::i32) fn filter_i32_5x5_scalar(
     raw: &[u8],
@@ -56,5 +69,5 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) fn filter_i32_5x5_scalar(
     value += row(0, 10);
     value += row(-1, 15);
     value += row(-2, 20);
-    if value >= 0.0 { value as i32 } else { 0 }
+    clip_i32_filter(value)
 }

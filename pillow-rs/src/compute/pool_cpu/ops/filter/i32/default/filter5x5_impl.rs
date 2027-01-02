@@ -31,7 +31,7 @@ fn pillow_kernel_row_5_with_arithmetic<F: F32MulAdd>(
 /// Apply a 5x5 kernel filter on I-mode (32-bit signed integer) data.
 /// Same approach as filter_3x3_i32 — f32, reversed Y-axis, +0.5 rounding.
 #[inline]
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; parity=pending; benchmark=pending
 fn filter_5x5_i32_row(
     raw: &[u8],
     row: &mut [u8],
@@ -71,7 +71,7 @@ fn filter_5x5_i32_row(
         value += middle;
         value += top1;
         value += top0;
-        let result = if value >= 0.0 { value as i32 } else { 0 };
+        let result = super::super::helpers::clip_i32_filter(value);
         let output = x * 4;
         row[output..output + 4].copy_from_slice(&result.to_le_bytes());
 
@@ -128,7 +128,7 @@ fn filter_5x5_i32_output_with_copied_border(
 /// scalings of the weight-one row, and the weight-six row is twice a row
 /// weighted by three. Power-of-two scaling commutes with these finite normal
 /// f32 FMA results, while preserving Pillow's horizontal and vertical order.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; allocation=fallback; parity=pending; benchmark=pending
 fn filter_5x5_i32_f32_binomial_scaled_rows_ring_with_fma<F: F32MulAdd>(
     raw: &[u8],
     samples: &[i32],
@@ -205,7 +205,7 @@ fn filter_5x5_i32_f32_binomial_scaled_rows_ring_with_fma<F: F32MulAdd>(
             value += horizontal_three_rows[center + x] * 2.0;
             value += horizontal_one_rows[upper + x] * 4.0;
             value += horizontal_one_rows[top + x];
-            let result = if value >= 0.0 { value as i32 } else { 0 };
+            let result = super::super::helpers::clip_i32_filter(value);
             let output_pixel = output_row_start + x * 4;
             output[output_pixel..output_pixel + 4].copy_from_slice(&result.to_le_bytes());
         }
@@ -316,7 +316,7 @@ fn filter_5x5_i32_bounded_binomial_from_samples(
 /// Reuse horizontal sums when every kernel row has identical coefficients.
 /// This preserves Pillow's per-row FMA and vertical accumulation order while
 /// avoiding four repeated horizontal dot products for each output pixel.
-// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; allocation=fallback; parity=pending; benchmark=pending
 fn filter_5x5_i32_f32_equal_rows_ring_with_fma<F: F32MulAdd>(
     raw: &[u8],
     samples: &[i32],
@@ -377,7 +377,7 @@ fn filter_5x5_i32_f32_equal_rows_ring_with_fma<F: F32MulAdd>(
             value += horizontal_rows[source_row_slots[2] + x];
             value += horizontal_rows[source_row_slots[3] + x];
             value += horizontal_rows[source_row_slots[4] + x];
-            let result = if value >= 0.0 { value as i32 } else { 0 };
+            let result = super::super::helpers::clip_i32_filter(value);
             let output_pixel = output_row_start + x * 4;
             output[output_pixel..output_pixel + 4].copy_from_slice(&result.to_le_bytes());
         }
@@ -386,7 +386,7 @@ fn filter_5x5_i32_f32_equal_rows_ring_with_fma<F: F32MulAdd>(
     Some(output)
 }
 
-// VERIFY: source=reviewed@2026-12-06; allocation=fallback; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; allocation=fallback; parity=pending; benchmark=pending
 fn filter_5x5_i32_f32_ring_with_fma<F: F32MulAdd>(
     raw: &[u8],
     samples: &[i32],
@@ -459,7 +459,7 @@ fn filter_5x5_i32_f32_ring_with_fma<F: F32MulAdd>(
             value += middle;
             value += top1;
             value += top0;
-            let result = if value >= 0.0 { value as i32 } else { 0 };
+            let result = super::super::helpers::clip_i32_filter(value);
             let output_pixel = output_row_start + x * 4;
             output[output_pixel..output_pixel + 4].copy_from_slice(&result.to_le_bytes());
 

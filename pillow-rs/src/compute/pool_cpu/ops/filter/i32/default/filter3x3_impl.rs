@@ -18,7 +18,7 @@ mod i32_cross_smooth_kernel;
 ///   - With +0.5 rounding bias (same as UINT8 mode)
 ///   - Clips negative results to 0, allows values > 255
 #[inline]
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; parity=pending; benchmark=pending
 fn filter_3x3_i32_row(
     raw: &[u8],
     row: &mut [u8],
@@ -83,7 +83,7 @@ fn filter_3x3_i32_row(
         value += bottom;
         value += middle;
         value += top;
-        let result = if value >= 0.0 { value as i32 } else { 0 };
+        let result = super::super::helpers::clip_i32_filter(value);
         let output = x * 4;
         row[output..output + 4].copy_from_slice(&result.to_le_bytes());
 
@@ -109,7 +109,7 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) const I32_UNIFORM_FILTER3X3_M
     1024 * 1024;
 
 /// Compare one uniform sample's exact normalized 3x3 result with its source.
-// VERIFY: source=reviewed@2026-12-14; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; parity=pending; benchmark=pending
 pub(in crate::compute::pool_cpu::ops::filter::i32) fn uniform_i32_filter3x3_sample_is_identity(
     sample_i32: i32,
     kernel: &[f32; 9],
@@ -123,7 +123,7 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) fn uniform_i32_filter3x3_samp
     value += bottom;
     value += middle;
     value += top;
-    let filtered = if value >= 0.0 { value as i32 } else { 0 };
+    let filtered = super::super::helpers::clip_i32_filter(value);
     filtered == sample_i32
 }
 

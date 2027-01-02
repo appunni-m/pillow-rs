@@ -1,6 +1,6 @@
 //! Four-lane I32 convolution kernel retained from the SIMD implementation.
 
-use super::super::helpers::filter_i32_3x3_scalar;
+use super::super::helpers::{clip_i32_filter, filter_i32_3x3_scalar};
 use wide::{f32x4, i32x4};
 
 // VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
@@ -11,7 +11,7 @@ fn load_i32x4(raw: &[u8], width: usize, y: usize, x: usize) -> f32x4 {
     i32x4::new(samples.map(i32::from_le)).round_float()
 }
 
-// VERIFY: source=reviewed@2026-12-05; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/i32-filter-clip; parity=pending; benchmark=pending
 #[inline]
 fn filter_i32x4(
     raw: &[u8],
@@ -35,6 +35,9 @@ fn filter_i32x4(
     total += row(1, 0);
     total += row(0, 3);
     total += row(-1, 6);
+    if total.is_nan().any() {
+        return total.to_array().map(clip_i32_filter);
+    }
     total
         .simd_ge(f32x4::ZERO)
         .select(total, f32x4::ZERO)

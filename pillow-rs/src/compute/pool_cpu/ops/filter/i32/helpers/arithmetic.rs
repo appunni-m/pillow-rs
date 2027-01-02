@@ -92,6 +92,6 @@ pub(in crate::compute::pool_cpu::ops::filter::i32) fn uniform_i32_filter5x5_is_i
     value += row2;
     value += row3;
     value += row4;
-    let filtered = if value >= 0.0 { value as i32 } else { 0 };
+    let filtered = super::clip_i32_filter(value);
     filtered == sample_i32
 }

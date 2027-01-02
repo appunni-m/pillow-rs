@@ -326,3 +326,88 @@ def probe_module_callbacks(image_type, selector, expected):
     failures = [(a[:5], a[5][:2], b[4:]) for a, b in zip(actual, expected, strict=True) if a != b]
     if failures:
         raise RuntimeError(f"{selector} module callbacks differ in {len(failures)} cases: {failures[:8]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/instance-alpha-composite; parity=pending; benchmark=n/a
+def instance_alpha_composite_cases(image_type):
+    """Observe public instance compositing, including overridden host calls."""
+    import hashlib
+
+    events = []
+
+    class Traced(image_type.Image):
+        def visit(self, operation):
+            events.append(operation + ":" + self.label)
+            if self.fail == operation:
+                raise RuntimeError(operation + ":" + self.label)
+
+        def load(self, *args, **kwargs):
+            self.visit("load")
+            return super().load(*args, **kwargs)
+
+        def crop(self, *args, **kwargs):
+            self.visit("crop")
+            return super().crop(*args, **kwargs)
+
+        def paste(self, *args, **kwargs):
+            self.visit("paste")
+            return super().paste(*args, **kwargs)
+
+        def _new(self, core):
+            self.visit("new")
+            return super()._new(core)
+
+    def make(mode, size, label, fail):
+        channels = {"LA": 2, "RGBA": 4, "RGB": 3, "L": 1}[mode]
+        raw = bytes((i * 37 + (11 if label == "a" else 71)) & 255
+                    for i in range(size[0] * size[1] * channels))
+        base = image_type.frombytes(mode, size, raw)
+        image = Traced()
+        image.__dict__.update(base.__dict__)
+        image.label, image.fail = label, fail
+        image.info["comment"] = label
+        return image
+
+    results = []
+    for mode_a, mode_b in (("LA", "LA"), ("RGBA", "RGBA"), ("RGB", "RGB"),
+                           ("RGBA", "LA"), ("L", "RGBA")):
+        for dest, source in (((0, 0), (0, 0)), ((1, 1), (0, 0)),
+                             ((-1, 0), (1, 0, 4, 3)), ((0, 0), (0, 0, 6, 5)),
+                             ((0, 0), (-1, 0)), ((0,), (0, 0)), ((0, 0), (0,)),
+                             ("bad", (0, 0)), ((0, 0), None)):
+            for fail in ("", "a:load", "b:load", "a:crop", "b:crop", "a:paste",
+                         "a:new", "b:new"):
+                a = make(mode_a, (5, 4), "a", fail.split(":")[-1] if fail.startswith("a:") else "")
+                b = make(mode_b, (3, 3), "b", fail.split(":")[-1] if fail.startswith("b:") else "")
+                events.clear()
+                try:
+                    result = a.alpha_composite(b, dest, source)
+                    calls = events.copy()
+                    outcome = ["ok", result, a.mode, hashlib.sha256(a.tobytes()).hexdigest(),
+                               repr(sorted(a.info.items()))]
+                except (ValueError, TypeError, RuntimeError, OSError, OverflowError) as error:
+                    calls = events.copy()
+                    outcome = [type(error).__name__, str(error)]
+                results.append([mode_a, mode_b, dest, source, fail, calls, outcome])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/instance-alpha-oracle; parity=pending; benchmark=n/a
+def instance_alpha_composite_oracle():
+    """Collect instance method behavior from the isolated Pillow process."""
+    program = (inspect.getsource(instance_alpha_composite_cases)
+               + "\nimport json\nfrom PIL import Image\n"
+               + "print(json.dumps(instance_alpha_composite_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/instance-alpha-probe; parity=pending; benchmark=n/a
+def probe_instance_alpha_composite(image_type, selector, expected):
+    """Compare instance method outputs, callbacks and errors."""
+    actual = json.loads(json.dumps(instance_alpha_composite_cases(image_type)))
+    failures = [(a[:5], a[5:], b[5:]) for a, b in zip(actual, expected, strict=True) if a != b]
+    if failures:
+        raise RuntimeError(f"{selector} instance AlphaComposite differs in {len(failures)} cases: "
+                           f"{failures[:3]}")

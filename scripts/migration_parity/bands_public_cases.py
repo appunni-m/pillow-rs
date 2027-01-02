@@ -154,6 +154,42 @@ def bands_public_cases(image_type, core=None, selector="oracle"):
                         if len(selections) != 1 or selections[0].get("mode") != target:
                             raise RuntimeError(f"{selector} Merge {mode}/{target}/{size} omitted its strategy")
                 results.append(["merge", mode, size, target, result])
+    class Unconverted(image_type.Image):
+        def convert(self, *args, **kwargs):
+            return self
+
+    # Supply independent L bands as well as split outputs. This exercises
+    # LAB's public byte values without relying on the inverse Split path.
+    for width in (1, 15, 16, 17, 31, 32, 33, 256):
+        for pattern in ("ramp", "edges", "independent"):
+            bands = []
+            for channel in range(3):
+                if pattern == "ramp":
+                    raw = bytes((i + channel * 85) & 255 for i in range(width * 2))
+                elif pattern == "edges":
+                    values = (0, 1, 127, 128, 254, 255)
+                    raw = bytes(values[(i * 3 + channel) % len(values)]
+                                for i in range(width * 2))
+                else:
+                    raw = bytes((i * (37 + channel * 18) + i // 3 + channel * 71) & 255
+                                for i in range(width * 2))
+                bands.append(image_type.frombytes("L", (width, 2), raw))
+            if core is not None:
+                core.take_pipeline_telemetry()
+            output = image_type.merge("LAB", bands)
+            if core is not None:
+                receipt = core.take_pipeline_telemetry() or {}
+                selections = [s for op in receipt.get("operation_telemetry", ())
+                              if op.get("operation") == "Merge"
+                              for s in op.get("strategy_selections", ())]
+                if len(selections) != 1 or selections[0].get("mode") != "LAB":
+                    raise RuntimeError(f"{selector} direct LAB Merge omitted its strategy")
+            raw_view = Unconverted()
+            raw_view.__dict__.update(output.__dict__)
+            physical = image_type.new("CMYK", output.size)
+            physical.paste(raw_view)
+            result = [observe(output), observe(output.convert("RGB")), observe(physical)]
+            results.append(["direct-merge", "LAB", width, pattern, result])
     return results
 
 

@@ -85,6 +85,7 @@ from scripts.migration_parity.crop_public_cases import crop_physical_oracle, pro
 from scripts.migration_parity.point_mode_cases import point_mode_oracle, probe_point_modes
 from scripts.migration_parity.composite_public_cases import (
     blend_boundary_oracle_cases, composite_public_oracle_cases, probe_blend_boundaries,
+    instance_alpha_composite_oracle, probe_instance_alpha_composite,
     module_callback_oracle, probe_composite_public, probe_direct_composite, probe_module_callbacks,
 )
 from scripts.migration_parity.generators_public_cases import (
@@ -523,6 +524,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
     mutation_format_expected = mutation_format_oracle()
     paste_captured_expected = paste_captured_route_oracle()
     composite_public_expected = composite_public_oracle_cases()
+    instance_alpha_expected = instance_alpha_composite_oracle()
     module_callbacks_expected = module_callback_oracle()
     putdata_callbacks_expected = putdata_callback_oracle()
     putdata_mode_callbacks_expected = putdata_mode_callback_oracle()
@@ -686,6 +688,7 @@ def probe_native_strategy(host: str, selectors: tuple[str, ...]) -> None:
             probe_paste_captured_routes(Image, audited, selector, paste_captured_expected)
             probe_composite_public(Image, audited, selector, composite_public_expected)
             probe_module_callbacks(Image, selector, module_callbacks_expected)
+            probe_instance_alpha_composite(Image, selector, instance_alpha_expected)
             probe_putdata_callbacks(Image, selector, putdata_callbacks_expected)
             probe_putdata_mode_callbacks(Image, selector, putdata_mode_callbacks_expected)
             probe_putdata_bytes_subclass(Image, selector, putdata_bytes_subclass_expected)

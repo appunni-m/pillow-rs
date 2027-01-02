@@ -2067,8 +2067,7 @@ class Image:
     # VERIFY: source=reviewed@2026-12-06; parity=pending; benchmark=pending
     def _alpha_composite_with_execution_context(self, im, dest, source):
         """Composite through Pillow-compatible crop callbacks and Rust pixels."""
-        # TODO(pillow-rs#3ptb): verify output mode, callback/fault order, nested
-        # alpha-composite materialization, and route receipts for full, cropped,
+        # TODO(pillow-rs#3ptb): verify instance route receipts for full, cropped,
         # padded, and subclass-overridden paths.
         self._native_info_known_empty = False
         # Pillow's host method validates Sequence types and performs coordinate

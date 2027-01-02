@@ -121,9 +121,8 @@ def composite(image1: Image, image2: Image, mask: Image) -> Image:
         return result
 
 
-# TODO(pillow-rs#3ptb): parity-check ordered input-load faults and subclass
-# load overrides, mode/size failures after both loads, eager output, and route
-# receipts across LA/RGBA cases.
+# TODO(pillow-rs#3ptb): expand native architecture execution and full-call
+# latency evidence for the checked LA/RGBA paths.
 # VERIFY: source=reviewed@2026-11-23; parity=pending; benchmark=pending
 def alpha_composite(im1: Image, im2: Image) -> Image:
     """Alpha composite im2 over im1, returning a new image.
