@@ -104,19 +104,29 @@ pub fn alpha_composite(im1: &Image, im2: &Image) -> Result<Image, PilError> {
 }
 
 /// Composites under a route captured by a composed public caller.
-// VERIFY: source=reviewed@2027-01-02/alpha-composite-eager; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/borrow-loaded-alpha; parity=pass@2027-01-02/native-arm64-alpha-composite; benchmark=fail@2027-01-02/native-arm64-alpha-composite-latency
 #[doc(hidden)]
 pub fn alpha_composite_with_execution_context(
     im1: &Image,
     im2: &Image,
     context: crate::compute::ExecutionContext,
 ) -> Result<Image, PilError> {
+    // Loaded images have no graph to bind and load is a no-op. Borrow them
+    // directly so their retained metadata does not need to be cloned.
+    let loaded_inputs = matches!(im1, Image::Loaded(_)) && matches!(im2, Image::Loaded(_));
+    if loaded_inputs {
+        if let Some(result) = try_eager_cpu_alpha_composite(im1, im2, context)? {
+            return Ok(result);
+        }
+    }
     let mut background = im1.clone().with_execution_context(context);
     background.load()?;
     let mut overlay = im2.clone().with_execution_context(context);
     overlay.load()?;
-    if let Some(result) = try_eager_cpu_alpha_composite(&background, &overlay, context)? {
-        return Ok(result);
+    if !loaded_inputs {
+        if let Some(result) = try_eager_cpu_alpha_composite(&background, &overlay, context)? {
+            return Ok(result);
+        }
     }
     let mut result = background.copy();
     result.alpha_composite_full_frame(&overlay)?;

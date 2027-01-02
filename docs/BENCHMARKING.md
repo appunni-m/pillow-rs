@@ -3866,3 +3866,9 @@ The loaded-handle path now avoids a redundant core load for ordinary writable
 wrappers without observed native metadata or a palette object. The 12 public
 load lifecycle cases and the focused compositing matrix passed on ARM64.
 The standard workloads remained below the performance target.
+
+AlphaComposite now borrows loaded Rust operands before attempting the CPU
+strategy, avoiding metadata clones when no graph needs binding. The 542 alpha,
+192 callback and 360 instance cases passed on each native ARM64 selector.
+The standard RGBA workload measured 0.0281–0.0289 ms versus 0.0180–0.0186 ms
+for Pillow. The full-call performance target remains open.
