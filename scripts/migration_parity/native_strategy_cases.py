@@ -823,6 +823,62 @@ def projection_oracle_cases() -> list:
     return json.loads(result.stdout)
 
 
+# VERIFY: source=reviewed@2027-01-02/projection-fusion-receipt; parity=pass@2027-01-02/native-arm64-projection-fusion; benchmark=n/a
+def projection_fusion_cases(image_type, receipts=None):
+    """Compare sparse projection results and audit the fused strategy owner."""
+    results = []
+    for mode in ("RGB", "CMYK"):
+        for size in ((1, 1), (17, 3), (33, 5), (65, 4)):
+            width, height = size
+            image = image_type.new(mode, size)
+            colors = ((1, 2, 3), (0, 0, 0), (0, 7, 0)) if mode == "RGB" else (
+                (1, 2, 3, 4), (0, 0, 0, 0), (0, 7, 0, 0)
+            )
+            writes = (((width - 1, height - 1), colors[0]), ((0, 0), colors[0]),
+                      ((0, 0), colors[1]), ((width // 2, height // 2), colors[2]))
+            if receipts is None:
+                for xy, color in writes:
+                    image.putpixel(xy, color)
+                axes = image.getprojection()
+            else:
+                # Queue the same writes at the core boundary to exercise the
+                # sparse terminal fusion that public Python putpixel loads.
+                core_image = image._rust_image
+                context = image._capture_execution_context()
+                for xy, color in writes:
+                    core_image.putpixel_mode(xy, color, {}, context)
+                receipts.take_pipeline_telemetry()
+                axes = core_image.getprojection(context)
+                receipt = receipts.take_pipeline_telemetry() or {}
+                operations = receipt.get("operation_telemetry", ())
+                writes_reported = [op for op in operations if op.get("operation") == "PutPixel"]
+                projections = [op for op in operations if op.get("operation") == "GetProjection"]
+                if (len(writes_reported) != len(writes)
+                        or any(op.get("strategy_selections") for op in writes_reported)
+                        or len(projections) != 1
+                        or len(projections[0].get("strategy_selections", ())) != 1
+                        or projections[0]["strategy_selections"][0]["operation"] != "GetProjection"):
+                    raise RuntimeError(f"{mode}/{size} misreported its fused projection strategy")
+            results.append([mode, size, list(axes[0]), list(axes[1])])
+    return results
+
+
+def projection_fusion_oracle():
+    """Collect sparse projection results from the isolated Pillow oracle."""
+    program = (inspect.getsource(projection_fusion_cases)
+               + "\nimport json\nfrom PIL import Image\nprint(json.dumps(projection_fusion_cases(Image)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def probe_projection_fusion(image_type, receipts, selector, expected):
+    """Check sparse projection outputs and receipt attribution together."""
+    actual = projection_fusion_cases(image_type, receipts)
+    if json.loads(json.dumps(actual)) != expected:
+        raise RuntimeError(f"{selector} fused projection differs from Pillow")
+
+
 
 
 
