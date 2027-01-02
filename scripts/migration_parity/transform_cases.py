@@ -329,7 +329,7 @@ def transform_palette_cases(image_type, core=None, selector="oracle"):
                 try:
                     output = image.transform(
                         (3, 2), getattr(image_type.Transform, method.upper()), data,
-                        fillcolor=(17, 29, 43),
+                        fillcolor=(17, 29, 43) if mode == "P" else (17, 29),
                     )
                     before_load = list(events)
                     pixels = output.tobytes()
