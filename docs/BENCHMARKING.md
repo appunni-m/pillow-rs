@@ -3788,3 +3788,19 @@ parity proofs, and hashes are in
 [`rgb-blur-ring-source-matched-abba-arm64-20261016`](evidence/rgb-blur-ring-source-matched-abba-arm64-20261016/README.md).
 Eight rows were added to the local run ledger; the published matrix was not
 changed. No coverage, commit, or push was run; the batch remains 0/33.
+
+2027-01-02 ModeFilter histogram and architecture compilation
+(`pillow-rs#3ptb`): the native byte kernel now tracks the winning value as
+samples are counted and clears only touched histogram bins. The clipped
+neighborhood, ascending-value tie rule, and count-greater-than-two threshold
+remain unchanged. The 720-case byte-mode matrix and 600 indexed-palette cases
+matched Pillow on ARM64 Default, AArch64, and NEON. The standard
+`pil-imagefilter.modefilter.standard` whole-workflow benchmark measured CPU
+0.0436/0.0435/0.0429 ms and Pillow 0.0934/0.0949/0.0999 ms respectively
+for those selectors. These timings cover the standard RGB workload only.
+
+The x86 SSE2 and Wasm SIMD128 PutAlpha adapters now call the existing native
+four-lane constant kernel, and the architecture-gated RGB return type is fully
+qualified. The x86_64 Apple target and the CI's Wasm SIMD128 JavaScript binding
+both type-check. Native execution and performance on those architectures
+remain pending.

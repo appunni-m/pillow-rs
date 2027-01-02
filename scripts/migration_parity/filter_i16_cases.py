@@ -750,7 +750,7 @@ def mode_filter_palette_cases(image_type, filters, core=None):
                     palette = bytes((i * 13 + i // channels * 7 + 11) & 255
                                     for i in range(256 * channels))
                     image.putpalette(palette, rawmode=palette_mode)
-                    for window in (-3, 0, 1, 2, 3, 4, 5, 7):
+                    for window in (-3, 0, 1, 2, 3, 4, 5, 7, 9, 15):
                         if core is not None:
                             core.take_pipeline_telemetry()
                         try:
@@ -798,3 +798,56 @@ def probe_mode_filter_palette(image_type, filters, core, selector, expected):
         if actual != reference:
             raise RuntimeError(f"{selector} indexed ModeFilter differs for {actual[:-1]} "
                                f"with {actual[-1]} versus {reference[-1]}")
+
+
+# VERIFY: source=reviewed@2027-01-02/mode-filter-matrix; parity=pending; benchmark=n/a
+def mode_filter_matrix_cases(image_type, filters, core=None):
+    """Check histogram ties, sparse values and wide windows in native modes."""
+    import hashlib
+
+    results = []
+    for mode, channels in (("1", 1), ("L", 1), ("LA", 2), ("La", 2), ("RGB", 3),
+                           ("RGBA", 4), ("RGBa", 4), ("RGBX", 4), ("CMYK", 4),
+                           ("YCbCr", 3), ("LAB", 3), ("HSV", 3)):
+        for width, height in ((1, 1), (3, 5), (15, 9), (33, 17)):
+            count = ((width + 7) // 8 if mode == "1" else width * channels) * height
+            for pattern in ("ties", "sparse", "noise"):
+                raw = bytes(((i % 4) * 63 if pattern == "ties" else
+                             (255 if i % 7 == 0 else 0) if pattern == "sparse" else
+                             (i * 37 + i // 5 * 19 + 11) & 255) for i in range(count))
+                image = image_type.frombytes(mode, (width, height), raw)
+                for window in (1, 3, 5, 9, 15):
+                    if core is not None:
+                        core.take_pipeline_telemetry()
+                    output = image.filter(filters.ModeFilter(window))
+                    digest = hashlib.sha256(output.tobytes()).hexdigest()
+                    if core is not None:
+                        receipt = core.take_pipeline_telemetry() or {}
+                        operation = "ModeFilter" if channels == 1 else "Merge"
+                        selections = [s for op in receipt.get("operation_telemetry", ())
+                                      if op.get("operation") == operation
+                                      for s in op.get("strategy_selections", ())]
+                        if not selections or any(s.get("mode") != mode for s in selections):
+                            raise RuntimeError(f"{mode} ModeFilter omitted its strategy")
+                    results.append([mode, width, height, pattern, window, output.mode, digest])
+    return results
+
+
+# VERIFY: source=reviewed@2027-01-02/mode-filter-matrix-oracle; parity=pending; benchmark=n/a
+def mode_filter_matrix_oracle():
+    """Collect native ModeFilter matrix outputs from Pillow."""
+    program = (inspect.getsource(mode_filter_matrix_cases)
+               + "\nimport json\nfrom PIL import Image, ImageFilter\n"
+               + "print(json.dumps(mode_filter_matrix_cases(Image, ImageFilter)))")
+    result = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True,
+                            text=True, check=True)
+    return json.loads(result.stdout)
+
+
+# VERIFY: source=reviewed@2027-01-02/mode-filter-matrix-probe; parity=pending; benchmark=n/a
+def probe_mode_filter_matrix(image_type, filters, core, selector, expected):
+    """Compare the native histogram output and its selected strategy."""
+    for actual, reference in zip(mode_filter_matrix_cases(image_type, filters, core),
+                                 expected, strict=True):
+        if actual != reference:
+            raise RuntimeError(f"{selector} ModeFilter differs for {actual[:-1]}")

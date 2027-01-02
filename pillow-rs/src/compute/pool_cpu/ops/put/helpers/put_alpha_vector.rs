@@ -269,7 +269,7 @@ fn finish<P: Pixel<Subpixel = u8>>(
     crate::image_utils::typed_bytes_to_buffer(dimensions, bytes)
 }
 
-// VERIFY: source=reviewed@2027-01-02/architecture-gating; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/qualified-rgb-layout; parity=pending; benchmark=pending
 #[cfg(any(
     all(
         any(target_arch = "x86", target_arch = "x86_64"),
@@ -279,7 +279,7 @@ fn finish<P: Pixel<Subpixel = u8>>(
 ))]
 pub(crate) fn rgb_constant(
     input: AlphaInput<'_, crate::raster::Rgb<u8>>,
-) -> Result<RgbaImage, PilError> {
+) -> Result<crate::raster::RgbaImage, PilError> {
     let source = input.image;
     let Some((output, vectors, tail)) = simd_put_alpha_rgb_constant_bytes(
         source.as_raw(),
