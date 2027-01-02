@@ -93,7 +93,7 @@
 - During development, use focused builds, reproductions, or diagnostics when
   they resolve a specific uncertainty. Routine verification belongs at Git push,
   not after each edit or local commit.
-- Let agents progress through independent development as far as practical.
+- Defer remote agent runs and full pipeline verification as long as practical.
   Keep verification that can run locally on the native architecture local,
   including focused cases, workloads, and regression guards. Reserve GitHub
   Actions for full pipeline runs and reruns, using native runners and requiring
