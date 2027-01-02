@@ -1068,7 +1068,7 @@ def histogram_oracle_cases() -> list:
     return json.loads(result.stdout)
 
 
-# VERIFY: source=reviewed@2027-01-01/alpha-composite-contract; parity=pending; benchmark=n/a
+# VERIFY: source=reviewed@2027-01-02/alpha-composite-boundaries; parity=pending; benchmark=n/a
 def alpha_composite_cases(image_type, core=None, selector="oracle"):
     """Capture public alpha compositing outputs and unsupported-mode errors."""
     import hashlib
@@ -1096,7 +1096,8 @@ def alpha_composite_cases(image_type, core=None, selector="oracle"):
     results = []
     for first in modes:
         for second in (first, "LA", "RGBA"):
-            for size in ((19, 3), (1, 1), (0, 3)):
+            for size in ((19, 3), (1, 1), (0, 3), (15, 2), (16, 2), (17, 2),
+                         (31, 2), (32, 2), (33, 2)):
                 a, b = source(first, size, 11), source(second, size, 37)
                 if core is not None:
                     core.take_pipeline_telemetry()
