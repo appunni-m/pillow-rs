@@ -1,7 +1,7 @@
 //! Direct GetData orchestration over prepared exact-mode owners.
 
 use crate::compute::registry::support::{
-    InputContract, ModeSupport, OperationId, StrategySelection,
+    InputContract, ModeSupport, OperationId, OutputModeRule, StrategySelection,
 };
 use crate::compute::{Architecture, Backend, ExecutionContext};
 use crate::error::PilError;
@@ -39,7 +39,7 @@ pub(crate) fn supports_get_data_band_into(mode: Mode) -> bool {
 // TODO(pillow-rs#3ptb): In the GPU stage, add a GPU-owned GetDataBand terminal
 // declaration that composes this CPU ExtractBand contract, then replace this
 // handwritten GPU mode list. Keep CPU Architecture admission on ExtractBand.
-// VERIFY: source=reviewed@2026-12-09; parity=pending; benchmark=pending
+// VERIFY: source=reviewed@2027-01-02/getdata-terminal-output; parity=pending; benchmark=pending
 /// Returns whether the existing terminal band route can preserve this mode.
 pub(crate) fn supports_get_data_band_terminal(
     mode: Mode,
@@ -67,9 +67,14 @@ pub(crate) fn supports_get_data_band_terminal(
         return false;
     }
     // CPU architecture requests use the declared ExtractBand child route.
-    let ModeSupport::Supported { architectures, .. } =
-        OperationId::ExtractBand.support().for_mode(mode)
+    let ModeSupport::Supported {
+        architectures,
+        output: OutputModeRule::Fixed(Mode::ImageLuma8),
+        ..
+    } = OperationId::ExtractBand.support().for_mode(mode)
     else {
+        // GetDataBand writes one byte per pixel. Native u16/f32 extracted
+        // bands must use the GetDataBandInto owner for byte projection.
         return false;
     };
     architectures.iter().any(|implementation| {
